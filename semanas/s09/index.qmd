@@ -1,0 +1,49 @@
+---
+title: "S09 · Ridge, LASSO y Elastic Net"
+subtitle: "Pregunta de la semana: predecir"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Un laboratorio quiere pronosticar la vida útil de una celda de batería con cuarenta rasgos
+medidos en sus primeros ciclos. Mínimos cuadrados con todos los rasgos ajusta muy bien las
+celdas con que se construyó y se equivoca mucho en celdas nuevas, peor que un modelo con cinco
+rasgos escogidos a mano, porque varios rasgos miden casi lo mismo y el modelo reparte el efecto
+entre ellos con el ruido de la muestra. Esta semana presenta tres métodos que conservan todas
+las columnas y **encogen** los coeficientes hacia cero: **ridge**, el **LASSO** y la **Elastic
+Net**. Aceptan un sesgo pequeño a cambio de una reducción grande de la varianza, y con la
+validación cruzada de la semana 7 escogen cuánto encoger.
+
+## Al terminar la semana
+
+- Explicar con la descomposición en valores singulares por qué mínimos cuadrados tiene
+  varianza alta cuando las columnas están correlacionadas.
+- Deducir la solución de ridge, su forma en la base singular con el factor
+  $d_j^2/(d_j^2 + \lambda)$ y su equivalencia con un problema con restricción.
+- Escribir el sesgo, la varianza y el error cuadrático medio de ridge, y explicar por qué
+  siempre existe un $\lambda$ que mejora a mínimos cuadrados.
+- Deducir el umbral suave del LASSO en un diseño ortogonal, explicar con la geometría por qué
+  produce ceros exactos y programar el descenso por coordenadas.
+- Explicar el efecto de agrupamiento de la Elastic Net con columnas casi idénticas.
+- Escoger $\lambda$ por validación cruzada con la regla de un error estándar, estandarizando
+  dentro de cada pliegue.
+- Reconocer por qué la lista del LASSO es inestable y por qué los valores $p$ calculados
+  después de seleccionar con los mismos datos no tienen su nivel nominal.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | La vida útil de baterías, dos termopares, una planta de agua y un experimento factorial, con código |
+| [Teoría formal](teoria.qmd) | Ridge, LASSO y Elastic Net: soluciones, forma restringida, error cuadrático medio, umbral suave, condiciones de optimalidad, agrupamiento e inferencia después de seleccionar, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas de anemómetros, una planta solar, telefonía y un centro de distribución, con respuesta |
+
+## Lecturas de referencia
+
+- @islp2023, capítulo 6.
+- @hastie2009, sección 3.4.
+- @hastie2015, capítulos 2 a 4.
+
+::: {#refs}
+:::

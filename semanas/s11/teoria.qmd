@@ -1,0 +1,544 @@
+---
+title: "Datos de conteo: Poisson, exposición y sobredispersión"
+subtitle: "S11 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. Se usa la probabilidad de la [nivelación N1](../../nivelacion/n1-probabilidad.qmd),
+en particular la ley de la esperanza iterada y la ley de la varianza total, y la máxima
+verosimilitud de la [nivelación N2](../../nivelacion/n2-estadistica.qmd). El proceso de Poisson
+sigue a @ross2019, capítulo 5; la regresión de conteos sigue a @cameron2013, capítulos 2 a 4, y
+a @agresti2015, capítulo 7. En toda la página, $\log$ es el logaritmo natural.
+
+## El proceso de Poisson
+
+Un **proceso de conteo** $\{N(t), t \geq 0\}$ registra cuántos eventos han ocurrido hasta el
+instante $t$: $N(t)$ toma valores enteros no negativos, $N(0) = 0$ y $N(s) \leq N(t)$ si
+$s < t$. La variable «tiempo» puede ser cualquier medida de exposición: horas en línea,
+kilómetros de red, miles de uniones soldadas. Se escribe $o(h)$ para cualquier función con
+$o(h)/h \to 0$ cuando $h \to 0$.
+
+::: {#def-proceso-poisson}
+## Proceso de Poisson
+Un proceso de conteo es un **proceso de Poisson con tasa $\lambda > 0$** si
+
+1. tiene **incrementos independientes**: los conteos en intervalos disjuntos son variables
+   aleatorias independientes;
+2. tiene **incrementos estacionarios**: la distribución de $N(s + h) - N(s)$ depende solo de
+   la longitud $h$;
+3. $P\big(N(h) = 1\big) = \lambda h + o(h)$;
+4. $P\big(N(h) \geq 2\big) = o(h)$.
+:::
+
+Los supuestos 3 y 4 dicen que en un intervalo muy corto ocurre a lo sumo un evento, con
+probabilidad proporcional a la longitud del intervalo. De ellos sale
+$P\big(N(h) = 0\big) = 1 - \lambda h + o(h)$.
+
+::: {#thm-proceso-poisson}
+## El conteo de un proceso de Poisson
+Si $\{N(t)\}$ es un proceso de Poisson con tasa $\lambda$, entonces para todo $t > 0$
+
+$$
+P\big(N(t) = n\big) = \frac{e^{-\lambda t}(\lambda t)^n}{n!}, \qquad n = 0, 1, 2, \dots
+$$
+
+Por los incrementos estacionarios, lo mismo vale para el conteo $N(s + t) - N(s)$ de cualquier
+intervalo de longitud $t$.
+:::
+
+::: {.proof}
+Sea $P_n(t) = P\big(N(t) = n\big)$.
+
+**El caso $n = 0$.** No hay eventos hasta $t + h$ si y solo si no los hay hasta $t$ ni entre
+$t$ y $t + h$. Por los incrementos independientes y estacionarios,
+
+$$
+P_0(t + h) = P_0(t)\,P_0(h) = P_0(t)\big(1 - \lambda h + o(h)\big),
+$$
+
+de modo que $\big(P_0(t + h) - P_0(t)\big)/h = -\lambda P_0(t) + o(h)/h$. Al hacer $h \to 0$,
+$P_0'(t) = -\lambda P_0(t)$, con $P_0(0) = 1$, cuya solución es $P_0(t) = e^{-\lambda t}$. (El
+argumento da la derivada por la derecha; la derivada por la izquierda se obtiene del mismo modo
+con $t - h$ y se omite.)
+
+**El caso $n \geq 1$.** Hay $n$ eventos hasta $t + h$ si hay $n - j$ hasta $t$ y $j$ entre $t$ y
+$t + h$, para algún $j = 0, \dots, n$. Por la independencia de los incrementos y los supuestos
+3 y 4,
+
+$$
+P_n(t + h) = P_n(t)\big(1 - \lambda h\big) + P_{n-1}(t)\,\lambda h + o(h),
+$$
+
+porque los términos con $j \geq 2$ suman a lo sumo $P\big(N(h) \geq 2\big) = o(h)$. Al dividir
+por $h$ y hacer $h \to 0$,
+
+$$
+P_n'(t) = -\lambda P_n(t) + \lambda P_{n-1}(t),
+\qquad\text{equivalente a}\qquad
+\frac{d}{dt}\Big(e^{\lambda t} P_n(t)\Big) = \lambda e^{\lambda t} P_{n-1}(t).
+$$
+
+Se procede por inducción. Si $P_{n-1}(t) = e^{-\lambda t}(\lambda t)^{n-1}/(n-1)!$, el lado
+derecho vale $\lambda(\lambda t)^{n-1}/(n-1)! = \frac{d}{dt}\big[(\lambda t)^n/n!\big]$. Como
+$P_n(0) = 0$ para $n \geq 1$, al integrar se obtiene $e^{\lambda t}P_n(t) = (\lambda t)^n/n!$,
+que es el enunciado.
+:::
+
+El teorema explica por qué la exposición entra multiplicando la media. Si los eventos llegan a
+una tasa constante por hora, por kilómetro o por unión soldada, el número de eventos en una
+exposición $t$ es de Poisson con media $\lambda t$: el doble de exposición, el doble de
+eventos esperados. También explica cuándo la Poisson deja de servir: si la tasa cambia de una
+unidad a otra por causas que no se registran, o si un evento hace más probable el siguiente,
+fallan los supuestos 1 o 2.
+
+::: {#prp-media-varianza-poisson}
+## Media y varianza de la Poisson
+Si $Y \sim \text{Poisson}(\mu)$, entonces $\operatorname{E}[Y] = \operatorname{Var}(Y) = \mu$.
+:::
+
+::: {.proof}
+Con $\sum_{k \geq 0} \mu^k/k! = e^\mu$,
+
+$$
+\operatorname{E}[Y] = \sum_{y \geq 1} y\,\frac{e^{-\mu}\mu^y}{y!}
+= \mu \sum_{y \geq 1} \frac{e^{-\mu}\mu^{y-1}}{(y-1)!} = \mu,
+\qquad
+\operatorname{E}[Y(Y-1)] = \sum_{y \geq 2} \frac{e^{-\mu}\mu^y}{(y-2)!} = \mu^2 .
+$$
+
+Entonces $\operatorname{Var}(Y) = \operatorname{E}[Y(Y-1)] + \operatorname{E}[Y] - \operatorname{E}[Y]^2 = \mu^2 + \mu - \mu^2 = \mu$.
+:::
+
+::: {#prp-suma-poisson}
+## La suma de conteos de Poisson independientes
+Si $Y_1 \sim \text{Poisson}(\mu_1)$ y $Y_2 \sim \text{Poisson}(\mu_2)$ son independientes,
+entonces $Y_1 + Y_2 \sim \text{Poisson}(\mu_1 + \mu_2)$.
+:::
+
+::: {.proof}
+Para $n \geq 0$, por la independencia y el teorema del binomio,
+
+$$
+P(Y_1 + Y_2 = n) = \sum_{j=0}^{n} \frac{e^{-\mu_1}\mu_1^j}{j!}\,\frac{e^{-\mu_2}\mu_2^{n-j}}{(n-j)!}
+= \frac{e^{-(\mu_1 + \mu_2)}}{n!}\sum_{j=0}^{n}\binom{n}{j}\mu_1^j\mu_2^{n-j}
+= \frac{e^{-(\mu_1 + \mu_2)}(\mu_1 + \mu_2)^n}{n!}.
+$$
+:::
+
+La proposición se extiende por inducción a cualquier número de sumandos. Es la razón por la
+que los defectos de varios lotes con el mismo perfil se pueden sumar en un solo conteo con la
+exposición total, y por la que el total de fallas de una zona, si las fallas de cada circuito
+son de Poisson e independientes, también lo es.
+
+## El modelo de regresión de Poisson
+
+::: {#def-regresion-poisson}
+## Regresión de Poisson con exposición
+Se observan $n$ unidades con conteo $y_i$, exposición $t_i > 0$ y vector de variables
+$\mathbf{x}_i$ de dimensión $p$, cuyo primer elemento es 1. La matriz de diseño $\mathbf{X}$
+tiene filas $\mathbf{x}_i'$ y rango $p$. La **regresión de Poisson** supone que los $Y_i$ son
+independientes y que
+
+$$
+Y_i \sim \text{Poisson}(\mu_i), \qquad \log \mu_i = \log t_i + \mathbf{x}_i'\beta .
+$$
+
+El término $\log t_i$, con coeficiente fijo igual a 1, es el **desplazamiento** (*offset*). La
+**tasa** de la unidad $i$ es $\lambda_i = \mu_i / t_i = e^{\mathbf{x}_i'\beta}$.
+:::
+
+La regresión lineal aplicada a un conteo supondría $\operatorname{E}[Y_i] = \mathbf{x}_i'\beta$
+con varianza constante. Si los conteos son de Poisson, la @prp-media-varianza-poisson da
+$\operatorname{Var}(Y_i) = \operatorname{E}[Y_i]$, de modo que la varianza cambia con la
+media y la regresión lineal es heterocedástica por construcción; además, nada impide que
+$\mathbf{x}_i'\hat\beta$ sea negativo. El logaritmo resuelve lo segundo: $\mu_i > 0$ para
+cualquier $\beta$.
+
+::: {#prp-razon-tasas}
+## Los coeficientes como razones de tasas
+En la regresión de Poisson, si dos unidades difieren solo en que la variable $x_j$ de la
+segunda es $\Delta$ unidades mayor, la razón entre sus tasas es
+
+$$
+\frac{\lambda(\mathbf{x} + \Delta \mathbf{e}_j)}{\lambda(\mathbf{x})} = e^{\Delta \beta_j},
+$$
+
+donde $\mathbf{e}_j$ es el vector con un 1 en la posición $j$ y ceros en las demás. Si
+además tienen la misma exposición, es también la razón entre sus conteos esperados.
+:::
+
+::: {.proof}
+$\lambda(\mathbf{x} + \Delta\mathbf{e}_j)/\lambda(\mathbf{x}) =
+e^{\mathbf{x}'\beta + \Delta\beta_j}/e^{\mathbf{x}'\beta} = e^{\Delta\beta_j}$. Con la misma
+exposición $t$, los conteos esperados son $t\lambda$ y la exposición se cancela.
+:::
+
+La razón no depende de $\mathbf{x}$: el modelo supone que cada variable multiplica la tasa por
+el mismo factor en cualquier unidad. El cambio porcentual de la tasa es
+$100\,(e^{\Delta\beta_j} - 1)$. Para $\beta_j$ pequeño, $e^{\beta_j} - 1 \approx \beta_j$, y el
+coeficiente se lee directamente como un cambio porcentual, igual que en el modelo log-lin de la
+semana 4. Si $x_j$ es una indicadora, $e^{\beta_j}$ es la razón entre la tasa del grupo
+indicado y la del grupo de referencia, a igualdad de las demás variables.
+
+::: {#prp-efecto-marginal}
+## Efecto marginal
+Si $x_j$ es continua y no aparece en otros términos del modelo,
+
+$$
+\frac{\partial \mu_i}{\partial x_{ij}} = \beta_j\,\mu_i .
+$$
+
+El **efecto marginal promedio** sobre las $n$ unidades es
+$\text{EMP}_j = \beta_j\,\frac{1}{n}\sum_i \mu_i$. Evaluado en el estimador de máxima
+verosimilitud de un modelo con constante, vale $\hat\beta_j\,\bar y$.
+:::
+
+::: {.proof}
+$\mu_i = t_i\exp(\mathbf{x}_i'\beta)$, y la regla de la cadena da
+$\partial\mu_i/\partial x_{ij} = t_i\exp(\mathbf{x}_i'\beta)\,\beta_j = \beta_j\mu_i$. La
+segunda parte usa que $\sum_i \hat\mu_i = \sum_i y_i$ cuando el modelo tiene constante, que es
+el @cor-suma-ajustados.
+:::
+
+A diferencia de la razón de tasas, el efecto en número de eventos depende de la unidad: un
+mismo aumento porcentual equivale a muchos eventos donde la media es alta y a pocos donde es
+baja.
+
+## Verosimilitud y ecuaciones de puntaje
+
+::: {#thm-puntaje}
+## Puntaje, hessiana y concavidad
+En la regresión de Poisson, la log-verosimilitud es
+
+$$
+\ell(\beta) = \sum_{i=1}^n \Big[y_i\big(\log t_i + \mathbf{x}_i'\beta\big) - t_i e^{\mathbf{x}_i'\beta} - \log y_i!\Big],
+$$
+
+su gradiente (el **puntaje**) y su hessiana son
+
+$$
+\nabla \ell(\beta) = \mathbf{X}'(\mathbf{y} - \boldsymbol\mu),
+\qquad
+\nabla^2 \ell(\beta) = -\mathbf{X}'\mathbf{W}\mathbf{X},
+\qquad \mathbf{W} = \operatorname{diag}(\mu_1, \dots, \mu_n),
+$$
+
+y $\ell$ es estrictamente cóncava. En consecuencia, el estimador de máxima verosimilitud
+$\hat\beta$, si existe, es único y es la solución de las **ecuaciones de puntaje**
+$\mathbf{X}'(\mathbf{y} - \hat{\boldsymbol\mu}) = \mathbf{0}$.
+:::
+
+::: {.proof}
+La masa de Poisson da $\log P(Y_i = y_i) = -\mu_i + y_i\log\mu_i - \log y_i!$, y al reemplazar
+$\log\mu_i = \log t_i + \mathbf{x}_i'\beta$ y sumar sobre las unidades independientes se obtiene
+$\ell$. Como $\partial\mu_i/\partial\beta = \mu_i\mathbf{x}_i$,
+
+$$
+\nabla\ell(\beta) = \sum_i \big(y_i\mathbf{x}_i - \mu_i\mathbf{x}_i\big) = \mathbf{X}'(\mathbf{y} - \boldsymbol\mu),
+\qquad
+\nabla^2\ell(\beta) = -\sum_i \mu_i\,\mathbf{x}_i\mathbf{x}_i' = -\mathbf{X}'\mathbf{W}\mathbf{X}.
+$$
+
+Para $\mathbf{v} \neq \mathbf{0}$, $\mathbf{v}'\mathbf{X}'\mathbf{W}\mathbf{X}\mathbf{v} =
+\sum_i \mu_i(\mathbf{x}_i'\mathbf{v})^2$. Cada $\mu_i$ es positivo y, como $\mathbf{X}$ tiene
+rango $p$, $\mathbf{X}\mathbf{v} \neq \mathbf{0}$, así que la suma es positiva. La hessiana es
+definida negativa en todo $\beta$ y $\ell$ es estrictamente cóncava. Una función
+estrictamente cóncava y diferenciable tiene a lo sumo un máximo, y en él el gradiente se anula
+([nivelación N6](../../nivelacion/n6-optimizacion.qmd)).
+:::
+
+El máximo puede no existir. Si todas las unidades de un grupo definido por una indicadora
+tienen conteo cero, la verosimilitud crece sin límite cuando el coeficiente de esa indicadora
+tiende a $-\infty$; el programa reporta un coeficiente enorme y un error estándar absurdo.
+
+Las ecuaciones de puntaje tienen la misma forma que las ecuaciones normales de mínimos
+cuadrados, $\mathbf{X}'(\mathbf{y} - \mathbf{X}\hat\beta) = \mathbf{0}$, con la media
+$\hat\mu_i = t_i e^{\mathbf{x}_i'\hat\beta}$ en lugar de $\mathbf{x}_i'\hat\beta$: el
+residual $y_i - \hat\mu_i$ es ortogonal a cada columna de $\mathbf{X}$. De ahí sale una
+propiedad que la regresión lineal también tiene.
+
+::: {#cor-suma-ajustados}
+## Con constante, los ajustados suman lo observado
+Si la primera columna de $\mathbf{X}$ es la constante, $\sum_i \hat\mu_i = \sum_i y_i$. Si
+una columna es la indicadora de un grupo $G$, $\sum_{i \in G} \hat\mu_i = \sum_{i \in G} y_i$.
+:::
+
+::: {.proof}
+La ecuación de puntaje correspondiente a la columna $\mathbf{c}$ es $\mathbf{c}'(\mathbf{y} - \hat{\boldsymbol\mu}) = 0$.
+Con $\mathbf{c} = (1, \dots, 1)'$ es $\sum_i (y_i - \hat\mu_i) = 0$; con la indicadora de $G$ es
+$\sum_{i \in G}(y_i - \hat\mu_i) = 0$.
+:::
+
+::: {#cor-dos-grupos}
+## Dos grupos con exposición
+Sea el modelo $\log\mu_i = \log t_i + \beta_0 + \beta_1 D_i$ con $D_i \in \{0, 1\}$. Sean
+$Y_d = \sum_{i: D_i = d} y_i$ y $T_d = \sum_{i: D_i = d} t_i$, con $Y_0, Y_1 > 0$. Entonces
+
+$$
+\hat\beta_0 = \log\frac{Y_0}{T_0}, \qquad
+\hat\beta_1 = \log\frac{Y_1/T_1}{Y_0/T_0}, \qquad
+\big[(\mathbf{X}'\hat{\mathbf{W}}\mathbf{X})^{-1}\big]_{22} = \frac{1}{Y_0} + \frac{1}{Y_1}.
+$$
+:::
+
+::: {.proof}
+Por el @cor-suma-ajustados aplicado a la indicadora, $\sum_{D_i = 1} t_i e^{\hat\beta_0 + \hat\beta_1} = Y_1$,
+es decir, $e^{\hat\beta_0 + \hat\beta_1} = Y_1/T_1$. Aplicado a la constante y restando lo
+anterior, $\sum_{D_i = 0} t_i e^{\hat\beta_0} = Y_0$, es decir, $e^{\hat\beta_0} = Y_0/T_0$. El
+cociente de las dos da $\hat\beta_1$. Para la varianza, con $\hat\mu_i$ en $\mathbf{W}$,
+
+$$
+\mathbf{X}'\hat{\mathbf{W}}\mathbf{X} =
+\begin{pmatrix} \sum_i\hat\mu_i & \sum_{D_i=1}\hat\mu_i \\ \sum_{D_i=1}\hat\mu_i & \sum_{D_i=1}\hat\mu_i \end{pmatrix}
+= \begin{pmatrix} Y_0 + Y_1 & Y_1 \\ Y_1 & Y_1 \end{pmatrix},
+$$
+
+cuyo determinante es $Y_0 Y_1$. El elemento $(2, 2)$ de la inversa es
+$(Y_0 + Y_1)/(Y_0 Y_1) = 1/Y_0 + 1/Y_1$.
+:::
+
+El corolario dice que la tasa de cada grupo se estima con el cociente de los totales, que
+pondera cada unidad por su exposición, y que la precisión de la razón de tasas depende del
+número de **eventos** de cada grupo, no del número de unidades ni de la exposición. Cien lotes
+con dos defectos en total informan menos sobre la tasa que un lote con doscientos.
+
+### El método de Newton
+
+Las ecuaciones de puntaje no tienen solución cerrada salvo en casos como el del
+@cor-dos-grupos. El **método de Newton** maximiza en cada paso la aproximación de segundo orden
+de $\ell$ alrededor del valor actual $\beta^{(m)}$,
+
+$$
+\ell(\beta) \approx \ell(\beta^{(m)}) + \nabla\ell(\beta^{(m)})'(\beta - \beta^{(m)})
++ \tfrac12(\beta - \beta^{(m)})'\nabla^2\ell(\beta^{(m)})(\beta - \beta^{(m)}).
+$$
+
+La aproximación es una función cuadrática cóncava, y su gradiente se anula en
+
+$$
+\beta^{(m+1)} = \beta^{(m)} - \big[\nabla^2\ell(\beta^{(m)})\big]^{-1}\nabla\ell(\beta^{(m)})
+= \beta^{(m)} + \big(\mathbf{X}'\mathbf{W}^{(m)}\mathbf{X}\big)^{-1}\mathbf{X}'\big(\mathbf{y} - \boldsymbol\mu^{(m)}\big).
+$$
+
+Es el paso de Newton de la nivelación N6 aplicado a $-\ell$. Que cerca del máximo la iteración
+converja y el número de cifras correctas se duplique en cada paso se enuncia sin demostración y
+no se evalúa [@agresti2015, sec. 4.5]; lejos del máximo, los programas acortan el paso cuando
+la log-verosimilitud no sube. La semana 12
+reescribe este paso como una sucesión de mínimos cuadrados ponderados, que es como lo programa
+`statsmodels`.
+
+## La distribución del estimador y la sobredispersión
+
+::: {#thm-normalidad-asintotica}
+## Distribución aproximada del estimador
+Si el modelo de la @def-regresion-poisson es correcto y $n$ es grande, $\hat\beta$ tiene
+distribución aproximadamente normal con media $\beta$ y matriz de covarianzas
+$(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}$, que se estima con $\hat{\mathbf{W}}$.
+:::
+
+El teorema se enuncia sin demostración y no se evalúa; la demostración está en
+@cameron2013, sección 2.3. Los errores estándar de la salida de Poisson son las raíces de la
+diagonal de $(\mathbf{X}'\hat{\mathbf{W}}\mathbf{X})^{-1}$, y las pruebas $z$ y los intervalos
+se construyen con ellos como en la semana 3, con la normal en lugar de la $t$.
+
+El teorema supone que la varianza de cada conteo es su media. La siguiente proposición dice qué
+pasa cuando no lo es.
+
+::: {#prp-sandwich}
+## La varianza del estimador con otra varianza de los conteos
+Suponga que $\operatorname{E}[Y_i] = \mu_i$ con la media de la @def-regresion-poisson, que los
+$Y_i$ son independientes y que $\operatorname{Var}(Y_i) = v_i$, no necesariamente igual a
+$\mu_i$. Sea $\mathbf{V} = \operatorname{diag}(v_1, \dots, v_n)$. La aproximación de primer
+orden del puntaje alrededor de $\beta$ da
+
+$$
+\hat\beta - \beta \approx (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'(\mathbf{y} - \boldsymbol\mu),
+\qquad
+\operatorname{Var}(\hat\beta) \approx
+(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\,\mathbf{X}'\mathbf{V}\mathbf{X}\,(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}.
+$$
+
+Si $\mathbf{V} = \phi\mathbf{W}$, es decir, $\operatorname{Var}(Y_i) = \phi\mu_i$, la
+covarianza es $\phi\,(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}$.
+:::
+
+::: {.proof}
+El puntaje se anula en $\hat\beta$. Su desarrollo de Taylor de primer orden alrededor del
+valor verdadero, con la hessiana del @thm-puntaje, es
+
+$$
+\mathbf{0} = \nabla\ell(\hat\beta) \approx \nabla\ell(\beta) - \mathbf{X}'\mathbf{W}\mathbf{X}(\hat\beta - \beta),
+$$
+
+y despejando se obtiene la primera fórmula. El vector $\mathbf{y} - \boldsymbol\mu$ tiene media
+cero y matriz de covarianzas $\mathbf{V}$, porque los conteos son independientes. La varianza
+de una transformación lineal $\mathbf{A}\mathbf{z}$ es $\mathbf{A}\operatorname{Var}(\mathbf{z})\mathbf{A}'$
+(nivelación N4). Con $\mathbf{A} = (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'$, cuya
+traspuesta es $\mathbf{X}(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}$ porque $\mathbf{X}'\mathbf{W}\mathbf{X}$
+es simétrica, se obtiene la segunda. Con $\mathbf{V} = \phi\mathbf{W}$, el factor central es
+$\phi\,\mathbf{X}'\mathbf{W}\mathbf{X}$ y se cancela con una de las inversas. Que el error de la
+aproximación de primer orden sea despreciable cuando $n$ crece se enuncia sin demostración
+[@gourieroux1984].
+:::
+
+La proposición tiene tres lecturas. Primera, el estimador de Poisson solo usa la media, así que
+si la media está bien especificada sus coeficientes siguen siendo válidos aunque la varianza no
+lo sea [@gourieroux1984]. Segunda, si la varianza es $\phi$ veces la media, la covarianza
+correcta es $\phi$ veces la que reporta el programa: los errores estándar de Poisson están
+divididos por $\sqrt{\phi}$, y con $\phi > 1$ las pruebas rechazan de más. Ese es el estimador
+**cuasi-Poisson** [@wedderburn1974], que multiplica los errores estándar por
+$\sqrt{\hat\phi}$. Tercera, si no se quiere suponer ninguna forma para $v_i$, se reemplaza
+$\mathbf{V}$ por $\operatorname{diag}\big((y_i - \hat\mu_i)^2\big)$, que es el estimador
+**robusto** con forma sándwich de la semana 3.
+
+::: {#prp-pearson}
+## El estadístico de Pearson
+Si $\operatorname{E}[Y_i] = \mu_i$ y $\operatorname{Var}(Y_i) = \phi\mu_i$, entonces
+
+$$
+\operatorname{E}\left[\frac{(Y_i - \mu_i)^2}{\mu_i}\right] = \phi .
+$$
+
+Si en cambio $\operatorname{Var}(Y_i) = \mu_i + \alpha\mu_i^2$, la misma esperanza vale
+$1 + \alpha\mu_i$.
+:::
+
+::: {.proof}
+$\operatorname{E}[(Y_i - \mu_i)^2] = \operatorname{Var}(Y_i)$; se divide por $\mu_i$ en cada
+caso.
+:::
+
+El **estadístico de Pearson** es $X^2 = \sum_i (y_i - \hat\mu_i)^2/\hat\mu_i$, la suma de los
+cuadrados de los residuales de Pearson. Por la proposición, $X^2/n$ estima $\phi$; como
+$\hat\mu_i$ se estimó con $p$ coeficientes, se divide por $n - p$, por analogía con $s^2$ en la
+regresión lineal, y $\hat\phi = X^2/(n - p)$. Esa corrección se usa sin demostración. Con
+conteos de Poisson, $\hat\phi$ está cerca de 1. La segunda parte de la proposición explica lo
+que se ve en la lectura: con varianza cuadrática, el cociente $(y_i - \hat\mu_i)^2/\hat\mu_i$
+crece con la media, y $\hat\phi$ es un promedio de $1 + \alpha\mu_i$ sobre las unidades.
+
+## La binomial negativa como mezcla de Poisson
+
+::: {#def-gamma}
+## Distribución gamma
+Una variable $\nu > 0$ tiene distribución gamma con forma $r > 0$ y tasa $r$ si su densidad es
+
+$$
+f(v) = \frac{r^r}{\Gamma(r)}\,v^{r-1}e^{-rv}, \qquad v > 0,
+$$
+
+donde $\Gamma(a) = \int_0^\infty u^{a-1}e^{-u}\,du$, con $\Gamma(m) = (m-1)!$ para $m$ entero
+positivo. Con esta parametrización, $\operatorname{E}[\nu] = 1$ y $\operatorname{Var}(\nu) = 1/r$.
+Se usará $r = 1/\alpha$, de modo que $\operatorname{Var}(\nu) = \alpha$.
+:::
+
+La media y la varianza de la gamma se usan sin demostración; salen de la identidad
+$\int_0^\infty v^{a-1}e^{-bv}\,dv = \Gamma(a)/b^a$, que también se usa abajo, y de
+$\Gamma(a + 1) = a\,\Gamma(a)$ [@casella2002, sec. 3.3].
+
+::: {#thm-mezcla}
+## Mezcla gamma-Poisson
+Sea $\nu$ gamma con media 1 y varianza $\alpha > 0$ (@def-gamma con $r = 1/\alpha$) y, dado
+$\nu$, sea $Y \sim \text{Poisson}(\mu\nu)$. Entonces
+
+$$
+\operatorname{E}[Y] = \mu, \qquad \operatorname{Var}(Y) = \mu + \alpha\mu^2,
+$$
+
+y $Y$ tiene distribución **binomial negativa**:
+
+$$
+P(Y = y) = \frac{\Gamma(y + 1/\alpha)}{\Gamma(1/\alpha)\,y!}
+\left(\frac{1}{1 + \alpha\mu}\right)^{1/\alpha}
+\left(\frac{\alpha\mu}{1 + \alpha\mu}\right)^{y}, \qquad y = 0, 1, 2, \dots
+$$
+:::
+
+::: {.proof}
+**Media y varianza.** Por la @prp-media-varianza-poisson, $\operatorname{E}[Y \mid \nu] = \operatorname{Var}(Y \mid \nu) = \mu\nu$.
+La ley de la esperanza iterada da $\operatorname{E}[Y] = \operatorname{E}[\mu\nu] = \mu$. La ley
+de la varianza total (nivelación N1) da
+
+$$
+\operatorname{Var}(Y) = \operatorname{E}\big[\operatorname{Var}(Y \mid \nu)\big] + \operatorname{Var}\big(\operatorname{E}[Y \mid \nu]\big)
+= \operatorname{E}[\mu\nu] + \operatorname{Var}(\mu\nu) = \mu + \mu^2\alpha .
+$$
+
+**Distribución.** Con $r = 1/\alpha$, se integra la masa condicional contra la densidad de $\nu$:
+
+$$
+P(Y = y) = \int_0^\infty \frac{e^{-\mu v}(\mu v)^y}{y!}\,\frac{r^r}{\Gamma(r)}v^{r-1}e^{-rv}\,dv
+= \frac{\mu^y r^r}{y!\,\Gamma(r)}\int_0^\infty v^{y + r - 1}e^{-(\mu + r)v}\,dv
+= \frac{\mu^y r^r}{y!\,\Gamma(r)}\,\frac{\Gamma(y + r)}{(\mu + r)^{y + r}} .
+$$
+
+Al separar las potencias,
+
+$$
+P(Y = y) = \frac{\Gamma(y + r)}{\Gamma(r)\,y!}\left(\frac{r}{\mu + r}\right)^{r}\left(\frac{\mu}{\mu + r}\right)^{y},
+$$
+
+y con $r = 1/\alpha$ se tiene $r/(\mu + r) = 1/(1 + \alpha\mu)$ y $\mu/(\mu + r) = \alpha\mu/(1 + \alpha\mu)$.
+:::
+
+El teorema da el mecanismo más común de la sobredispersión. Cada unidad tiene un factor
+propio $\nu_i$ que el modelo no registra; dado ese factor, sus eventos son de Poisson; pero
+mezcladas, las unidades con la misma media $\mu_i$ tienen una varianza que supera a la media en
+$\alpha\mu_i^2$. La parte $\mu_i$ es el azar del proceso de Poisson; la parte $\alpha\mu_i^2$
+es la heterogeneidad entre unidades, y por eso crece con el cuadrado de la media. La
+**regresión binomial negativa** (NB2) supone esta distribución con
+$\log\mu_i = \log t_i + \mathbf{x}_i'\beta$ y estima $\beta$ y $\alpha$ por máxima verosimilitud
+[@cameron2013, cap. 3; @hilbe2011]. Cuando $\alpha \to 0$ la varianza tiende a la media; que la
+distribución completa tienda a la Poisson se enuncia sin demostración [@cameron2013, sec. 4.2].
+
+En `scipy`, la binomial negativa se parametriza con $n = 1/\alpha$ y
+$p = 1/(1 + \alpha\mu)$, que son los dos factores del teorema.
+
+::: {#cor-ceros}
+## La mezcla tiene más ceros que la Poisson
+Con las condiciones del @thm-mezcla,
+
+$$
+P(Y = 0) = (1 + \alpha\mu)^{-1/\alpha} > e^{-\mu},
+$$
+
+es decir, la binomial negativa asigna más probabilidad al cero que la Poisson con la misma
+media.
+:::
+
+::: {.proof}
+La fórmula sale del teorema con $y = 0$, porque $\Gamma(1/\alpha)/\Gamma(1/\alpha) = 1$. Para la
+desigualdad, $P(Y = 0) = \operatorname{E}\big[P(Y = 0 \mid \nu)\big] = \operatorname{E}\big[e^{-\mu\nu}\big]$.
+La función $v \mapsto e^{-\mu v}$ es estrictamente convexa y $\nu$ no es constante, así que la
+desigualdad de Jensen, que se usa sin demostración [@casella2002, sec. 4.7], da $\operatorname{E}[e^{-\mu\nu}] > e^{-\mu\operatorname{E}[\nu]} = e^{-\mu}$.
+:::
+
+El corolario dice que un exceso de ceros frente a la Poisson es lo que se espera de cualquier
+heterogeneidad no observada, sin necesidad de un proceso aparte que produzca ceros. Por eso,
+antes de proponer un modelo **inflado en cero** [@lambert1992], se compara el número de ceros
+observado con el que espera la binomial negativa.
+
+## Predicción de conteos
+
+::: {#def-percentil-conteo}
+## Percentil de un conteo y cobertura
+El percentil $q$ de un conteo $Y$ con función de distribución $F$ es el menor entero $c$ con
+$F(c) \geq q$. Si la distribución es la correcta, $P(Y \leq c) \geq q$, con desigualdad estricta
+en general porque $Y$ es discreta. La **cobertura** de una regla de predicción es la fracción de
+unidades nuevas cuyo conteo queda por debajo o en el percentil que la regla les asigna.
+:::
+
+Para una unidad con media estimada $\hat\mu_i$, el percentil se calcula con la Poisson de media
+$\hat\mu_i$ o con la binomial negativa de media $\hat\mu_i$ y parámetro $\hat\alpha$. Este
+cálculo trata a $\hat\mu_i$ y $\hat\alpha$ como si fueran los verdaderos; ignora la
+incertidumbre de la estimación, que es pequeña frente a la del conteo cuando la muestra es grande.
+Si los conteos tienen la varianza del @thm-mezcla, el percentil de la Poisson es demasiado
+bajo para las unidades de media alta, donde la diferencia $\alpha\mu_i^2$ es mayor, y la
+cobertura fuera de muestra queda por debajo de la nominal. La cobertura se comprueba con datos
+que el modelo no vio, como el error de pronóstico de la semana 7.
+
+## Referencias
+
+::: {#refs}
+:::

@@ -1,0 +1,734 @@
+---
+title: "Inferencia en el modelo lineal y errores robustos"
+subtitle: "S03 · Lectura"
+jupyter: python3
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
+
+## Explicar exige un error estándar
+
+Esta semana responde la pregunta de **explicar**. La semana 2 dejó un estimador,
+$\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'y$, con su varianza
+$\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$. Un coeficiente estimado es un número que cambiaría con
+otra muestra, y explicar exige decir cuánto cambiaría: qué valores del parámetro son
+compatibles con los datos, si una hipótesis concreta se sostiene y si varias se sostienen a
+la vez. Las herramientas son el estadístico $t$, el intervalo de confianza, la prueba $F$ y el
+intervalo de predicción. Todas descansan en un supuesto sobre la varianza del error que casi
+nunca se revisa, y la semana termina con lo que pasa cuando ese supuesto falla.
+
+## Un reclamo al proveedor de cómputo
+
+Un equipo de ingeniería de datos alquila un clúster para sus trabajos de extracción y carga.
+El contrato dice que, en promedio, cada gigabyte adicional de entrada agrega a lo sumo
+**0,30 minutos** de procesamiento. Si el cliente demuestra con un 95 % de confianza que el
+tiempo marginal supera ese valor, el proveedor le devuelve una parte de la factura. Un analista
+toma 200 trabajos del último mes y ajusta el tiempo de procesamiento contra el tamaño de la
+entrada.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng([3303, 26])
+n_trab = 200
+
+# 1) Tamaño de entrada de cada trabajo, en GB: muchos pequeños y pocos grandes.
+gb = rng.gamma(shape=2, scale=15, size=n_trab)
+
+# 2) Tiempo en minutos: 5 de arranque más 0,30 por GB. El proveedor cumple el contrato.
+#    La dispersión del ruido crece con el tamaño del trabajo.
+ruido = rng.normal(0, 0.10 * gb)
+tiempo = 5 + 0.30 * gb + ruido
+
+trabajos = pd.DataFrame({"tiempo": tiempo, "gb": gb})
+```
+
+```{python}
+clasico = smf.ols("tiempo ~ gb", data=trabajos).fit()
+print(clasico.summary(slim=True))
+```
+
+```{python}
+#| echo: false
+li_c, ls_c = clasico.conf_int().loc["gb"]
+assert li_c > 0.30
+```
+
+El intervalo del 95 % para el tiempo marginal va de `{python} es(li_c, 3)` a
+`{python} es(ls_c, 3)` minutos por GB. Todo el intervalo queda por encima de 0,30, y el
+analista redacta el reclamo. La cifra es plausible: 200 trabajos son muchos, el ajuste es
+bueno y el intervalo es angosto.
+
+La cifra está equivocada. El código que genera los datos fija el tiempo marginal en
+exactamente 0,30: el proveedor cumple, y el reclamo sería una falsa alarma. La estimación
+puntual no es el problema, porque cualquier muestra da una distinta. El problema es el ancho
+del intervalo, que es demasiado optimista. Esta muestra se escogió entre las que producen la
+falsa alarma; la @sec-cluster mide con qué frecuencia ocurre y explica por qué.
+
+## Del estimador a la prueba
+
+La inferencia clásica agrega al modelo de la semana 2 un supuesto sobre la distribución del
+error: $\varepsilon \mid \mathbf{X} \sim N(0, \sigma^2 \mathbf{I})$. Con él, la
+[teoría formal](teoria.qmd#thm-dist-beta) demuestra que cada coeficiente estimado es normal,
+
+$$
+\hat\beta_j \sim N\big(\beta_j,\ \sigma^2 [(\mathbf{X}'\mathbf{X})^{-1}]_{jj}\big),
+$$
+
+y que al reemplazar $\sigma^2$ por $s^2 = \text{SCR}/(n - p)$ el cociente
+
+$$
+t = \frac{\hat\beta_j - \beta_j}{\operatorname{ee}(\hat\beta_j)}, \qquad
+\operatorname{ee}(\hat\beta_j) = s\sqrt{[(\mathbf{X}'\mathbf{X})^{-1}]_{jj}},
+$$
+
+sigue una distribución $t$ con $n - p$ grados de libertad ([teorema](teoria.qmd#thm-t)). Las
+columnas de la tabla de `statsmodels` son exactamente estos objetos.
+
+| Columna | Objeto | Para qué sirve |
+|---|---|---|
+| `coef` | $\hat\beta_j$ | La estimación puntual |
+| `std err` | $\operatorname{ee}(\hat\beta_j)$ | Cuánto cambiaría $\hat\beta_j$ de una muestra a otra |
+| `t` | $\hat\beta_j / \operatorname{ee}(\hat\beta_j)$ | El estadístico para $H_0: \beta_j = 0$ |
+| `P>|t|` | $P(\lvert T_{n-p}\rvert > \lvert t\rvert)$ | El valor $p$ de esa prueba |
+| `[0.025  0.975]` | $\hat\beta_j \pm t_{n-p,\,0{,}975}\operatorname{ee}(\hat\beta_j)$ | El intervalo de confianza del 95 % |
+
+Todo descansa en $\operatorname{ee}(\hat\beta_j)$, y este a su vez en que la varianza del error
+sea la misma $\sigma^2$ para todas las observaciones. Los tres ejemplos siguientes suben de
+complejidad: el primero se hace a mano, el segundo usa varias pruebas sobre un mismo modelo y
+el tercero vuelve al clúster.
+
+## Ejemplo 1: cinco camiones, a mano {#sec-camiones}
+
+Una bodega mide el tiempo de cargue de cinco camiones con distinto número de estibas. Su
+estándar de planeación supone 2,5 minutos por estiba. ¿Lo contradicen los datos?
+
+```{python}
+camiones = pd.DataFrame({"estibas": [2, 4, 6, 8, 10],
+                         "minutos": [12, 15, 23, 31, 34]})
+
+# 1) Medias y sumas de cuadrados centradas.
+x, y = camiones["estibas"], camiones["minutos"]
+sxx = ((x - x.mean()) ** 2).sum()
+sxy = ((x - x.mean()) * (y - y.mean())).sum()
+
+# 2) Coeficientes, residuales y varianza estimada del error.
+b1 = sxy / sxx
+b0 = y.mean() - b1 * x.mean()
+resid = y - (b0 + b1 * x)
+scr = (resid ** 2).sum()
+s2 = scr / (5 - 2)
+
+# 3) Error estándar de la pendiente y estadístico t contra el estándar de 2,5.
+ee_b1 = np.sqrt(s2 / sxx)
+t_25 = (b1 - 2.5) / ee_b1
+t_crit = stats.t.ppf(0.975, df=3)
+p_25 = 2 * stats.t.sf(abs(t_25), df=3)
+
+print(f"Sxx = {sxx:.0f}   Sxy = {sxy:.0f}   b1 = {b1:.3f}   b0 = {b0:.3f}")
+print(f"Residuales: {resid.round(2).tolist()}   SCR = {scr:.2f}   s2 = {s2:.4f}")
+print(f"ee(b1) = {ee_b1:.4f}   t = {t_25:.3f}   t crítico = {t_crit:.3f}   p = {p_25:.4f}")
+print(f"IC 95 %: [{b1 - t_crit * ee_b1:.3f}, {b1 + t_crit * ee_b1:.3f}]")
+```
+
+Cada cuenta se sigue a mano. Con $S_{xx} =$ `{python} es(sxx, 0)` y
+$S_{xy} =$ `{python} es(sxy, 0)`, la pendiente es `{python} es(b1, 0)` minutos por estiba y
+el intercepto `{python} es(b0, 0)` minutos. Los residuales suman cero y su suma de cuadrados
+es `{python} es(scr, 0)`; con $n - p = 3$ grados de libertad, $s^2 =$ `{python} es(s2, 4)`.
+El error estándar de la pendiente es $\sqrt{s^2/S_{xx}} =$ `{python} es(ee_b1, 4)`, y el
+estadístico para $H_0: \beta_1 = 2{,}5$ vale `{python} es(t_25, 2)`, por debajo del valor
+crítico `{python} es(t_crit, 3)` de la $t$ con 3 grados de libertad. La misma prueba sale de
+`statsmodels` con `t_test`.
+
+```{python}
+m_cam = smf.ols("minutos ~ estibas", data=camiones).fit()
+print(m_cam.t_test("estibas = 2.5"))
+```
+
+```{python}
+#| echo: false
+ic_cam = m_cam.conf_int().loc["estibas"]
+assert ic_cam[0] < 2.5 < ic_cam[1] and abs(m_cam.bse["estibas"] - ee_b1) < 1e-12
+```
+
+**Lectura.** Cada estiba agrega en promedio `{python} es(b1, 0)` minutos de cargue, con un
+intervalo del 95 % de `{python} es(ic_cam[0], 2)` a `{python} es(ic_cam[1], 2)` minutos. El
+valor $p$ de `{python} es(p_25, 3)` dice que, si el estándar de 2,5 minutos fuera cierto, una
+pendiente estimada tan lejos de 2,5 como la observada aparecería en
+`{python} es(p_25, 0, pct=True)` de las muestras de cinco camiones. Los datos no contradicen el
+estándar, pero tampoco lo confirman: el intervalo admite también `{python} es(ic_cam[1], 1)`
+minutos por estiba, `{python} es(ic_cam[1] / 2.5 - 1, 0, pct=True)` más que el estándar. Con cinco camiones la bodega no
+sabe todavía qué estándar usar, y lo que corresponde es medir más camiones.
+
+**Qué significa el 95 %.** El intervalo de confianza es un procedimiento, y su 95 % es la
+fracción de muestras en que el procedimiento atrapa el parámetro. La siguiente celda fija la
+verdad ($\beta_0 = 5$, $\beta_1 = 3$, $\sigma = 2$), repite 2.000 veces el experimento de los
+cinco camiones y cuenta cuántos intervalos contienen el 3.
+
+```{python}
+rng = np.random.default_rng(3311)
+X_cam = sm.add_constant(camiones["estibas"].to_numpy(dtype=float))
+repeticiones = 2000
+limites = np.empty((repeticiones, 2))
+
+for r in range(repeticiones):
+    # 1) Una muestra nueva con los mismos camiones y la verdad fija.
+    y_r = 5 + 3 * X_cam[:, 1] + rng.normal(0, 2, 5)
+    # 2) El intervalo del 95 % para la pendiente.
+    limites[r] = sm.OLS(y_r, X_cam).fit().conf_int()[1]
+
+cubre = (limites[:, 0] < 3) & (3 < limites[:, 1])
+print(f"Cobertura observada: {cubre.mean():.3f}")
+```
+
+```{python}
+#| fig-cap: "Los primeros 40 intervalos del 95 % para la pendiente. La línea vertical es el valor verdadero, 3 minutos por estiba; en rojo, los intervalos que no lo contienen."
+fig, ax = plt.subplots(figsize=(6.5, 3.6))
+for r in range(40):
+    color = "#1f4e79" if cubre[r] else "#c0392b"
+    ax.plot(limites[r], [r, r], color=color, lw=1.6)
+ax.axvline(3, color="k", ls="--")
+ax.set_xlabel("Pendiente (minutos por estiba)")
+ax.set_ylabel("Muestra")
+plt.show()
+```
+
+La cobertura observada, `{python} es(cubre.mean(), 1, pct=True)`, coincide con el 95 % nominal
+salvo por el error de la simulación. Un intervalo concreto, como el de la bodega, contiene el 3
+o no lo contiene; la probabilidad se refiere al procedimiento. Lo mismo vale para el valor $p$,
+que es una probabilidad calculada **suponiendo** $H_0$. No es la probabilidad de que $H_0$ sea
+cierta, ni mide el tamaño del efecto [@wasserstein2016]. La
+[teoría formal](teoria.qmd#sec-valor-p) demuestra que bajo $H_0$ el valor $p$ tiene
+distribución uniforme, y de ahí que rechazar cuando $p < 0{,}05$ se equivoque en el 5 % de las
+muestras en que $H_0$ es cierta.
+
+## Ejemplo 2: furgonetas eléctricas {#sec-furgonetas}
+
+Una empresa de reparto opera furgonetas eléctricas y quiere explicar la energía que consume
+cada ruta, en kWh, a partir de la distancia, la carga y las paradas. Cada parada suma dos cosas
+que se registran por separado, el número de paradas y los minutos con el vehículo detenido
+(calefacción, refrigeración de la carga, arranques). Las dos variables se mueven juntas,
+porque cada parada dura unos cuatro minutos.
+
+```{python}
+rng = np.random.default_rng([3302, 1])
+n_rut = 60
+
+# 1) Características de cada ruta.
+dist = rng.uniform(20, 120, n_rut)                # km
+carga = rng.uniform(100, 800, n_rut)              # kg
+paradas = rng.integers(5, 31, n_rut)              # paradas por ruta
+minutos = 4 * paradas + rng.normal(0, 3, n_rut)   # minutos detenido
+
+# 2) Energía consumida, kWh. Verdad: 0,10 por parada y 0,03 por minuto detenido.
+energia = (1.5 + 0.20 * dist + 0.006 * carga + 0.10 * paradas + 0.03 * minutos
+           + rng.normal(0, 1.5, n_rut))
+
+rutas = pd.DataFrame({"energia": energia, "dist": dist, "carga": carga,
+                      "paradas": paradas, "minutos": minutos})
+m_ev = smf.ols("energia ~ dist + carga + paradas + minutos", data=rutas).fit()
+print(m_ev.summary().tables[1])
+print(f"Correlación entre paradas y minutos detenido: "
+      f"{rutas['paradas'].corr(rutas['minutos']):.3f}")
+```
+
+```{python}
+#| echo: false
+p_par, p_min = m_ev.pvalues["paradas"], m_ev.pvalues["minutos"]
+assert p_par > 0.10 and p_min > 0.10
+corr_pm = rutas["paradas"].corr(rutas["minutos"])
+```
+
+**Lectura.** Cada kilómetro agrega `{python} es(m_ev.params['dist'], 3)` kWh y cada kilogramo
+`{python} es(m_ev.params['carga'], 4)` kWh, con errores estándar pequeños. Las paradas y los
+minutos detenido tienen valores $p$ de `{python} es(p_par, 2)` y `{python} es(p_min, 2)`. Leídos
+uno por uno, ni las paradas ni los minutos detenido se distinguen de cero, y alguien
+concluiría que reducir paradas no ahorra energía.
+
+### Una hipótesis sobre varios coeficientes
+
+La pregunta de la empresa no es si las paradas importan con los minutos fijos, ni si los
+minutos importan con las paradas fijas. Ninguna de las dos situaciones ocurre, porque las
+variables tienen una correlación de `{python} es(corr_pm, 3)`. La pregunta es si las dos, juntas,
+importan: $H_0: \beta_{\text{paradas}} = \beta_{\text{minutos}} = 0$. Es una hipótesis lineal
+con dos restricciones, $\mathbf{R}\beta = 0$, y se contrasta con la prueba $F$
+([teorema](teoria.qmd#thm-f)).
+
+```{python}
+prueba_f = m_ev.f_test("paradas = 0, minutos = 0")
+print(prueba_f)
+
+# La misma F por comparación de sumas de cuadrados residuales.
+m_sin = smf.ols("energia ~ dist + carga", data=rutas).fit()
+q, gl = 2, m_ev.df_resid
+f_scr = ((m_sin.ssr - m_ev.ssr) / q) / (m_ev.ssr / gl)
+print(f"SCR restringido = {m_sin.ssr:.2f}   SCR completo = {m_ev.ssr:.2f}   F = {f_scr:.2f}")
+```
+
+```{python}
+#| echo: false
+f_val = float(np.squeeze(prueba_f.fvalue)); p_f = float(prueba_f.pvalue)
+assert p_f < 1e-6 and abs(f_val - f_scr) < 1e-8
+```
+
+**Lectura.** Quitar las paradas y los minutos del modelo sube la suma de cuadrados residual de
+`{python} es(m_ev.ssr, 1)` a `{python} es(m_sin.ssr, 1)` kWh². La $F$ vale `{python} es(f_val, 1)`
+con un valor $p$ menor que 10⁻⁶: las paradas, en conjunto, consumen energía. Las dos maneras de
+calcular la $F$ dan el mismo número, y la [teoría formal](teoria.qmd#prp-f-scr) demuestra por
+qué. La aparente contradicción con las $t$ individuales es geométrica. Los datos dicen con
+precisión cuánto consumen paradas y minutos juntos, y casi nada sobre cómo se reparte ese
+consumo entre los dos, porque nunca se observa uno sin el otro. La
+[teoría](teoria.qmd#prp-correlacion) muestra que la correlación entre los regresores infla la
+varianza de cada coeficiente y deja intacta la de su suma; la semana 5 vuelve sobre esto.
+
+### Una combinación lineal: el consumo de una parada
+
+Lo que la empresa necesita es el efecto de **una parada más con sus cuatro minutos**, que es la
+combinación $c'\beta = \beta_{\text{paradas}} + 4\,\beta_{\text{minutos}}$. Su varianza es
+$s^2\, c'(\mathbf{X}'\mathbf{X})^{-1}c$, que incluye la covarianza entre los dos coeficientes.
+
+```{python}
+combinacion = m_ev.t_test("paradas + 4 * minutos = 0")
+print(combinacion)
+
+# La misma varianza armada a mano con la matriz de covarianzas estimada.
+V = m_ev.cov_params()
+var_c = (V.loc["paradas", "paradas"] + 16 * V.loc["minutos", "minutos"]
+         + 8 * V.loc["paradas", "minutos"])
+print(f"ee a mano = {np.sqrt(var_c):.4f}   covarianza = {V.loc['paradas', 'minutos']:.5f}")
+```
+
+```{python}
+#| echo: false
+ef_c = float(np.squeeze(combinacion.effect)); ee_c = float(np.squeeze(combinacion.sd))
+ic_comb = np.squeeze(combinacion.conf_int())
+assert ic_comb[0] > 0 and ic_comb[0] < 0.22 < ic_comb[1]
+```
+
+**Lectura.** Una parada con sus cuatro minutos consume `{python} es(ef_c, 3)` kWh, con un
+intervalo del 95 % de `{python} es(ic_comb[0], 3)` a `{python} es(ic_comb[1], 3)` kWh. El error
+estándar de la combinación, `{python} es(ee_c, 3)`, es `{python} es(ee_c / m_ev.bse['paradas'], 2)`
+veces el de las paradas solas (`{python} es(m_ev.bse['paradas'], 3)`), porque la covarianza negativa entre los dos coeficientes
+cancela casi toda la incertidumbre. El valor verdadero del mecanismo, 0,10 + 4 × 0,03 = 0,22 kWh,
+queda dentro del intervalo. Con estas cifras, una ruta que agrupa entregas y quita diez paradas
+ahorra entre `{python} es(10 * ic_comb[0], 1)` y `{python} es(10 * ic_comb[1], 1)` kWh.
+
+### ¿Le alcanza la batería a una ruta nueva?
+
+Las furgonetas tienen 36 kWh utilizables. La empresa quiere asignar una ruta de 110 km, con
+700 kg, 28 paradas y 112 minutos detenido. Hay dos intervalos posibles. El intervalo para la
+**media** dice dónde está el consumo promedio de todas las rutas con esas características. El
+intervalo de **predicción** dice dónde caerá el consumo de esta ruta concreta, y suma a la
+incertidumbre de la media la del error $\varepsilon_0$ de la ruta
+([teorema](teoria.qmd#thm-prediccion)).
+
+```{python}
+nueva = pd.DataFrame({"dist": [110], "carga": [700], "paradas": [28], "minutos": [112]})
+pred = m_ev.get_prediction(nueva).summary_frame(alpha=0.05)
+print(pred.round(2).to_string(index=False))
+
+# Probabilidad estimada de que la ruta consuma más de 36 kWh.
+ee_pred = np.sqrt(pred["mean_se"].iloc[0] ** 2 + m_ev.scale)
+p_agota = stats.t.sf((36 - pred["mean"].iloc[0]) / ee_pred, df=m_ev.df_resid)
+print(f"ee de predicción = {ee_pred:.2f} kWh   P(consumo > 36) = {p_agota:.3f}")
+```
+
+```{python}
+#| echo: false
+fila = pred.iloc[0]
+assert fila["mean_ci_upper"] < 36 < fila["obs_ci_upper"]
+```
+
+**Lectura.** El consumo promedio de rutas como esta está entre `{python} es(fila['mean_ci_lower'], 1)`
+y `{python} es(fila['mean_ci_upper'], 1)` kWh, por debajo de los 36 disponibles. Esa respuesta es
+la equivocada para asignar una ruta, porque la furgoneta recorre esta ruta y no el promedio. El
+intervalo de predicción va de `{python} es(fila['obs_ci_lower'], 1)` a
+`{python} es(fila['obs_ci_upper'], 1)` kWh y pasa de 36: la probabilidad estimada de agotar la
+batería es de `{python} es(p_agota, 0, pct=True)`. La ruta se asigna con una recarga intermedia
+o se parte en dos. Con más datos el intervalo para la media se angosta hacia un punto; el de
+predicción nunca baja de $\pm t \cdot s$, porque la variación de ruta a ruta no desaparece
+midiendo más rutas.
+
+## Muestras grandes, efectos pequeños y muchas pruebas
+
+### Significancia estadística y relevancia práctica
+
+El fabricante ofrece una actualización de firmware que, según él, mejora la gestión térmica de
+la batería. La empresa la instala en la mitad de la flota por sorteo y registra 40.000 rutas.
+
+```{python}
+rng = np.random.default_rng(3304)
+n_tel = 40000
+tele = pd.DataFrame({"dist": rng.uniform(20, 120, n_tel),
+                     "firmware": rng.binomial(1, 0.5, n_tel)})
+# Verdad: el firmware ahorra 0,05 kWh por ruta.
+tele["energia"] = 3 + 0.20 * tele["dist"] - 0.05 * tele["firmware"] + rng.normal(0, 1.5, n_tel)
+
+m_fw = smf.ols("energia ~ dist + firmware", data=tele).fit()
+print(m_fw.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b_fw = m_fw.params["firmware"]; ic_fw = m_fw.conf_int().loc["firmware"]
+media_e = tele["energia"].mean()
+assert m_fw.pvalues["firmware"] < 0.05 and ic_fw[1] < 0 and -ic_fw[0] / media_e < 0.005
+```
+
+**Lectura.** El firmware reduce el consumo en `{python} es(-b_fw, 3)` kWh por ruta, con un valor
+$p$ de `{python} es(m_fw.pvalues['firmware'], 4)`. La diferencia es estadísticamente distinguible
+de cero y es pequeña: en una ruta promedio de `{python} es(media_e, 1)` kWh representa
+`{python} es(-b_fw / media_e, 2, pct=True)`, y aun el extremo más favorable del intervalo
+(`{python} es(-ic_fw[0], 3)` kWh) queda por debajo del 0,5 %. Con 40.000 observaciones el error
+estándar es tan pequeño que casi cualquier diferencia distinta de cero produce un valor $p$
+pequeño. La decisión se toma con el intervalo leído en unidades: el firmware no justifica por su
+ahorro de energía detener la flota para instalarlo.
+
+La otra cara es la **potencia**, la probabilidad de rechazar $H_0$ cuando el efecto existe. La
+[teoría](teoria.qmd#sec-potencia) muestra que depende del efecto dividido por su error estándar,
+que se reduce como $1/\sqrt{n}$. La siguiente celda calcula la potencia de la prueba al 5 % para
+dos efectos, 0,05 kWh (el firmware) y 0,5 kWh, con $\sigma = 1{,}5$ y la mitad de las rutas en
+cada grupo.
+
+```{python}
+tamanos = np.array([60, 200, 1000, 5000, 20000, 40000])
+filas = []
+for n_i in tamanos:
+    gl_i = n_i - 3
+    t_c = stats.t.ppf(0.975, gl_i)
+    ee_i = 1.5 * 2 / np.sqrt(n_i)            # ee de una diferencia de medias con grupos iguales
+    fila_i = {"n": n_i}
+    for efecto in [0.05, 0.5]:
+        delta = efecto / ee_i                 # parámetro de no centralidad
+        fila_i[f"potencia {efecto} kWh"] = stats.nct.sf(t_c, gl_i, delta) + stats.nct.cdf(-t_c, gl_i, delta)
+    filas.append(fila_i)
+potencia = pd.DataFrame(filas)
+print(potencia.round(3).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+pot = potencia.set_index("n")
+```
+
+Con 60 rutas, un ahorro de 0,5 kWh se detecta con probabilidad
+`{python} es(pot.loc[60, 'potencia 0.5 kWh'], 2)` y el del firmware con
+`{python} es(pot.loc[60, 'potencia 0.05 kWh'], 2)`, casi lo mismo que el 5 % de falsas alarmas.
+Con 40.000 rutas el ahorro de 0,05 kWh se detecta con probabilidad
+`{python} es(pot.loc[40000, 'potencia 0.05 kWh'], 2)`. Un valor $p$ grande en una muestra
+pequeña no demuestra que el efecto sea cero, y uno pequeño en una muestra grande no demuestra
+que el efecto importe.
+
+### Doce señales a la vez
+
+Un analista de la misma empresa toma 80 rutas y prueba si alguna de doce señales del bus de
+datos del vehículo (presión de llantas, temperatura del inversor, posición del pedal y otras,
+estandarizadas) explica el consumo, después de la distancia. En el mecanismo solo dos señales
+tienen efecto, la 03 y la 08.
+
+```{python}
+rng = np.random.default_rng([3305, 42])
+n_can = 80
+senales = pd.DataFrame(rng.normal(0, 1, (n_can, 12)),
+                       columns=[f"s{j:02d}" for j in range(1, 13)])
+senales["dist"] = rng.uniform(20, 120, n_can)
+senales["energia"] = (3 + 0.20 * senales["dist"] + 0.5 * senales["s03"]
+                      + 0.4 * senales["s08"] + rng.normal(0, 1, n_can))
+
+formula = "energia ~ dist + " + " + ".join(f"s{j:02d}" for j in range(1, 13))
+m_can = smf.ols(formula, data=senales).fit()
+p_can = m_can.pvalues.drop(["Intercept", "dist"])
+
+# 1) Bonferroni: cada prueba al nivel 0,05/12.
+bonf = p_can < 0.05 / 12
+
+# 2) Holm: se ordenan los p de menor a mayor y se compara el k-ésimo con 0,05/(12 - k + 1),
+#    deteniéndose en el primero que no pasa.
+orden = p_can.sort_values()
+holm = pd.Series(False, index=p_can.index)
+for k, (nombre, p_k) in enumerate(orden.items(), start=1):
+    if p_k < 0.05 / (12 - k + 1):
+        holm[nombre] = True
+    else:
+        break
+
+tabla = pd.DataFrame({"p": p_can.round(4), "p < 0,05": p_can < 0.05,
+                      "Bonferroni": bonf, "Holm": holm})
+print(tabla.loc[orden.index[:5]])
+```
+
+```{python}
+#| echo: false
+crudo = set(p_can.index[p_can < 0.05]); s_bonf = set(p_can.index[bonf]); s_holm = set(p_can.index[holm])
+assert crudo == {"s03", "s06", "s08"} and s_bonf == {"s03"} and s_holm == {"s03", "s08"}
+```
+
+**Lectura.** Al 5 % sin corregir aparecen tres señales, la 03, la 06 y la 08; la 06 no tiene
+efecto en el mecanismo y es una falsa alarma. Bonferroni compara cada valor $p$ con
+0,05/12 = `{python} es(0.05 / 12, 5)` y solo conserva la 03: pierde la 08, cuyo valor $p$
+(`{python} es(p_can['s08'], 5)`) queda apenas por encima. Holm compara el menor valor $p$ con
+0,05/12, el segundo con 0,05/11 = `{python} es(0.05 / 11, 5)`, y así sucesivamente; conserva la
+03 y la 08 y descarta la 06. La empresa monitorea esas dos señales. Esta muestra se escogió
+entre doscientas porque exhibe los tres comportamientos a la vez; la simulación siguiente mide con qué
+frecuencia aparece al menos una falsa alarma entre las diez señales sin efecto.
+
+```{python}
+rng = np.random.default_rng(3306)
+falsas = {"sin corregir": 0, "Bonferroni": 0, "Holm": 0}
+nulas = [f"s{j:02d}" for j in range(1, 13) if j not in (3, 8)]
+X_base = senales.drop(columns="energia")
+repeticiones = 1000
+for r in range(repeticiones):
+    # 1) Un consumo nuevo con las mismas señales y la misma verdad.
+    y_r = (3 + 0.20 * X_base["dist"] + 0.5 * X_base["s03"] + 0.4 * X_base["s08"]
+           + rng.normal(0, 1, n_can))
+    p_r = sm.OLS(y_r, sm.add_constant(X_base)).fit().pvalues.drop(["const", "dist"])
+    # 2) Holm sobre los doce valores p.
+    holm_r = pd.Series(False, index=p_r.index)
+    for k, (nombre, p_k) in enumerate(p_r.sort_values().items(), start=1):
+        if p_k < 0.05 / (12 - k + 1):
+            holm_r[nombre] = True
+        else:
+            break
+    # 3) ¿Hubo al menos una señal sin efecto declarada significativa?
+    falsas["sin corregir"] += (p_r[nulas] < 0.05).any()
+    falsas["Bonferroni"] += (p_r[nulas] < 0.05 / 12).any()
+    falsas["Holm"] += holm_r[nulas].any()
+
+tasa = pd.Series(falsas) / repeticiones
+print(tasa.round(3))
+```
+
+```{python}
+#| echo: false
+assert 0.3 < tasa["sin corregir"] < 0.5 and tasa["Bonferroni"] < 0.05 and tasa["Holm"] < 0.05
+```
+
+Sin corregir, `{python} es(tasa['sin corregir'], 0, pct=True)` de las muestras tienen al menos
+una señal sin efecto declarada significativa, cerca del $1 - 0{,}95^{10}$ que daría la
+independencia entre pruebas. Bonferroni y Holm bajan esa tasa a
+`{python} es(tasa['Bonferroni'], 1, pct=True)` y `{python} es(tasa['Holm'], 1, pct=True)`,
+debajo del 5 %. Holm controla el mismo error que Bonferroni y nunca rechaza menos
+([teoría](teoria.qmd#thm-holm)), así que entre los dos se usa Holm.
+
+## Ejemplo 3: el clúster, con la varianza a la vista {#sec-cluster}
+
+Todas las fórmulas anteriores usan una sola $\sigma^2$ para todas las observaciones. En el
+clúster eso es difícil de creer: un trabajo de 2 GB y uno de 150 GB no tienen por qué variar
+igual alrededor de su tiempo esperado. La primera revisión es mirar los residuales contra el
+tamaño.
+
+```{python}
+#| fig-cap: "Residuales del modelo clásico contra el tamaño de la entrada. La dispersión crece con el tamaño del trabajo."
+fig, ax = plt.subplots(figsize=(6.5, 3.6))
+ax.scatter(trabajos["gb"], clasico.resid, s=12, alpha=0.6, color="#1f4e79")
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xlabel("Tamaño de la entrada (GB)")
+ax.set_ylabel("Residual (minutos)")
+plt.show()
+```
+
+La dispersión de los residuales crece con el tamaño: los errores son **heterocedásticos**
+(*heteroskedastic*). La [teoría formal](teoria.qmd#sec-heterocedasticidad) demuestra dos cosas.
+La primera, que $\hat\beta$ sigue siendo insesgado, porque el insesgamiento solo usa
+$\operatorname{E}[\varepsilon \mid \mathbf{X}] = 0$. La segunda, que su varianza ya no es
+$\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ sino
+
+$$
+\operatorname{Var}(\hat\beta \mid \mathbf{X}) =
+(\mathbf{X}'\mathbf{X})^{-1}\,\mathbf{X}'\boldsymbol{\Omega}\mathbf{X}\,(\mathbf{X}'\mathbf{X})^{-1},
+\qquad \boldsymbol{\Omega} = \operatorname{diag}(\sigma_1^2, \dots, \sigma_n^2).
+$$
+
+En una regresión simple, la fórmula clásica subestima esa varianza cuando las observaciones
+alejadas de $\bar x$ son las más ruidosas, que es lo que pasa aquí: los trabajos grandes son
+pocos, pesan mucho en la pendiente y son los más variables.
+
+### El estimador sándwich
+
+@white1980 propuso estimar la matriz del centro, $\mathbf{X}'\boldsymbol{\Omega}\mathbf{X} =
+\sum_i \sigma_i^2 x_i x_i'$, con los residuales al cuadrado, $\sum_i e_i^2 x_i x_i'$. El
+resultado se llama estimador **sándwich** o de errores estándar **robustos** a la
+heterocedasticidad, y tiene variantes que corrigen su sesgo en muestras pequeñas.
+
+| Variante | Peso de $e_i^2$ en el centro | En `statsmodels` |
+|---|---|---|
+| HC0 | $1$ | `cov_type="HC0"` |
+| HC1 | $n/(n - p)$ | `cov_type="HC1"` |
+| HC3 | $1/(1 - h_{ii})^2$, con $h_{ii}$ la diagonal de $\mathbf{P}$ | `cov_type="HC3"` |
+
+```{python}
+robusto = smf.ols("tiempo ~ gb", data=trabajos).fit(cov_type="HC1")
+print(robusto.summary(slim=True).tables[1])
+
+errores = pd.DataFrame({
+    "clásico": clasico.bse,
+    "HC0": clasico.HC0_se,
+    "HC1": clasico.HC1_se,
+    "HC3": clasico.HC3_se,
+})
+print(errores.round(4))
+```
+
+```{python}
+#| echo: false
+li_r, ls_r = robusto.conf_int().loc["gb"]
+razon_ee = robusto.bse["gb"] / clasico.bse["gb"]
+assert li_r < 0.30 < ls_r and np.isclose(robusto.params["gb"], clasico.params["gb"])
+```
+
+**Lectura.** El coeficiente no cambia, `{python} es(robusto.params['gb'], 3)` minutos por GB;
+cambia su error estándar, que con HC1 es `{python} es(razon_ee, 1)` veces el clásico. El
+intervalo robusto va de `{python} es(li_r, 3)` a `{python} es(ls_r, 3)` y contiene el 0,30 del
+contrato. Con estos datos el equipo no puede demostrar que el proveedor incumple, y el reclamo
+no se envía. Los intervalos robustos de `statsmodels` usan el cuantil de la normal, porque su
+justificación es asintótica ([teoría](teoria.qmd#thm-white)). Las funciones `t_test` y `f_test`
+de un modelo ajustado con `cov_type="HC1"` usan la matriz robusta sin que haya que pedirlo.
+
+### ¿Qué tan a menudo se equivoca cada intervalo?
+
+La muestra del clúster es una entre muchas. La siguiente celda repite 2.000 veces el mes de
+trabajos, con 200 y con 40 trabajos por muestra, y mide dos cosas para cada intervalo: con qué
+frecuencia contiene el 0,30 verdadero y con qué frecuencia su límite inferior queda por encima
+de 0,30, que es la falsa alarma del reclamo.
+
+```{python}
+rng = np.random.default_rng(3307)
+repeticiones = 2000
+resultados = []
+
+for n_i in [200, 40]:
+    cubre_i = {"clásico": 0, "HC0": 0, "HC1": 0, "HC3": 0}
+    alarma_i = {"clásico": 0, "HC0": 0, "HC1": 0, "HC3": 0}
+    pendientes = np.empty(repeticiones)
+    for r in range(repeticiones):
+        # 1) Un mes nuevo de trabajos con el mismo mecanismo.
+        gb_r = rng.gamma(shape=2, scale=15, size=n_i)
+        y_r = 5 + 0.30 * gb_r + rng.normal(0, 0.10 * gb_r)
+        ajuste = sm.OLS(y_r, sm.add_constant(gb_r)).fit()
+        b = ajuste.params[1]
+        pendientes[r] = b
+        # 2) Los cuatro errores estándar de la pendiente y su cuantil.
+        ees = {"clásico": ajuste.bse[1], "HC0": ajuste.HC0_se[1],
+               "HC1": ajuste.HC1_se[1], "HC3": ajuste.HC3_se[1]}
+        for nombre, ee in ees.items():
+            cuantil = stats.t.ppf(0.975, n_i - 2) if nombre == "clásico" else 1.96
+            cubre_i[nombre] += (b - cuantil * ee < 0.30 < b + cuantil * ee)
+            alarma_i[nombre] += (b - cuantil * ee > 0.30)
+    for nombre in cubre_i:
+        resultados.append({"n": n_i, "intervalo": nombre,
+                           "cobertura": cubre_i[nombre] / repeticiones,
+                           "falsa alarma": alarma_i[nombre] / repeticiones})
+    print(f"n = {n_i}: media de la pendiente estimada {pendientes.mean():.4f}")
+
+cobertura = pd.DataFrame(resultados).set_index(["n", "intervalo"])
+print(cobertura.round(3))
+```
+
+```{python}
+#| echo: false
+cob = cobertura
+assert cob.loc[(200, "clásico"), "cobertura"] < 0.80
+assert cob.loc[(200, "HC1"), "cobertura"] > 0.90
+assert cob.loc[(40, "HC3"), "cobertura"] > cob.loc[(40, "HC1"), "cobertura"]
+assert all(cob.loc[(40, k), "cobertura"] < 0.94 for k in ["HC0", "HC1", "HC3"])
+assert abs(cob.loc[(200, "clásico"), "cobertura"] - cob.loc[(200, "HC1"), "cobertura"]) > 0.1
+```
+
+```{python}
+#| fig-cap: "Cobertura de los intervalos del 95 % para el tiempo marginal en 2.000 muestras. La línea punteada es el 95 % nominal."
+fig, ax = plt.subplots(figsize=(6.5, 3.4))
+nombres = ["clásico", "HC0", "HC1", "HC3"]
+posiciones = np.arange(len(nombres))
+ax.bar(posiciones - 0.2, [cob.loc[(200, k), "cobertura"] for k in nombres], width=0.4,
+       color="#1f4e79", label="200 trabajos")
+ax.bar(posiciones + 0.2, [cob.loc[(40, k), "cobertura"] for k in nombres], width=0.4,
+       color="#9aa5b1", label="40 trabajos")
+ax.axhline(0.95, color="k", ls=":")
+ax.set_xticks(posiciones, nombres)
+ax.set_ylim(0.5, 1)
+ax.set_ylabel("Cobertura")
+ax.legend(frameon=False)
+plt.show()
+```
+
+**Lectura.** La pendiente estimada se centra en 0,30 con las dos muestras: la
+heterocedasticidad no sesga $\hat\beta$. Con 200 trabajos, el intervalo clásico del 95 %
+contiene el valor verdadero solo en `{python} es(cob.loc[(200, 'clásico'), 'cobertura'], 1, pct=True)`
+de las muestras, y en `{python} es(cob.loc[(200, 'clásico'), 'falsa alarma'], 1, pct=True)` produce
+la falsa alarma que llevó al reclamo, contra el 2,5 % que su nivel indica. El intervalo HC1
+cubre `{python} es(cob.loc[(200, 'HC1'), 'cobertura'], 1, pct=True)` y alarma en
+`{python} es(cob.loc[(200, 'HC1'), 'falsa alarma'], 1, pct=True)`, todavía algo por debajo del
+nivel nominal. Con 40 trabajos todos los robustos se quedan más cortos, porque los residuales al cuadrado subestiman $\sigma_i^2$ donde la
+palanca es alta; HC3 corrige esa subestimación y llega a
+`{python} es(cob.loc[(40, 'HC3'), 'cobertura'], 1, pct=True)`, contra
+`{python} es(cob.loc[(40, 'HC1'), 'cobertura'], 1, pct=True)` de HC1 [@mackinnon1985; @long2000].
+La recomendación práctica es reportar errores robustos siempre que la varianza constante no esté
+justificada, y preferir HC3 cuando la muestra es pequeña o hay observaciones con palanca alta.
+
+## Lo que la herramienta no resuelve
+
+- **El sesgo.** Un intervalo mide la variación de $\hat\beta$ entre muestras alrededor de su
+  esperanza. Si la esperanza no es el parámetro que interesa, porque falta una variable que
+  mueve a la vez el regresor y la respuesta, el intervalo se angosta alrededor de un valor
+  equivocado. La semana 6 trata ese problema.
+- **La forma funcional.** Los errores robustos corrigen la varianza de $\hat\beta$, no la
+  especificación. Si el tiempo crece de manera curva con el tamaño, el sándwich da un error
+  estándar correcto para una recta que no describe los datos. Las semanas 4 y 5 tratan la forma
+  y el diagnóstico.
+- **La dependencia entre observaciones.** El sándwich de esta semana supone errores
+  independientes. Si los trabajos de un mismo flujo de datos comparten errores, hace falta otra
+  matriz de covarianzas, que aparece en la semana 13.
+- **La normalidad en muestras pequeñas.** Las distribuciones $t$ y $F$ son exactas con errores
+  normales. Sin normalidad valen solo de manera aproximada y con muestras grandes; con cinco
+  camiones, la normalidad es un supuesto que pesa.
+- **La búsqueda.** Las correcciones por comparaciones múltiples valen para una familia de
+  pruebas fijada de antemano. Si el analista probó cincuenta especificaciones y reporta la de
+  menor valor $p$, ninguna corrección sobre la tabla final lo arregla.
+
+## Para quien decide
+
+El tiempo marginal que medimos en el clúster es compatible con el valor del contrato, así que
+no tenemos evidencia para reclamarle al proveedor. El primer cálculo decía lo contrario porque
+suponía que todos los trabajos varían igual, cuando los trabajos grandes varían mucho más. Con
+ese supuesto, un intervalo que se anuncia del 95 % acierta en
+`{python} es(cob.loc[(200, 'clásico'), 'cobertura'], 0, pct=True)` de los casos y produce una falsa
+alarma en `{python} es(cob.loc[(200, 'clásico'), 'falsa alarma'], 0, pct=True)`. Desde ahora
+cualquier cifra con su margen de error debe calcularse con errores robustos, que no dependen de
+ese supuesto. Que un efecto sea «estadísticamente significativo» no dice si es grande, y para
+decidir hay que leer el intervalo en minutos, kilovatios hora o pesos.
+
+## Preguntas para llevar a clase
+
+1. En el ejemplo de los cinco camiones, ¿qué le pasa al intervalo para la pendiente si se miden
+   los mismos cinco números de estibas dos veces cada uno? ¿Y al intervalo de predicción para un
+   camión de 12 estibas?
+2. En las furgonetas, ¿por qué el error estándar de $\hat\beta_{\text{paradas}} +
+   4\hat\beta_{\text{minutos}}$ es mucho menor que el de cada coeficiente? ¿Qué signo tiene la
+   covarianza entre los dos, y por qué?
+3. Dé un ejemplo de ingeniería en que la varianza del error crezca con un regresor, y diga si el
+   intervalo clásico para su coeficiente quedaría demasiado angosto o demasiado ancho.
+
+## Referencias
+
+::: {#refs}
+:::

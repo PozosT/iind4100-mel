@@ -1,0 +1,50 @@
+---
+title: "S13 · Datos de panel y efectos fijos"
+subtitle: "Pregunta de la semana: decidir"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Un operador de transporte compara sus buses y encuentra que los que reciben más mantenimiento
+preventivo pasan más horas varados en ruta. La cifra es real y su lectura es falsa: el taller le
+da más preventivo a los buses más desgastados, y el desgaste no aparece en ninguna columna de la
+base. Cuando los datos siguen a las mismas unidades durante varios periodos, cada unidad se
+puede comparar consigo misma, y todo lo que la distingue de las demás y no cambia en el tiempo
+sale de la comparación aunque nadie lo haya medido. Esta semana construye esa comparación, el
+estimador de **efectos fijos**, muestra por qué la regresión que apila todas las filas mezcla
+dos comparaciones distintas, y marca con simulaciones de verdad conocida lo que los efectos fijos
+no corrigen.
+
+## Al terminar la semana
+
+- Describir la estructura de un panel (unidad, periodo, balanceado o no) y descomponer la
+  variación de una variable en la parte dentro de las unidades y la parte entre unidades.
+- Escribir el modelo con efecto inobservado y explicar por qué la regresión agrupada está
+  sesgada cuando el efecto propio se relaciona con el regresor.
+- Calcular a mano el estimador dentro, el entre y el agrupado en un panel pequeño, y verificar
+  que el agrupado es su promedio ponderado.
+- Estimar efectos fijos de una y dos vías con `statsmodels`, por indicadoras y por centrado, y
+  demostrar con FWL que las dos maneras dan el mismo coeficiente.
+- Reconocer lo que el modelo no identifica (lo constante en el tiempo) y los supuestos cuya falla
+  deja sesgo: la retroalimentación y los confusores que cambian en el tiempo.
+- Calcular errores estándar agrupados por unidad, explicar con el factor de Moulton por qué el
+  clásico se queda corto, y leer una simulación de cobertura.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Tres buses a mano, la flota completa y la temporada de lluvias, con código y simulaciones |
+| [Teoría formal](teoria.qmd) | La descomposición dentro y entre, la regresión agrupada como promedio, efectos fijos, primeras diferencias, dos vías, identificación, exogeneidad estricta y errores agrupados, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas de panel y supuestos, con respuesta |
+
+## Lecturas de referencia
+
+- @wooldridge2019, capítulos 13 y 14.
+- @cunningham2021, capítulo 8.
+- @angrist2009, capítulo 5 y sección 8.2.
+- @wooldridge2010, capítulo 10, para quien quiera las demostraciones asintóticas.
+
+::: {#refs}
+:::

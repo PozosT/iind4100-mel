@@ -1,0 +1,843 @@
+---
+title: "N5. Descomposiciones de matrices"
+subtitle: "Nivelación"
+jupyter: python3
+number-sections: true
+bibliography: [../referencias.bib, refs-n4-n6.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
+
+El estimador de mínimos cuadrados resuelve las ecuaciones normales
+$\mathbf{X}'\mathbf{X}\hat\beta = \mathbf{X}'\mathbf{y}$, y su covarianza es
+$\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$. Qué tan bien determinados quedan los coeficientes depende
+de la geometría de las columnas de $\mathbf{X}$, y esa geometría se lee al descomponer la
+matriz en piezas simples: rotaciones, estiramientos y matrices triangulares. Este módulo
+presenta cuatro descomposiciones (la espectral, la de valores singulares, la QR y la de
+Cholesky) y las usa para entender la **multicolinealidad**: por qué dos regresores casi
+proporcionales producen coeficientes inestables aunque el modelo prediga bien. Usa el
+espacio columna, la ortogonalidad, las proyecciones y las matrices definidas positivas del
+módulo N3. Las referencias son @strang2016, capítulos 6 y 7, para la teoría, y
+@golub2013, capítulos 2, 5 y 8, para el cálculo.
+
+## Valores y vectores propios
+
+::: {#def-valor-propio}
+## Valor y vector propio
+Sea $\mathbf{A}$ una matriz cuadrada $k \times k$. Un número $\lambda$ es un **valor propio**
+de $\mathbf{A}$ si existe un vector $\mathbf{v} \ne \mathbf{0}$ con $\mathbf{A}\mathbf{v} = \lambda\mathbf{v}$;
+el vector $\mathbf{v}$ es un **vector propio** asociado a $\lambda$. Los valores propios son
+las raíces del polinomio característico $\det(\mathbf{A} - \lambda\mathbf{I})$.
+:::
+
+Un vector propio es una dirección que la matriz no gira: solo la estira o la encoge, por el
+factor $\lambda$. Con $\mathbf{A} = \begin{pmatrix} 3 & 1 \\ 1 & 3 \end{pmatrix}$, el polinomio es
+$(3 - \lambda)^2 - 1$, con raíces 4 y 2, y vectores propios en las direcciones $(1, 1)'$ y
+$(1, -1)'$. La matriz transforma la circunferencia unitaria en una elipse cuyos ejes apuntan
+en esas dos direcciones y miden 4 y 2.
+
+```{python}
+#| fig-cap: "La matriz A transforma la circunferencia unitaria (gris) en una elipse (azul). Los vectores propios v₁ y v₂ conservan su dirección y se estiran por sus valores propios."
+A = np.array([[3.0, 1.0], [1.0, 3.0]])
+
+# 1) Valores y vectores propios de una matriz simétrica (eigh los ordena de menor a mayor).
+valores, vectores = np.linalg.eigh(A)
+print("Valores propios:", valores)
+print("Vectores propios (columnas):\n", vectores.round(4))
+
+# 2) Imagen de la circunferencia unitaria.
+angulos = np.linspace(0, 2 * np.pi, 300)
+circulo = np.vstack([np.cos(angulos), np.sin(angulos)])
+elipse = A @ circulo
+
+fig, ax = plt.subplots(figsize=(4.6, 4.6))
+ax.plot(circulo[0], circulo[1], color="0.6")
+ax.plot(elipse[0], elipse[1], color="#1f4e79")
+for j in range(2):
+    v = vectores[:, j]
+    ax.annotate("", xy=valores[j] * v, xytext=(0, 0), arrowprops=dict(arrowstyle="->", color="#1f4e79"))
+    ax.annotate("", xy=v, xytext=(0, 0), arrowprops=dict(arrowstyle="->", color="0.4"))
+    ax.text(*(valores[j] * v * 1.08), f"$\\lambda_{2 - j}\\,v_{2 - j}$", ha="center")
+ax.set_aspect("equal")
+ax.set_xlabel("primera coordenada")
+ax.set_ylabel("segunda coordenada")
+plt.show()
+```
+
+## El teorema espectral
+
+Las matrices que aparecen en el curso, $\mathbf{X}'\mathbf{X}$, una matriz de covarianzas o
+la matriz de proyección $\mathbf{P}$, son simétricas. Para ellas, los valores y los vectores
+propios tienen una estructura completa.
+
+::: {#thm-espectral}
+## Teorema espectral para matrices simétricas
+Si $\mathbf{A}$ es una matriz real y simétrica de $k \times k$, existen una matriz ortogonal
+$\mathbf{Q}$ ($\mathbf{Q}'\mathbf{Q} = \mathbf{Q}\mathbf{Q}' = \mathbf{I}$) y una matriz diagonal real
+$\boldsymbol{\Lambda} = \operatorname{diag}(\lambda_1, \dots, \lambda_k)$ tales que
+
+$$
+\mathbf{A} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}' = \sum_{j=1}^k \lambda_j\,\mathbf{q}_j\mathbf{q}_j'.
+$$
+
+Las columnas $\mathbf{q}_j$ de $\mathbf{Q}$ son vectores propios ortonormales y los $\lambda_j$
+son los valores propios correspondientes.
+:::
+
+El teorema se enuncia sin demostración y la demostración no se evalúa; @strang2016,
+sección 6.4, la presenta completa. En palabras, toda matriz simétrica actúa como una rotación
+a una base ortonormal de vectores propios, un estiramiento distinto a lo largo de cada eje y
+la rotación de vuelta. Las consecuencias que siguen sí se demuestran, porque se usan en el
+resto del curso.
+
+::: {#prp-consecuencias-espectral}
+## Consecuencias del teorema espectral
+Sea $\mathbf{A} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'$ simétrica, con valores propios
+$\lambda_1 \ge \dots \ge \lambda_k$.
+
+1. $\mathbf{A}$ es semidefinida positiva si y solo si todos sus valores propios son no
+   negativos, y definida positiva si y solo si todos son positivos.
+2. $\operatorname{tr}(\mathbf{A}) = \sum_j \lambda_j$ y $\det(\mathbf{A}) = \prod_j \lambda_j$.
+3. Si ningún $\lambda_j$ es cero,
+   $\mathbf{A}^{-1} = \mathbf{Q}\boldsymbol{\Lambda}^{-1}\mathbf{Q}' = \sum_j \lambda_j^{-1}\mathbf{q}_j\mathbf{q}_j'$.
+4. Para todo vector unitario $\mathbf{x}$,
+   $\lambda_k \le \mathbf{x}'\mathbf{A}\mathbf{x} \le \lambda_1$, con igualdad en los extremos para
+   $\mathbf{x} = \mathbf{q}_k$ y $\mathbf{x} = \mathbf{q}_1$.
+:::
+
+::: {.proof}
+Para un vector $\mathbf{x}$, sea $\mathbf{z} = \mathbf{Q}'\mathbf{x}$; como $\mathbf{Q}$ es
+ortogonal, $\|\mathbf{z}\| = \|\mathbf{x}\|$ y $\mathbf{z}$ recorre todos los vectores cuando
+$\mathbf{x}$ los recorre. Además,
+
+$$
+\mathbf{x}'\mathbf{A}\mathbf{x} = \mathbf{x}'\mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'\mathbf{x} = \mathbf{z}'\boldsymbol{\Lambda}\mathbf{z} = \sum_j \lambda_j z_j^2 .
+$$
+
+(1) Si todos los $\lambda_j \ge 0$, la suma es no negativa. Si algún $\lambda_j < 0$, con
+$\mathbf{x} = \mathbf{q}_j$ se obtiene $\mathbf{x}'\mathbf{A}\mathbf{x} = \lambda_j < 0$. El caso
+definido positivo es igual con desigualdades estrictas para $\mathbf{x} \ne \mathbf{0}$.
+(2) Por la propiedad cíclica de la traza,
+$\operatorname{tr}(\mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}') = \operatorname{tr}(\boldsymbol{\Lambda}\mathbf{Q}'\mathbf{Q}) = \operatorname{tr}(\boldsymbol{\Lambda})$,
+y $\det(\mathbf{A}) = \det(\mathbf{Q})\det(\boldsymbol{\Lambda})\det(\mathbf{Q}') = \det(\boldsymbol{\Lambda})$
+porque $\det(\mathbf{Q})\det(\mathbf{Q}') = \det(\mathbf{Q}\mathbf{Q}') = 1$.
+(3) $\mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'\,\mathbf{Q}\boldsymbol{\Lambda}^{-1}\mathbf{Q}' = \mathbf{Q}\boldsymbol{\Lambda}\boldsymbol{\Lambda}^{-1}\mathbf{Q}' = \mathbf{I}$.
+(4) Si $\|\mathbf{x}\| = 1$, entonces $\sum_j z_j^2 = 1$ y $\sum_j \lambda_j z_j^2$ es un promedio
+ponderado de los $\lambda_j$, que está entre el menor y el mayor; con $\mathbf{x} = \mathbf{q}_1$,
+$\mathbf{z}$ es el primer vector canónico y el promedio vale $\lambda_1$.
+:::
+
+La parte 3 es la que importa para la regresión: los valores propios grandes de
+$\mathbf{A}$ se vuelven pequeños en $\mathbf{A}^{-1}$ y los pequeños se vuelven grandes. Como
+$\operatorname{Var}(\hat\beta) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$, una dirección en la que
+$\mathbf{X}'\mathbf{X}$ tiene un valor propio pequeño es una dirección de varianza grande. La
+parte 4 se llama cociente de Rayleigh y reaparece en los componentes principales.
+
+```{python}
+# Comprobación numérica con la matriz A de la sección anterior.
+Q, Lam = vectores, np.diag(valores)
+print("Q Λ Q' =\n", (Q @ Lam @ Q.T).round(10))
+print("traza:", np.trace(A), " suma de valores propios:", valores.sum())
+print("determinante:", round(np.linalg.det(A), 10), " producto:", valores.prod())
+print("A⁻¹ por la descomposición:\n", (Q @ np.diag(1 / valores) @ Q.T).round(4))
+```
+
+## Descomposición en valores singulares
+
+El teorema espectral pide una matriz cuadrada y simétrica. La matriz de diseño
+$\mathbf{X}$, de $n \times p$, no lo es, pero $\mathbf{X}'\mathbf{X}$ sí, y de ahí sale una
+descomposición de $\mathbf{X}$ misma.
+
+::: {#thm-svd}
+## Descomposición en valores singulares
+Sea $\mathbf{X}$ una matriz $n \times p$ de rango $p \le n$. Existen una matriz
+$\mathbf{U}$ de $n \times p$ con columnas ortonormales, una matriz ortogonal $\mathbf{V}$ de
+$p \times p$ y una matriz diagonal $\mathbf{D} = \operatorname{diag}(d_1, \dots, d_p)$ con
+$d_1 \ge \dots \ge d_p > 0$ tales que
+
+$$
+\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}' = \sum_{j=1}^p d_j\,\mathbf{u}_j\mathbf{v}_j' .
+$$
+
+Los $d_j$ son los **valores singulares** de $\mathbf{X}$, y los $\mathbf{v}_j$ y $\mathbf{u}_j$
+son sus vectores singulares derechos e izquierdos.
+:::
+
+::: {.proof}
+$\mathbf{X}'\mathbf{X}$ es simétrica, y es definida positiva porque
+$\mathbf{b}'\mathbf{X}'\mathbf{X}\mathbf{b} = \|\mathbf{X}\mathbf{b}\|^2 > 0$ para $\mathbf{b} \ne \mathbf{0}$
+cuando $\mathbf{X}$ tiene rango $p$. Por el @thm-espectral y la @prp-consecuencias-espectral,
+$\mathbf{X}'\mathbf{X} = \mathbf{V}\boldsymbol{\Lambda}\mathbf{V}'$ con $\mathbf{V}$ ortogonal y
+$\lambda_1 \ge \dots \ge \lambda_p > 0$. Se definen $d_j = \sqrt{\lambda_j}$ y
+$\mathbf{u}_j = \mathbf{X}\mathbf{v}_j / d_j$. Estos vectores son ortonormales:
+
+$$
+\mathbf{u}_i'\mathbf{u}_j = \frac{\mathbf{v}_i'\mathbf{X}'\mathbf{X}\mathbf{v}_j}{d_i d_j} = \frac{\lambda_j\,\mathbf{v}_i'\mathbf{v}_j}{d_i d_j},
+$$
+
+que vale 1 si $i = j$ y 0 si no. Por construcción $\mathbf{X}\mathbf{V} = \mathbf{U}\mathbf{D}$, y al
+multiplicar a la derecha por $\mathbf{V}'$ se obtiene $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$.
+:::
+
+La demostración muestra la relación que se usa siempre: los valores propios de
+$\mathbf{X}'\mathbf{X}$ son los cuadrados de los valores singulares de $\mathbf{X}$, y sus
+vectores propios son los vectores singulares derechos. La geometría es la de la sección
+anterior: $\mathbf{X}$ lleva la esfera unitaria de $\mathbb{R}^p$ (el espacio de los
+coeficientes) a un elipsoide dentro del espacio columna, con semiejes $d_j\mathbf{u}_j$.
+Un valor singular pequeño significa que existe una dirección $\mathbf{v}_p$ de coeficientes
+que casi no cambia las predicciones: $\|\mathbf{X}\mathbf{v}_p\| = d_p$.
+
+::: {#prp-svd-mco}
+## Mínimos cuadrados con la descomposición en valores singulares
+Si $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ tiene rango $p$, entonces
+
+$$
+\hat\beta = \mathbf{V}\mathbf{D}^{-1}\mathbf{U}'\mathbf{y} = \sum_{j=1}^p \frac{\mathbf{u}_j'\mathbf{y}}{d_j}\,\mathbf{v}_j,
+\qquad
+\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}' = \mathbf{U}\mathbf{U}' .
+$$
+:::
+
+::: {.proof}
+$\mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}\mathbf{U}'\mathbf{U}\mathbf{D}\mathbf{V}' = \mathbf{V}\mathbf{D}^2\mathbf{V}'$, cuya
+inversa es $\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$ por la @prp-consecuencias-espectral. Entonces
+$\hat\beta = \mathbf{V}\mathbf{D}^{-2}\mathbf{V}'\mathbf{V}\mathbf{D}\mathbf{U}'\mathbf{y} = \mathbf{V}\mathbf{D}^{-1}\mathbf{U}'\mathbf{y}$, y
+$\mathbf{P} = \mathbf{U}\mathbf{D}\mathbf{V}'\,\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'\,\mathbf{V}\mathbf{D}\mathbf{U}' = \mathbf{U}\mathbf{U}'$.
+:::
+
+La fórmula de $\hat\beta$ divide por $d_j$: el ruido de $\mathbf{y}$ en la dirección
+$\mathbf{u}_j$ se amplifica por $1/d_j$ en la dirección $\mathbf{v}_j$ de los coeficientes. La
+fórmula de $\mathbf{P}$, en cambio, no contiene a los $d_j$: las predicciones no dependen de
+qué tan pequeños sean.
+
+## Número de condición
+
+::: {#def-numero-condicion}
+## Número de condición
+El **número de condición** de una matriz $\mathbf{X}$ de rango completo es el cociente entre
+su mayor y su menor valor singular, $\kappa(\mathbf{X}) = d_1/d_p$. Para una matriz simétrica
+definida positiva, como $\mathbf{X}'\mathbf{X}$, es el cociente entre su mayor y su menor valor
+propio, de modo que $\kappa(\mathbf{X}'\mathbf{X}) = \kappa(\mathbf{X})^2$.
+:::
+
+El número de condición mide cuánto puede amplificar un sistema lineal un error relativo en
+sus datos.
+
+::: {#prp-cota-perturbacion}
+## Sensibilidad de un sistema lineal
+Sea $\mathbf{A}$ simétrica y definida positiva, con $\mathbf{A}\mathbf{b} = \mathbf{c}$ y
+$\mathbf{A}(\mathbf{b} + \delta\mathbf{b}) = \mathbf{c} + \delta\mathbf{c}$, con $\mathbf{c} \ne \mathbf{0}$.
+Entonces
+
+$$
+\frac{\|\delta\mathbf{b}\|}{\|\mathbf{b}\|} \le \kappa(\mathbf{A})\,\frac{\|\delta\mathbf{c}\|}{\|\mathbf{c}\|}.
+$$
+:::
+
+::: {.proof}
+Por el @thm-espectral, para todo vector $\mathbf{x}$,
+$\|\mathbf{A}\mathbf{x}\|^2 = \mathbf{x}'\mathbf{Q}\boldsymbol{\Lambda}^2\mathbf{Q}'\mathbf{x} = \sum_j \lambda_j^2 z_j^2$
+con $\mathbf{z} = \mathbf{Q}'\mathbf{x}$, de modo que
+$\lambda_k\|\mathbf{x}\| \le \|\mathbf{A}\mathbf{x}\| \le \lambda_1\|\mathbf{x}\|$. Restando las
+dos ecuaciones, $\mathbf{A}\,\delta\mathbf{b} = \delta\mathbf{c}$, así que
+$\lambda_k\|\delta\mathbf{b}\| \le \|\delta\mathbf{c}\|$. Además
+$\|\mathbf{c}\| = \|\mathbf{A}\mathbf{b}\| \le \lambda_1\|\mathbf{b}\|$. Al dividir la primera
+desigualdad por la segunda,
+$\|\delta\mathbf{b}\|/\|\mathbf{b}\| \le (\lambda_1/\lambda_k)\,\|\delta\mathbf{c}\|/\|\mathbf{c}\|$.
+:::
+
+Aplicada a las ecuaciones normales, con $\mathbf{A} = \mathbf{X}'\mathbf{X}$ y
+$\mathbf{c} = \mathbf{X}'\mathbf{y}$, la proposición dice que un cambio pequeño en los datos
+puede mover los coeficientes $\kappa(\mathbf{X}'\mathbf{X})$ veces más, en términos relativos.
+Con dos regresores estandarizados con correlación $r$, la matriz
+$\mathbf{X}'\mathbf{X}/n$ es $\begin{pmatrix} 1 & r \\ r & 1 \end{pmatrix}$, con valores propios
+$1 + r$ y $1 - r$, y el número de condición crece sin cota cuando $r$ se acerca a 1.
+
+```{python}
+correlaciones = [0.0, 0.5, 0.8, 0.9, 0.95, 0.99, 0.999]
+filas = []
+for r in correlaciones:
+    R = np.array([[1, r], [r, 1]])
+    lam = np.linalg.eigvalsh(R)                     # de menor a mayor
+    filas.append({"r": r, "λ mayor": lam[1], "λ menor": lam[0],
+                  "κ(X'X)": lam[1] / lam[0], "κ(X)": np.sqrt(lam[1] / lam[0])})
+condicion = pd.DataFrame(filas).set_index("r")
+print(condicion.round(2))
+```
+
+**Lectura.** Una correlación de 0,95 entre dos regresores, que en datos de planta es común,
+ya da $\kappa(\mathbf{X}'\mathbf{X}) =$ `{python} es(condicion.loc[0.95, "κ(X'X)"], 0)`: un error
+relativo del 1 % en $\mathbf{X}'\mathbf{y}$ puede convertirse en uno de hasta
+`{python} es(condicion.loc[0.95, "κ(X'X)"], 0)` % en los coeficientes. @belsley1980 sugieren
+tratar con cuidado los problemas con $\kappa(\mathbf{X})$ por encima de 30, calculado con
+columnas escaladas a longitud uno.
+
+El ejemplo más pequeño posible lo hace visible. Se busca escribir el punto $(3, 2)$ como
+combinación de dos flechas: con flechas perpendiculares los coeficientes son estables; con
+flechas casi paralelas, un cambio de 0,1 en el destino mueve los coeficientes en varias
+unidades.
+
+```{python}
+destinos = {"original": np.array([3.0, 2.0]), "perturbado": np.array([3.0, 2.1])}
+flechas = {"perpendiculares": np.array([[1.0, 0.0], [0.0, 1.0]]),
+           "casi paralelas": np.array([[1.0, 1.0], [0.0, 0.05]])}   # columnas a y b
+
+for nombre, F in flechas.items():
+    print(f"Flechas {nombre} (κ = {np.linalg.cond(F):.1f})")
+    for etiqueta, d in destinos.items():
+        coef = np.linalg.solve(F, d)
+        print(f"   destino {etiqueta:10s} -> coeficientes {coef.round(2)}")
+```
+
+## Multicolinealidad: valores singulares pequeños y varianza
+
+Un sistema de enfriamiento por agua registra cada hora la temperatura del agua a la entrada
+y a la salida del intercambiador de calor, en °C, y el consumo eléctrico del enfriador, en
+kW. Las dos temperaturas se mueven casi juntas: la de salida es la de entrada menos unos
+6 °C, con poca variación. Se simulan 60 horas con un mecanismo conocido,
+$\text{consumo} = 40 + 2{,}0\,T_{\text{ent}} + 1{,}5\,T_{\text{sal}} + \varepsilon$ con
+$\varepsilon \sim N(0, 2^2)$, y se trabaja con las temperaturas centradas en su media.
+
+```{python}
+rng = np.random.default_rng(53)
+n = 60
+
+# 1) Mecanismo: la salida sigue a la entrada con poca variación propia.
+t_ent = rng.normal(30, 2, n)
+t_sal = t_ent - 6 + rng.normal(0, 0.3, n)
+sigma = 2.0
+beta_verdadero = np.array([2.0, 1.5])
+consumo = 40 + beta_verdadero[0] * t_ent + beta_verdadero[1] * t_sal + rng.normal(0, sigma, n)
+
+# 2) Regresores centrados y su descomposición en valores singulares.
+Xc = np.column_stack([t_ent - t_ent.mean(), t_sal - t_sal.mean()])
+U, d, Vt = np.linalg.svd(Xc, full_matrices=False)
+V = Vt.T
+
+print(f"Correlación entre las temperaturas: {np.corrcoef(t_ent, t_sal)[0, 1]:.4f}")
+print("Valores singulares:", d.round(3), f"  κ(X) = {d[0] / d[1]:.1f}")
+print("Vectores singulares derechos (columnas):\n", V.round(3))
+```
+
+Al centrar los regresores, la columna de unos de la constante queda ortogonal a ellos
+($\mathbf{1}'\mathbf{X}_c = \mathbf{0}$), así que $\mathbf{X}'\mathbf{X}$ es diagonal por bloques
+y la covarianza de las dos pendientes es $\sigma^2(\mathbf{X}_c'\mathbf{X}_c)^{-1}$. El primer
+vector singular apunta en la dirección $(1, 1)/\sqrt{2}$, la de subir las dos temperaturas a
+la vez, y el segundo en la dirección $(1, -1)/\sqrt{2}$, la de subir una y bajar la otra (los
+signos de un vector singular son arbitrarios). El resultado que conecta las dos cosas es el
+siguiente.
+
+::: {#thm-varianza-direcciones}
+## La varianza de los coeficientes por direcciones
+Sea $\operatorname{Var}(\hat\beta) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ con
+$\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$. Entonces, para cada $j$,
+
+$$
+\operatorname{Var}(\mathbf{v}_j'\hat\beta) = \frac{\sigma^2}{d_j^2},
+\qquad\text{y}\qquad
+\operatorname{Var}(\hat\beta_k) = \sigma^2\sum_{j=1}^p \frac{v_{kj}^2}{d_j^2},
+$$
+
+donde $v_{kj}$ es la componente $k$ del vector $\mathbf{v}_j$.
+:::
+
+::: {.proof}
+Por la @prp-svd-mco, $(\mathbf{X}'\mathbf{X})^{-1} = \mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$. Por la
+fórmula de la varianza de una combinación lineal (módulo N4),
+$\operatorname{Var}(\mathbf{v}_j'\hat\beta) = \sigma^2\mathbf{v}_j'\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'\mathbf{v}_j$,
+y $\mathbf{V}'\mathbf{v}_j$ es el vector canónico $j$, así que el resultado es $\sigma^2/d_j^2$.
+La segunda fórmula es la entrada $(k, k)$ de $\sigma^2\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$.
+:::
+
+En palabras, la varianza de cada coeficiente es una suma de contribuciones, una por
+dirección singular, y cada una pesa $1/d_j^2$. Basta un valor singular pequeño para que
+todos los coeficientes con componente en esa dirección tengan varianza grande. Las
+proporciones $\sigma^2 v_{kj}^2 / d_j^2$ divididas por $\operatorname{Var}(\hat\beta_k)$ son
+la descomposición de la varianza que proponen @belsley1980 para localizar qué coeficientes
+afecta cada dirección.
+
+Para verlo, se repite el experimento 5.000 veces con las mismas temperaturas y ruido nuevo.
+
+```{python}
+#| fig-cap: "Pendientes estimadas de la temperatura de entrada y de salida en 5.000 repeticiones con las mismas temperaturas. La nube se alarga en la dirección del segundo vector singular. La cruz marca los valores verdaderos."
+rng = np.random.default_rng(54)
+reps = 5000
+
+# 1) Ruido nuevo en cada repetición; mismas temperaturas.
+media_consumo = 40 + Xc @ beta_verdadero                    # parte sistemática (centrada)
+Y = media_consumo + rng.normal(0, sigma, size=(reps, n))
+B = np.linalg.inv(Xc.T @ Xc) @ Xc.T                         # pendientes: B y (la constante va aparte)
+pendientes = Y @ B.T
+
+# 2) Desviación de cada combinación: simulada contra la teoría sigma / d_j.
+simulada = pd.Series({
+    "pendiente de entrada": pendientes[:, 0].std(),
+    "pendiente de salida": pendientes[:, 1].std(),
+    "dirección v1": (pendientes @ V[:, 0]).std(),
+    "dirección v2": (pendientes @ V[:, 1]).std(),
+})
+teorica = pd.Series({
+    "pendiente de entrada": sigma * np.sqrt(np.sum(V[0, :] ** 2 / d ** 2)),
+    "pendiente de salida": sigma * np.sqrt(np.sum(V[1, :] ** 2 / d ** 2)),
+    "dirección v1": sigma / d[0],
+    "dirección v2": sigma / d[1],
+})
+print(pd.DataFrame({"simulada": simulada, "teórica": teorica}).round(4))
+
+fig, ax = plt.subplots(figsize=(5.2, 4.2))
+ax.scatter(pendientes[:, 0], pendientes[:, 1], s=3, color="0.6", alpha=0.4)
+ax.plot(*beta_verdadero, marker="+", color="#1f4e79", markersize=14, mew=2)
+ax.set_xlabel("pendiente de la temperatura de entrada (kW/°C)")
+ax.set_ylabel("pendiente de la temperatura de salida (kW/°C)")
+ax.set_aspect("equal")
+plt.show()
+
+suma_pend = pendientes.sum(axis=1)
+print(f"Desviación de la suma de las dos pendientes: {suma_pend.std():.4f}")
+```
+
+```{python}
+#| echo: false
+cociente_dir = d[0] / d[1]
+assert abs(simulada["dirección v2"] / teorica["dirección v2"] - 1) < 0.05
+assert simulada["dirección v2"] > 10 * simulada["dirección v1"]
+assert np.corrcoef(pendientes[:, 0], pendientes[:, 1])[0, 1] < -0.9
+```
+
+**Lectura.** Cada pendiente por separado tiene una desviación estándar cercana a
+`{python} es(teorica["pendiente de entrada"], 2)` kW/°C, frente a un valor verdadero de
+`{python} es(beta_verdadero[0], 0)` kW/°C para la entrada: en una muestra cualquiera, la
+pendiente de la entrada sale, con probabilidad cercana al 95 %, en cualquier punto entre
+`{python} es(beta_verdadero[0] - 2 * teorica["pendiente de entrada"], 1)` y
+`{python} es(beta_verdadero[0] + 2 * teorica["pendiente de entrada"], 1)`, y la de la salida
+compensa en sentido contrario. La combinación en la dirección $\mathbf{v}_1$, en cambio, se
+estima con desviación `{python} es(teorica["dirección v1"], 3)`, unas
+`{python} es(cociente_dir, 0)` veces menor, que es $\kappa(\mathbf{X}) = d_1/d_2$. Los datos
+dicen con precisión cuánto sube el consumo cuando las dos temperaturas suben juntas, porque
+así se mueven en la operación; dicen muy poco sobre qué pasa si una sube y la otra no,
+porque eso casi nunca ocurrió. La predicción no sufre: depende de $\mathbf{U}\mathbf{U}'$ y no
+de $d_2$.
+
+La inflación de cada coeficiente también se puede medir contra un mundo de referencia en el
+que el regresor no estuviera correlacionado con los demás. En ese mundo, la varianza de la
+pendiente $k$ sería $\sigma^2/\sum_i x_{ik}^2$ (con $x_{ik}$ centrado). El cociente entre la
+varianza real y esa referencia es el número que la semana 5 llama **factor de inflación de
+la varianza** (VIF) y relaciona con el $R^2$ de una regresión auxiliar.
+
+```{python}
+var_real = sigma ** 2 * np.diag(np.linalg.inv(Xc.T @ Xc))
+var_referencia = sigma ** 2 / np.sum(Xc ** 2, axis=0)
+print("Cociente de varianzas (entrada, salida):", (var_real / var_referencia).round(1))
+```
+
+**Lectura.** La varianza de cada pendiente es unas
+`{python} es((var_real / var_referencia)[0], 0)` veces la que tendría sin la correlación entre
+las temperaturas. Con la misma variación de los datos, haría falta esa cantidad de veces más
+horas para alcanzar la misma precisión.
+
+Un remedio cambia la matriz que se invierte. Si en lugar de $\mathbf{X}'\mathbf{X}$ se invierte
+$\mathbf{X}'\mathbf{X} + \lambda\mathbf{I}$ con $\lambda > 0$, los valores propios pasan de
+$d_j^2$ a $d_j^2 + \lambda$, y el menor deja de estar cerca de cero. Es la regresión ridge
+[@hoerl1970], que acepta un sesgo a cambio de menos varianza y se estudia en la semana 9; el
+módulo N6 la deduce como un problema de optimización con restricción.
+
+```{python}
+for lam_r in [0, 1, 10, 50]:
+    kappa_r = (d[0] ** 2 + lam_r) / (d[1] ** 2 + lam_r)
+    print(f"λ = {lam_r:3d}:  κ(X'X + λI) = {kappa_r:8.1f}")
+```
+
+## Descomposición QR y mínimos cuadrados
+
+::: {#thm-qr}
+## Descomposición QR
+Si $\mathbf{X}$ es $n \times p$ de rango $p$, existen $\mathbf{Q}$ de $n \times p$ con columnas
+ortonormales y $\mathbf{R}$ de $p \times p$ triangular superior con diagonal positiva tales que
+$\mathbf{X} = \mathbf{Q}\mathbf{R}$.
+:::
+
+::: {.proof}
+Se aplica el proceso de Gram-Schmidt a las columnas $\mathbf{x}_1, \dots, \mathbf{x}_p$. Se
+define $\mathbf{q}_1 = \mathbf{x}_1/\|\mathbf{x}_1\|$ y, para $j = 2, \dots, p$,
+
+$$
+\mathbf{w}_j = \mathbf{x}_j - \sum_{i<j}(\mathbf{q}_i'\mathbf{x}_j)\,\mathbf{q}_i,
+\qquad \mathbf{q}_j = \mathbf{w}_j/\|\mathbf{w}_j\| .
+$$
+
+$\mathbf{w}_j$ es el residuo de proyectar $\mathbf{x}_j$ sobre el espacio generado por las
+columnas anteriores (módulo N3), así que es ortogonal a $\mathbf{q}_1, \dots, \mathbf{q}_{j-1}$; y
+es distinto de cero porque, con rango $p$, $\mathbf{x}_j$ no es combinación de las columnas
+anteriores. Despejando,
+$\mathbf{x}_j = \sum_{i<j}(\mathbf{q}_i'\mathbf{x}_j)\mathbf{q}_i + \|\mathbf{w}_j\|\,\mathbf{q}_j$: cada
+columna es combinación de $\mathbf{q}_1, \dots, \mathbf{q}_j$, que es lo que dice $\mathbf{X} = \mathbf{Q}\mathbf{R}$
+con $r_{ij} = \mathbf{q}_i'\mathbf{x}_j$ para $i < j$, $r_{jj} = \|\mathbf{w}_j\| > 0$ y ceros bajo la
+diagonal.
+:::
+
+Con $\mathbf{X} = \mathbf{Q}\mathbf{R}$, las ecuaciones normales se simplifican:
+$\mathbf{X}'\mathbf{X} = \mathbf{R}'\mathbf{Q}'\mathbf{Q}\mathbf{R} = \mathbf{R}'\mathbf{R}$ y
+$\mathbf{X}'\mathbf{y} = \mathbf{R}'\mathbf{Q}'\mathbf{y}$. Como $\mathbf{R}'$ es invertible,
+$\mathbf{X}'\mathbf{X}\hat\beta = \mathbf{X}'\mathbf{y}$ equivale a
+
+$$
+\mathbf{R}\hat\beta = \mathbf{Q}'\mathbf{y},
+$$
+
+un sistema triangular que se resuelve de abajo hacia arriba. La ventaja es numérica. Formar
+$\mathbf{X}'\mathbf{X}$ eleva al cuadrado el número de condición; $\mathbf{R}$ conserva el de
+$\mathbf{X}$, porque $\mathbf{R} = \mathbf{Q}'\mathbf{X}$ tiene los mismos valores singulares. En
+aritmética de doble precisión, con unas 16 cifras, resolver un sistema con número de
+condición $10^m$ puede perder del orden de $m$ cifras [@golub2013, capítulo 5]. Por eso las
+rutinas de regresión usan QR o la descomposición en valores singulares y nunca invierten
+$\mathbf{X}'\mathbf{X}$.
+
+**Ejemplo.** Un polinomio de grado alto en una variable entre 0 y 1 produce columnas
+$1, x, x^2, \dots$ casi colineales. Se fabrica $\mathbf{y} = \mathbf{X}\beta$ sin ruido, con
+todos los coeficientes iguales a uno, y se recupera $\beta$ por los dos caminos.
+
+```{python}
+x = np.linspace(0, 1, 30)
+filas = []
+for grado in [4, 8, 10, 12]:
+    # 1) Matriz de diseño polinómica y respuesta exacta, sin ruido.
+    Xp = np.vander(x, grado + 1, increasing=True)
+    b_verdadero = np.ones(grado + 1)
+    yp = Xp @ b_verdadero
+
+    # 2) Ecuaciones normales: forman X'X.
+    b_normales = np.linalg.solve(Xp.T @ Xp, Xp.T @ yp)
+
+    # 3) QR: resuelven R b = Q'y.
+    Qp, Rp = np.linalg.qr(Xp)
+    b_qr = np.linalg.solve(Rp, Qp.T @ yp)
+
+    filas.append({"grado": grado, "κ(X)": np.linalg.cond(Xp),
+                  "error ecuaciones normales": np.abs(b_normales - b_verdadero).max(),
+                  "error QR": np.abs(b_qr - b_verdadero).max()})
+comparacion = pd.DataFrame(filas).set_index("grado")
+pd.set_option("display.float_format", "{:.2e}".format)
+print(comparacion)
+pd.reset_option("display.float_format")
+```
+
+```{python}
+#| echo: false
+assert (comparacion["error QR"] < comparacion["error ecuaciones normales"]).all()
+error_qr_max = comparacion["error QR"].max()
+error_ne_12 = comparacion.loc[12, "error ecuaciones normales"]
+superindice = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+exponente_qr = int(np.floor(np.log10(error_qr_max))) + 1
+cota_qr = "10" + str(exponente_qr).translate(superindice)
+```
+
+**Lectura.** Sin ruido, la respuesta exacta es $\beta = \mathbf{1}$. Con grado 12, las
+ecuaciones normales devuelven coeficientes que se equivocan en hasta
+`{python} es(error_ne_12, 2)` unidades, solo por redondeo; QR se equivoca en todos los casos
+en menos de `{python} cota_qr`.
+La diferencia no viene de los datos sino del camino de cálculo.
+
+## Factorización de Cholesky
+
+::: {#thm-cholesky}
+## Factorización de Cholesky
+Si $\mathbf{A}$ es simétrica y definida positiva, existe una única matriz $\mathbf{L}$ triangular
+inferior con diagonal positiva tal que $\mathbf{A} = \mathbf{L}\mathbf{L}'$.
+:::
+
+::: {.proof}
+Existencia. Por el @thm-espectral, $\mathbf{A} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'$ con
+valores propios positivos. La matriz $\mathbf{C} = \boldsymbol{\Lambda}^{1/2}\mathbf{Q}'$ es
+cuadrada e invertible y cumple $\mathbf{C}'\mathbf{C} = \mathbf{A}$. Por el @thm-qr,
+$\mathbf{C} = \mathbf{Q}_C\mathbf{R}$ con $\mathbf{R}$ triangular superior de diagonal positiva, y
+$\mathbf{A} = \mathbf{R}'\mathbf{Q}_C'\mathbf{Q}_C\mathbf{R} = \mathbf{R}'\mathbf{R}$. Basta tomar
+$\mathbf{L} = \mathbf{R}'$. La unicidad se enuncia sin demostración y no se evalúa
+[@golub2013, sección 4.2].
+:::
+
+Cholesky tiene tres usos en el curso. Resuelve las ecuaciones normales cuando
+$\mathbf{X}'\mathbf{X}$ está bien condicionada, con la mitad de las operaciones de una
+factorización general. Simula vectores normales con una covarianza dada, como se hizo con los
+termopares del módulo N4. Y sirve de prueba: la factorización existe si y solo si la matriz es
+definida positiva, así que su fracaso delata una matriz que no lo es.
+
+```{python}
+# 1) Cholesky de X'X (con la columna de unos) del intercambiador y solución de las ecuaciones normales.
+X_int = np.column_stack([np.ones(n), t_ent, t_sal])
+L = np.linalg.cholesky(X_int.T @ X_int)
+z = np.linalg.solve(L, X_int.T @ consumo)          # L z = X'y
+beta_chol = np.linalg.solve(L.T, z)                # L' b = z
+print("Coeficientes por Cholesky:", beta_chol.round(3))
+print("Coeficientes por QR (lstsq):", np.linalg.lstsq(X_int, consumo, rcond=None)[0].round(3))
+
+# 2) Una matriz que no es definida positiva: la factorización falla.
+try:
+    np.linalg.cholesky(np.array([[1.0, 0.9, 0.9], [0.9, 1.0, -0.9], [0.9, -0.9, 1.0]]))
+except np.linalg.LinAlgError as error:
+    print("La factorización falla:", error)
+```
+
+## Componentes principales
+
+Cuando muchas variables se mueven juntas, la descomposición espectral de su matriz de
+covarianzas encuentra las pocas direcciones que concentran la variación.
+
+::: {#prp-componentes-principales}
+## Componentes principales
+Sea $\mathbf{Y}$ un vector aleatorio de dimensión $k$ con covarianza
+$\boldsymbol{\Sigma} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'$, $\lambda_1 \ge \dots \ge \lambda_k \ge 0$.
+Los **componentes principales** son las variables $W_j = \mathbf{q}_j'(\mathbf{Y} - \boldsymbol{\mu})$. Cumplen:
+
+1. entre todas las combinaciones $\mathbf{a}'\mathbf{Y}$ con $\|\mathbf{a}\| = 1$, la de mayor
+   varianza es $W_1$, con varianza $\lambda_1$;
+2. $\operatorname{Var}(W_j) = \lambda_j$ y $\operatorname{Cov}(W_i, W_j) = 0$ si $i \ne j$;
+3. $\sum_j \operatorname{Var}(W_j) = \sum_j \operatorname{Var}(Y_j)$, de modo que
+   $\lambda_j / \sum_i \lambda_i$ es la fracción de la variación total que recoge el componente $j$.
+:::
+
+::: {.proof}
+(1) $\operatorname{Var}(\mathbf{a}'\mathbf{Y}) = \mathbf{a}'\boldsymbol{\Sigma}\mathbf{a}$ (módulo N4), y
+por la parte 4 de la @prp-consecuencias-espectral su máximo sobre vectores unitarios es
+$\lambda_1$, alcanzado en $\mathbf{q}_1$. (2) El vector $\mathbf{W} = \mathbf{Q}'(\mathbf{Y} - \boldsymbol{\mu})$
+tiene covarianza $\mathbf{Q}'\boldsymbol{\Sigma}\mathbf{Q} = \boldsymbol{\Lambda}$, que es diagonal.
+(3) $\sum_j \lambda_j = \operatorname{tr}(\boldsymbol{\Sigma}) = \sum_j \operatorname{Var}(Y_j)$ por
+la parte 2 de la misma proposición.
+:::
+
+**Ejemplo.** Un motor tiene seis sensores de vibración, tres del lado del motor y tres del
+lado de la carga, que miden en mm/s. Se simulan 500 registros con dos causas comunes: un
+desbalance que sube las seis lecturas a la vez y una desalineación que sube las del lado del
+motor y baja las del lado de la carga. Cada sensor añade ruido propio.
+
+```{python}
+#| fig-cap: "Fracción de la variación total de los seis sensores de vibración que recoge cada componente principal."
+rng = np.random.default_rng(57)
+registros = 500
+
+# 1) Mecanismo: dos causas comunes (desbalance y desalineación) más ruido de cada sensor.
+causas = rng.normal(size=(registros, 2))
+cargas = np.array([[0.8, 0.8, 0.8, 0.8, 0.8, 0.8],        # desbalance
+                   [0.6, 0.6, 0.6, -0.6, -0.6, -0.6]]).T  # desalineación
+base = np.array([2.1, 2.3, 2.0, 1.8, 1.9, 2.2])           # nivel típico, mm/s
+vibracion = base + causas @ cargas.T + rng.normal(0, 0.3, size=(registros, 6))
+
+# 2) Descomposición espectral de la covarianza muestral, de mayor a menor.
+S_vib = np.cov(vibracion, rowvar=False)
+lam_v, Q_v = np.linalg.eigh(S_vib)
+lam_v, Q_v = lam_v[::-1], Q_v[:, ::-1]
+for j in range(6):                                        # signo: primera componente positiva
+    if Q_v[0, j] < 0:
+        Q_v[:, j] = -Q_v[:, j]
+fraccion = lam_v / lam_v.sum()
+
+nombres = ["motor 1", "motor 2", "motor 3", "carga 1", "carga 2", "carga 3"]
+print(pd.DataFrame(Q_v[:, :2], index=nombres, columns=["q1", "q2"]).round(3))
+
+fig, ax = plt.subplots(figsize=(6, 2.8))
+ax.bar(range(1, 7), fraccion, color="#1f4e79")
+ax.set_xlabel("componente principal")
+ax.set_ylabel("fracción de la variación")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert fraccion[:2].sum() > 0.9 and np.all(Q_v[:, 0] > 0)
+assert np.all(Q_v[:3, 1] > 0) and np.all(Q_v[3:, 1] < 0)
+```
+
+**Lectura.** Los dos primeros componentes recogen
+`{python} es(fraccion[:2].sum(), 1, pct=True)` de la variación de los seis sensores. El primero
+pondera los seis con el mismo signo: es el nivel general de vibración, la huella del
+desbalance. El segundo da signo positivo al lado del motor y negativo al de la carga: es la
+huella de la desalineación. En lugar de vigilar seis señales correlacionadas, basta vigilar
+dos componentes no correlacionados entre sí. Que la estructura de los datos coincida con el
+mecanismo es una lectura que aquí se puede comprobar porque los datos son simulados; en datos
+reales, nombrar un componente es una hipótesis [@jolliffe2002, capítulo 4].
+
+Aplicada a los regresores centrados de una regresión, la misma descomposición es la de
+valores singulares de $\mathbf{X}_c$: los vectores $\mathbf{v}_j$ son las direcciones
+principales de los regresores, y la multicolinealidad es un componente principal con
+varianza casi nula.
+
+## Dónde se usa en el curso
+
+| Resultado | Dónde aparece |
+|---|---|
+| Teorema espectral | Distribución de formas cuadráticas (N4, S03); matrices idempotentes $\mathbf{P}$ y $\mathbf{M}$ (S02) |
+| Valores singulares y $\operatorname{Var}(\mathbf{v}_j'\hat\beta) = \sigma^2/d_j^2$ | Multicolinealidad y factor de inflación de la varianza (S05) |
+| Número de condición | Diagnóstico de colinealidad (S05); escalamiento antes de regularizar (S09) |
+| $\mathbf{X}'\mathbf{X} + \lambda\mathbf{I}$ | Regresión ridge (S09) |
+| QR y SVD | Cómo calculan `statsmodels` y `numpy` los coeficientes (S02 en adelante) |
+| Cholesky | Simulación de normales multivariadas (N4); solución de sistemas definidos positivos (S10 a S12) |
+| Componentes principales | Reducción de regresores correlacionados (S09) |
+
+## Ejercicios
+
+**1.** Encuentre a mano los valores y vectores propios de
+$\mathbf{A} = \begin{pmatrix} 5 & 2 \\ 2 & 2 \end{pmatrix}$, escriba su descomposición espectral y
+compruebe que la traza y el determinante son la suma y el producto de los valores propios.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+A1 = np.array([[5.0, 2.0], [2.0, 2.0]])
+l1 = np.linalg.eigvalsh(A1)
+```
+El polinomio característico es $(5 - \lambda)(2 - \lambda) - 4 = \lambda^2 - 7\lambda + 6$, con
+raíces $\lambda_1 =$ `{python} es(l1[1], 0)` y $\lambda_2 =$ `{python} es(l1[0], 0)`. Para
+$\lambda = 6$, $(\mathbf{A} - 6\mathbf{I})\mathbf{v} = \mathbf{0}$ da $-v_1 + 2v_2 = 0$, es decir,
+$\mathbf{q}_1 = (2, 1)'/\sqrt{5}$; para $\lambda = 1$, $4v_1 + 2v_2 = 0$, es decir,
+$\mathbf{q}_2 = (1, -2)'/\sqrt{5}$, ortogonal al primero. Entonces
+$\mathbf{A} = 6\,\mathbf{q}_1\mathbf{q}_1' + 1\,\mathbf{q}_2\mathbf{q}_2'$. La traza es $5 + 2 =$
+`{python} es(np.trace(A1), 0)`, igual a $6 + 1$, y el determinante es $5 \times 2 - 2 \times 2 =$
+`{python} es(np.linalg.det(A1), 0)`, igual a $6 \times 1$.
+:::
+
+**2.** Dos regresores estandarizados tienen correlación $r$. ¿Qué correlación produce un
+número de condición $\kappa(\mathbf{X}) = 30$? ¿Y cuánto vale el cociente entre la varianza de
+cada pendiente y la que tendría con $r = 0$?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+k2 = 30.0
+r2 = (k2 ** 2 - 1) / (k2 ** 2 + 1)
+infl2 = 1 / (1 - r2 ** 2)
+assert infl2 > 100
+```
+$\kappa(\mathbf{X})^2 = (1 + r)/(1 - r) = 900$ da $r = 899/901 =$ `{python} es(r2, 4)`. La inversa
+de $\begin{pmatrix} 1 & r \\ r & 1 \end{pmatrix}$ tiene diagonal $1/(1 - r^2)$, así que la varianza
+de cada pendiente es `{python} es(infl2, 1)` veces la del caso sin correlación. Una correlación
+que a simple vista parece «casi uno» puede corresponder ya a una inflación de cientos.
+:::
+
+**3.** Los regresores centrados de un modelo tienen valores singulares $d_1 = 40$ y
+$d_2 = 0{,}5$, con $\mathbf{v}_1 = (1, 1)'/\sqrt{2}$ y $\mathbf{v}_2 = (1, -1)'/\sqrt{2}$, y la
+desviación estándar del error es $\sigma = 2$. Calcule la desviación estándar de
+$\mathbf{v}_1'\hat\beta$, de $\mathbf{v}_2'\hat\beta$ y de cada pendiente. ¿Qué combinación de
+los coeficientes se puede reportar con confianza?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+d3 = np.array([40.0, 0.5]); s3 = 2.0
+de_v1 = s3 / d3[0]; de_v2 = s3 / d3[1]
+de_b = s3 * np.sqrt(0.5 / d3[0] ** 2 + 0.5 / d3[1] ** 2)
+```
+Por el @thm-varianza-direcciones, $\operatorname{de}(\mathbf{v}_1'\hat\beta) = 2/40 =$
+`{python} es(de_v1, 2)` y $\operatorname{de}(\mathbf{v}_2'\hat\beta) = 2/0{,}5 =$
+`{python} es(de_v2, 0)`. Cada pendiente tiene $v_{kj}^2 = 1/2$ en las dos direcciones, así que su
+desviación es $2\sqrt{\tfrac{1}{2}(1/40^2 + 1/0{,}5^2)} =$ `{python} es(de_b, 2)`, dominada por la
+dirección débil. La combinación $(\hat\beta_1 + \hat\beta_2)/\sqrt{2}$ se reporta con confianza;
+cada pendiente por separado, no.
+:::
+
+**4.** Un analista resuelve las ecuaciones normales de un modelo cuya matriz de diseño tiene
+$\kappa(\mathbf{X}) = 10^6$, en aritmética de doble precisión (unas 16 cifras significativas).
+¿Cuántas cifras correctas puede esperar en los coeficientes si forma $\mathbf{X}'\mathbf{X}$?
+¿Y si usa QR?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+cifras4 = 16
+perdidas_ne4 = 2 * 6
+perdidas_qr4 = 6
+```
+Formar $\mathbf{X}'\mathbf{X}$ eleva el número de condición a $10^{12}$, y la regla de
+@golub2013 indica que se pueden perder unas `{python} perdidas_ne4` de las
+`{python} cifras4` cifras: quedan unas `{python} cifras4 - perdidas_ne4`. Con QR, el sistema
+triangular tiene el número de condición de $\mathbf{X}$, $10^6$, y quedan unas
+`{python} cifras4 - perdidas_qr4` cifras. Es el patrón del ejemplo de los polinomios: el error de las ecuaciones normales crece
+con el cuadrado del número de condición.
+:::
+
+**5.** Calcule a mano la factorización de Cholesky de
+$\mathbf{A} = \begin{pmatrix} 4 & 2 \\ 2 & 5 \end{pmatrix}$ y úsela para resolver
+$\mathbf{A}\mathbf{b} = (8, 13)'$.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+A5 = np.array([[4.0, 2.0], [2.0, 5.0]]); c5 = np.array([8.0, 13.0])
+L5 = np.linalg.cholesky(A5); z5 = np.linalg.solve(L5, c5); b5 = np.linalg.solve(L5.T, z5)
+```
+Con $\mathbf{L} = \begin{pmatrix} \ell_{11} & 0 \\ \ell_{21} & \ell_{22}\end{pmatrix}$, la igualdad
+$\mathbf{L}\mathbf{L}' = \mathbf{A}$ da $\ell_{11}^2 = 4$, $\ell_{11}\ell_{21} = 2$ y
+$\ell_{21}^2 + \ell_{22}^2 = 5$, así que $\ell_{11} =$ `{python} es(L5[0, 0], 0)`,
+$\ell_{21} =$ `{python} es(L5[1, 0], 0)` y $\ell_{22} =$ `{python} es(L5[1, 1], 0)`. Primero se
+resuelve $\mathbf{L}\mathbf{z} = (8, 13)'$ hacia abajo: $z_1 =$ `{python} es(z5[0], 0)`,
+$z_2 = (13 - 4)/2 =$ `{python} es(z5[1], 1)`. Después $\mathbf{L}'\mathbf{b} = \mathbf{z}$ hacia
+arriba: $b_2 =$ `{python} es(b5[1], 2)` y $b_1 = (4 - b_2)/2 =$ `{python} es(b5[0], 3)`.
+:::
+
+**6.** Dos indicadores de un proceso tienen covarianza
+$\begin{pmatrix} 9 & 4 \\ 4 & 4 \end{pmatrix}$. Calcule los valores propios, la fracción de la
+variación que recoge el primer componente principal y su dirección.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+S6 = np.array([[9.0, 4.0], [4.0, 4.0]])
+l6, q6 = np.linalg.eigh(S6)
+q1_6 = q6[:, 1] * np.sign(q6[0, 1])
+```
+El polinomio es $\lambda^2 - 13\lambda + 20$, con raíces $(13 \pm \sqrt{89})/2$, es decir,
+`{python} es(l6[1], 2)` y `{python} es(l6[0], 2)`. El primer componente recoge
+`{python} es(l6[1] / l6.sum(), 1, pct=True)` de la variación total, que es la traza, 13. Su
+dirección $\mathbf{q}_1$ tiene componentes `{python} es(q1_6[0], 3)` y `{python} es(q1_6[1], 3)`: pondera
+más al primer indicador, que tiene más varianza. Si las unidades de los dos indicadores
+fueran distintas, habría que estandarizarlos antes, porque los componentes dependen de la
+escala.
+:::
+
+**7.** Verdadero o falso, con justificación: «si ninguna correlación entre pares de
+regresores pasa de 0,8, no hay multicolinealidad». Para responder, simule cuatro regresores
+con $x_4 = x_1 + x_2 + x_3 + u$, $u$ pequeño.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| code-fold: true
+rng = np.random.default_rng(59)
+n7 = 200
+x1, x2, x3 = rng.normal(size=(3, n7))
+x4 = x1 + x2 + x3 + rng.normal(0, 0.1, n7)
+X7 = np.column_stack([x1, x2, x3, x4])
+
+R7 = np.corrcoef(X7, rowvar=False)
+X7_est = (X7 - X7.mean(axis=0)) / X7.std(axis=0)
+d7 = np.linalg.svd(X7_est, compute_uv=False)
+fuera_diagonal = np.abs(R7[np.triu_indices(4, 1)])
+print("Correlación máxima entre pares:", fuera_diagonal.max().round(3))
+print("κ(X) estandarizada:", (d7[0] / d7[-1]).round(1))
+print("Diagonal de R⁻¹:", np.diag(np.linalg.inv(R7)).round(0))
+```
+Falso. La correlación más alta entre pares es `{python} es(fuera_diagonal.max(), 2)` y, sin
+embargo, el número de condición es `{python} es(d7[0] / d7[-1], 0)` y la varianza de cada
+pendiente se infla entre `{python} es(np.diag(np.linalg.inv(R7)).min(), 0)` y
+`{python} es(np.diag(np.linalg.inv(R7)).max(), 0)` veces. La relación casi exacta involucra a
+los cuatro regresores a la vez, y ninguna correlación de a pares la ve. Los valores
+singulares sí, porque miden todas las direcciones del espacio de coeficientes.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

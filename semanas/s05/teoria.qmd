@@ -1,0 +1,690 @@
+---
+title: "Diagnóstico del modelo lineal"
+subtitle: "S05 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. Se apoya en la semana 2 (la matriz de proyección $\mathbf{P}$, la matriz
+$\mathbf{M} = \mathbf{I} - \mathbf{P}$ y sus propiedades), en la semana 3 (la varianza del
+estimador y la prueba $F$ de modelos anidados) y en la descomposición en valores singulares de
+la nivelación N5. Las referencias generales son @belsley1980, @kutner2005 (capítulos 10 y 11)
+y @wooldridge2019 (capítulos 3, 8 y 12).
+
+## Errores y residuales
+
+::: {#def-modelo-diagnostico}
+## Modelo lineal y supuestos
+Se observa $\mathbf{y} = \mathbf{X}\beta + \varepsilon$, donde $\mathbf{X}$ es una matriz fija
+de $n \times p$ con rango $p$, $\operatorname{E}[\varepsilon] = \mathbf{0}$ y
+$\operatorname{Var}(\varepsilon) = \sigma^2 \mathbf{I}$. El estimador de mínimos cuadrados es
+$\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$, el vector de ajustados es
+$\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$ con
+$\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$, y el vector de
+**residuales** es $\mathbf{e} = \mathbf{y} - \hat{\mathbf{y}} = \mathbf{M}\mathbf{y}$, con
+$\mathbf{M} = \mathbf{I} - \mathbf{P}$.
+:::
+
+Los **errores** $\varepsilon_i$ son desviaciones respecto a la media verdadera y no se
+observan. Los **residuales** $e_i$ son desviaciones respecto a la recta estimada y sí se
+observan. El diagnóstico usa los segundos para juzgar supuestos sobre los primeros, y el
+resultado siguiente dice en qué se diferencian.
+
+::: {#thm-var-residuales}
+## Media y varianza de los residuales
+Bajo los supuestos de la @def-modelo-diagnostico, con $h_{ij}$ el elemento $(i, j)$ de
+$\mathbf{P}$,
+
+$$
+\mathbf{e} = \mathbf{M}\varepsilon, \qquad
+\operatorname{E}[\mathbf{e}] = \mathbf{0}, \qquad
+\operatorname{Var}(\mathbf{e}) = \sigma^2 \mathbf{M}.
+$$
+
+En particular, $\operatorname{Var}(e_i) = \sigma^2 (1 - h_{ii})$ y
+$\operatorname{Cov}(e_i, e_j) = -\sigma^2 h_{ij}$ para $i \neq j$.
+:::
+
+::: {.proof}
+Como $\mathbf{P}\mathbf{X} = \mathbf{X}$, se tiene $\mathbf{M}\mathbf{X} = \mathbf{0}$ y
+$\mathbf{e} = \mathbf{M}(\mathbf{X}\beta + \varepsilon) = \mathbf{M}\varepsilon$. Por
+linealidad, $\operatorname{E}[\mathbf{e}] = \mathbf{M}\operatorname{E}[\varepsilon] = \mathbf{0}$.
+Para la varianza, $\operatorname{Var}(\mathbf{M}\varepsilon) = \mathbf{M}\operatorname{Var}(\varepsilon)\mathbf{M}'
+= \sigma^2 \mathbf{M}\mathbf{M}'$. La matriz $\mathbf{M}$ es simétrica e idempotente (semana
+2), así que $\mathbf{M}\mathbf{M}' = \mathbf{M}^2 = \mathbf{M}$. El elemento $(i, i)$ de
+$\mathbf{M}$ es $1 - h_{ii}$ y el elemento $(i, j)$ con $i \neq j$ es $-h_{ij}$.
+:::
+
+Aunque los errores tengan todos la misma varianza y no estén correlacionados, los
+residuales tienen varianzas distintas y están correlacionados. Un residual crudo pequeño
+puede venir de un error pequeño o de una palanca alta, y por eso los residuales se escalan
+antes de compararlos (@sec-eliminacion).
+
+## La palanca
+
+::: {#def-palanca}
+## Palanca
+La **palanca** (*leverage*) de la observación $i$ es
+$h_{ii} = \mathbf{x}_i'(\mathbf{X}'\mathbf{X})^{-1}\mathbf{x}_i$, el elemento $i$ de la
+diagonal de $\mathbf{P}$, donde $\mathbf{x}_i'$ es la fila $i$ de $\mathbf{X}$.
+:::
+
+::: {#prp-palanca}
+## Propiedades de la palanca
+Bajo la @def-modelo-diagnostico,
+
+1. $\hat y_i = \sum_j h_{ij} y_j$, de modo que $\partial \hat y_i / \partial y_i = h_{ii}$;
+2. $0 \le h_{ii} \le 1$;
+3. $\sum_{i=1}^n h_{ii} = p$;
+4. si $\mathbf{X}$ tiene una columna de unos, $h_{ii} \ge 1/n$.
+:::
+
+::: {.proof}
+(1) Es la fila $i$ de $\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$.
+
+(2) $\mathbf{P}$ es simétrica e idempotente, así que
+$h_{ii} = (\mathbf{P}^2)_{ii} = \sum_j h_{ij} h_{ji} = \sum_j h_{ij}^2 = h_{ii}^2 + \sum_{j \neq i} h_{ij}^2 \ge h_{ii}^2$.
+De $h_{ii} \ge h_{ii}^2$ sale $h_{ii}(1 - h_{ii}) \ge 0$, es decir, $0 \le h_{ii} \le 1$.
+
+(3) Por la propiedad cíclica de la traza,
+$\sum_i h_{ii} = \operatorname{tr}\big(\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\big)
+= \operatorname{tr}\big((\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}\big) = \operatorname{tr}(\mathbf{I}_p) = p$.
+
+(4) Se sigue de la @prp-mahalanobis, cuyo segundo término es no negativo.
+:::
+
+El promedio de las palancas es $p/n$. Una observación con $h_{ii}$ dos o tres veces mayor que
+ese promedio está lejos del resto en el espacio de los regresores. La propiedad (1) dice qué
+significa estar lejos: su ajustado depende sobre todo de su propio $y_i$.
+
+::: {#lem-invariancia}
+## La proyección depende solo del espacio columna
+Si $\mathbf{A}$ es una matriz invertible de $p \times p$ y $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$,
+entonces $\tilde{\mathbf{X}}(\tilde{\mathbf{X}}'\tilde{\mathbf{X}})^{-1}\tilde{\mathbf{X}}' = \mathbf{P}$.
+:::
+
+::: {.proof}
+$\tilde{\mathbf{X}}(\tilde{\mathbf{X}}'\tilde{\mathbf{X}})^{-1}\tilde{\mathbf{X}}'
+= \mathbf{X}\mathbf{A}\big(\mathbf{A}'\mathbf{X}'\mathbf{X}\mathbf{A}\big)^{-1}\mathbf{A}'\mathbf{X}'
+= \mathbf{X}\mathbf{A}\mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}')^{-1}\mathbf{A}'\mathbf{X}'
+= \mathbf{P}$.
+:::
+
+::: {#prp-mahalanobis}
+## La palanca como distancia de Mahalanobis
+Sea $\mathbf{X} = [\mathbf{1}, \mathbf{Z}]$, donde $\mathbf{Z}$ tiene las $p - 1$ columnas de
+regresores, $\mathbf{z}_i$ es la fila $i$ de $\mathbf{Z}$, $\bar{\mathbf{z}}$ el vector de
+medias y $\mathbf{S}$ la matriz de covarianzas muestrales de los regresores (divisor
+$n - 1$). Entonces
+
+$$
+h_{ii} = \frac{1}{n} + \frac{(\mathbf{z}_i - \bar{\mathbf{z}})'\mathbf{S}^{-1}(\mathbf{z}_i - \bar{\mathbf{z}})}{n - 1}
+= \frac{1}{n} + \frac{D_i^2}{n - 1},
+$$
+
+donde $D_i$ es la distancia de Mahalanobis de $\mathbf{z}_i$ al centro $\bar{\mathbf{z}}$.
+:::
+
+::: {.proof}
+Sea $\mathbf{Z}_c = \mathbf{Z} - \mathbf{1}\bar{\mathbf{z}}'$ la matriz de regresores
+centrados. Se tiene $[\mathbf{1}, \mathbf{Z}_c] = [\mathbf{1}, \mathbf{Z}]\,\mathbf{A}$ con
+
+$$
+\mathbf{A} = \begin{pmatrix} 1 & -\bar{\mathbf{z}}' \\ \mathbf{0} & \mathbf{I}_{p-1} \end{pmatrix},
+$$
+
+que es invertible (triangular con unos en la diagonal). Por el @lem-invariancia, $\mathbf{P}$
+es también la proyección sobre $[\mathbf{1}, \mathbf{Z}_c]$. Como las columnas de
+$\mathbf{Z}_c$ suman cero, $\mathbf{1}'\mathbf{Z}_c = \mathbf{0}$ y
+
+$$
+[\mathbf{1}, \mathbf{Z}_c]'[\mathbf{1}, \mathbf{Z}_c] =
+\begin{pmatrix} n & \mathbf{0} \\ \mathbf{0} & \mathbf{Z}_c'\mathbf{Z}_c \end{pmatrix},
+$$
+
+cuya inversa es diagonal por bloques. Por lo tanto
+$\mathbf{P} = \frac{1}{n}\mathbf{1}\mathbf{1}' + \mathbf{Z}_c(\mathbf{Z}_c'\mathbf{Z}_c)^{-1}\mathbf{Z}_c'$.
+La matriz $\mathbf{Z}_c'\mathbf{Z}_c$ es invertible porque $[\mathbf{1}, \mathbf{Z}_c]$ tiene
+rango $p$, y $\mathbf{Z}_c'\mathbf{Z}_c = (n - 1)\mathbf{S}$. El elemento $(i, i)$ es
+$1/n + (\mathbf{z}_i - \bar{\mathbf{z}})'\big[(n-1)\mathbf{S}\big]^{-1}(\mathbf{z}_i - \bar{\mathbf{z}})$.
+:::
+
+Con un solo regresor, $\mathbf{S}$ es la varianza muestral $S_{xx}/(n-1)$ y la fórmula queda
+$h_{ii} = 1/n + (x_i - \bar x)^2 / S_{xx}$, que es la que usa el ejemplo de las piezas de la
+lectura. Con varios regresores, la distancia tiene en cuenta sus correlaciones: una fila
+puede tener cada regresor dentro de su rango habitual y aun así palanca alta, si la
+combinación es rara. En el compresor de la lectura, una hora con descarga baja y succión
+normal tendría palanca alta aunque cada presión por separado fuera común.
+
+## Eliminar una observación {#sec-eliminacion}
+
+Se escribe $\hat\beta_{(i)}$ para el estimador calculado sin la fila $i$, y
+$s_{(i)}^2$ para la varianza residual de ese ajuste. Todos los resultados de esta sección
+suponen $h_{ii} < 1$.
+
+::: {#lem-sherman}
+## Fórmula de Sherman–Morrison
+Si $\mathbf{A}$ es invertible de $p \times p$, $\mathbf{u} \in \mathbb{R}^p$ y
+$\mathbf{u}'\mathbf{A}^{-1}\mathbf{u} \neq 1$, entonces
+
+$$
+(\mathbf{A} - \mathbf{u}\mathbf{u}')^{-1} = \mathbf{A}^{-1}
++ \frac{\mathbf{A}^{-1}\mathbf{u}\mathbf{u}'\mathbf{A}^{-1}}{1 - \mathbf{u}'\mathbf{A}^{-1}\mathbf{u}} .
+$$
+:::
+
+::: {.proof}
+Sea $c = \mathbf{u}'\mathbf{A}^{-1}\mathbf{u}$. Se multiplica $\mathbf{A} - \mathbf{u}\mathbf{u}'$
+por el lado derecho propuesto:
+
+$$
+\mathbf{I} - \mathbf{u}\mathbf{u}'\mathbf{A}^{-1}
++ \frac{\mathbf{u}\mathbf{u}'\mathbf{A}^{-1} - \mathbf{u}\,(\mathbf{u}'\mathbf{A}^{-1}\mathbf{u})\,\mathbf{u}'\mathbf{A}^{-1}}{1 - c}
+= \mathbf{I} - \mathbf{u}\mathbf{u}'\mathbf{A}^{-1} + \frac{(1 - c)\,\mathbf{u}\mathbf{u}'\mathbf{A}^{-1}}{1 - c}
+= \mathbf{I}.
+$$
+:::
+
+::: {#thm-eliminacion}
+## Fórmula de eliminación
+Bajo la @def-modelo-diagnostico, si $h_{ii} < 1$,
+
+$$
+\hat\beta - \hat\beta_{(i)} = \frac{(\mathbf{X}'\mathbf{X})^{-1}\mathbf{x}_i\, e_i}{1 - h_{ii}},
+\qquad
+y_i - \mathbf{x}_i'\hat\beta_{(i)} = \frac{e_i}{1 - h_{ii}} .
+$$
+:::
+
+::: {.proof}
+Sean $\mathbf{A} = \mathbf{X}'\mathbf{X}$ y $\mathbf{x} = \mathbf{x}_i$. Sin la fila $i$,
+$\mathbf{X}_{(i)}'\mathbf{X}_{(i)} = \mathbf{A} - \mathbf{x}\mathbf{x}'$ y
+$\mathbf{X}_{(i)}'\mathbf{y}_{(i)} = \mathbf{X}'\mathbf{y} - \mathbf{x}\, y_i$. Como
+$\mathbf{x}'\mathbf{A}^{-1}\mathbf{x} = h_{ii} < 1$, el @lem-sherman da
+
+$$
+\hat\beta_{(i)} = \Big(\mathbf{A}^{-1} + \frac{\mathbf{A}^{-1}\mathbf{x}\mathbf{x}'\mathbf{A}^{-1}}{1 - h_{ii}}\Big)
+\big(\mathbf{X}'\mathbf{y} - \mathbf{x}\,y_i\big).
+$$
+
+Con $\mathbf{A}^{-1}\mathbf{X}'\mathbf{y} = \hat\beta$ y $\mathbf{x}'\hat\beta = \hat y_i$,
+al desarrollar el producto,
+
+$$
+\hat\beta_{(i)} = \hat\beta - \mathbf{A}^{-1}\mathbf{x}\,y_i
++ \frac{\mathbf{A}^{-1}\mathbf{x}\,\hat y_i - \mathbf{A}^{-1}\mathbf{x}\,h_{ii}\,y_i}{1 - h_{ii}}
+= \hat\beta + \mathbf{A}^{-1}\mathbf{x}\,\frac{-y_i(1 - h_{ii}) + \hat y_i - h_{ii}\,y_i}{1 - h_{ii}}
+= \hat\beta - \frac{\mathbf{A}^{-1}\mathbf{x}\, e_i}{1 - h_{ii}} .
+$$
+
+Para la segunda igualdad, $y_i - \mathbf{x}'\hat\beta_{(i)} = y_i - \hat y_i
++ \mathbf{x}'\mathbf{A}^{-1}\mathbf{x}\,e_i/(1 - h_{ii}) = e_i + h_{ii}e_i/(1 - h_{ii}) = e_i/(1 - h_{ii})$.
+:::
+
+La segunda igualdad es el **residual de predicción**: el error que comete el modelo al
+predecir $y_i$ sin haberlo visto. Una observación de palanca alta tiene residual pequeño y
+residual de predicción grande, y esa diferencia es la que miden las medidas de influencia.
+
+::: {#prp-scr-eliminacion}
+## La suma de cuadrados sin la observación $i$
+Con $s^2 = \text{SCR}/(n - p)$ y $s_{(i)}^2$ la varianza residual del ajuste sin la fila $i$,
+
+$$
+(n - p - 1)\, s_{(i)}^2 = (n - p)\, s^2 - \frac{e_i^2}{1 - h_{ii}} .
+$$
+:::
+
+::: {.proof}
+Para $j \neq i$, el residual del ajuste sin la fila $i$ es
+$y_j - \mathbf{x}_j'\hat\beta_{(i)} = e_j + \mathbf{x}_j'(\hat\beta - \hat\beta_{(i)}) = e_j + h_{ji}\,e_i/(1 - h_{ii})$,
+por el @thm-eliminacion. Con $c = e_i/(1 - h_{ii})$,
+
+$$
+\text{SCR}_{(i)} = \sum_{j \neq i}\big(e_j + h_{ji}c\big)^2
+= \sum_{j \neq i} e_j^2 + 2c \sum_{j \neq i} h_{ji} e_j + c^2 \sum_{j \neq i} h_{ji}^2 .
+$$
+
+Como $\mathbf{P}\mathbf{e} = \mathbf{P}\mathbf{M}\mathbf{y} = \mathbf{0}$, se tiene
+$\sum_j h_{ij} e_j = 0$, y así $\sum_{j \neq i} h_{ji} e_j = -h_{ii} e_i$. De la demostración
+de la @prp-palanca, $\sum_{j \neq i} h_{ji}^2 = h_{ii} - h_{ii}^2 = h_{ii}(1 - h_{ii})$. Al
+reemplazar,
+
+$$
+\text{SCR}_{(i)} = \text{SCR} - e_i^2 - \frac{2 h_{ii} e_i^2}{1 - h_{ii}} + \frac{h_{ii} e_i^2}{1 - h_{ii}}
+= \text{SCR} - \frac{e_i^2}{1 - h_{ii}} .
+$$
+
+El ajuste sin la fila $i$ tiene $n - 1$ observaciones y $p$ columnas, así que
+$\text{SCR}_{(i)} = (n - p - 1)s_{(i)}^2$.
+:::
+
+::: {#def-residuales-escalados}
+## Residuales estandarizados y estudentizados
+El **residual estandarizado** (o estudentizado interno) es
+$r_i = \dfrac{e_i}{s\sqrt{1 - h_{ii}}}$ y el **residual estudentizado externo** es
+$t_i = \dfrac{e_i}{s_{(i)}\sqrt{1 - h_{ii}}}$.
+:::
+
+Por el @thm-var-residuales, $e_i/(\sigma\sqrt{1 - h_{ii}})$ tiene varianza uno. Los dos
+residuales escalados reemplazan $\sigma$ por una estimación: $r_i$ usa la de todos los datos
+y $t_i$ la de los datos sin la fila $i$, que no queda inflada por un $e_i$ grande.
+
+::: {#cor-ti-ri}
+## Relación entre los dos residuales escalados
+$$
+t_i = r_i \sqrt{\frac{n - p - 1}{n - p - r_i^2}} .
+$$
+:::
+
+::: {.proof}
+Como $e_i^2/(1 - h_{ii}) = s^2 r_i^2$, la @prp-scr-eliminacion da
+$(n - p - 1)s_{(i)}^2 = s^2 (n - p - r_i^2)$. Entonces
+$t_i = r_i\, s / s_{(i)} = r_i \sqrt{(n - p - 1)/(n - p - r_i^2)}$.
+:::
+
+La función $r \mapsto r\sqrt{(n-p-1)/(n-p-r^2)}$ es creciente y explota cuando $r_i^2$ se
+acerca a $n - p$, de modo que un residual estandarizado moderado puede corresponder a un
+estudentizado externo enorme. En el ejemplo de las piezas de la lectura, $|r_E|$ y $|r_D|$
+son casi iguales, y por eso también lo son $|t_E|$ y $|t_D|$.
+
+::: {#prp-distribucion-ti}
+## Distribución del residual estudentizado externo
+Si además $\varepsilon \sim N(\mathbf{0}, \sigma^2\mathbf{I})$ y $h_{ii} < 1$, entonces
+$t_i \sim t_{n-p-1}$.
+:::
+
+Se enuncia sin demostración y no se evalúa. La idea es que $e_i$ y $s_{(i)}$ son
+independientes bajo normalidad; la demostración está en @belsley1980, capítulo 2, y en
+@kutner2005, capítulo 10.
+
+## Medidas de influencia
+
+::: {#def-influencia}
+## Distancia de Cook, DFFITS y DFBETAS
+Con $c_{jj} = [(\mathbf{X}'\mathbf{X})^{-1}]_{jj}$,
+
+- la **distancia de Cook** es
+  $D_i = \dfrac{(\hat\beta - \hat\beta_{(i)})'\mathbf{X}'\mathbf{X}(\hat\beta - \hat\beta_{(i)})}{p\, s^2}$
+  [@cook1977];
+- $\text{DFFITS}_i = \dfrac{\hat y_i - \mathbf{x}_i'\hat\beta_{(i)}}{s_{(i)}\sqrt{h_{ii}}}$;
+- $\text{DFBETAS}_{ij} = \dfrac{\hat\beta_j - \hat\beta_{(i),j}}{s_{(i)}\sqrt{c_{jj}}}$.
+:::
+
+La distancia de Cook mide el cambio de todo el vector de coeficientes en la métrica de
+$\mathbf{X}'\mathbf{X}$, que es la misma con que se miden los cambios en los ajustados:
+$(\hat\beta - \hat\beta_{(i)})'\mathbf{X}'\mathbf{X}(\hat\beta - \hat\beta_{(i)})
+= \lVert \hat{\mathbf{y}} - \mathbf{X}\hat\beta_{(i)} \rVert^2$. DFFITS mide el cambio en el
+ajustado de la propia fila y DFBETAS el de un coeficiente, los dos en errores estándar.
+
+::: {#prp-influencia}
+## Las medidas de influencia en una sola regresión
+$$
+D_i = \frac{r_i^2}{p}\,\frac{h_{ii}}{1 - h_{ii}}, \qquad
+\text{DFFITS}_i = t_i\sqrt{\frac{h_{ii}}{1 - h_{ii}}}, \qquad
+\text{DFBETAS}_{ij} = \frac{\big[(\mathbf{X}'\mathbf{X})^{-1}\mathbf{x}_i\big]_j\, e_i}{(1 - h_{ii})\, s_{(i)}\sqrt{c_{jj}}} .
+$$
+:::
+
+::: {.proof}
+Por el @thm-eliminacion, $\hat\beta - \hat\beta_{(i)} = \mathbf{A}^{-1}\mathbf{x}_i e_i/(1 - h_{ii})$
+con $\mathbf{A} = \mathbf{X}'\mathbf{X}$. Entonces
+
+$$
+(\hat\beta - \hat\beta_{(i)})'\mathbf{A}(\hat\beta - \hat\beta_{(i)})
+= \frac{e_i^2\, \mathbf{x}_i'\mathbf{A}^{-1}\mathbf{A}\mathbf{A}^{-1}\mathbf{x}_i}{(1 - h_{ii})^2}
+= \frac{e_i^2\, h_{ii}}{(1 - h_{ii})^2},
+$$
+
+y al dividir por $p s^2$ y usar $e_i^2 = s^2 r_i^2 (1 - h_{ii})$ se obtiene la primera
+fórmula. Para la segunda, $\hat y_i - \mathbf{x}_i'\hat\beta_{(i)} = \mathbf{x}_i'(\hat\beta - \hat\beta_{(i)})
+= h_{ii}e_i/(1 - h_{ii})$; al dividir por $s_{(i)}\sqrt{h_{ii}}$ queda
+$e_i\sqrt{h_{ii}}/\big((1 - h_{ii})s_{(i)}\big) = t_i\sqrt{h_{ii}/(1 - h_{ii})}$. La tercera es
+la componente $j$ de la fórmula de eliminación dividida por $s_{(i)}\sqrt{c_{jj}}$.
+:::
+
+Las tres medidas crecen con el residual escalado y con el factor $h_{ii}/(1 - h_{ii})$, que
+vale cerca de cero en el centro de los datos y crece sin cota cuando $h_{ii} \to 1$. Una
+observación influyente necesita las dos cosas: estar lejos del centro y lejos de la recta
+que ajustan las demás.
+
+Los umbrales habituales son convenciones para escoger qué filas revisar, no pruebas con un
+nivel: $|\text{DFFITS}_i| > 2\sqrt{p/n}$ y $|\text{DFBETAS}_{ij}| > 2/\sqrt{n}$
+[@belsley1980, capítulo 2], y $D_i > 1$ o $D_i > 4/n$ para Cook. Con $n$ grande el umbral
+$4/n$ marca muchas filas, y el de 1 casi ninguna; lo informativo es la distancia de una fila
+comparada con la del resto.
+
+## Pruebas de diagnóstico {#sec-pruebas-teoria}
+
+Todas las pruebas de esta sección contrastan la hipótesis nula de que el supuesto se cumple.
+Sus distribuciones bajo la nula son aproximaciones para $n$ grande; se enuncian sin
+demostración y no se evalúan, con la referencia del artículo original. Lo que sí se evalúa
+es construir cada estadístico y leerlo.
+
+::: {#def-reset}
+## Prueba RESET
+Se ajusta el modelo, se forman $\hat y_i^2$ y $\hat y_i^3$, y se ajusta el modelo aumentado con
+esas dos columnas. El estadístico es la $F$ de modelos anidados de la semana 3,
+
+$$
+F = \frac{(\text{SCR}_0 - \text{SCR}_1)/2}{\text{SCR}_1/(n - p - 2)},
+$$
+
+que bajo la nula de forma funcional correcta se compara con una $F_{2,\,n-p-2}$ [@ramsey1969].
+:::
+
+::: {#def-bp}
+## Pruebas de Breusch–Pagan y de White
+Sea $\mathbf{z}_i$ un vector de $q$ variables (sin la constante) que se sospecha mueven la
+varianza; casi siempre, los regresores. Se ajusta la regresión auxiliar de $e_i^2$ sobre una
+constante y $\mathbf{z}_i$, con coeficiente de determinación $R^2_{\text{aux}}$. El
+estadístico de Breusch–Pagan en la versión de @koenker1981 es $\text{LM} = n R^2_{\text{aux}}$,
+que bajo la nula de varianza constante se distribuye aproximadamente $\chi^2_q$
+[@breusch1979]. La prueba de **White** [@white1980] usa en $\mathbf{z}_i$ los regresores, sus
+cuadrados y sus productos cruzados.
+:::
+
+::: {#def-jb}
+## Prueba de Jarque–Bera
+Con la asimetría $S = \hat m_3/\hat m_2^{3/2}$ y la curtosis $K = \hat m_4/\hat m_2^2$ de los
+residuales, donde $\hat m_k = \frac{1}{n}\sum_i e_i^k$,
+
+$$
+\text{JB} = \frac{n}{6}\Big(S^2 + \frac{(K - 3)^2}{4}\Big),
+$$
+
+que bajo la nula de errores normales se distribuye aproximadamente $\chi^2_2$ [@jarque1987].
+:::
+
+::: {#def-dw}
+## Estadístico de Durbin–Watson y prueba de Breusch–Godfrey
+Con las observaciones en su orden temporal,
+$d = \sum_{t=2}^n (e_t - e_{t-1})^2 \big/ \sum_{t=1}^n e_t^2$ [@durbin1950]. La prueba de
+**Breusch–Godfrey** de orden $q$ ajusta la regresión auxiliar de $e_t$ sobre las columnas de
+$\mathbf{X}$ y sobre $e_{t-1}, \dots, e_{t-q}$ (con ceros donde el rezago no existe); el
+estadístico $n R^2_{\text{aux}}$ se compara con una $\chi^2_q$ bajo la nula de errores no
+correlacionados [@breusch1978; @godfrey1978].
+:::
+
+::: {#prp-dw}
+## Durbin–Watson y la correlación de residuales consecutivos
+Con $\hat\rho = \sum_{t=2}^n e_t e_{t-1} \big/ \sum_{t=1}^n e_t^2$,
+
+$$
+d = 2(1 - \hat\rho) - \frac{e_1^2 + e_n^2}{\sum_{t=1}^n e_t^2} .
+$$
+:::
+
+::: {.proof}
+Al desarrollar el cuadrado,
+$\sum_{t=2}^n (e_t - e_{t-1})^2 = \sum_{t=2}^n e_t^2 + \sum_{t=1}^{n-1} e_t^2 - 2\sum_{t=2}^n e_t e_{t-1}$.
+Las dos primeras sumas valen $\sum_t e_t^2 - e_1^2$ y $\sum_t e_t^2 - e_n^2$. Al dividir por
+$\sum_t e_t^2$ se obtiene $2 - (e_1^2 + e_n^2)/\sum_t e_t^2 - 2\hat\rho$.
+:::
+
+El último término es pequeño cuando $n$ es grande, así que $d \approx 2(1 - \hat\rho)$: vale
+cerca de 2 sin dependencia, cerca de 0 con dependencia positiva fuerte y cerca de 4 con
+dependencia negativa. La distribución exacta de $d$ depende de $\mathbf{X}$, y por eso
+Durbin y Watson tabularon cotas; Breusch–Godfrey evita ese problema y admite varios rezagos.
+
+::: {#prp-bonferroni}
+## Prueba de Bonferroni para atípicos
+Sean $A_1, \dots, A_n$ eventos. Entonces $P\big(\bigcup_i A_i\big) \le \sum_i P(A_i)$. En
+consecuencia, si bajo la nula cada $t_i$ sigue una $t_{n-p-1}$ y $c$ es tal que
+$P(|T| > c) = \alpha/n$ para $T \sim t_{n-p-1}$, entonces
+$P\big(\max_i |t_i| > c\big) \le \alpha$.
+:::
+
+::: {.proof}
+Para dos eventos, $P(A \cup B) = P(A) + P(B) - P(A \cap B) \le P(A) + P(B)$, y el caso
+general sale por inducción. Con $A_i = \{|t_i| > c\}$, el evento $\{\max_i |t_i| > c\}$ es
+la unión de los $A_i$, y su probabilidad es a lo sumo $n \cdot \alpha/n = \alpha$.
+:::
+
+En la práctica se reporta el valor $p$ ajustado $\min(1, n\,p_i)$, donde $p_i$ es el valor
+$p$ de dos colas de $t_i$. La desigualdad no exige independencia entre los $t_i$, que no la
+tienen.
+
+## Multicolinealidad
+
+::: {#lem-inversa-bloques}
+## Un elemento de la inversa por bloques
+Sea $\mathbf{A} = \begin{pmatrix} a & \mathbf{b}' \\ \mathbf{b} & \mathbf{C} \end{pmatrix}$
+simétrica e invertible, con $a$ un escalar y $\mathbf{C}$ invertible. Entonces
+$a - \mathbf{b}'\mathbf{C}^{-1}\mathbf{b} \neq 0$ y
+
+$$
+[\mathbf{A}^{-1}]_{11} = \frac{1}{a - \mathbf{b}'\mathbf{C}^{-1}\mathbf{b}} .
+$$
+:::
+
+::: {.proof}
+La primera columna $\mathbf{u} = (u_1, \mathbf{u}_2')'$ de $\mathbf{A}^{-1}$ resuelve
+$\mathbf{A}\mathbf{u} = (1, \mathbf{0}')'$, es decir, $a u_1 + \mathbf{b}'\mathbf{u}_2 = 1$ y
+$\mathbf{b}u_1 + \mathbf{C}\mathbf{u}_2 = \mathbf{0}$. De la segunda ecuación,
+$\mathbf{u}_2 = -\mathbf{C}^{-1}\mathbf{b}\,u_1$, y al reemplazar en la primera,
+$u_1\big(a - \mathbf{b}'\mathbf{C}^{-1}\mathbf{b}\big) = 1$. El factor no puede ser cero y
+$u_1 = 1/(a - \mathbf{b}'\mathbf{C}^{-1}\mathbf{b})$.
+:::
+
+::: {#thm-var-coef}
+## Varianza de un coeficiente
+Bajo la @def-modelo-diagnostico, suponga que $\mathbf{X}$ tiene una columna de unos y sea
+$\mathbf{x}_j$ otra de sus columnas. Sean $S_{jj} = \sum_i (x_{ij} - \bar x_j)^2$ y $R_j^2$ el
+coeficiente de determinación de la regresión de $\mathbf{x}_j$ sobre las demás columnas de
+$\mathbf{X}$. Entonces
+
+$$
+\operatorname{Var}(\hat\beta_j) = \frac{\sigma^2}{S_{jj}\,(1 - R_j^2)} .
+$$
+:::
+
+::: {.proof}
+Reordenar las columnas de $\mathbf{X}$ reordena las de $\hat\beta$ sin cambiar sus valores
+(@prp-reparametrizacion con una matriz de permutación), así que se puede suponer que
+$\mathbf{x}_j$ es la primera: $\mathbf{X} = [\mathbf{x}_j, \mathbf{X}_{-j}]$. Entonces
+
+$$
+\mathbf{X}'\mathbf{X} = \begin{pmatrix} \mathbf{x}_j'\mathbf{x}_j & \mathbf{x}_j'\mathbf{X}_{-j} \\
+\mathbf{X}_{-j}'\mathbf{x}_j & \mathbf{X}_{-j}'\mathbf{X}_{-j} \end{pmatrix},
+$$
+
+y $\mathbf{X}_{-j}'\mathbf{X}_{-j}$ es invertible porque $\mathbf{X}_{-j}$ tiene rango
+completo. Por el @lem-inversa-bloques,
+
+$$
+[(\mathbf{X}'\mathbf{X})^{-1}]_{11}
+= \frac{1}{\mathbf{x}_j'\mathbf{x}_j - \mathbf{x}_j'\mathbf{X}_{-j}(\mathbf{X}_{-j}'\mathbf{X}_{-j})^{-1}\mathbf{X}_{-j}'\mathbf{x}_j}
+= \frac{1}{\mathbf{x}_j'\mathbf{M}_{-j}\mathbf{x}_j},
+$$
+
+donde $\mathbf{M}_{-j}$ es la matriz $\mathbf{M}$ de las columnas $\mathbf{X}_{-j}$. Como
+$\mathbf{M}_{-j}$ es simétrica e idempotente,
+$\mathbf{x}_j'\mathbf{M}_{-j}\mathbf{x}_j = \lVert \mathbf{M}_{-j}\mathbf{x}_j \rVert^2$, que
+es la suma de cuadrados residual de la regresión auxiliar de $\mathbf{x}_j$ sobre
+$\mathbf{X}_{-j}$. Esa regresión tiene intercepto, así que su suma de cuadrados total es
+$S_{jj}$ y su suma residual es $S_{jj}(1 - R_j^2)$. Finalmente,
+$\operatorname{Var}(\hat\beta) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ (semana 3), cuyo
+elemento correspondiente a $\mathbf{x}_j$ es $\sigma^2/\big(S_{jj}(1 - R_j^2)\big)$.
+:::
+
+La fórmula separa tres fuentes de imprecisión: el ruido $\sigma^2$, la variación total del
+regresor $S_{jj}$, que crece con $n$, y la fracción $1 - R_j^2$ de esa variación que no se
+explica con los demás regresores. La semana 6 interpreta $\mathbf{M}_{-j}\mathbf{x}_j$ como el
+regresor «limpio» de los demás con el teorema de Frisch–Waugh–Lovell.
+
+::: {#def-vif}
+## Factor de inflación de la varianza
+$\text{VIF}_j = \dfrac{1}{1 - R_j^2}$.
+:::
+
+Si $\mathbf{x}_j$ no estuviera correlacionado con las demás columnas, $R_j^2 = 0$ y la varianza
+sería $\sigma^2/S_{jj}$. El VIF es el cociente entre la varianza real y esa, y su raíz es el
+factor por el que se ensancha el intervalo de confianza de $\beta_j$. Por la fórmula, un VIF de
+10 exige diez veces más variación total del regresor para alcanzar la precisión que tendría
+sin colinealidad.
+
+::: {#cor-dos-regresores}
+## Dos regresores
+En un modelo con intercepto y dos regresores con correlación muestral $r$,
+$\text{VIF}_1 = \text{VIF}_2 = 1/(1 - r^2)$.
+:::
+
+::: {.proof}
+La regresión de $\mathbf{x}_1$ sobre una constante y $\mathbf{x}_2$ es una regresión simple, y
+en ella $R^2 = r^2$ (semana 2). Lo mismo con los papeles intercambiados.
+:::
+
+::: {#prp-svd-varianza}
+## Varianza del estimador y valores singulares
+Sea $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ la descomposición en valores singulares
+reducida (nivelación N5), con $\mathbf{U}$ de $n \times p$ con columnas ortonormales,
+$\mathbf{D} = \operatorname{diag}(d_1, \dots, d_p)$ con $d_1 \ge \dots \ge d_p > 0$ y
+$\mathbf{V}$ ortogonal de $p \times p$ con columnas $\mathbf{v}_k$. Entonces
+
+$$
+\operatorname{Var}(\hat\beta) = \sigma^2\,\mathbf{V}\mathbf{D}^{-2}\mathbf{V}', \qquad
+\operatorname{Var}(\mathbf{v}_k'\hat\beta) = \frac{\sigma^2}{d_k^2},
+$$
+
+y para todo vector unitario $\mathbf{c}$,
+$\sigma^2/d_1^2 \le \operatorname{Var}(\mathbf{c}'\hat\beta) \le \sigma^2/d_p^2$.
+:::
+
+::: {.proof}
+$\mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}\mathbf{U}'\mathbf{U}\mathbf{D}\mathbf{V}' = \mathbf{V}\mathbf{D}^2\mathbf{V}'$,
+y como $\mathbf{V}$ es ortogonal, $(\mathbf{X}'\mathbf{X})^{-1} = \mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$.
+Así $\operatorname{Var}(\hat\beta) = \sigma^2\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$ y
+$\operatorname{Var}(\mathbf{v}_k'\hat\beta) = \sigma^2\mathbf{v}_k'\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'\mathbf{v}_k
+= \sigma^2/d_k^2$, porque $\mathbf{V}'\mathbf{v}_k$ es el $k$-ésimo vector canónico. Un vector
+unitario se escribe $\mathbf{c} = \sum_k a_k\mathbf{v}_k$ con $\sum_k a_k^2 = 1$, y
+$\operatorname{Var}(\mathbf{c}'\hat\beta) = \sigma^2\sum_k a_k^2/d_k^2$, un promedio
+ponderado de los $\sigma^2/d_k^2$.
+:::
+
+::: {#def-condicion}
+## Número de condición
+El **número de condición** de $\mathbf{X}$ es $\kappa(\mathbf{X}) = d_1/d_p$. Como los valores
+propios de $\mathbf{X}'\mathbf{X}$ son los $d_k^2$, $\kappa(\mathbf{X}'\mathbf{X}) = \kappa(\mathbf{X})^2$.
+:::
+
+El número de condición compara la combinación de coeficientes mejor estimada con la peor: por
+la @prp-svd-varianza, el cociente de sus desviaciones estándar es $\kappa(\mathbf{X})$. Como
+cambia con las unidades de las columnas, @belsley1980 lo calculan con las columnas de
+$\mathbf{X}$ (incluida la constante) escaladas a longitud uno, y consideran fuerte la
+colinealidad cuando pasa de 30. El VIF y el número de condición se complementan: el VIF
+señala qué coeficiente sufre, y el vector $\mathbf{v}_p$ dice qué combinación de columnas
+está casi repetida, aun cuando la dependencia involucre a tres o más columnas.
+
+::: {#prp-amplificacion}
+## El número de condición amplifica las perturbaciones
+Sea $\mathbf{b} = \mathbf{X}'\mathbf{y}$ y suponga que $\mathbf{b}$ cambia a
+$\mathbf{b} + \delta\mathbf{b}$, con $\mathbf{b} \neq \mathbf{0}$. El cambio que eso produce
+en la solución de las ecuaciones normales cumple
+
+$$
+\frac{\lVert \delta\hat\beta \rVert}{\lVert \hat\beta \rVert}
+\le \kappa(\mathbf{X}'\mathbf{X})\,\frac{\lVert \delta\mathbf{b} \rVert}{\lVert \mathbf{b} \rVert} .
+$$
+:::
+
+::: {.proof}
+Sean $\lambda_1 \ge \dots \ge \lambda_p > 0$ los valores propios de $\mathbf{X}'\mathbf{X}$.
+Para una matriz simétrica definida positiva, $\lVert \mathbf{X}'\mathbf{X}\mathbf{w} \rVert \le \lambda_1\lVert \mathbf{w} \rVert$
+y $\lVert (\mathbf{X}'\mathbf{X})^{-1}\mathbf{w} \rVert \le \lVert \mathbf{w} \rVert/\lambda_p$,
+como se ve al escribir $\mathbf{w}$ en la base de vectores propios. De
+$\delta\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\delta\mathbf{b}$ sale
+$\lVert \delta\hat\beta \rVert \le \lVert \delta\mathbf{b} \rVert/\lambda_p$, y de
+$\mathbf{b} = \mathbf{X}'\mathbf{X}\hat\beta$ sale $\lVert \mathbf{b} \rVert \le \lambda_1\lVert \hat\beta \rVert$.
+Al dividir la primera desigualdad por la segunda, en la forma
+$1/\lVert \hat\beta \rVert \le \lambda_1/\lVert \mathbf{b} \rVert$, se obtiene el enunciado
+con $\kappa(\mathbf{X}'\mathbf{X}) = \lambda_1/\lambda_p$.
+:::
+
+::: {#prp-colinealidad}
+## Lo que la colinealidad no cambia
+Bajo la @def-modelo-diagnostico, cualquiera que sea la correlación entre las columnas de
+$\mathbf{X}$,
+
+1. $\operatorname{E}[\hat\beta] = \beta$;
+2. para un vector $\mathbf{x}_0$, $\operatorname{Var}(\mathbf{x}_0'\hat\beta) = \sigma^2\sum_k (\mathbf{v}_k'\mathbf{x}_0)^2/d_k^2$;
+3. el promedio de las varianzas de los ajustados es $\frac{1}{n}\sum_i \operatorname{Var}(\hat y_i) = \sigma^2 p/n$.
+:::
+
+::: {.proof}
+(1) $\operatorname{E}[\hat\beta] = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}\beta = \beta$;
+solo se usó que $\mathbf{X}'\mathbf{X}$ es invertible. (2) Es
+$\sigma^2\mathbf{x}_0'\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'\mathbf{x}_0$ por la @prp-svd-varianza.
+(3) $\operatorname{Var}(\hat{\mathbf{y}}) = \sigma^2\mathbf{P}\mathbf{P}' = \sigma^2\mathbf{P}$, y
+$\sum_i h_{ii} = p$ por la @prp-palanca.
+:::
+
+La parte (3) dice que, en promedio sobre las filas observadas, la precisión de los ajustados
+no depende de la colinealidad. La parte (2) dice dónde sí depende: un punto $\mathbf{x}_0$ que
+tenga componente en una dirección $\mathbf{v}_k$ con $d_k$ pequeño, es decir, una combinación
+de regresores que los datos casi no recorren, se predice con mucha varianza. Por eso las
+predicciones dentro de la nube de datos siguen siendo precisas y las que piden mover un
+regresor sin los demás no lo son.
+
+## Medidas remediales
+
+::: {#prp-mcp}
+## Mínimos cuadrados ponderados
+Suponga $\operatorname{E}[\varepsilon] = \mathbf{0}$ y $\operatorname{Var}(\varepsilon) = \sigma^2\mathbf{W}^{-1}$,
+con $\mathbf{W} = \operatorname{diag}(w_1, \dots, w_n)$ y pesos $w_i > 0$ conocidos. El
+estimador de mínimos cuadrados ponderados
+
+$$
+\hat\beta_{W} = (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'\mathbf{W}\mathbf{y}
+$$
+
+minimiza $\sum_i w_i(y_i - \mathbf{x}_i'\beta)^2$, es insesgado, tiene varianza
+$\sigma^2(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}$ y es el de menor varianza entre los
+estimadores lineales insesgados.
+:::
+
+::: {.proof}
+Sea $\mathbf{W}^{1/2} = \operatorname{diag}(\sqrt{w_i})$. Al multiplicar el modelo por
+$\mathbf{W}^{1/2}$ se obtiene $\mathbf{y}^* = \mathbf{X}^*\beta + \varepsilon^*$ con
+$\mathbf{y}^* = \mathbf{W}^{1/2}\mathbf{y}$, $\mathbf{X}^* = \mathbf{W}^{1/2}\mathbf{X}$ y
+$\operatorname{Var}(\varepsilon^*) = \mathbf{W}^{1/2}\sigma^2\mathbf{W}^{-1}\mathbf{W}^{1/2} = \sigma^2\mathbf{I}$.
+El modelo transformado cumple la @def-modelo-diagnostico, su suma de cuadrados es
+$\lVert \mathbf{y}^* - \mathbf{X}^*\beta \rVert^2 = \sum_i w_i(y_i - \mathbf{x}_i'\beta)^2$, y
+su estimador de mínimos cuadrados es
+$(\mathbf{X}^{*\prime}\mathbf{X}^*)^{-1}\mathbf{X}^{*\prime}\mathbf{y}^* = \hat\beta_W$. El
+insesgamiento, la varianza y la eficiencia son los de mínimos cuadrados en el modelo
+transformado (semanas 2 y 3, teorema de Gauss–Markov).
+:::
+
+Cuando los pesos son incorrectos, $\hat\beta_W$ sigue siendo insesgado, porque esa propiedad
+solo usa $\operatorname{E}[\varepsilon] = \mathbf{0}$, pero su varianza ya no es
+$\sigma^2(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}$. Por eso en la práctica se acompaña de
+errores estándar robustos (semana 3).
+
+::: {#prp-reparametrizacion}
+## Reparametrizar: combinar regresores
+Sea $\mathbf{A}$ invertible de $p \times p$ y $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$.
+Entonces los ajustados, los residuales y el $R^2$ de la regresión sobre $\tilde{\mathbf{X}}$
+son los mismos que sobre $\mathbf{X}$, y su estimador es $\tilde\beta = \mathbf{A}^{-1}\hat\beta$.
+:::
+
+::: {.proof}
+Por el @lem-invariancia las dos regresiones tienen la misma matriz de proyección, y con ella
+los mismos ajustados y residuales. Además
+$\tilde\beta = (\mathbf{A}'\mathbf{X}'\mathbf{X}\mathbf{A})^{-1}\mathbf{A}'\mathbf{X}'\mathbf{y}
+= \mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y} = \mathbf{A}^{-1}\hat\beta$.
+:::
+
+Combinar dos regresores casi colineales, por ejemplo reemplazar $x_1$ y $x_2$ por $x_1 + x_2$
+y $x_1 - x_2$, no cambia nada del ajuste; cambia qué combinaciones de coeficientes se reportan.
+La que corresponde a la dirección que los datos recorren se estima con precisión y la otra
+no, como dice la @prp-svd-varianza. La reparametrización sirve cuando la combinación bien
+estimada responde la pregunta; si la pregunta es por la otra, la única medida es recolectar
+datos en que esa combinación varíe. La regularización de la semana 9 es otra respuesta:
+cambia el estimador para reducir la varianza a cambio de un sesgo, y sirve sobre todo para
+predecir.
+
+## Referencias
+
+::: {#refs}
+:::

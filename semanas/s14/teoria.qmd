@@ -1,0 +1,621 @@
+---
+title: "Diferencias en diferencias e introducción a variables instrumentales"
+subtitle: "S14 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. Se da por sabido el modelo de resultados potenciales de la semana 1
+(en particular el ATT y el sesgo de selección), la geometría de la proyección de la semana 2
+(dos matrices de diseño con el mismo espacio columna producen los mismos valores ajustados),
+el teorema de Frisch-Waugh-Lovell de la semana 6, que aquí se cita sin volver a demostrarlo, y
+los efectos fijos y los errores agrupados de la semana 13. Las referencias generales son
+@cunningham2021, capítulos 7 y 9; @huntingtonklein2022, capítulos 18 y 19; y
+@angrist2015, capítulos 3 y 5.
+
+## Dos grupos y dos periodos
+
+Se observa una población de unidades en dos periodos, $t = 0$ (antes) y $t = 1$ (después). Una
+indicadora $G_i$ marca las unidades que reciben el tratamiento en el periodo 1; nadie lo recibe
+en el periodo 0. El tratamiento de la unidad $i$ en el periodo $t$ es $D_{it} = G_i\,t$.
+
+::: {#def-did-potenciales}
+## Resultados potenciales en dos periodos
+Cada unidad tiene, en cada periodo, dos resultados potenciales: $Y_{it}(1)$ con el tratamiento
+y $Y_{it}(0)$ sin él. El resultado observado es
+
+$$
+Y_{it} = Y_{it}(0) + D_{it}\big(Y_{it}(1) - Y_{it}(0)\big).
+$$
+
+El efecto promedio en los tratados en el periodo posterior es
+
+$$
+\text{ATT} = \operatorname{E}\big[Y_{i1}(1) - Y_{i1}(0) \mid G_i = 1\big].
+$$
+:::
+
+El contrafactual que falta es $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$: lo que las unidades
+tratadas habrían tenido después sin el tratamiento. La diferencia en diferencias lo reemplaza
+con el cambio del grupo no tratado.
+
+::: {#def-tendencias-paralelas}
+## No anticipación y tendencias paralelas
+1. **No anticipación.** En el periodo 0 el resultado observado de toda unidad es el que tendría
+   sin tratamiento: $Y_{i0} = Y_{i0}(0)$. El tratamiento futuro no cambia el comportamiento
+   antes de llegar.
+2. **Tendencias paralelas.** En ausencia del tratamiento, los dos grupos habrían cambiado lo
+   mismo en promedio:
+   $$
+   \operatorname{E}\big[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1\big]
+   = \operatorname{E}\big[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 0\big].
+   $$
+:::
+
+El supuesto habla de cambios, no de niveles: los grupos pueden partir de niveles muy distintos.
+Por la misma razón depende de la escala. Si se cumple en minutos y los grupos parten de niveles
+distintos, en general no se cumple en el logaritmo de los minutos, porque un mismo cambio
+absoluto es un cambio relativo distinto sobre bases distintas. La escala del análisis se
+escoge antes de estimar, con el argumento de qué cambio habría sido común.
+
+Sea $\bar\mu_{gt} = \operatorname{E}[Y_{it} \mid G_i = g]$ la media poblacional observada del
+grupo $g$ en el periodo $t$. La **diferencia en diferencias** poblacional es
+
+$$
+\text{DD} = (\bar\mu_{11} - \bar\mu_{10}) - (\bar\mu_{01} - \bar\mu_{00}).
+$$
+
+::: {#thm-did-att}
+## La diferencia en diferencias identifica el ATT
+Bajo no anticipación y tendencias paralelas, $\text{DD} = \text{ATT}$.
+:::
+
+::: {.proof}
+Por la @def-did-potenciales y la no anticipación, los resultados observados de cada celda son
+
+$$
+\bar\mu_{11} = \operatorname{E}[Y_{i1}(1) \mid G_i = 1], \quad
+\bar\mu_{10} = \operatorname{E}[Y_{i0}(0) \mid G_i = 1], \quad
+\bar\mu_{0t} = \operatorname{E}[Y_{it}(0) \mid G_i = 0].
+$$
+
+Se suma y se resta $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$ en el cambio del grupo tratado:
+
+$$
+\bar\mu_{11} - \bar\mu_{10}
+= \underbrace{\operatorname{E}[Y_{i1}(1) - Y_{i1}(0) \mid G_i = 1]}_{\text{ATT}}
++ \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1].
+$$
+
+El cambio del grupo no tratado es $\bar\mu_{01} - \bar\mu_{00} = \operatorname{E}[Y_{i1}(0) -
+Y_{i0}(0) \mid G_i = 0]$. Al restar, el segundo término de la línea anterior y el cambio del
+grupo no tratado se cancelan por tendencias paralelas, y queda $\text{DD} = \text{ATT}$.
+:::
+
+**Lectura.** El cambio del grupo no tratado es el contrafactual del cambio del grupo tratado.
+El teorema no pide asignación aleatoria ni que los grupos se parezcan: pide que, sin el
+tratamiento, sus trayectorias promedio hubieran sido paralelas.
+
+::: {#cor-ingenuas}
+## Las dos comparaciones ingenuas
+Bajo no anticipación,
+
+$$
+\bar\mu_{11} - \bar\mu_{10} = \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1]}_{\text{tendencia sin tratamiento}},
+\qquad
+\bar\mu_{11} - \bar\mu_{01} = \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) \mid G_i = 1] - \operatorname{E}[Y_{i1}(0) \mid G_i = 0]}_{\text{sesgo de selección}} .
+$$
+:::
+
+::: {.proof}
+La primera igualdad es la segunda línea de la demostración del @thm-did-att. La segunda es el
+corolario de la descomposición de la semana 1 aplicado al periodo 1, sumando y restando
+$\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$.
+:::
+
+El antes y después confunde el efecto con lo que habría cambiado de todos modos; la comparación
+de grupos en el periodo posterior lo confunde con la diferencia de partida. La diferencia en
+diferencias resta las dos cosas a la vez, y su único supuesto es que la tendencia sin
+tratamiento sea la misma en los dos grupos.
+
+## La diferencia en diferencias como regresión
+
+En una muestra con $n_{gt} \geq 1$ observaciones en cada celda $(g, t)$, sea $\bar Y_{gt}$ la
+media muestral de la celda. Se ajusta por mínimos cuadrados
+
+$$
+Y_{it} = \beta_0 + \beta_1 G_i + \beta_2 t + \beta_3 G_i\, t + \varepsilon_{it}.
+$$
+
+::: {#prp-saturada}
+## La regresión saturada reproduce las cuatro medias
+Los estimadores de mínimos cuadrados son
+
+$$
+\hat\beta_0 = \bar Y_{00}, \quad
+\hat\beta_1 = \bar Y_{10} - \bar Y_{00}, \quad
+\hat\beta_2 = \bar Y_{01} - \bar Y_{00}, \quad
+\hat\beta_3 = (\bar Y_{11} - \bar Y_{10}) - (\bar Y_{01} - \bar Y_{00}).
+$$
+:::
+
+::: {.proof}
+Sean $C_{gt}$ las cuatro indicadoras de celda. Las columnas de la matriz de diseño son
+combinaciones de ellas: $1 = C_{00} + C_{01} + C_{10} + C_{11}$, $G = C_{10} + C_{11}$,
+$t = C_{01} + C_{11}$ y $G\,t = C_{11}$. Al revés, $C_{11} = G\,t$, $C_{10} = G - G\,t$,
+$C_{01} = t - G\,t$ y $C_{00} = 1 - G - t + G\,t$. Las dos matrices tienen el mismo espacio
+columna, de dimensión 4, y producen los mismos valores ajustados (semana 2).
+
+Las indicadoras de celda son ortogonales entre sí, porque cada observación pertenece a una
+sola celda. La proyección sobre columnas ortogonales es la suma de las proyecciones sobre cada
+una, y la proyección de $Y$ sobre $C_{gt}$ tiene coeficiente
+$C_{gt}'Y / C_{gt}'C_{gt} = \bar Y_{gt}$. Así, el valor ajustado de toda observación de la celda
+$(g, t)$ es $\bar Y_{gt}$.
+
+En la regresión original, el valor ajustado de la celda $(g, t)$ es
+$\hat\beta_0 + \hat\beta_1 g + \hat\beta_2 t + \hat\beta_3 g\,t$. Igualando en las cuatro celdas,
+
+$$
+\hat\beta_0 = \bar Y_{00}, \quad
+\hat\beta_0 + \hat\beta_1 = \bar Y_{10}, \quad
+\hat\beta_0 + \hat\beta_2 = \bar Y_{01}, \quad
+\hat\beta_0 + \hat\beta_1 + \hat\beta_2 + \hat\beta_3 = \bar Y_{11}.
+$$
+
+Las cuatro columnas son linealmente independientes (generan un espacio de dimensión 4), así que
+la solución es única. Restando, se obtienen las expresiones del enunciado.
+:::
+
+**Lectura.** El coeficiente de la interacción es la diferencia en diferencias de las medias
+muestrales, sin aproximación. El intercepto es la media del grupo no tratado antes; el
+coeficiente del grupo, la diferencia de partida; el del periodo, el cambio del grupo no
+tratado. Por el @thm-did-att, bajo tendencias paralelas $\hat\beta_3$ estima el ATT.
+
+## Muchos periodos: efectos fijos de dos vías
+
+Se observa un panel balanceado de $N$ unidades en los periodos $t = 1, \dots, T$. Una fracción
+$\pi$ de las unidades ($G_i = 1$) adopta el tratamiento en el periodo $t^\ast$ y lo conserva. Sea
+$P_t = \mathbf{1}\{t \geq t^\ast\}$ y $p$ la fracción de periodos con $P_t = 1$. El tratamiento es
+$D_{it} = G_i P_t$. El modelo de **efectos fijos de dos vías** (*two-way fixed effects*) es
+
+$$
+y_{it} = \alpha_i + \lambda_t + \delta D_{it} + \varepsilon_{it},
+$$
+
+estimado con una indicadora por unidad y una por periodo.
+
+::: {#prp-dos-vias}
+## Con adopción simultánea, dos vías es la diferencia en diferencias
+En un panel balanceado con adopción simultánea, sea $\Delta_i = \bar y_{i,\text{des}} -
+\bar y_{i,\text{ant}}$ la diferencia entre el promedio de la unidad $i$ en los periodos con
+$P_t = 1$ y en los periodos con $P_t = 0$, y sean $\bar\Delta_1$ y $\bar\Delta_0$ los promedios
+de $\Delta_i$ en cada grupo. Entonces
+
+$$
+\hat\delta = \bar\Delta_1 - \bar\Delta_0 .
+$$
+:::
+
+::: {.proof}
+Por el teorema de Frisch-Waugh-Lovell (semana 6), $\hat\delta = \tilde D'y / \tilde D'\tilde D$,
+donde $\tilde D$ es el residual de regresar $D$ sobre las indicadoras de unidad y de periodo. En
+un panel balanceado ese residual es el doble centrado (semana 13),
+$\tilde D_{it} = D_{it} - \bar D_{i\cdot} - \bar D_{\cdot t} + \bar D_{\cdot\cdot}$. Como
+$D_{it} = G_i P_t$, se tiene $\bar D_{i\cdot} = G_i\,p$, $\bar D_{\cdot t} = \pi P_t$ y
+$\bar D_{\cdot\cdot} = \pi p$, así que
+
+$$
+\tilde D_{it} = G_i P_t - G_i p - \pi P_t + \pi p = (G_i - \pi)(P_t - p).
+$$
+
+El denominador se factoriza:
+$\tilde D'\tilde D = \sum_i (G_i - \pi)^2 \sum_t (P_t - p)^2 = N\pi(1 - \pi)\cdot T p(1 - p)$.
+Para el numerador, primero la suma sobre $t$ de cada unidad:
+
+$$
+\sum_t (P_t - p)\, y_{it} = Tp\,\bar y_{i,\text{des}} - p\big(Tp\,\bar y_{i,\text{des}} + T(1 - p)\,\bar y_{i,\text{ant}}\big)
+= Tp(1 - p)\,\Delta_i .
+$$
+
+Después la suma sobre $i$. Como $\sum_i (G_i - \pi) = 0$, el mismo cálculo de la regresión sobre
+una indicadora de la semana 1 da $\sum_i (G_i - \pi)\Delta_i = N\pi(1 - \pi)(\bar\Delta_1 -
+\bar\Delta_0)$. Al dividir, los factores $N\pi(1-\pi)\,Tp(1-p)$ se cancelan.
+:::
+
+**Lectura.** Con adopción simultánea, el modelo de dos vías no hace nada más que la tabla de
+cuatro medias, aplicada a los promedios de cada unidad antes y después. Las indicadoras de
+unidad absorben los niveles propios y las de periodo los choques comunes.
+
+::: {#cor-dos-vias-att}
+## Qué estima el modelo de dos vías con adopción simultánea
+Sea $\text{ATT}_t = \operatorname{E}[Y_{it}(1) - Y_{it}(0) \mid G_i = 1]$ para cada periodo
+posterior. Si no hay anticipación y las tendencias son paralelas entre cada par de periodos, y
+las unidades de cada grupo son una muestra de su población, $\operatorname{E}[\hat\delta]$ es el
+promedio de los $\text{ATT}_t$ sobre los periodos posteriores.
+:::
+
+::: {.proof}
+Con $T_1$ periodos posteriores y $T_0$ anteriores,
+$\bar\Delta_1 - \bar\Delta_0 = \frac{1}{T_1 T_0}\sum_{t:\,P_t = 1}\sum_{s:\,P_s = 0}
+\big[(\bar y_{1t} - \bar y_{1s}) - (\bar y_{0t} - \bar y_{0s})\big]$, donde $\bar y_{gt}$ es la
+media muestral del grupo $g$ en el periodo $t$: es el promedio de todas las diferencias en
+diferencias entre un periodo posterior y uno anterior. Cada sumando tiene esperanza
+$\text{ATT}_t$ por el @thm-did-att aplicado a los periodos $s$ y $t$. La linealidad de la
+esperanza da el resultado.
+:::
+
+## El estudio de eventos
+
+Se mantiene el panel balanceado con adopción simultánea en $t^\ast$ y se toma como referencia
+el periodo $r = t^\ast - 1$.
+
+::: {#def-eventos}
+## Estudio de eventos
+El **estudio de eventos** es el modelo
+
+$$
+y_{it} = \alpha_i + \lambda_t + \sum_{s \neq r} \delta_s\, G_i\, \mathbf{1}\{t = s\} + \varepsilon_{it},
+$$
+
+con un coeficiente por periodo distinto de la referencia. Escrito en periodos relativos a la
+adopción, $k = s - t^\ast$, el coeficiente $\delta_s$ corresponde a $k$, y la referencia a
+$k = -1$.
+:::
+
+::: {#prp-eventos}
+## Cada coeficiente del estudio de eventos es una diferencia en diferencias
+Sea $\bar y_{gs}$ la media muestral del grupo $g$ en el periodo $s$. Los estimadores de mínimos
+cuadrados cumplen
+
+$$
+\hat\delta_s = (\bar y_{1s} - \bar y_{1r}) - (\bar y_{0s} - \bar y_{0r}) \qquad (s \neq r).
+$$
+:::
+
+::: {.proof}
+**El espacio columna.** Sea $U_i$ la indicadora de la unidad $i$ y $C_{gs}$ la indicadora de las
+observaciones del grupo $g$ en el periodo $s$. Las columnas del modelo están en el espacio
+generado por las $U_i$ y las $C_{gs}$: la indicadora del periodo $s$ es $C_{0s} + C_{1s}$ y
+$G_i \mathbf{1}\{t = s\} = C_{1s}$. Al revés, $C_{1s}$ con $s \neq r$ es una columna del modelo,
+$C_{1r} = \sum_{i:\,G_i = 1} U_i - \sum_{s \neq r} C_{1s}$, y
+$C_{0s} = \mathbf{1}\{t = s\} - C_{1s}$. Los dos conjuntos generan el mismo espacio, y por la
+semana 2 producen los mismos valores ajustados.
+
+**Los valores ajustados.** Ajustar sobre las $U_i$ y las $C_{gs}$ es minimizar
+$\sum_i \sum_t (y_{it} - a_i - c_{g(i),t})^2$. Ningún parámetro aparece en los dos grupos, así
+que el problema se separa en dos, uno por grupo, y cada uno es un modelo de dos vías en un panel
+balanceado. Por el doble centrado de la semana 13, el valor ajustado de la unidad $i$ del grupo
+$g$ en el periodo $t$ es $\hat y_{it} = \bar y_{i\cdot} + \bar y_{gt} - \bar y_{g\cdot\cdot}$.
+
+**Los coeficientes.** En el modelo de eventos, el valor ajustado es
+$\hat\alpha_i + \hat\lambda_t + \hat\delta_t G_i$, con $\hat\delta_r = 0$. Para una unidad no
+tratada, la diferencia entre los periodos $s$ y $r$ da
+$\hat\lambda_s - \hat\lambda_r = \bar y_{0s} - \bar y_{0r}$. Para una tratada,
+$\hat\lambda_s - \hat\lambda_r + \hat\delta_s = \bar y_{1s} - \bar y_{1r}$. Restando las dos
+igualdades se obtiene el enunciado.
+:::
+
+::: {#cor-previos}
+## Los coeficientes previos son cero en esperanza
+Si no hay anticipación y las tendencias son paralelas entre cada par de periodos, para todo
+$s < r$ se tiene $\operatorname{E}[\hat\delta_s] = 0$, y para $s \geq t^\ast$,
+$\operatorname{E}[\hat\delta_s] = \text{ATT}_s$.
+:::
+
+::: {.proof}
+Por la @prp-eventos, $\hat\delta_s$ es la diferencia en diferencias muestral entre los periodos
+$r$ y $s$. Si $s < r$, ninguno de los dos periodos tiene tratamiento, y por tendencias paralelas
+la diferencia de las medias poblacionales es cero. Si $s \geq t^\ast$, el @thm-did-att aplicado
+a los periodos $r$ y $s$ da $\text{ATT}_s$.
+:::
+
+::: {#def-prueba-previa}
+## Prueba de tendencias previas
+La **prueba de tendencias previas** contrasta $H_0: \delta_s = 0$ para todo $s < r$ con una
+prueba de Wald o $F$ conjunta, usando la matriz de covarianzas agrupada por unidad.
+:::
+
+**Lectura.** La prueba revisa una consecuencia del supuesto en los periodos donde se puede
+observar. No rechazar es compatible con tendencias paralelas y también con una violación que
+la prueba no tiene potencia para detectar; la lectura lo mide por simulación. @roth2022 muestra
+además que reportar el estudio solo cuando pasa la prueba puede aumentar el sesgo de lo que se
+reporta. Ese resultado se enuncia sin demostración y no se evalúa.
+
+## Inferencia cuando el tratamiento se asigna por grupos
+
+En una diferencia en diferencias el tratamiento es el mismo para todas las observaciones de
+una unidad en un periodo, y los errores de una misma unidad están correlacionados en el tiempo.
+Los errores estándar se agrupan al nivel en que se asignó el tratamiento: la zona, el
+municipio. El estimador agrupado de la semana 13 es consistente cuando el número de grupos
+crece. Con pocos grupos, o con pocos grupos tratados, sus errores estándar tienden a ser
+demasiado pequeños y las pruebas rechazan más de lo nominal [@bertrand2004; @cameron2015]; este
+resultado se enuncia sin demostración y no se evalúa. La alternativa exacta es la permutación.
+
+::: {#def-permutacion}
+## Prueba por permutación de la asignación
+Sea $\mathbf{G} = (G_1, \dots, G_N)$ el vector de asignación observado, con $N_1$ unidades
+tratadas, y sea $\mathcal{A}$ el conjunto de los $M = \binom{N}{N_1}$ vectores con $N_1$ unos. Sea
+$T(\mathbf{g})$ un estadístico calculado con los datos observados y la asignación $\mathbf{g}$
+(por ejemplo, la diferencia en diferencias de los cambios por unidad). El **valor $p$ por
+permutación** es
+
+$$
+p(\mathbf{G}) = \frac{1}{M} \sum_{\mathbf{g} \in \mathcal{A}} \mathbf{1}\big\{|T(\mathbf{g})| \geq |T(\mathbf{G})|\big\}.
+$$
+:::
+
+::: {#thm-permutacion}
+## La prueba por permutación tiene tamaño exacto
+Suponga la hipótesis nula estricta de que el tratamiento no tiene efecto en ninguna unidad ni
+periodo, $Y_{it}(1) = Y_{it}(0)$, y que la asignación fue un sorteo: $\mathbf{G}$ es uniforme
+sobre $\mathcal{A}$. Entonces, para todo $\alpha \in [0, 1]$,
+$P\big(p(\mathbf{G}) \leq \alpha\big) \leq \alpha$.
+:::
+
+::: {.proof}
+Bajo la nula estricta, los datos observados son $Y_{it}(0)$ cualquiera que sea la asignación, así
+que no dependen de $\mathbf{G}$. Cada $T(\mathbf{g})$ es entonces un número fijo, y lo único
+aleatorio es cuál de los $M$ vectores es el observado. Sea
+$F(v) = \frac{1}{M}\#\{\mathbf{g}: |T(\mathbf{g})| \geq v\}$, de modo que
+$p(\mathbf{G}) = F(|T(\mathbf{G})|)$, y sea $S = \{\mathbf{g} \in \mathcal{A}: F(|T(\mathbf{g})|) \leq \alpha\}$.
+Como $\mathbf{G}$ es uniforme, $P(p(\mathbf{G}) \leq \alpha) = |S|/M$. Si $S$ es vacío no hay
+nada que probar. Si no, sea $v^\ast$ el menor valor de $|T(\mathbf{g})|$ con $\mathbf{g} \in S$.
+Todo elemento de $S$ cumple $|T(\mathbf{g})| \geq v^\ast$, así que
+$|S| \leq \#\{\mathbf{g}: |T(\mathbf{g})| \geq v^\ast\} = M\,F(v^\ast) \leq \alpha M$.
+:::
+
+**Lectura.** La validez no usa normalidad, independencia entre periodos ni muchos grupos: usa
+solo que el sorteo pudo haber escogido cualquier otro conjunto de unidades. El menor valor
+$p$ posible es $1/M$, que con pocos grupos es grande; la prueba declara cuánta información
+tiene el diseño. Si la asignación no fue un sorteo, la garantía del teorema no aplica, y la
+permutación se lee como una comparación de la estimación observada con las que darían otras
+asignaciones.
+
+## Adopción escalonada
+
+Ahora las unidades adoptan el tratamiento en periodos distintos. Se llama **cohorte** al
+conjunto de unidades que adoptan en el mismo periodo, y
+$\text{ATT}_g(W) = \frac{1}{|W|}\sum_{t \in W} \operatorname{E}[Y_{it}(1) - Y_{it}(0) \mid \text{cohorte } g]$
+al efecto promedio de la cohorte $g$ en un conjunto de periodos $W$.
+
+El resultado general se debe a @goodmanbacon2021. En un panel balanceado sin otros regresores,
+el estimador $\hat\delta$ del modelo de dos vías es un promedio ponderado, con pesos no
+negativos que suman uno, de todas las diferencias en diferencias de dos cohortes y dos ventanas
+de tiempo que se pueden armar con los datos; entre ellas están las que usan como control a
+una cohorte que ya tiene el tratamiento. Se enuncia sin demostración y no se evalúa. La
+siguiente proposición muestra por qué esas comparaciones son un problema.
+
+::: {#prp-contaminada}
+## La comparación con un control ya tratado
+Sean dos cohortes: la temprana $e$ adopta en el periodo $a$ y la tardía $\ell$ en el periodo
+$b > a$. Sean $W_0 = \{a, \dots, b - 1\}$ y $W_1 = \{b, \dots, T\}$. Sea $\text{DD}_{\ell e}$ la
+diferencia en diferencias poblacional que compara el cambio de la tardía entre $W_0$ y $W_1$ con
+el cambio de la temprana entre las mismas ventanas. Si no hay anticipación y las dos cohortes
+tienen tendencias paralelas sin tratamiento,
+
+$$
+\text{DD}_{\ell e} = \text{ATT}_\ell(W_1) - \big[\text{ATT}_e(W_1) - \text{ATT}_e(W_0)\big].
+$$
+:::
+
+::: {.proof}
+En $W_0$ la tardía no tiene el tratamiento y en $W_1$ sí; la temprana lo tiene en las dos
+ventanas. Escribiendo cada media observada como la media sin tratamiento más el efecto
+promedio correspondiente, el cambio de la tardía es su cambio sin tratamiento más
+$\text{ATT}_\ell(W_1)$, y el de la temprana es su cambio sin tratamiento más
+$\text{ATT}_e(W_1) - \text{ATT}_e(W_0)$. Al restar, los cambios sin tratamiento se cancelan por
+tendencias paralelas y queda el enunciado.
+:::
+
+**Lectura.** Si el efecto de la cohorte temprana es constante en el tiempo, el corchete vale
+cero y la comparación es válida. Si el efecto crece, el corchete tiene el signo del efecto y se
+resta: un efecto negativo que se profundiza produce un corchete negativo, y la comparación
+puede salir positiva aunque el tratamiento reduzca el resultado en todas las unidades y en
+todos los periodos. En la lectura, $\text{ATT}_\ell(W_1)$ es pequeño porque la cohorte tardía
+lleva pocos meses con la tarifa, y el crecimiento del efecto de la temprana domina. Los
+estimadores que solo usan controles que todavía no tienen el tratamiento, como el de
+@callaway2021, evitan estas comparaciones; el curso no los desarrolla.
+
+## Variables instrumentales
+
+Se considera el modelo
+
+$$
+Y_i = \beta_0 + \beta_1 D_i + u_i,
+$$
+
+donde $u_i$ reúne todo lo que afecta a $Y_i$ además de $D_i$, incluido un factor no medido que
+también mueve a $D_i$, de modo que $\operatorname{Cov}(D_i, u_i) \neq 0$. Se dice que $D_i$ es
+**endógena**. La pendiente poblacional de mínimos cuadrados es
+
+$$
+\frac{\operatorname{Cov}(D_i, Y_i)}{\operatorname{Var}(D_i)}
+= \beta_1 + \frac{\operatorname{Cov}(D_i, u_i)}{\operatorname{Var}(D_i)},
+$$
+
+y el segundo término es el sesgo por variable omitida de la semana 6, que no se puede corregir
+con controles si el factor no se mide.
+
+::: {#def-instrumento}
+## Instrumento
+Una variable $Z_i$ es un **instrumento** para $D_i$ si cumple
+
+1. **Relevancia:** $\operatorname{Cov}(Z_i, D_i) \neq 0$.
+2. **Exclusión:** $\operatorname{Cov}(Z_i, u_i) = 0$. El instrumento afecta a $Y_i$ solo a
+   través de $D_i$ y no está relacionado con los factores no medidos.
+:::
+
+La relevancia se comprueba en los datos con la regresión de $D$ sobre $Z$, llamada **primera
+etapa**. La exclusión no se puede comprobar con un solo instrumento, porque $u_i$ no se
+observa; se defiende con el diseño, por ejemplo con un sorteo.
+
+::: {#thm-iv}
+## Identificación con un instrumento
+Si $Z_i$ es un instrumento,
+
+$$
+\beta_1 = \frac{\operatorname{Cov}(Z_i, Y_i)}{\operatorname{Cov}(Z_i, D_i)} .
+$$
+:::
+
+::: {.proof}
+Tomando la covarianza del modelo con $Z_i$,
+$\operatorname{Cov}(Z_i, Y_i) = \beta_1 \operatorname{Cov}(Z_i, D_i) + \operatorname{Cov}(Z_i, u_i)
+= \beta_1 \operatorname{Cov}(Z_i, D_i)$ por la exclusión. Por la relevancia se puede dividir.
+:::
+
+El **estimador de variables instrumentales** reemplaza las covarianzas por las muestrales:
+
+$$
+\hat\beta_1^{\text{IV}} = \frac{\sum_i (z_i - \bar z)(y_i - \bar y)}{\sum_i (z_i - \bar z)(d_i - \bar d)} .
+$$
+
+Con muestras independientes, las covarianzas muestrales convergen a las poblacionales por la
+ley de los grandes números, y el cociente converge a $\beta_1$ porque el denominador límite es
+distinto de cero; el paso del límite al cociente usa el teorema de la función continua, que se
+usa sin demostración.
+
+::: {#thm-wald}
+## El estimador de Wald
+Si $Z_i$ es binario, con $q = P(Z_i = 1) \in (0, 1)$,
+
+$$
+\frac{\operatorname{Cov}(Z_i, Y_i)}{\operatorname{Cov}(Z_i, D_i)}
+= \frac{\operatorname{E}[Y_i \mid Z_i = 1] - \operatorname{E}[Y_i \mid Z_i = 0]}{\operatorname{E}[D_i \mid Z_i = 1] - \operatorname{E}[D_i \mid Z_i = 0]},
+$$
+
+y en la muestra $\hat\beta_1^{\text{IV}} = (\bar y_1 - \bar y_0)/(\bar d_1 - \bar d_0)$, con las
+medias de los grupos $z_i = 1$ y $z_i = 0$.
+:::
+
+::: {.proof}
+Para cualquier variable $W$, $\operatorname{E}[W] = q\operatorname{E}[W \mid Z = 1] +
+(1 - q)\operatorname{E}[W \mid Z = 0]$ y $\operatorname{E}[ZW] = q\operatorname{E}[W \mid Z = 1]$. Entonces
+
+$$
+\operatorname{Cov}(Z, W) = q\operatorname{E}[W \mid Z = 1] - q\big(q\operatorname{E}[W \mid Z = 1] + (1 - q)\operatorname{E}[W \mid Z = 0]\big)
+= q(1 - q)\big(\operatorname{E}[W \mid Z = 1] - \operatorname{E}[W \mid Z = 0]\big).
+$$
+
+Aplicando esta identidad a $W = Y$ y a $W = D$, el factor $q(1-q)$ se cancela en el cociente. En
+la muestra, la misma cuenta con las proporciones muestrales es la de la regresión sobre una
+indicadora de la semana 1: $\sum_i (z_i - \bar z) w_i = \frac{n_1 n_0}{n}(\bar w_1 - \bar w_0)$.
+:::
+
+**Lectura.** El numerador es el efecto del instrumento sobre el resultado (la **forma
+reducida**) y el denominador su efecto sobre el tratamiento (la primera etapa). Si la
+invitación sube la proporción de inscritos en $c$ y cambia el consumo promedio en $r$, y solo
+mueve el consumo a través de la inscripción, el cambio $r$ se reparte entre una fracción $c$ de
+conductores, y a cada inscrito adicional le corresponde $r/c$.
+
+### Mínimos cuadrados en dos etapas
+
+::: {#prp-2sls}
+## Dos etapas es variables instrumentales
+Sea $\hat d_i = \hat\pi_0 + \hat\pi_1 z_i$ el valor ajustado de la primera etapa, con
+$\hat\pi_1 \neq 0$. La pendiente de la regresión de $y$ sobre una constante y $\hat d$ es
+$\hat\beta_1^{\text{IV}}$.
+:::
+
+::: {.proof}
+Como $\hat d_i - \bar{\hat d} = \hat\pi_1 (z_i - \bar z)$, la pendiente es
+
+$$
+\frac{\sum_i (\hat d_i - \bar{\hat d})\, y_i}{\sum_i (\hat d_i - \bar{\hat d})^2}
+= \frac{\hat\pi_1 \sum_i (z_i - \bar z)\, y_i}{\hat\pi_1^2 \sum_i (z_i - \bar z)^2}
+= \frac{\sum_i (z_i - \bar z)\, y_i}{\hat\pi_1 \sum_i (z_i - \bar z)^2},
+$$
+
+y $\hat\pi_1 \sum_i (z_i - \bar z)^2 = \sum_i (z_i - \bar z)(d_i - \bar d)$ por la fórmula de la
+pendiente de la primera etapa.
+:::
+
+::: {#prp-residual-2sls}
+## El residual de la segunda etapa manual
+Sean $\hat\beta_0, \hat\beta_1$ los coeficientes de la segunda etapa. El residual que calcula la
+segunda etapa hecha a mano es $\tilde e_i = y_i - \hat\beta_0 - \hat\beta_1 \hat d_i$; el residual
+del modelo es $e_i = y_i - \hat\beta_0 - \hat\beta_1 d_i$. Entonces
+
+$$
+\tilde e_i = e_i + \hat\beta_1 \hat v_i, \qquad \hat v_i = d_i - \hat d_i,
+$$
+
+y el error estándar clásico que reporta la segunda etapa manual es igual al correcto
+multiplicado por $\tilde s / s$, donde $\tilde s^2 = \sum_i \tilde e_i^2/(n - 2)$ y
+$s^2 = \sum_i e_i^2/(n - 2)$.
+:::
+
+::: {.proof}
+La primera igualdad es $y_i - \hat\beta_0 - \hat\beta_1 \hat d_i = (y_i - \hat\beta_0 - \hat\beta_1 d_i)
++ \hat\beta_1 (d_i - \hat d_i)$. Para la segunda, el error estándar que reporta la segunda etapa
+es $\tilde s / \sqrt{\sum_i (\hat d_i - \bar{\hat d})^2} = \tilde s\,\sqrt{\sum_i (z_i - \bar z)^2}
+\,\big/\, \big|\sum_i (z_i - \bar z)(d_i - \bar d)\big|$, por las mismas cuentas de la
+demostración anterior. El error estándar clásico del estimador de variables instrumentales con
+un instrumento es la misma expresión con $s$ en lugar de $\tilde s$ [@wooldridge2019, cap. 15];
+esa fórmula se enuncia sin demostración y no se evalúa.
+:::
+
+**Lectura.** La segunda etapa manual mezcla el residual del modelo con el residual de la
+primera etapa, multiplicado por $\hat\beta_1$. Como
+$\sum_i \tilde e_i^2 = \sum_i e_i^2 + 2\hat\beta_1 \sum_i e_i \hat v_i + \hat\beta_1^2 \sum_i \hat v_i^2$,
+y el término cruzado puede tener cualquier signo, el error manual puede quedar por encima o por
+debajo del correcto. En ningún caso se reporta.
+
+### El instrumento débil
+
+De la definición del estimador y del modelo,
+
+$$
+\hat\beta_1^{\text{IV}} - \beta_1 = \frac{\sum_i (z_i - \bar z)\, u_i}{\sum_i (z_i - \bar z)(d_i - \bar d)} .
+$$
+
+El numerador es ruido con media cero. Si el instrumento casi no mueve el tratamiento, el
+denominador es pequeño y cambia mucho de una muestra a otra, y el cociente amplifica el ruido.
+Además, en una muestra finita el denominador incluye la parte de $d$ que está correlacionada
+con $u$, y cuando la parte que mueve $Z$ es pequeña esa correlación domina: la estimación se
+centra cerca de la de mínimos cuadrados. @staiger1997 formalizan este comportamiento, del cual
+sale la regla práctica de tratar como débil una primera etapa con estadístico $F$ menor que 10.
+El resultado se enuncia sin demostración y no se evalúa.
+
+### Qué efecto identifica el instrumento
+
+Cuando el efecto cambia de una unidad a otra, el instrumento informa solo sobre las unidades
+cuyo tratamiento mueve. Sean $D_i(1)$ y $D_i(0)$ los **tratamientos potenciales**: el
+tratamiento que la unidad tomaría con $Z_i = 1$ y con $Z_i = 0$.
+
+::: {#def-tipos}
+## Tipos de unidad según su respuesta al instrumento
+Con un instrumento y un tratamiento binarios, cada unidad es de uno de cuatro tipos:
+**siempre tratada** si $D_i(1) = D_i(0) = 1$; **nunca tratada** si $D_i(1) = D_i(0) = 0$;
+**cumplidora** (*complier*) si $D_i(1) = 1$ y $D_i(0) = 0$; y **desafiante** (*defier*) si
+$D_i(1) = 0$ y $D_i(0) = 1$. La **monotonía** es el supuesto de que no hay desafiantes.
+:::
+
+::: {#thm-late}
+## Efecto promedio local
+Suponga que el instrumento es independiente de los resultados y tratamientos potenciales, que
+la exclusión vale en resultados potenciales ($Y_i$ depende de $Z_i$ solo a través de $D_i$), que
+$\operatorname{E}[D_i \mid Z_i = 1] \neq \operatorname{E}[D_i \mid Z_i = 0]$ y que hay monotonía.
+Entonces el cociente de Wald es igual al **efecto promedio local** (LATE, *local average
+treatment effect*),
+
+$$
+\frac{\operatorname{E}[Y_i \mid Z_i = 1] - \operatorname{E}[Y_i \mid Z_i = 0]}{\operatorname{E}[D_i \mid Z_i = 1] - \operatorname{E}[D_i \mid Z_i = 0]}
+= \operatorname{E}\big[Y_i(1) - Y_i(0) \mid D_i(1) = 1,\ D_i(0) = 0\big].
+$$
+:::
+
+Se enuncia sin demostración y no se evalúa; la demostración está en @imbens1994 y en
+@angrist2015, capítulo 3.
+
+**Lectura.** Con efectos distintos entre unidades, el instrumento mide el efecto en los
+cumplidores, que no coincide en general con el efecto en toda la población ni con el efecto
+en los tratados. Dos instrumentos válidos para el mismo tratamiento pueden dar cifras
+distintas porque mueven a cumplidores distintos. La pregunta que responde el LATE es qué
+pasa con quienes cambian de decisión por la palanca que representa el instrumento.
+
+## Referencias
+
+::: {#refs}
+:::

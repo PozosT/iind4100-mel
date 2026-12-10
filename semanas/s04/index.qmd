@@ -1,0 +1,48 @@
+---
+title: "S04 · Forma funcional: indicadoras, interacciones, logaritmos y polinomios"
+subtitle: "Pregunta de la semana: explicar"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Un equipo de producto lee en una regresión cuántos segundos de carga agrega cada megabyte de
+una página y decide no comprimir sus imágenes; el coeficiente que leyó es el de los
+computadores, y en los teléfonos cada megabyte pesa mucho más. Una planta solar estima que
+la temperatura de los módulos no afecta la producción porque mira el efecto de un grado en un
+día sin sol. Las dos cifras salen de modelos bien estimados y leídos sin atender a su forma.
+Esta semana estudia cómo entran los regresores a un modelo lineal (como indicadoras de una
+categoría, multiplicados entre sí, en logaritmos o en potencias) y qué significa cada
+coeficiente en cada caso, con su error estándar.
+
+## Al terminar la semana
+
+- Codificar un factor con indicadoras, explicar la trampa de la colinealidad perfecta y leer
+  cada coeficiente como una diferencia contra la categoría de referencia.
+- Demostrar que una reparametrización no cambia el ajuste y, en consecuencia, que la prueba
+  $F$ de un factor no depende de la referencia y que centrar no cambia los valores ajustados.
+- Leer un modelo con interacción entre una indicadora y una variable continua como dos rectas,
+  y contrastar pendientes paralelas y rectas iguales con la prueba $F$.
+- Calcular un efecto marginal y su error estándar como combinación lineal de coeficientes, y
+  respetar el principio de jerarquía.
+- Leer los coeficientes de los modelos log-lin, lin-log y log-log, distinguir la aproximación
+  $100\beta$ % del cambio exacto $100(e^\beta - 1)$ %, y volver a niveles con el factor de Duan.
+- Ajustar un polinomio de grado dos, ubicar su vértice con el error estándar del método delta
+  y reconocer el riesgo de extrapolar.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | El tiempo de carga de una página, la latencia por tipo de enlace y una planta solar, con código |
+| [Teoría formal](teoria.qmd) | Reparametrización, indicadoras, dos rectas, efectos marginales, jerarquía, logaritmos, retransformación y polinomios, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Lectura de salidas con indicadoras, interacciones, logaritmos y polinomios, con respuesta |
+
+## Lecturas de referencia
+
+- @wooldridge2019, capítulos 6 y 7.
+- @kutner2005, capítulo 8.
+- @islp2023, sección 3.3 y capítulo 7 (este último solo para los *splines*).
+
+::: {#refs}
+:::

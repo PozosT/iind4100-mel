@@ -1,0 +1,50 @@
+---
+title: "S02 · El modelo lineal múltiple y la geometría de la proyección"
+subtitle: "Pregunta de la semana: explicar"
+toc: false
+---
+
+Una planta solar registra un año de producción diaria y encuentra que los días más calientes
+producen más energía. La física de las celdas dice lo contrario: a igual sol, el calor baja
+la eficiencia de un módulo. Las dos cosas son ciertas, y la diferencia está en contra qué se
+compara. Esta semana escribe el **modelo lineal múltiple** con matrices, deduce el estimador
+de mínimos cuadrados y lo interpreta como la **proyección** del vector de respuestas sobre el
+espacio que generan los regresores. De esa imagen salen la lectura de un coeficiente «con lo
+demás constante», la descomposición de la suma de cuadrados, los límites del $R^2$ y las
+propiedades del estimador en muestras repetidas, hasta el teorema de Gauss–Markov.
+
+## Al terminar la semana
+
+- Escribir un modelo lineal en forma matricial, construir su matriz de diseño y enunciar los
+  supuestos de linealidad, rango completo, exogeneidad y varianza constante.
+- Deducir las ecuaciones normales $\mathbf{X}'\mathbf{X}\hat\beta = \mathbf{X}'\mathbf{y}$,
+  resolverlas a mano en un ejemplo pequeño y con `numpy`, y comparar el resultado con
+  `statsmodels`.
+- Interpretar la regresión como una proyección ortogonal y usar las propiedades de
+  $\mathbf{P}$ y $\mathbf{M}$ (simétricas, idempotentes, con trazas $p$ y $n - p$).
+- Leer un coeficiente de una regresión múltiple en las unidades del problema, como un cambio
+  con los demás regresores fijos, y explicar por qué puede cambiar de signo frente a la
+  regresión simple.
+- Demostrar que $\text{SCT} = \text{SCE} + \text{SCR}$, que el $R^2$ no baja al agregar
+  columnas y cuándo sube el $R^2$ ajustado.
+- Demostrar que MCO es insesgado, que su varianza es $\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$,
+  que $\text{SCR}/(n - p)$ estima $\sigma^2$ sin sesgo y el teorema de Gauss–Markov.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | La planta solar, cinco entregas a mano y la flota de camiones, con código |
+| [Teoría formal](teoria.qmd) | Ecuaciones normales, proyecciones, descomposición de la suma de cuadrados, insesgamiento, varianza, estimación de $\sigma^2$ y Gauss–Markov, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas, $R^2$ y proyecciones, con respuesta |
+
+## Lecturas de referencia
+
+- @wooldridge2019, capítulo 3 y apéndice E.
+- @kutner2005, capítulos 5 y 6.
+- @strang2016, capítulo 4, y @deisenroth2020, sección 3.8, para la geometría de las
+  proyecciones.
+
+::: {#refs}
+:::

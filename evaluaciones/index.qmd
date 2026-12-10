@@ -1,18 +1,74 @@
 ---
 title: "Evaluaciones resueltas"
+toc: false
+resources:
+  - "pdf/*.pdf"
+  - "datos/t2/*.csv"
+  - "datos/t3/*.py"
+  - "datos/t4/*.py"
 ---
 
-Los talleres y parciales de semestres anteriores, con su enunciado y su solución explicada.
-Sirven para practicar con problemas del nivel que el curso exige y para ver cómo se
-argumenta una respuesta completa: la cifra, la prueba que la sostiene y la decisión que
-permite tomar.
+Los cuatro talleres, el parcial, el supletorio del parcial y los dos paquetes de ejercicios de
+preparación de un semestre anterior, cada uno con su enunciado y su solución explicada. Son
+problemas del nivel que el curso exige, sobre contextos de ingeniería con datos simulados de
+verdad conocida, y sus soluciones muestran cómo se argumenta una respuesta completa: la cifra,
+el resultado estadístico que la sostiene y la decisión que permite tomar.
 
-| Evaluación | Tema | Estado |
-|---|---|---|
-| Taller 1 | Inferencia en el modelo lineal | En preparación |
-| Taller 2 | Forma funcional y diagnóstico | En preparación |
-| Taller 3 | Regresión regularizada | En preparación |
-| Taller 4 | Regresión logística y regresión de Poisson | En preparación |
-| Parcial | Semanas 1 a 7 | En preparación |
-| Supletorio del parcial | Semanas 1 a 7 | En preparación |
-| Ejercicios de preparación del parcial | Semanas 1 a 6 | En preparación |
+## Cómo estudiar con ellas
+
+Una solución leída antes de intentar el problema enseña poco, porque la respuesta parece obvia
+cuando ya está escrita. El orden que da resultado es el siguiente.
+
+1. Lea el enunciado completo y resuelva por su cuenta, con el cuaderno abierto en el caso de los
+   talleres. Escriba la respuesta de cada pregunta en dos o tres frases, con la cifra y la
+   decisión.
+2. Solo entonces abra la solución y compare. Más que la cifra, revise el argumento: qué prueba
+   se usó, por qué esa y no otra, y qué supuesto la sostiene.
+3. Cuando su respuesta difiera, ubique el paso exacto en que se separó y vuelva a la semana del
+   tema, que la tabla indica.
+
+Los parciales y los paquetes de preparación se resuelven sin computador, con las salidas
+impresas, como en el examen. Los talleres piden programar; los datos o el código que los
+generan vienen con el enunciado.
+
+## Talleres
+
+| Evaluación | Contexto | Temas | Semanas | Documentos |
+|---|---|---|---|---|
+| Taller 1 | TermoPlast, inyección de plástico | Inferencia en el modelo lineal: intervalos, potencia, pruebas conjuntas, comparaciones múltiples, intervalos de predicción | S02–S03 | [Enunciado](pdf/t1_enunciado.pdf) · [Solución](pdf/t1_solucion.pdf) |
+| Taller 2 | Coosuroeste, cultivo de café | Forma funcional y diagnóstico: indicadoras, polinomios, interacciones, residuos, influencia, pruebas de especificación y transformaciones | S03–S05 | [Enunciado](pdf/t2_enunciado.pdf) · [Solución](pdf/t2_solucion.pdf) · Datos: [lotes_2025](datos/t2/lotes_2025.csv), [ensayo_dosis](datos/t2/ensayo_dosis.csv), [lotes_bolivar](datos/t2/lotes_bolivar.csv), [lotes_2024](datos/t2/lotes_2024.csv), [lotes_jardin](datos/t2/lotes_jardin.csv), [censo_2025](datos/t2/censo_2025.csv) |
+| Taller 3 | Separaciones del Caribe, columna de destilación | Regresión regularizada: ridge, LASSO y Elastic Net, validación cruzada por grupos y anidada, selección de variables e inferencia después de seleccionar | S07, S09 | [Enunciado](pdf/t3_enunciado.pdf) · [Solución](pdf/t3_solucion.pdf) · [Generador de datos](datos/t3/generar_datos_taller3.py) |
+| Taller 4 | Yubarta Pacífico, avistamiento de ballenas | Regresión logística (razón de momios, efecto promedio, calibración, regla de decisión por costos) y regresión de Poisson con exposición y sobredispersión | S10–S11 | [Enunciado](pdf/t4_enunciado.pdf) · [Solución](pdf/t4_solucion.pdf) · [Generador de datos](datos/t4/generar_datos_taller4.py) |
+
+El Taller 2 se entregó en dos partes. Los datos del primer sobre se recibían con el enunciado; el
+segundo sobre, con el mecanismo que generó los datos y las cantidades verdaderas, se entregaba
+después del informe y aparece al final del enunciado. Léalo después de resolver el taller.
+
+## Parcial y supletorio
+
+| Evaluación | Contextos | Temas | Semanas | Documentos |
+|---|---|---|---|---|
+| Parcial | Floricultora, ascensores, cementera, piscicultura de tilapia, empresa de trasteos | Lectura de coeficientes e intervalos, interacciones, gráficos de residuales y pruebas de diagnóstico, indicadoras con Bonferroni, polinomios, influencia, errores robustos e intervalos de predicción | S02–S05 | [Enunciado](pdf/parcial_enunciado.pdf) · [Solución comentada](pdf/parcial_solucion.pdf) |
+| Supletorio | Parqueaderos, ladrillera, operador logístico, cartón corrugado, centro de diagnóstico automotor | Modelos en logaritmos y elasticidad, potencia y efecto mínimo detectable, colinealidad, geometría de mínimos cuadrados, residuales por grupo e interacción | S02–S05 | [Enunciado](pdf/supletorio_enunciado.pdf) · [Solución](pdf/supletorio_solucion.pdf) |
+
+La solución comentada del parcial trae, además de la respuesta de cada inciso, un recuadro con la
+teoría que la sostiene, los errores típicos de cada pregunta y una síntesis final de las pruebas
+del examen y de las reglas para leer coeficientes con interacciones y potencias.
+
+## Ejercicios de preparación del parcial
+
+| Evaluación | Forma | Temas | Semanas | Documentos |
+|---|---|---|---|---|
+| Paquete 1 | 26 ejercicios cortos en seis bloques | Las tres preguntas, geometría de la proyección, inferencia, forma funcional, diagnóstico, y variable omitida con controles | S02–S06 | [Ejercicios](pdf/preparacion1_ejercicios.pdf) · [Solución](pdf/preparacion1_solucion.pdf) |
+| Paquete 2 | Seis preguntas integradas con la forma del parcial | Sumas de cuadrados y palanca, inferencia en un modelo log-log, comparación de especificaciones, diagnóstico integrado, verdadero o falso, modelos en niveles y en logaritmo | S02–S06 | [Ejercicios](pdf/preparacion2_ejercicios.pdf) · [Solución](pdf/preparacion2_solucion.pdf) |
+
+Cada documento de ejercicios trae al final las respuestas cortas de algunos ejercicios; la
+solución completa de todos está en el documento de solución.
+
+## Sobre la numeración de las semanas
+
+Las evaluaciones se aplicaron en un semestre con otro orden de temas. Cuando un documento dice
+«la semana 4» o «S06», se refiere al calendario de ese semestre; la columna *Semanas* de las
+tablas indica dónde está cada tema en el calendario actual del sitio. Por la misma razón, algunas
+menciones a la sustentación, a la entrega o a la forma de calificar describen las reglas de ese
+semestre.

@@ -1,0 +1,375 @@
+---
+title: "Ejercicios"
+subtitle: "S04 · Forma funcional: indicadoras, interacciones, logaritmos y polinomios"
+jupyter: python3
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos se generan con el código plegado que acompaña a cada salida; se puede abrir
+para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+```
+
+## Ejercicio 1. Tres turnos en una bodega (a mano)
+
+Un centro de distribución mide el tiempo de alistamiento de 90 pedidos, en minutos, 30 en
+cada turno. El analista ajusta una regresión con el turno como factor y la mañana como
+referencia.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260411)
+turno = np.repeat(["mañana", "tarde", "noche"], 30)
+media_turno = {"mañana": 12, "tarde": 14, "noche": 17}
+minutos = np.array([media_turno[t] for t in turno]) + rng.normal(0, 3, 90)
+bodega = pd.DataFrame({"minutos": minutos,
+                       "turno": pd.Categorical(turno, categories=["mañana", "tarde", "noche"])})
+```
+
+```{python}
+#| echo: false
+m1 = smf.ols("minutos ~ turno", data=bodega).fit()
+print(m1.summary(slim=True))
+```
+
+a. Calcule el tiempo medio de alistamiento en cada turno.
+b. Escriba los tres coeficientes que daría el mismo modelo con la noche como referencia.
+c. ¿Cambia el estadístico $F$ de la salida si la referencia es la noche? ¿Qué hipótesis
+   contrasta?
+d. Un compañero agrega las tres indicadoras y la constante. ¿Qué pasa?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+c0 = m1.params["Intercept"]
+ct = m1.params["turno[T.tarde]"]
+cn = m1.params["turno[T.noche]"]
+bodega["turno_n"] = pd.Categorical(bodega["turno"].astype(str), categories=["noche", "mañana", "tarde"])
+m1n = smf.ols("minutos ~ turno_n", data=bodega).fit()
+assert np.isclose(m1n.params["Intercept"], c0 + cn) and np.isclose(m1.fvalue, m1n.fvalue)
+```
+
+a. La constante es la media de la referencia: `{python} es(c0, 2)` minutos en la mañana. La
+   tarde tarda `{python} es(c0, 2)` + `{python} es(ct, 2)` = `{python} es(c0 + ct, 2)` minutos y la
+   noche `{python} es(c0, 2)` + `{python} es(cn, 2)` = `{python} es(c0 + cn, 2)` minutos.
+
+b. Con la noche como referencia, la constante es `{python} es(c0 + cn, 2)`, el coeficiente de la
+   mañana es `{python} es(-cn, 2)` (la mañana menos la noche) y el de la tarde es
+   `{python} es(ct, 3)` − `{python} es(cn, 3)` = `{python} es(ct - cn, 3)`.
+
+c. No cambia: sigue siendo `{python} es(m1.fvalue, 2)`. Contrasta que los dos coeficientes de
+   las indicadoras valen cero, es decir, que los tres turnos tienen la misma media. Cambiar la
+   referencia es una reparametrización, y el modelo restringido (solo la constante) es el mismo.
+
+d. La suma de las tres indicadoras es la columna de unos, la matriz de diseño no tiene rango
+   completo y $\mathbf{X}'\mathbf{X}$ no tiene inversa. Las ecuaciones normales tienen infinitas
+   soluciones; un programa que use la seudoinversa entrega una de ellas, cuyos coeficientes no
+   son medias ni diferencias de medias.
+:::
+
+## Ejercicio 2. Refrigeración líquida en un centro de datos
+
+Un centro de datos tiene 240 bastidores (*racks*), la mitad con refrigeración por aire y la
+mitad con refrigeración líquida. Para cada uno mide la potencia eléctrica total, en kW, y la
+utilización media de la CPU, en porcentaje. La gerencia migrará los bastidores de aire a
+refrigeración líquida si, a la utilización típica de 70 %, la líquida consume al menos 1 kW
+menos por bastidor.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260412)
+n = 240
+utilizacion = rng.uniform(10, 95, n)                      # % de CPU
+liquida = rng.binomial(1, 0.5, n)                         # 1 = refrigeración líquida
+ruido = rng.normal(0, 0.35, n) * (1 + utilizacion / 100)  # más variable con más carga
+kw = 2.0 + 0.060 * utilizacion + 0.3 * liquida - 0.025 * utilizacion * liquida + ruido
+racks = pd.DataFrame({"kw": kw, "utilizacion": utilizacion, "liquida": liquida})
+```
+
+```{python}
+#| echo: false
+m2 = smf.ols("kw ~ utilizacion * liquida", data=racks).fit(cov_type="HC1")
+print(m2.summary(slim=True))
+print(m2.t_test("liquida + 70 * utilizacion:liquida = 0"))
+print(m2.t_test("liquida + 15 * utilizacion:liquida = 0"))
+```
+
+a. Escriba la recta de potencia contra utilización para cada tipo de refrigeración.
+b. El coeficiente de `liquida` no es significativo. ¿Qué compara, y permite concluir que la
+   refrigeración no importa?
+c. ¿Las pendientes son paralelas? Responda con la salida.
+d. Con las dos pruebas de restricciones, ¿se cumple la regla de la gerencia? ¿Qué pasa en un
+   bastidor con 15 % de utilización?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p2 = m2.params
+r70 = m2.t_test("liquida + 70 * utilizacion:liquida = 0")
+r15 = m2.t_test("liquida + 15 * utilizacion:liquida = 0")
+li70, ls70 = r70.conf_int()[0]
+li15, ls15 = r15.conf_int()[0]
+assert ls70 < -1 and li15 < 0 < ls15 and m2.pvalues["liquida"] > 0.05
+```
+
+a. Con aire: potencia = `{python} es(p2['Intercept'], 3)` + `{python} es(p2['utilizacion'], 4)` ×
+   utilización. Con líquida: potencia = `{python} es(p2['Intercept'] + p2['liquida'], 3)` +
+   `{python} es(p2['utilizacion'] + p2['utilizacion:liquida'], 4)` × utilización. Cada punto de
+   utilización agrega `{python} es(p2['utilizacion'], 4)` kW con aire y
+   `{python} es(p2['utilizacion'] + p2['utilizacion:liquida'], 4)` kW con líquida.
+
+b. Compara las dos refrigeraciones en un bastidor con utilización cero, que no existe en los
+   datos. No permite concluir nada sobre la utilización típica: con interacción, la diferencia
+   entre refrigeraciones depende de la utilización.
+
+c. No. La interacción vale `{python} es(p2['utilizacion:liquida'], 4)` kW por punto, con un
+   estadístico $z$ de `{python} es(m2.tvalues['utilizacion:liquida'], 2)`: la pendiente con
+   refrigeración líquida es menor y la diferencia no se explica por el ruido.
+
+d. A 70 % la diferencia es `{python} es(r70.effect[0], 2)` kW, con intervalo del 95 % de
+   `{python} es(li70, 2)` a `{python} es(ls70, 2)` kW. Todo el intervalo está por debajo de −1 kW:
+   la regla se cumple y se migra. A 15 % la diferencia es `{python} es(r15.effect[0], 2)` kW, con
+   intervalo de `{python} es(li15, 2)` a `{python} es(ls15, 2)`, que contiene el cero: en
+   bastidores poco cargados la refrigeración líquida no muestra ahorro.
+:::
+
+## Ejercicio 3. Tiempo de entrenamiento de un modelo
+
+Un equipo de ciencia de datos registra el tiempo de entrenamiento, en minutos, de 150 modelos,
+el tamaño del conjunto de entrenamiento en millones de filas y si se entrenó en GPU. Ajusta un
+modelo log-log en el tamaño, con la GPU como indicadora.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260413)
+n = 150
+filas = np.exp(rng.uniform(np.log(0.5), np.log(50), n))   # millones de filas
+gpu = rng.binomial(1, 0.5, n)
+log_min = 1.2 + 1.15 * np.log(filas) - 1.3 * gpu + rng.normal(0, 0.55, n)
+entreno = pd.DataFrame({"minutos": np.exp(log_min), "filas": filas, "gpu": gpu})
+```
+
+```{python}
+#| echo: false
+m3 = smf.ols("np.log(minutos) ~ np.log(filas) + gpu", data=entreno).fit(cov_type="HC1")
+print(m3.summary(slim=True))
+e3 = m3.resid
+print(f"\nFactor de Duan:     {np.mean(np.exp(e3)):.4f}")
+print(f"Factor lognormal:   {np.exp(e3.var(ddof=1) / 2):.4f}")
+```
+
+a. Interprete el coeficiente de `np.log(filas)`. ¿Por cuánto se multiplica el tiempo si se
+   duplica el conjunto de entrenamiento?
+b. Un informe dice: «entrenar en GPU reduce el tiempo en un 142 %». ¿Qué está mal y cuál es la
+   cifra correcta?
+c. Estime el tiempo medio de entrenamiento, en minutos, de un conjunto de 20 millones de filas
+   en GPU. ¿Qué cambia si no se usa el factor de Duan?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+el = m3.params["np.log(filas)"]
+bg = m3.params["gpu"]
+lp = m3.params["Intercept"] + el * np.log(20) + bg
+duan3 = np.mean(np.exp(e3))
+assert bg < -1 and round(-100 * bg) == 142
+```
+
+a. Es una elasticidad: con 1 % más de filas, el tiempo de entrenamiento aumenta cerca de
+   `{python} es(el, 2)` %, en igualdad de hardware. Duplicar el conjunto multiplica el tiempo
+   por $2^{\hat\beta}$ = `{python} es(2 ** el, 2)`: el tiempo crece un poco más rápido
+   que el tamaño.
+
+b. El informe leyó el coeficiente, `{python} es(bg, 4)`, como $100\beta$ %. Esa aproximación
+   solo vale para coeficientes pequeños, y aquí da una reducción de más del 100 %, que es
+   imposible. El cambio exacto es $100(e^{\beta} - 1)$ =
+   `{python} es(np.exp(bg) - 1, 1, pct=True)`: entrenar en GPU toma
+   `{python} es(np.exp(bg), 3)` veces el tiempo en CPU, una reducción de
+   `{python} es(1 - np.exp(bg), 1, pct=True)`.
+
+c. El logaritmo predicho es `{python} es(m3.params['Intercept'], 4)` +
+   `{python} es(el, 4)` × log(20) + (`{python} es(bg, 4)`) = `{python} es(lp, 4)`, y su
+   exponencial, `{python} es(np.exp(lp), 1)` minutos, es la **mediana** del tiempo
+   en esas condiciones. La media es la mediana por el factor de Duan:
+   `{python} es(np.exp(lp), 1)` × `{python} es(duan3, 4)` = `{python} es(np.exp(lp) * duan3, 1)`
+   minutos. Sin el factor, la estimación queda `{python} es(1 - 1 / duan3, 1, pct=True)` por
+   debajo de la media; para planear capacidad de cómputo con la media, la diferencia importa.
+:::
+
+## Ejercicio 4. Temperatura de impresión 3D
+
+Un taller de manufactura aditiva imprime 60 probetas de un polímero con temperaturas de
+boquilla entre 190 y 240 °C y mide su resistencia a la tensión, en MPa.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260414)
+n = 60
+temp = rng.choice(np.arange(190, 241, 5), n)                  # °C
+resistencia = -480 + 4.6 * temp - 0.0105 * temp ** 2 + rng.normal(0, 1.8, n)
+probetas = pd.DataFrame({"resistencia": resistencia, "temp": temp})
+```
+
+```{python}
+#| echo: false
+m4 = smf.ols("resistencia ~ temp + I(temp**2)", data=probetas).fit()
+print(m4.summary().tables[1])
+print(m4.t_test("temp + 400 * I(temp ** 2) = 0"))
+```
+
+a. ¿A qué temperatura es máxima la resistencia esperada?
+b. ¿Qué mide la prueba de restricciones de la salida? Interprétela.
+c. El coeficiente de `temp` es positivo y significativo. ¿Se puede decir que «cada grado
+   adicional aumenta la resistencia en ese valor»?
+d. Un ingeniero propone imprimir a 260 °C para acelerar la producción y usa el modelo para
+   estimar la resistencia. ¿Qué obtiene y qué le diría?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+a1 = m4.params["temp"]
+a2 = m4.params["I(temp ** 2)"]
+vert4 = -a1 / (2 * a2)
+r200 = m4.t_test("temp + 400 * I(temp ** 2) = 0")
+p260 = m4.predict(pd.DataFrame({"temp": [260]})).iloc[0]
+assert 190 < vert4 < 240 and r200.conf_int()[0][0] > 0 and p260 < probetas["resistencia"].min()
+```
+
+a. En el vértice, $-\hat\beta_1/(2\hat\beta_2)$ = −`{python} es(a1, 4)` / (2 ×
+   (`{python} es(a2, 6)`)) = `{python} es(vert4, 1)` °C, dentro del rango de los datos.
+
+b. Es el efecto marginal de la temperatura a 200 °C, $\beta_1 + 2 \times 200 \times \beta_2$:
+   a 200 °C, un grado más aumenta la resistencia en `{python} es(r200.effect[0], 3)` MPa, con
+   intervalo de `{python} es(r200.conf_int()[0][0], 3)` a `{python} es(r200.conf_int()[0][1], 3)`.
+   A 200 °C hay que subir la temperatura de la boquilla, porque 200 °C está por debajo del
+   vértice.
+
+c. No. En un polinomio la pendiente es $\beta_1 + 2\beta_2 x$, y $\beta_1$ es la pendiente en
+   $x = 0$ °C, muy lejos de los datos. A 200 °C la pendiente es la de la pregunta anterior, y por
+   encima de `{python} es(vert4, 0)` °C es negativa.
+
+d. El modelo predice `{python} es(p260, 1)` MPa, menos que cualquier probeta observada. Esa cifra
+   la decide la forma de la parábola, no los datos: no hay una sola probeta por encima de 240 °C.
+   Si se quiere imprimir a 260 °C, hay que imprimir probetas a esa temperatura y medirlas.
+:::
+
+## Ejercicio 5. Consumo de un edificio de oficinas
+
+La administración de un edificio registra durante 200 días hábiles el consumo eléctrico, en
+kWh por día, la temperatura exterior media, en °C, y la ocupación, en personas. Ajusta el mismo
+modelo con interacción dos veces, con las variables tal cual y centradas en sus medias.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260415)
+n = 200
+temp = rng.uniform(14, 32, n)                     # °C
+ocupacion = rng.integers(50, 400, n)              # personas
+kwh = 300 + 8 * temp + 0.9 * ocupacion + 0.12 * temp * ocupacion + rng.normal(0, 60, n)
+edificio = pd.DataFrame({"kwh": kwh, "temp": temp, "ocupacion": ocupacion})
+edificio["temp_c"] = edificio["temp"] - edificio["temp"].mean()
+edificio["ocup_c"] = edificio["ocupacion"] - edificio["ocupacion"].mean()
+```
+
+```{python}
+#| echo: false
+m5 = smf.ols("kwh ~ temp * ocupacion", data=edificio).fit(cov_type="HC1")
+m5c = smf.ols("kwh ~ temp_c * ocup_c", data=edificio).fit(cov_type="HC1")
+print(m5.summary().tables[1])
+print(m5c.summary().tables[1])
+print(f"\nMedias: temperatura {edificio['temp'].mean():.2f} °C, ocupación {edificio['ocupacion'].mean():.1f} personas")
+print(f"R² sin centrar: {m5.rsquared:.4f}   R² centrado: {m5c.rsquared:.4f}")
+```
+
+a. ¿Por qué el coeficiente de la temperatura pasa de un valor a otro al centrar, y por qué no
+   cambian la interacción ni el $R^2$?
+b. Interprete el coeficiente de `temp_c` y el de la interacción en las unidades del problema.
+c. Verifique con las cifras de la primera salida el coeficiente de `temp_c` de la segunda.
+d. Un analista quita `ocupacion` del primer modelo, dejando la interacción, «para
+   simplificar». ¿Qué objeción le hace?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+q = m5.params
+ocup_media = edificio["ocupacion"].mean()
+assert np.isclose(m5c.params["temp_c"], q["temp"] + q["temp:ocupacion"] * ocup_media)
+assert np.isclose(m5.rsquared, m5c.rsquared)
+```
+
+a. Con interacción, el coeficiente de la temperatura es su efecto marginal cuando la ocupación
+   vale cero. En el primer modelo, ese cero es un edificio vacío; en el segundo, es la ocupación
+   media. Centrar es una reparametrización: las columnas generan el mismo espacio, así que los
+   valores ajustados, el $R^2$ y la interacción no cambian, y solo cambian los coeficientes de los
+   términos principales y la constante.
+
+b. Con la ocupación media, un grado más de temperatura exterior aumenta el consumo en
+   `{python} es(m5c.params['temp_c'], 1)` kWh por día. Cada persona adicional en el edificio
+   aumenta ese efecto en `{python} es(q['temp:ocupacion'], 4)` kWh por grado: con 100 personas
+   más, cada grado exige `{python} es(100 * q['temp:ocupacion'], 1)` kWh más de refrigeración.
+
+c. $\hat\beta_{\text{temp}} + \hat\beta_{\text{temp}\times\text{ocup}} \times \overline{\text{ocupación}}$ =
+   `{python} es(q['temp'], 4)` + `{python} es(q['temp:ocupacion'], 4)` × `{python} es(ocup_media, 1)`
+   = `{python} es(q['temp'] + q['temp:ocupacion'] * ocup_media, 2)`.
+
+d. Viola el principio de jerarquía. Sin el término principal, el modelo obliga a que la
+   ocupación no tenga efecto cuando la temperatura vale 0 °C, una restricción que depende de que
+   la temperatura se mida en grados Celsius y no en otra escala. Si la temperatura se midiera
+   desde su media, el mismo «modelo simplificado» daría otro ajuste.
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+```{python}
+#| echo: false
+exacto_08 = np.exp(0.8) - 1
+```
+
+1. Si se cambia la categoría de referencia de un factor, cambian los coeficientes de sus
+   indicadoras y también la prueba $F$ de que el factor no importa.
+2. En un modelo con $x$, $z$ y $xz$, el coeficiente de $x$ es el efecto de $x$ cuando $z$ toma
+   su valor medio.
+3. En un modelo log-lin, un coeficiente de 0,05 se lee como un aumento cercano al 5 %, y uno de
+   0,8 como un aumento cercano al 80 %.
+4. Exponenciar la predicción de $\log y$ estima la media de $y$.
+5. Centrar $x$ en un polinomio de grado dos cambia el coeficiente del término lineal y no el
+   del cuadrático.
+6. Si la salida advierte de multicolinealidad entre $x$ y $x^2$, la curva ajustada no es
+   confiable.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** Los coeficientes cambian, porque se comparan contra otra categoría, pero la $F$ no:
+   cambiar la referencia es una reparametrización y no cambia el ajuste.
+2. **Falsa.** Es el efecto de $x$ cuando $z = 0$. Solo si $z$ está centrada ese cero es la media.
+3. **Falsa** en la segunda parte. La aproximación $100\beta$ % vale para coeficientes pequeños; con
+   0,8 el cambio exacto es $100(e^{0{,}8} - 1)$ = `{python} es(exacto_08, 1, pct=True)`.
+4. **Falsa.** Estima la mediana. Para la media hay que multiplicar por un factor de
+   retransformación, $e^{s^2/2}$ con errores normales o el factor de Duan sin ese supuesto.
+5. **Verdadera.** Con $\tilde x = x - a$, $\beta_1 x + \beta_2 x^2 = \text{const} + (\beta_1 +
+   2a\beta_2)\tilde x + \beta_2 \tilde x^2$: el lineal pasa a ser la pendiente en $a$ y el
+   cuadrático, que mide la curvatura, no cambia.
+6. **Falsa.** La correlación entre $x$ y $x^2$ agranda los errores estándar de los coeficientes
+   individuales, pero los valores ajustados y la curva no cambian al centrar, que reduce esa
+   correlación. Lo que se reporta de la curva (el vértice, la pendiente en un punto) se estima
+   con su propio error estándar.
+:::

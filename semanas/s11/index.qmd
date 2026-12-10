@@ -1,0 +1,51 @@
+---
+title: "S11 · Datos de conteo: Poisson, exposición y sobredispersión"
+subtitle: "Pregunta de la semana: explicar"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Una distribuidora eléctrica quiere saber si el conductor semiaislado reduce las fallas de sus
+alimentadores; un equipo de seguridad informática quiere saber qué servidores revisar primero;
+una planta de ensamble electrónico compara dos perfiles térmicos por los defectos que deja cada
+uno. En los tres casos la respuesta es un conteo de eventos acumulado durante una exposición
+distinta para cada unidad. La regresión lineal predice conteos negativos y supone una varianza
+constante que los conteos no tienen. Esta semana construye la **regresión de Poisson** con la
+misma lógica de verosimilitud de la semana 10, enseña a comparar tasas y no conteos, y muestra
+qué pasa cuando las unidades difieren entre sí más de lo que la Poisson admite: los
+coeficientes siguen siendo útiles y los errores estándar dejan de serlo.
+
+## Al terminar la semana
+
+- Deducir la distribución de Poisson del proceso de Poisson y explicar por qué la exposición
+  multiplica la media.
+- Escribir la verosimilitud de la regresión de Poisson, sus ecuaciones de puntaje y su
+  hessiana, y programar el método de Newton para resolverlas.
+- Leer un coeficiente como razón de tasas y como efecto marginal en eventos, y usar el
+  desplazamiento para comparar tasas en lugar de conteos.
+- Demostrar que, con constante, la suma de los conteos ajustados es la suma de los observados.
+- Detectar la sobredispersión con el estadístico de Pearson y explicar su efecto sobre los
+  errores estándar y las pruebas.
+- Corregirla con cuasi-Poisson, errores robustos o la binomial negativa, y deducir la media y
+  la varianza de la binomial negativa como mezcla gamma-Poisson.
+- Comparar ceros observados y esperados, y construir y verificar fuera de muestra un percentil
+  de conteo para dimensionar una cuadrilla o fijar un umbral de alerta.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Fallas en una red de distribución eléctrica, defectos de soldadura e incidentes en servidores, con código |
+| [Teoría formal](teoria.qmd) | El proceso de Poisson, la regresión de Poisson, las ecuaciones de puntaje, la varianza sándwich y la mezcla gamma-Poisson, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Cálculos a mano, lectura de salidas de Poisson y binomial negativa, ceros y percentiles, con respuesta |
+
+## Lecturas de referencia
+
+- @cameron2013, capítulos 1 a 4.
+- @agresti2015, capítulo 7.
+- @wooldridge2019, sección 17.3.
+- @hilbe2011, capítulos 7 y 8.
+
+::: {#refs}
+:::

@@ -1,0 +1,818 @@
+---
+title: "Sesgo, varianza y validación"
+subtitle: "S07 · Lectura"
+jupyter: python3
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
+
+## Predecir: otra pregunta, otro criterio
+
+Las semanas 2 a 6 juzgaron un modelo por sus coeficientes: si se leen en unidades del
+problema, si su error estándar es creíble, si la comparación que hacen es justa. Esta semana
+responde la primera de las tres preguntas del curso, **predecir**, y el criterio cambia. Un
+modelo de pronóstico se juzga por el error que comete en datos que no vio al ajustarse. Los
+coeficientes individuales pueden no tener lectura alguna y el modelo puede ser excelente; el
+$R^2$ puede ser altísimo y el modelo puede ser inservible.
+
+La semana tiene cuatro piezas. La primera separa el error dentro de la muestra del error
+fuera de ella y explica por qué el primero es optimista. La segunda descompone el error fuera
+de muestra en ruido, sesgo y varianza. La tercera estima ese error con los datos disponibles:
+partición, validación cruzada y bootstrap. La cuarta muestra qué pasa cuando se escogen las
+variables con los mismos datos que después se usan para evaluar o para probar hipótesis.
+
+## Dos modelos para la demanda de bicicletas
+
+Un sistema de bicicletas compartidas registra los viajes de cada día. Con 150 días de datos,
+el operador debe pronosticar los viajes diarios del mes siguiente para programar los camiones
+que redistribuyen bicicletas entre estaciones. Dos analistas proponen modelos. El primero usa
+la tendencia del sistema, la temperatura, la lluvia y si el día cae en fin de semana. El
+segundo agrega una tendencia polinómica de cuarto grado, cuadrados de la temperatura y de la
+lluvia, la humedad, el viento, y deja que el efecto de cada variable de clima cambie con el
+día de la semana.
+
+Los datos se simulan con un mecanismo conocido. El sistema gana en promedio 7 viajes diarios
+por cada día que pasa, cada grado de temperatura agrega 55 viajes, cada milímetro de lluvia
+quita 22 y un día de fin de semana tiene 500 viajes menos. Además, cada semana tiene un choque
+común (eventos, vacaciones escolares, obras) y cada día un ruido propio.
+
+```{python}
+rng = np.random.default_rng(20260701)
+N = 180                                   # 150 días de desarrollo y 30 de prueba
+dia = np.arange(1, N + 1)
+
+# 1) Clima: temperatura con inercia de un día al otro, lluvia en el 35 % de los días.
+temp = np.empty(N)
+inercia = 0.0
+for t in range(N):
+    inercia = 0.8 * inercia + rng.normal(0, 1.6)
+    temp[t] = 17 + 3 * np.sin(2 * np.pi * t / 365) + inercia      # °C
+lluvia = np.where(rng.uniform(size=N) < 0.35, rng.gamma(2, 4, N), 0.0)   # mm
+humedad = 60 + 1.2 * lluvia + rng.normal(0, 8, N)                       # %
+viento = rng.gamma(3, 4, N)                                              # km/h
+
+# 2) Calendario: día de la semana (0 = lunes) y número de semana.
+dsem = (dia - 1) % 7
+finde = (dsem >= 5).astype(int)
+semana = (dia - 1) // 7
+
+# 3) Viajes del día: tendencia, clima, calendario, choque semanal y ruido diario.
+choque = rng.normal(0, 80, semana.max() + 1)
+viajes = (2400 + 7 * dia + 55 * (temp - 17) - 22 * lluvia - 500 * finde
+          + choque[semana] + rng.normal(0, 80, N))
+
+# 4) Dos variables más que el mecanismo no usa: nubosidad y material particulado.
+nubes = np.clip(40 + 2 * lluvia + rng.normal(0, 15, N), 0, 100)        # %
+pm25 = rng.gamma(4, 5, N)                                               # µg/m³
+
+bici = pd.DataFrame({"dia": dia, "temp": temp, "lluvia": lluvia, "humedad": humedad,
+                     "viento": viento, "nubes": nubes, "pm25": pm25, "dsem": dsem,
+                     "finde": finde, "semana": semana, "viajes": viajes})
+bici["d"] = (bici["dia"] - 75) / 75       # día reescalado, para el polinomio
+desarrollo = bici[bici["dia"] <= 150].copy()
+prueba = bici[bici["dia"] > 150].copy()   # el mes siguiente: se guarda sin mirar
+```
+
+```{python}
+f_simple = "viajes ~ dia + temp + lluvia + finde"
+f_grande = ("viajes ~ d + I(d**2) + I(d**3) + I(d**4)"
+            " + (temp + I(temp**2) + lluvia + I(lluvia**2) + humedad + viento) * C(dsem)")
+
+simple = smf.ols(f_simple, data=desarrollo).fit()
+grande = smf.ols(f_grande, data=desarrollo).fit()
+for nombre, m in [("simple", simple), ("grande", grande)]:
+    print(f"{nombre:7s} coeficientes: {len(m.params):3d}   R²: {m.rsquared:.3f}"
+          f"   error típico dentro de la muestra: {np.sqrt(m.mse_resid):6.1f} viajes")
+```
+
+```{python}
+#| echo: false
+assert grande.rsquared > simple.rsquared
+```
+
+El modelo grande explica `{python} es(grande.rsquared, 1, pct=True)` de la variación de los
+viajes, contra `{python} es(simple.rsquared, 1, pct=True)` del simple, con un error típico
+menor. El segundo analista recomienda usarlo para programar los camiones del mes siguiente.
+Antes de decidir hay que preguntar en qué datos se midieron esas cifras: en los mismos 150
+días con los que se escogieron los `{python} len(grande.params)` coeficientes.
+
+## Error dentro y fuera de la muestra
+
+Sea $\hat f_{\mathcal D}$ la regla de pronóstico ajustada con la muestra $\mathcal D$, y sea
+$(X_0, Y_0)$ un caso nuevo de la misma población, independiente de $\mathcal D$. Con pérdida
+cuadrática, el **riesgo de predicción** de la regla es
+
+$$
+R(\hat f_{\mathcal D}) = \operatorname{E}\big[(Y_0 - \hat f_{\mathcal D}(X_0))^2 \mid \mathcal D\big],
+$$
+
+el error cuadrático medio que la regla cometería, en promedio, sobre casos nuevos. El **error
+de entrenamiento** es el promedio de los residuales al cuadrado en la misma muestra,
+$\frac1n \sum_i (y_i - \hat f_{\mathcal D}(x_i))^2$. Los dos se distinguen en un punto
+esencial: los residuales $e_i$ se calculan con observaciones que participaron en el ajuste, y
+mínimos cuadrados escogió los coeficientes para que esos residuales fueran pequeños. El error
+de entrenamiento mide la distancia a los datos que la regla ya vio; el riesgo, la distancia a
+los que no ha visto. La diferencia entre los dos se llama **optimismo**.
+
+Tres resultados de la [teoría formal](teoria.qmd) organizan la semana.
+
+- El riesgo nunca baja de $\operatorname{E}[\operatorname{Var}(Y \mid X)]$, porque la mejor
+  regla posible con pérdida cuadrática es la esperanza condicional
+  $m(x) = \operatorname{E}[Y \mid X = x]$, como se demostró en la
+  [nivelación N1](../../nivelacion/n1-probabilidad.qmd#thm-mejor-predictor). Esa parte del
+  error es **ruido irreducible**: ningún modelo con las mismas variables la quita.
+- Agregar columnas a la matriz de diseño nunca aumenta la suma de cuadrados residual
+  ([proposición](teoria.qmd#prp-anidados)). El $R^2$ dentro de la muestra solo puede subir, y
+  por eso no sirve para comparar modelos de distinto tamaño.
+- En mínimos cuadrados con $p$ columnas, $n$ observaciones y errores de varianza
+  $\sigma^2$, el error de entrenamiento subestima en promedio el error frente a respuestas
+  nuevas en los mismos puntos en $2p\sigma^2/n$ ([teorema](teoria.qmd#thm-optimismo)). El
+  optimismo crece con el número de coeficientes y baja con el tamaño de la muestra.
+
+```{python}
+p_grande, n_dev = len(grande.params), len(desarrollo)
+sigma2 = simple.mse_resid               # estimación del ruido con el modelo simple
+print(f"p/n del modelo grande: {p_grande}/{n_dev} = {p_grande / n_dev:.2f}")
+print(f"Optimismo esperado (2pσ²/n), en viajes²: {2 * p_grande * sigma2 / n_dev:.0f}")
+print(f"Error cuadrático de entrenamiento:      {grande.ssr / n_dev:.0f}")
+```
+
+```{python}
+#| echo: false
+assert 0.5 < (2 * p_grande * sigma2 / n_dev) / (grande.ssr / n_dev) < 2
+```
+
+**Lectura.** Con `{python} p_grande` coeficientes y `{python} n_dev` días, el modelo grande
+usa un coeficiente por cada `{python} es(n_dev / p_grande, 1)` observaciones. El teorema dice
+que su error de entrenamiento se queda corto, en promedio, en una cantidad del mismo orden que
+el propio error de entrenamiento. El $R^2$ de `{python} es(grande.rsquared, 3)` no dice nada
+sobre el mes siguiente, y el pronóstico necesita otra medida.
+
+## Sesgo, varianza y ruido
+
+¿Por qué un modelo más flexible puede pronosticar peor? La respuesta exige mirar la regla
+ajustada como una variable aleatoria: con otra muestra, los coeficientes serían otros y el
+pronóstico en un punto $x_0$ también. Si se promedia sobre las muestras posibles, el error
+esperado frente a un caso nuevo en $x_0$ se descompone en tres términos
+([teorema](teoria.qmd#thm-sesgo-varianza)):
+
+$$
+\operatorname{E}\big[(Y_0 - \hat f(x_0))^2\big]
+= \underbrace{\sigma^2(x_0)}_{\text{ruido}}
++ \underbrace{\big(\operatorname{E}[\hat f(x_0)] - m(x_0)\big)^2}_{\text{sesgo}^2}
++ \underbrace{\operatorname{Var}\big(\hat f(x_0)\big)}_{\text{varianza}} .
+$$
+
+El **sesgo** mide cuánto se aleja el pronóstico promedio de la esperanza condicional
+verdadera: es el error que se comete por imponer una forma demasiado rígida. La **varianza**
+mide cuánto cambia el pronóstico de una muestra a otra: es el error que se comete por
+ajustarse a las particularidades de la muestra, incluido su ruido. En mínimos cuadrados con
+$X$ fijo, la varianza promedio de los ajustados es exactamente $\sigma^2 p/n$
+([corolario](teoria.qmd#cor-varianza-ajustados)): cada columna agrega varianza.
+
+### Ejemplo: el consumo de un edificio
+
+El consumo eléctrico diario de un edificio de oficinas depende de la temperatura exterior en
+forma de U: los días fríos encienden la calefacción, los cálidos el aire acondicionado, y por
+encima de unos 26 °C entra un segundo enfriador. El mecanismo es conocido y no es un
+polinomio. Cada muestra tiene 40 días con temperaturas entre 10 y 30 °C, y sobre cada una se
+ajustan polinomios de grado 1 a 9. El experimento se repite 1.000 veces y se mide, en una
+malla de temperaturas, el sesgo, la varianza y el error frente a un consumo nuevo.
+
+```{python}
+from numpy.polynomial import polynomial as P
+
+def consumo_medio(T):
+    """Esperanza condicional verdadera del consumo (kWh/día) dada la temperatura (°C)."""
+    return 900 + 2.0 * (T - 18) ** 2 + 300 / (1 + np.exp(-(T - 26) / 1.5))
+
+sigma_ed, n_ed, R_ed = 60, 40, 1000
+malla = np.linspace(10, 30, 41)
+grados = [1, 2, 3, 4, 6, 9]
+rng_ed = np.random.default_rng(20260703)
+filas, curvas = [], {}
+
+for g in grados:
+    pred = np.empty((R_ed, len(malla)))
+    entren = np.empty(R_ed)
+    nuevo = np.empty(R_ed)
+    for r in range(R_ed):
+        # 1) Una muestra nueva de 40 días y el polinomio de grado g.
+        T = rng_ed.uniform(10, 30, n_ed)
+        y = consumo_medio(T) + rng_ed.normal(0, sigma_ed, n_ed)
+        coef = P.polyfit((T - 20) / 10, y, g)          # temperatura centrada y escalada
+        pred[r] = P.polyval((malla - 20) / 10, coef)
+        # 2) Error de entrenamiento y error frente a consumos nuevos en la malla.
+        entren[r] = np.mean((y - P.polyval((T - 20) / 10, coef)) ** 2)
+        y_nuevo = consumo_medio(malla) + rng_ed.normal(0, sigma_ed, len(malla))
+        nuevo[r] = np.mean((y_nuevo - pred[r]) ** 2)
+    # 3) Sesgo² y varianza en cada punto de la malla, promediados sobre la malla.
+    sesgo2 = np.mean((pred.mean(axis=0) - consumo_medio(malla)) ** 2)
+    varianza = np.mean(pred.var(axis=0))
+    filas.append({"grado": g, "sesgo²": sesgo2, "varianza": varianza,
+                  "ruido + sesgo² + var.": sigma_ed ** 2 + sesgo2 + varianza,
+                  "error nuevo (simulado)": nuevo.mean(),
+                  "error entrenamiento": entren.mean()})
+    curvas[g] = pred[:20]
+
+bv = pd.DataFrame(filas).set_index("grado")
+print(bv.round(0).to_string())
+```
+
+```{python}
+#| echo: false
+mejor_g = bv["error nuevo (simulado)"].idxmin()
+assert mejor_g == bv["ruido + sesgo² + var."].idxmin()
+assert bv["error entrenamiento"].is_monotonic_decreasing
+assert (abs(bv["ruido + sesgo² + var."] / bv["error nuevo (simulado)"] - 1) < 0.03).all()
+```
+
+**Lectura.** La suma de ruido ($60^2 = 3600$), sesgo al cuadrado y varianza coincide con el
+error simulado frente a consumos nuevos, salvo el error de Monte Carlo de 1.000 repeticiones:
+la descomposición se verifica numéricamente. La recta tiene un sesgo al cuadrado de
+`{python} es(bv.loc[1, 'sesgo²'], 0)` kWh²: no puede doblarse para seguir la U. El grado 9
+tiene casi cero sesgo y una varianza de `{python} es(bv.loc[9, 'varianza'], 0)` kWh²: con 40
+días y 10 coeficientes, cada muestra produce una curva distinta. El menor error frente a datos
+nuevos lo tiene el grado `{python} mejor_g`. El error de entrenamiento, en cambio, baja con
+cada grado y escogería el polinomio más alto. La figura muestra veinte de las curvas
+ajustadas.
+
+```{python}
+#| fig-cap: "Veinte ajustes de grado 1, 2 y 9, cada uno con una muestra distinta de 40 días. La línea negra es la esperanza condicional verdadera."
+fig, ejes = plt.subplots(1, 3, figsize=(9, 3.2), sharey=True)
+for ax, g in zip(ejes, [1, 2, 9]):
+    for curva in curvas[g]:
+        ax.plot(malla, curva, color="#1f4e79", alpha=0.3, lw=1)
+    ax.plot(malla, consumo_medio(malla), color="k", lw=2)
+    ax.set_title(f"Grado {g}")
+    ax.set_xlabel("Temperatura exterior (°C)")
+ejes[0].set_ylabel("Consumo (kWh/día)")
+ejes[0].set_ylim(700, 1700)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| fig-cap: "Error de entrenamiento y error frente a consumos nuevos, promediados sobre 1.000 muestras, según el grado del polinomio. La línea punteada es el ruido irreducible."
+fig, ax = plt.subplots(figsize=(6.5, 3.6))
+ax.plot(grados, bv["error entrenamiento"], "o-", color="0.5", label="entrenamiento")
+ax.plot(grados, bv["error nuevo (simulado)"], "o-", color="#c0392b", label="datos nuevos")
+ax.axhline(sigma_ed ** 2, ls=":", color="k")
+ax.set_yscale("log")
+ax.set_xlabel("Grado del polinomio")
+ax.set_ylabel("Error cuadrático medio (kWh²)")
+ax.legend(frameon=False)
+plt.show()
+```
+
+El patrón de la figura, error de entrenamiento que baja y error nuevo en forma de U, es
+frecuente pero no es una ley: en otras familias de modelos o con otros tamaños de muestra la
+varianza puede no crecer en cada paso. Lo que sí vale siempre es la identidad de los tres
+términos, y que el error de entrenamiento no ve la varianza.
+
+## Estimar el error fuera de muestra
+
+En la práctica no se conoce $m(x)$ ni se pueden sacar 1.000 muestras. El riesgo se estima con
+los mismos datos, separando los que ajustan de los que evalúan.
+
+**Entrenamiento, validación y prueba.** Los datos se dividen en tres partes. Con la de
+entrenamiento se ajustan los candidatos; con la de validación se comparan y se escoge uno; la
+de prueba se guarda hasta el final y se usa **una sola vez**, para medir el error del modelo
+ya escogido. Si la prueba se usa para escoger, deja de ser independiente de la decisión y su
+error queda sesgado hacia abajo: el mínimo de varios errores estimados es, en promedio, menor
+que el error del ganador ([proposición](teoria.qmd#prp-prueba-una-vez)).
+
+**Validación cruzada.** Partir una sola vez desperdicia datos y deja la comparación a merced
+de qué filas cayeron en la validación. La **validación cruzada de $K$ pliegues**
+(*$K$-fold cross-validation*) divide los datos de desarrollo en $K$ partes, ajusta el modelo
+$K$ veces dejando fuera una parte cada vez, y promedia los errores de las filas dejadas fuera.
+Cada fila se evalúa una vez con un modelo que no la vio. El caso extremo, $K = n$, es
+**dejar uno fuera** (*leave-one-out*, LOOCV).
+
+### Ejemplo a mano: cinco rutas de bus
+
+Dejar uno fuera parece exigir $n$ ajustes. En mínimos cuadrados basta uno. Si $e_i$ es el
+residual de la observación $i$ en el ajuste con todos los datos y $h_{ii}$ su palanca, el
+error de pronosticar $y_i$ con el modelo ajustado sin ella es
+
+$$
+y_i - \hat y_{i(-i)} = \frac{e_i}{1 - h_{ii}},
+$$
+
+y la suma de esos errores al cuadrado es el estadístico PRESS [@allen1974]. La
+[teoría formal](teoria.qmd#thm-loocv) demuestra esta **fórmula cerrada de dejar uno fuera**.
+Se aplica a cinco rutas de un bus alimentador, con la distancia de la ruta en kilómetros y el
+tiempo de recorrido en minutos.
+
+```{python}
+rutas = pd.DataFrame({"km": [1, 2, 3, 4, 10], "min": [7, 8, 7, 9, 24]})
+m_bus = smf.ols("min ~ km", data=rutas).fit()
+
+# 1) Residuales y palancas del ajuste con las cinco rutas.
+rutas["ajustado"] = m_bus.fittedvalues
+rutas["e"] = m_bus.resid
+rutas["h"] = m_bus.get_influence().hat_matrix_diag
+# 2) Fórmula cerrada de dejar uno fuera.
+rutas["e/(1-h)"] = rutas["e"] / (1 - rutas["h"])
+# 3) Comprobación: se ajusta el modelo cinco veces, cada vez sin una ruta.
+directo = []
+for i in rutas.index:
+    sin_i = smf.ols("min ~ km", data=rutas.drop(index=i)).fit()
+    directo.append(rutas.loc[i, "min"] - sin_i.predict(rutas.loc[[i]]).iloc[0])
+rutas["sin la ruta"] = directo
+print(m_bus.params.round(3).to_string())
+print(rutas.round(3).to_string(index=False))
+mse_ent = np.mean(rutas["e"] ** 2)
+mse_loo = np.mean(rutas["e/(1-h)"] ** 2)
+print(f"\nError cuadrático de entrenamiento: {mse_ent:.2f} min²")
+print(f"Error cuadrático dejando uno fuera: {mse_loo:.2f} min²")
+```
+
+```{python}
+#| echo: false
+assert np.allclose(rutas["e/(1-h)"], rutas["sin la ruta"])
+```
+
+**Lectura.** La recta es $\hat y = `{python} es(m_bus.params['Intercept'], 0)` + `{python} es(m_bus.params['km'], 0)`x$:
+cada kilómetro agrega `{python} es(m_bus.params['km'], 0)` minutos de recorrido. Las palancas se
+calculan a mano con $h_{ii} = 1/n + (x_i - \bar x)^2/\sum_j (x_j - \bar x)^2$, con
+$\bar x =$ `{python} es(rutas['km'].mean(), 0)` y $\sum_j (x_j - \bar x)^2 =$
+`{python} es(((rutas['km'] - rutas['km'].mean()) ** 2).sum(), 0)`; para la ruta de 10 km,
+$h =$ `{python} es(rutas.loc[4, 'h'], 2)`. Su residual es de solo
+`{python} es(rutas.loc[4, 'e'], 0)` minuto, pero sin ella la recta se pronostica a partir de
+cuatro rutas cortas y falla por `{python} es(rutas.loc[4, 'e/(1-h)'], 1)` minutos. La fórmula
+cerrada y los cinco ajustes dan lo mismo. El error de entrenamiento,
+`{python} es(mse_ent, 1)` min², subestima el de dejar uno fuera,
+`{python} es(mse_loo, 1)` min², en un factor de `{python} es(mse_loo / mse_ent, 0)`. Para una
+ruta nueva de 10 km, la cifra honesta de precisión es la segunda.
+
+### Validación cruzada en el edificio
+
+Se toma una sola muestra de 40 días del edificio y se estima el error de cada grado con diez
+pliegues y con la fórmula cerrada de dejar uno fuera. Como aquí el mecanismo es conocido, se
+puede comparar cada estimación con el riesgo verdadero del polinomio ajustado.
+
+```{python}
+from sklearn.model_selection import KFold
+
+rng_m = np.random.default_rng(20260706)
+T = rng_m.uniform(10, 30, n_ed)
+y = consumo_medio(T) + rng_m.normal(0, sigma_ed, n_ed)
+T_malla = np.linspace(10, 30, 401)
+z, z_malla = (T - 20) / 10, (T_malla - 20) / 10
+pliegues = list(KFold(n_splits=10, shuffle=True, random_state=3).split(z))
+
+filas = []
+for g in grados:
+    X = np.vander(z, g + 1, increasing=True)          # columnas 1, z, z², …
+    ajuste = sm.OLS(y, X).fit()
+    h = ajuste.get_influence().hat_matrix_diag
+    loo = np.mean((ajuste.resid / (1 - h)) ** 2)       # fórmula cerrada
+    errores = []
+    for entren, valid in pliegues:                     # diez ajustes
+        b = sm.OLS(y[entren], X[entren]).fit().params
+        errores.extend((y[valid] - X[valid] @ b) ** 2)
+    X_malla = np.vander(z_malla, g + 1, increasing=True)
+    riesgo = sigma_ed ** 2 + np.mean((X_malla @ ajuste.params - consumo_medio(T_malla)) ** 2)
+    filas.append({"grado": g, "entrenamiento": np.mean(ajuste.resid ** 2),
+                  "10 pliegues": np.mean(errores), "dejar uno fuera": loo,
+                  "riesgo verdadero": riesgo})
+cv_ed = pd.DataFrame(filas).set_index("grado")
+print(cv_ed.round(0).to_string())
+```
+
+```{python}
+#| echo: false
+g_cv = cv_ed["10 pliegues"].idxmin()
+assert g_cv == cv_ed["dejar uno fuera"].idxmin() == cv_ed["riesgo verdadero"].idxmin()
+assert cv_ed["entrenamiento"].idxmin() == 9
+assert cv_ed.loc[g_cv, "10 pliegues"] < cv_ed.loc[g_cv, "riesgo verdadero"]
+```
+
+**Lectura.** Las dos validaciones escogen el grado `{python} g_cv`, el mismo que minimiza el
+riesgo verdadero, y el error de entrenamiento habría escogido el grado 9. Las estimaciones
+quedan por debajo del riesgo verdadero en esta muestra (el riesgo se mide sobre toda la malla
+de 10 a 30 °C, y una muestra concreta puede caer favorable); lo que la validación hace bien es
+**ordenar** los candidatos. Un modelo de grado `{python} g_cv` pronostica el consumo de un día
+con un error típico cercano a
+`{python} es(np.sqrt(cv_ed.loc[g_cv, '10 pliegues']), 0)` kWh, según los diez pliegues.
+
+## Cuando las filas no son intercambiables
+
+La validación cruzada al azar supone que cada fila es un caso independiente de la población
+donde se va a pronosticar. Dos situaciones frecuentes rompen ese supuesto, y en las dos la
+partición tiene que reproducir la situación de pronóstico.
+
+- **Datos en el tiempo.** Si se pronostica el futuro, la validación debe entrenar con el
+  pasado y evaluar en el periodo siguiente. Las **ventanas que avanzan** (*rolling origin*,
+  `TimeSeriesSplit` en scikit-learn) entrenan con los días $1$ a $t$, evalúan en
+  $t+1$ a $t+h$, y repiten corriendo $t$. Con pliegues al azar, el modelo se entrena con días
+  posteriores al que evalúa e interpola lo que en la realidad tendría que extrapolar.
+- **Datos agrupados.** Si las filas vienen en grupos que comparten algo no observado (los días
+  de una misma semana, las mediciones de una misma máquina, los pedidos de un mismo cliente) y
+  se quiere pronosticar grupos nuevos, la validación debe dejar fuera grupos completos:
+  **validación por grupos** (`GroupKFold`). Con pliegues al azar, cada fila de validación
+  tiene a sus vecinas de grupo en el entrenamiento.
+
+```{python}
+#| fig-cap: "Cuatro ventanas que avanzan sobre los 150 días de desarrollo: cada ajuste se entrena con los días anteriores (azul) y se evalúa en los 15 siguientes (naranja). Los últimos 30 días, la prueba, quedan fuera."
+from sklearn.model_selection import TimeSeriesSplit, GroupKFold
+ventanas = list(TimeSeriesSplit(n_splits=4, test_size=15).split(desarrollo))
+fig, ax = plt.subplots(figsize=(7, 2.4))
+for k, (entren, valid) in enumerate(ventanas):
+    ax.barh(k, len(entren), color="#1f4e79")
+    ax.barh(k, len(valid), left=len(entren), color="#e69f00")
+ax.barh(len(ventanas), 30, left=150, color="0.6")
+ax.set_yticks(range(len(ventanas) + 1))
+ax.set_yticklabels([f"ventana {k + 1}" for k in range(len(ventanas))] + ["prueba"])
+ax.set_xlabel("Día")
+ax.invert_yaxis()
+plt.show()
+```
+
+### Fuga de información
+
+Hay **fuga de información** (*data leakage*) cuando algún paso del procedimiento usa datos de
+validación o de prueba antes de evaluar. Los casos típicos son estandarizar, imputar o escoger
+variables con toda la base y después validar, y usar una variable que no existirá en el
+momento de pronosticar (la lectura del medidor al cierre del día para pronosticar el consumo de
+ese mismo día). La validación cruzada estima el error **del procedimiento completo** solo si
+cada paso que mira los datos se repite dentro de cada pliegue
+([proposición](teoria.qmd#prp-cv-procedimiento)).
+
+No toda fuga se nota. Estandarizar con toda la base antes de mínimos cuadrados casi no cambia
+nada, porque los pronósticos de mínimos cuadrados no dependen de la escala de las columnas.
+Escoger variables con la respuesta, en cambio, puede fabricar un modelo que parece bueno sin
+que exista ninguna señal. Se simula una línea de ensamble con 500 señales de sensores y una
+medida de rendimiento que no depende de ninguna de ellas. Con 100 corridas, se escogen las 10
+señales más correlacionadas con el rendimiento y se valida con cinco pliegues, de dos maneras:
+escogiendo las señales con toda la base antes de validar, y escogiéndolas dentro de cada
+pliegue. El experimento se repite 200 veces.
+
+```{python}
+from sklearn.feature_selection import SelectKBest, f_regression
+from sklearn.linear_model import LinearRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.model_selection import cross_val_score
+
+rng_f = np.random.default_rng(20260704)
+n_f, q_f, k_f, R_f = 100, 500, 10, 200
+con_fuga = np.empty(R_f)
+sin_fuga = np.empty(R_f)
+for r in range(R_f):
+    # 1) Ruido puro: el rendimiento (varianza 1) no depende de ninguna señal.
+    X = rng_f.normal(size=(n_f, q_f))
+    y = rng_f.normal(size=n_f)
+    cinco = KFold(n_splits=5, shuffle=True, random_state=r + 1)
+    # 2) Con fuga: se escogen las 10 señales con toda la base y luego se valida.
+    X_escogidas = SelectKBest(f_regression, k=k_f).fit_transform(X, y)
+    con_fuga[r] = -cross_val_score(LinearRegression(), X_escogidas, y, cv=cinco,
+                                   scoring="neg_mean_squared_error").mean()
+    # 3) Sin fuga: la selección es parte del procedimiento y se repite en cada pliegue.
+    procedimiento = make_pipeline(SelectKBest(f_regression, k=k_f), LinearRegression())
+    sin_fuga[r] = -cross_val_score(procedimiento, X, y, cv=cinco,
+                                   scoring="neg_mean_squared_error").mean()
+print(f"Con fuga: error de validación medio {con_fuga.mean():.2f}")
+print(f"Sin fuga: error de validación medio {sin_fuga.mean():.2f}")
+print(f"Repeticiones en que la versión con fuga queda bajo 1: {np.mean(con_fuga < 1):.0%}")
+```
+
+```{python}
+#| echo: false
+assert con_fuga.mean() < 1 < sin_fuga.mean()
+```
+
+```{python}
+#| fig-cap: "Error de validación cruzada en 200 repeticiones con ruido puro. La línea punteada es el error del mejor pronóstico posible, la media, cuya varianza es 1."
+fig, ax = plt.subplots(figsize=(6.5, 3.3))
+ax.hist(con_fuga, bins=30, alpha=0.7, color="#c0392b", label="selección con toda la base")
+ax.hist(sin_fuga, bins=30, alpha=0.7, color="#1f4e79", label="selección dentro de cada pliegue")
+ax.axvline(1, ls=":", color="k")
+ax.set_xlabel("Error cuadrático medio de validación")
+ax.set_ylabel("Repeticiones")
+ax.legend(frameon=False)
+plt.show()
+```
+
+**Lectura.** El rendimiento no depende de ninguna señal, así que ningún modelo puede
+pronosticarlo mejor que su media, con error 1. La validación con fuga reporta un error medio
+de `{python} es(con_fuga.mean(), 2)`: un modelo que parece explicar
+`{python} es(1 - con_fuga.mean(), 0, pct=True)` de la varianza a partir de ruido. Ocurre en el
+`{python} es(np.mean(con_fuga < 1), 0, pct=True)` de las repeticiones. Las diez señales se
+escogieron porque, por azar, estaban correlacionadas con el rendimiento en **todas** las
+corridas, incluidas las que después sirvieron de validación. Con la selección dentro de cada
+pliegue, el error medio es `{python} es(sin_fuga.mean(), 2)`, mayor que 1, porque diez
+coeficientes ajustados a señales sin información agregan varianza y nada de sesgo que quitar. @ambroise2002
+documentaron este mismo error en estudios de expresión genética publicados.
+
+## Las bicicletas otra vez
+
+Con estas herramientas se vuelve a la decisión del operador. El pronóstico es para el mes
+siguiente, así que la validación que reproduce la situación es la de ventanas que avanzan.
+Para comparar, se calculan también cinco pliegues al azar y cinco pliegues por semana. En los
+tres esquemas, cada modelo se ajusta solo con las filas de entrenamiento de cada pliegue.
+
+```{python}
+esquemas = {
+    "5 pliegues al azar": list(KFold(n_splits=5, shuffle=True, random_state=7).split(desarrollo)),
+    "5 pliegues por semana": list(GroupKFold(n_splits=5).split(desarrollo, groups=desarrollo["semana"])),
+    "ventanas que avanzan": ventanas,
+}
+filas = []
+for nombre, particion in esquemas.items():
+    fila = {"esquema": nombre}
+    for modelo, formula in [("simple", f_simple), ("grande", f_grande)]:
+        errores = []
+        for entren, valid in particion:
+            ajuste = smf.ols(formula, data=desarrollo.iloc[entren]).fit()
+            pronostico = ajuste.predict(desarrollo.iloc[valid])
+            errores.extend((desarrollo["viajes"].iloc[valid] - pronostico) ** 2)
+        fila[modelo] = np.sqrt(np.mean(errores))     # raíz del error cuadrático medio
+    filas.append(fila)
+cv_bici = pd.DataFrame(filas).set_index("esquema")
+print(cv_bici.round(1).to_string())
+```
+
+```{python}
+#| echo: false
+assert (cv_bici["simple"] < cv_bici["grande"]).all()
+assert cv_bici.loc["ventanas que avanzan", "grande"] == cv_bici["grande"].max()
+```
+
+**Lectura.** La tabla reporta la raíz del error cuadrático medio, en viajes por día. Los tres
+esquemas prefieren el modelo simple, pero con distinta claridad. Al azar, el modelo grande
+falla por `{python} es(cv_bici.loc['5 pliegues al azar', 'grande'], 0)` viajes; con ventanas
+que avanzan, por `{python} es(cv_bici.loc['ventanas que avanzan', 'grande'], 0)`. La diferencia
+viene de la tendencia polinómica: entre días conocidos interpola bien, pero hacia adelante el
+polinomio de cuarto grado se dispara. Solo las ventanas que avanzan miden lo que le pasaría al
+operador. La regla anunciada antes de mirar la prueba es escoger el menor error con ventanas
+que avanzan, y escoge el modelo simple.
+
+Se ajusta el modelo escogido con los 150 días y se evalúa **una vez** en los 30 días de prueba.
+Para el pronóstico se usa el clima observado; en operación se usaría el pronóstico del clima,
+que agrega su propio error. A modo de constancia, y no para escoger, se reporta también lo que
+habría hecho el modelo grande.
+
+```{python}
+pron_simple = simple.predict(prueba)
+pron_grande = grande.predict(prueba)
+rmse_simple = np.sqrt(np.mean((prueba["viajes"] - pron_simple) ** 2))
+rmse_grande = np.sqrt(np.mean((prueba["viajes"] - pron_grande) ** 2))
+print(f"Modelo escogido (simple): error típico en la prueba {rmse_simple:6.1f} viajes")
+print(f"Modelo grande (constancia): error típico en la prueba {rmse_grande:6.1f} viajes")
+```
+
+```{python}
+#| echo: false
+assert rmse_grande > 2 * rmse_simple
+```
+
+```{python}
+#| fig-cap: "Los 30 días de prueba: viajes observados y pronósticos de los dos modelos ajustados con los 150 días anteriores."
+fig, ax = plt.subplots(figsize=(7, 3.4))
+ax.plot(prueba["dia"], prueba["viajes"], "o", color="k", ms=4, label="observados")
+ax.plot(prueba["dia"], pron_simple, color="#1f4e79", label="modelo simple")
+ax.plot(prueba["dia"], pron_grande, color="#c0392b", ls="--", label="modelo grande")
+ax.set_xlabel("Día")
+ax.set_ylabel("Viajes por día")
+ax.legend(frameon=False, ncol=3)
+plt.show()
+```
+
+**Lectura.** En el mes de prueba, el modelo simple falla en promedio por
+`{python} es(rmse_simple, 0)` viajes diarios, del mismo orden que su error de validación. El
+modelo grande, el del $R^2$ de `{python} es(grande.rsquared, 3)`, falla por
+`{python} es(rmse_grande, 0)`, `{python} es(rmse_grande / rmse_simple, 1)` veces más. La cifra
+del comienzo medía qué tan bien el modelo grande reproducía los 150 días que ya había visto.
+Para programar los camiones, el modelo es el simple, y el operador debe planear con un margen
+del orden de `{python} es(rmse_simple, 0)` viajes por día.
+
+## Bootstrap: la variabilidad de una estimación
+
+La validación responde cuánto se equivoca un pronóstico. Otra pregunta es cuánto variaría una
+estimación, un coeficiente o un error de pronóstico, si se repitiera la muestra. Para un
+coeficiente de mínimos cuadrados la semana 3 dio fórmulas. Para estadísticos sin fórmula, o
+cuando no se confía en sus supuestos, el **bootstrap** [@efron1993] la aproxima remuestreando
+los datos observados.
+
+El bootstrap no paramétrico toma $n$ filas **con reemplazo** de las $n$ observadas,
+manteniendo juntas la respuesta y los regresores de cada fila, recalcula el estadístico, y
+repite $B$ veces. La desviación estándar de las $B$ réplicas es el **error estándar
+bootstrap**, y los percentiles 2,5 y 97,5 de las réplicas forman el **intervalo percentil**
+del 95 %. Las réplicas no son información nueva: aproximan la distribución muestral tratando la
+muestra como si fuera la población ([teoría](teoria.qmd#sec-bootstrap)).
+
+El remuestreo tiene que respetar la estructura de los datos. Si las filas vienen en grupos
+correlacionados, se remuestrean **grupos completos**: es el **bootstrap por grupos**
+(*cluster bootstrap*). En las bicicletas, los días de una misma semana comparten el choque
+semanal, y la temperatura cambia poco dentro de la semana. Se estima el error estándar del
+coeficiente de la temperatura del modelo simple remuestreando días y remuestreando semanas.
+
+```{python}
+rng_b = np.random.default_rng(20260702)
+B = 2000
+por_dia = np.empty(B)
+por_semana = np.empty(B)
+semanas = desarrollo["semana"].unique()
+filas_de = {s: desarrollo[desarrollo["semana"] == s] for s in semanas}
+
+for b in range(B):
+    # 1) Bootstrap por días: 150 días tomados con reemplazo.
+    idx = rng_b.integers(0, n_dev, n_dev)
+    por_dia[b] = smf.ols(f_simple, data=desarrollo.iloc[idx]).fit().params["temp"]
+    # 2) Bootstrap por semanas: las semanas completas, tomadas con reemplazo.
+    elegidas = rng_b.choice(semanas, size=len(semanas), replace=True)
+    remuestra = pd.concat([filas_de[s] for s in elegidas])
+    por_semana[b] = smf.ols(f_simple, data=remuestra).fit().params["temp"]
+
+hc1 = smf.ols(f_simple, data=desarrollo).fit(cov_type="HC1")
+resumen_b = pd.DataFrame({
+    "error estándar": [hc1.bse["temp"], por_dia.std(ddof=1), por_semana.std(ddof=1)],
+    "límite inferior": [hc1.conf_int().loc["temp", 0], *np.percentile([por_dia, por_semana], 2.5, axis=1)],
+    "límite superior": [hc1.conf_int().loc["temp", 1], *np.percentile([por_dia, por_semana], 97.5, axis=1)],
+}, index=["robusto HC1", "bootstrap por días", "bootstrap por semanas"])
+print(f"Coeficiente de la temperatura: {simple.params['temp']:.2f} viajes por °C\n")
+print(resumen_b.round(2).to_string())
+```
+
+```{python}
+#| echo: false
+ee_dia, ee_sem = por_dia.std(ddof=1), por_semana.std(ddof=1)
+li_s, ls_s = np.percentile(por_semana, [2.5, 97.5])
+assert ee_sem > 1.2 * ee_dia
+assert li_s < 55 < ls_s
+```
+
+**Lectura.** Cada grado de temperatura agrega
+`{python} es(simple.params['temp'], 0)` viajes diarios. El bootstrap por días da un error
+estándar de `{python} es(ee_dia, 2)`, parecido al robusto HC1, porque los dos tratan cada día
+como independiente. El bootstrap por semanas da `{python} es(ee_sem, 2)`,
+`{python} es(ee_sem / ee_dia, 2)` veces más: los días de una semana comparten un choque y una
+temperatura parecida, y aportan menos información de la que su número sugiere. El intervalo
+percentil por semanas va de `{python} es(li_s, 1)` a `{python} es(ls_s, 1)` viajes por °C y
+contiene el efecto del mecanismo, 55. Si el operador quiere ajustar la flota por una ola de
+calor, debe planear con el intervalo por semanas.
+
+## Selección de variables
+
+Con $k$ variables candidatas hay $2^k$ modelos posibles. Los métodos clásicos son el **mejor
+subconjunto** (*best subset*), que ajusta todos los modelos de cada tamaño y guarda el de menor
+suma de cuadrados residual, y la **selección paso a paso** (*stepwise*), que agrega (hacia
+adelante) o quita (hacia atrás) una variable por vez mientras un criterio mejore. Para comparar
+modelos de distinto tamaño sin datos de validación se usan criterios que castigan el número
+de columnas: el $R^2$ ajustado, el $C_p$ de @mallows1973, el AIC de @akaike1974 y el BIC de
+@schwarz1978. En la [teoría formal](teoria.qmd#sec-seleccion) se definen y se demuestra que
+$C_p$ estima sin sesgo el error de pronóstico.
+
+En las bicicletas hay ocho candidatas: la tendencia, la temperatura, la lluvia, el fin de
+semana, la humedad, el viento, la nubosidad y el material particulado. Las cuatro primeras
+son las del mecanismo.
+
+```{python}
+from itertools import combinations
+candidatas = ["dia", "temp", "lluvia", "finde", "humedad", "viento", "nubes", "pm25"]
+completo = smf.ols("viajes ~ " + " + ".join(candidatas), data=desarrollo).fit()
+s2_completo = completo.mse_resid          # σ² estimada con el modelo completo, para Cp
+
+filas = []
+for k in range(len(candidatas) + 1):
+    for subconjunto in combinations(candidatas, k):
+        lado_derecho = " + ".join(subconjunto) if k > 0 else "1"
+        m = smf.ols("viajes ~ " + lado_derecho, data=desarrollo).fit()
+        p = k + 1
+        filas.append({"p": p, "variables": ", ".join(subconjunto), "SCR": m.ssr,
+                      "R² aj.": m.rsquared_adj, "Cp": m.ssr / s2_completo - n_dev + 2 * p,
+                      "AIC": m.aic, "BIC": m.bic})
+todos = pd.DataFrame(filas)
+mejores = todos.loc[todos.groupby("p")["SCR"].idxmin()].set_index("p")
+print(mejores.round({"SCR": 0, "R² aj.": 3, "Cp": 1, "AIC": 1, "BIC": 1}).to_string())
+```
+
+```{python}
+#| echo: false
+gan = {c: (todos.loc[todos[c].idxmax(), "variables"] if c == "R² aj."
+           else todos.loc[todos[c].idxmin(), "variables"]) for c in ["R² aj.", "Cp", "AIC", "BIC"]}
+assert len(set(gan.values())) == 1 and gan["BIC"] == "dia, temp, lluvia, finde"
+assert mejores.loc[4, "Cp"] > 100
+```
+
+**Lectura.** La suma de cuadrados residual baja con cada variable, como debe ser. Los cuatro
+criterios escogen el mismo modelo, `{python} gan['BIC']`, el del mecanismo. El $C_p$ de ese
+modelo es `{python} es(mejores.loc[5, 'Cp'], 1)`, cerca de su número de columnas, 5, que es lo
+esperado cuando un modelo no tiene sesgo; los modelos más pequeños tienen $C_p$ de más de cien,
+señal de que les falta una variable importante. Con señales tan fuertes la selección es fácil.
+El problema aparece después, cuando se quiere hacer inferencia sobre lo escogido.
+
+### Valores p después de escoger
+
+Un valor $p$ se calcula suponiendo que la hipótesis se fijó antes de ver los datos. Si se
+prueban muchas variables y se reporta la más significativa, el procedimiento ya es otro. Se
+simula un centro de llamadas que registra 20 indicadores de operación y el tiempo de espera de
+50 jornadas, sin que ningún indicador afecte la espera. Un analista ajusta las 20 regresiones
+simples, escoge el indicador con menor valor $p$ y reporta su prueba y su intervalo.
+
+```{python}
+rng_s = np.random.default_rng(20260705)
+R_s, n_s, m_s = 4000, 50, 20
+p_escogido = np.empty(R_s)
+cubre_cero = np.empty(R_s)
+for r in range(R_s):
+    # 1) Veinte indicadores y una espera que no depende de ninguno.
+    X = rng_s.normal(size=(n_s, m_s))
+    y = rng_s.normal(size=n_s)
+    # 2) Las veinte regresiones simples y el indicador con menor valor p.
+    ajustes = [sm.OLS(y, sm.add_constant(X[:, j])).fit() for j in range(m_s)]
+    valores_p = [a.pvalues[1] for a in ajustes]
+    j = int(np.argmin(valores_p))
+    # 3) Lo que se reporta: su valor p y si su intervalo del 95 % contiene el cero.
+    p_escogido[r] = valores_p[j]
+    li, ls = ajustes[j].conf_int()[1]
+    cubre_cero[r] = (li <= 0 <= ls)
+print(f"Valor p reportado menor que 0,05: {np.mean(p_escogido < 0.05):.1%} de las veces")
+print(f"Intervalo del 95 % que contiene el verdadero 0: {np.mean(cubre_cero):.1%}")
+print(f"Con 20 pruebas independientes: 1 − 0,95^20 = {1 - 0.95 ** 20:.1%}")
+```
+
+```{python}
+#| echo: false
+frac_sel = np.mean(p_escogido < 0.05)
+assert abs(frac_sel - (1 - 0.95 ** 20)) < 0.03
+```
+
+**Lectura.** Ningún indicador afecta la espera, y aun así el analista reporta un efecto
+«significativo al 5 %» en `{python} es(frac_sel, 1, pct=True)` de las simulaciones, y su
+intervalo del 95 % contiene el valor verdadero solo en
+`{python} es(np.mean(cubre_cero), 1, pct=True)` de ellas. La cifra coincide con
+$1 - 0{,}95^{20}$, la probabilidad de que al menos una de 20 pruebas independientes rechace
+([proposición](teoria.qmd#prp-minimo-p)). Los valores $p$ y los intervalos de los modelos
+escogidos por paso a paso, por mejor subconjunto o por validación cruzada tienen el mismo
+problema, menos fácil de cuantificar porque las pruebas no son independientes. Para hacer
+inferencia sobre lo escogido hay que escoger con una parte de la muestra y probar con la otra,
+o declarar la hipótesis antes de mirar los datos; los métodos de inferencia selectiva
+[@berk2013] quedan fuera del curso.
+
+## Lo que la herramienta no resuelve
+
+- **El futuro no es una muestra de la misma población.** La validación y la prueba estiman el
+  error si los casos nuevos se parecen a los de desarrollo. Una estación nueva, un cambio de
+  tarifas o una pandemia cambian la población, y ningún esquema de partición lo anticipa.
+- **Validar no es explicar.** Un modelo que pronostica bien puede tener coeficientes sin
+  lectura causal. La tendencia del modelo simple pronostica bien y no dice por qué crece el
+  sistema; para decidir una intervención vuelven las herramientas de las semanas 1 y 6.
+- **La varianza de la validación.** Con pocos datos, el error de validación cruzada también
+  varía de una muestra a otra, y dos candidatos con errores parecidos pueden no distinguirse.
+  Los errores de los pliegues no son independientes, porque comparten casi todo el
+  entrenamiento, y su desviación estándar dividida por $\sqrt K$ no es un error estándar.
+- **El bootstrap no crea datos.** Con `{python} len(semanas)` semanas, el bootstrap por
+  semanas trabaja con `{python} len(semanas)` unidades independientes, y ningún número de
+  réplicas cambia eso.
+- **La selección sigue teniendo varianza.** Con señales débiles, el subconjunto escogido
+  cambia de una muestra a otra. La semana 9 presenta métodos que reducen esa varianza
+  encogiendo los coeficientes en lugar de escoger variables.
+
+## Para quien decide
+
+El $R^2$ de un modelo mide qué tan bien reproduce los datos con que se construyó, y no dice
+qué tan bien pronosticará el mes siguiente. Para escoger un modelo de pronóstico hay que
+medir su error en datos que no usó, y si se pronostica el futuro, esos datos tienen que ser
+posteriores a los de ajuste. En la simulación de las bicicletas, el modelo de $R^2$ más alto
+falló en el mes siguiente por `{python} es(rmse_grande, 0)` viajes diarios y el modelo simple
+por `{python} es(rmse_simple, 0)`. La prueba final se usa una sola vez, con el modelo ya
+escogido, porque usarla para escoger hace que el error reportado sea menor que el que se verá
+en operación. Una lista de variables escogidas mirando cuáles salen significativas no
+demuestra que esas variables afecten el resultado.
+
+## Preguntas para llevar a clase
+
+1. En el ejemplo de las cinco rutas, ¿qué ruta tiene el residual más pequeño en valor
+   absoluto y cuál el mayor error al dejarla fuera? ¿Qué característica de la ruta explica la
+   diferencia?
+2. Una cadena de tiendas quiere pronosticar las ventas de tiendas que abrirá el año entrante
+   con datos diarios de sus 60 tiendas actuales. ¿Qué esquema de validación usaría y por qué
+   los pliegues al azar serían optimistas?
+3. Un equipo prueba 15 especificaciones de un modelo de demanda, escoge la de menor error de
+   validación cruzada y reporta ese error a la gerencia. ¿Por qué el error reportado es
+   optimista, y qué debió hacer el equipo?
+
+## Referencias
+
+::: {#refs}
+:::

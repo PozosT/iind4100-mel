@@ -1,0 +1,444 @@
+---
+title: "Ejercicios"
+subtitle: "S11 · Datos de conteo: Poisson, exposición y sobredispersión"
+jupyter: python3
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2, 3 y 4 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+```
+
+## Ejercicio 1. Fallas de bombas en dos estaciones
+
+Un acueducto tiene dos estaciones de bombeo. La tabla muestra, para cada bomba, las horas de
+operación del último año (en miles) y el número de fallas.
+
+```{python}
+#| echo: false
+bombas = pd.DataFrame({
+    "estacion": ["Norte", "Norte", "Norte", "Sur", "Sur", "Sur"],
+    "bomba": ["N1", "N2", "N3", "S1", "S2", "S3"],
+    "miles_horas": [2, 3, 5, 4, 6, 10],
+    "fallas": [3, 5, 8, 2, 3, 5],
+})
+print(bombas.to_string(index=False))
+```
+
+a. ¿Cuál estación tiene más fallas? ¿Cuál tiene la tasa de fallas más alta?
+b. Para el modelo $\log\mu_i = \log t_i + \beta_0 + \beta_1\,\text{sur}_i$, calcule a mano
+   $\hat\beta_0$, $\hat\beta_1$ y la razón de tasas Sur/Norte.
+c. Calcule el error estándar de $\hat\beta_1$ y un intervalo aproximado del 95 % para la razón
+   de tasas. ¿Se distinguen las dos estaciones?
+d. El próximo mes cada bomba de la estación Norte operará 720 horas. La cuadrilla de
+   mantenimiento de esa estación puede atender hasta 6 fallas en el mes sin pedir refuerzos.
+   Con la tasa estimada y suponiendo conteos de Poisson, ¿cuál es la probabilidad de necesitar
+   refuerzos? ¿Cuántas fallas debería poder atender la cuadrilla para cubrir el percentil 95?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+tot = bombas.groupby("estacion")[["fallas", "miles_horas"]].sum()
+tasa_n = tot.loc["Norte", "fallas"] / tot.loc["Norte", "miles_horas"]
+tasa_s = tot.loc["Sur", "fallas"] / tot.loc["Sur", "miles_horas"]
+b0 = np.log(tasa_n); b1 = np.log(tasa_s / tasa_n)
+ee1 = np.sqrt(1 / tot.loc["Norte", "fallas"] + 1 / tot.loc["Sur", "fallas"])
+li1, ls1 = np.exp(b1 - 1.96 * ee1), np.exp(b1 + 1.96 * ee1)
+assert ls1 < 1
+# Comprobación con statsmodels.
+m1 = smf.glm("fallas ~ I(estacion == 'Sur')", data=bombas, family=sm.families.Poisson(),
+             offset=np.log(bombas["miles_horas"])).fit()
+assert np.allclose(m1.params.to_numpy(), [b0, b1]) and np.isclose(m1.bse.iloc[1], ee1)
+mu_mes = tasa_n * 3 * 0.72
+p_ref = 1 - stats.poisson.cdf(6, mu_mes)
+p95 = stats.poisson.ppf(0.95, mu_mes)
+```
+
+a. La estación Norte tiene `{python} es(tot.loc['Norte', 'fallas'], 0)` fallas en
+   `{python} es(tot.loc['Norte', 'miles_horas'], 0)` mil horas, una tasa de
+   `{python} es(tasa_n, 1)` fallas por mil horas. La Sur tiene
+   `{python} es(tot.loc['Sur', 'fallas'], 0)` fallas en
+   `{python} es(tot.loc['Sur', 'miles_horas'], 0)` mil horas, una tasa de
+   `{python} es(tasa_s, 1)`. La Norte tiene más fallas y también la tasa más alta; la
+   diferencia de tasas es mayor que la de conteos porque la Sur operó el doble de horas.
+
+b. Por el corolario de los dos grupos de la teoría, $\hat\beta_0 = \log(16/10)$ =
+   `{python} es(b0, 3)` y $\hat\beta_1 = \log\big[(10/20)/(16/10)\big]$ = `{python} es(b1, 3)`.
+   La razón de tasas es $e^{\hat\beta_1}$ = `{python} es(tasa_s / tasa_n, 4)`: por hora de
+   operación, una bomba de la estación Sur falla cerca de un tercio de lo que falla una de la
+   Norte.
+
+c. $\text{ee}(\hat\beta_1) = \sqrt{1/16 + 1/10}$ = `{python} es(ee1, 3)`. El intervalo para
+   $\beta_1$ es $\hat\beta_1 \pm 1{,}96 \times$ `{python} es(ee1, 3)`, y al exponenciar sus
+   extremos el intervalo para la razón de tasas va de `{python} es(li1, 2)` a
+   `{python} es(ls1, 2)`. Excluye el 1: la estación Sur tiene una tasa de fallas menor, y la
+   diferencia no se explica por el azar del conteo. Note que la precisión depende del número
+   de fallas de cada estación, no del número de bombas.
+
+d. La exposición del mes es 3 × 0,72 = `{python} es(3 * 0.72, 2)` mil horas, y la media es
+   `{python} es(tasa_n, 1)` × `{python} es(3 * 0.72, 2)` = `{python} es(mu_mes, 2)` fallas. La probabilidad de más de
+   6 fallas es $1 - P(Y \leq 6)$ = `{python} es(p_ref, 3)`. El percentil 95 de una Poisson con
+   esa media es `{python} es(p95, 0)`: una cuadrilla capaz de atender
+   `{python} es(p95, 0)` fallas en el mes cubre el 95 % de los meses, si las fallas son de
+   Poisson. Si las bombas difieren entre sí más de lo que supone la Poisson, ese percentil es
+   demasiado bajo (ejercicio 4).
+:::
+
+## Ejercicio 2. Llamadas caídas en una red celular
+
+Un operador de telefonía móvil registra, para 150 celdas, el número de llamadas caídas en un
+mes, el número de llamadas cursadas (en millones), el porcentaje de horas del mes en que la
+celda estuvo por encima del 80 % de su capacidad (`congestion`, en puntos porcentuales) y si la
+celda es rural. Ajusta una regresión de Poisson con las llamadas cursadas como exposición.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261124)
+n = 150
+llamadas = rng.uniform(0.5, 6, n)                 # millones de llamadas cursadas
+congestion = rng.uniform(0, 40, n)                # % de horas sobre el 80 % de capacidad
+rural = rng.binomial(1, 0.3, n)
+media = llamadas * np.exp(1.2 + 0.025 * congestion + 0.35 * rural)
+celdas = pd.DataFrame({"caidas": rng.poisson(media), "llamadas": llamadas,
+                       "congestion": congestion, "rural": rural})
+```
+
+```{python}
+#| echo: false
+m2 = smf.poisson("caidas ~ congestion + rural", data=celdas,
+                 exposure=celdas["llamadas"]).fit(disp=0)
+print(m2.summary().tables[1])
+g2 = smf.glm("caidas ~ congestion + rural", data=celdas, family=sm.families.Poisson(),
+             exposure=celdas["llamadas"]).fit()
+print(f"\nX2/(n - p) = {g2.pearson_chi2 / g2.df_resid:.2f}")
+print(f"Caídas promedio por celda: {celdas['caidas'].mean():.2f}")
+```
+
+a. Interprete $e^{\hat\beta_0}$ en las unidades del problema.
+b. ¿Cuánto cambia la tasa de llamadas caídas cuando la congestión sube 10 puntos, con la
+   ruralidad fija? Dé un intervalo del 95 %.
+c. ¿Cuántas veces más llamadas caídas por millón tiene una celda rural que una urbana con la
+   misma congestión?
+d. Calcule el efecto marginal promedio de un punto de congestión, en caídas al mes por celda.
+   (Sugerencia: el modelo tiene constante.)
+e. ¿Hay evidencia de sobredispersión? ¿Qué implica para los errores estándar de la salida?
+f. El operador puede ampliar la capacidad de una celda urbana con 30 puntos de congestión para
+   bajarla a 10. ¿Qué reducción porcentual de llamadas caídas sugiere el modelo, y qué supuesto
+   haría falta para leerla como el efecto de la ampliación?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b = m2.params; ci = m2.conf_int()
+phi2 = g2.pearson_chi2 / g2.df_resid
+emp = b["congestion"] * celdas["caidas"].mean()
+assert np.isclose(emp, b["congestion"] * m2.predict().mean())
+assert 0.8 < phi2 < 1.2
+red_amp = 1 - np.exp(-20 * b["congestion"])
+```
+
+a. $e^{\hat\beta_0}$ = `{python} es(np.exp(b['Intercept']), 2)` es la tasa de llamadas caídas
+   por millón de llamadas cursadas en una celda urbana sin horas de congestión.
+
+b. La razón de tasas para 10 puntos es $e^{10\hat\beta_1}$ =
+   `{python} es(np.exp(10 * b['congestion']), 3)`, un aumento de
+   `{python} es(np.exp(10 * b['congestion']) - 1, 1, pct=True)`. El intervalo se obtiene
+   multiplicando por 10 los extremos del intervalo de $\beta_1$ y exponenciando: de
+   `{python} es(np.exp(10 * ci.loc['congestion', 0]) - 1, 1, pct=True)` a
+   `{python} es(np.exp(10 * ci.loc['congestion', 1]) - 1, 1, pct=True)`.
+
+c. $e^{\hat\beta_2}$ = `{python} es(np.exp(b['rural']), 2)` veces, con intervalo de
+   `{python} es(np.exp(ci.loc['rural', 0]), 2)` a `{python} es(np.exp(ci.loc['rural', 1]), 2)`.
+
+d. El efecto marginal promedio es $\hat\beta_1 \cdot \frac1n\sum_i\hat\mu_i$, y con constante
+   $\sum_i\hat\mu_i = \sum_i y_i$, así que vale $\hat\beta_1\,\bar y$ =
+   `{python} es(b['congestion'], 4)` × `{python} es(celdas['caidas'].mean(), 2)` =
+   `{python} es(emp, 3)` caídas al mes por celda y por punto de congestión.
+
+e. No. $X^2/(n-p)$ = `{python} es(phi2, 2)`, cerca de 1: la variabilidad de los conteos es la
+   que supone la Poisson, y los errores estándar de la salida se pueden usar tal cual.
+
+f. Pasar de 30 a 10 puntos multiplica la tasa por $e^{-20\hat\beta_1}$, una reducción del
+   `{python} es(red_amp, 0, pct=True)`. El modelo describe cómo difieren las celdas con distinta
+   congestión; para leerlo como efecto de la ampliación hay que suponer que las celdas
+   congestionadas no difieren de las demás en otras causas de caídas (equipos más viejos,
+   zonas con más interferencia), que es el problema de la variable omitida de la semana 6.
+:::
+
+## Ejercicio 3. Fallas de cargadores de vehículos eléctricos
+
+Una red de 200 estaciones de carga para vehículos eléctricos adquiere sus cargadores de dos
+fabricantes, A y B. Para cada estación se registran las fallas del año, los miles de sesiones
+de carga (exposición), el fabricante y la temperatura media del sitio. El área de compras
+quiere saber si los cargadores del fabricante B fallan menos por sesión.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261142)
+n = 200
+sesiones = rng.uniform(2, 15, n)                  # miles de sesiones de carga
+fabricante_b = rng.binomial(1, 0.5, n)
+temperatura = rng.uniform(14, 32, n)              # °C
+alfa = 0.8
+factor = rng.gamma(1 / alfa, alfa, n)             # diferencias propias de cada estación
+media = sesiones * np.exp(-1.0 - 0.1 * fabricante_b + 0.04 * (temperatura - 22))
+cargadores = pd.DataFrame({"fallas": rng.poisson(media * factor), "sesiones": sesiones,
+                           "fabricante_b": fabricante_b, "temperatura": temperatura})
+```
+
+```{python}
+#| echo: false
+p3 = smf.glm("fallas ~ fabricante_b + temperatura", data=cargadores,
+             family=sm.families.Poisson(), exposure=cargadores["sesiones"]).fit()
+nb3 = smf.negativebinomial("fallas ~ fabricante_b + temperatura", data=cargadores,
+                           exposure=cargadores["sesiones"]).fit(disp=0)
+print("Regresión de Poisson")
+print(p3.summary().tables[1])
+print(f"Estadístico de Pearson: {p3.pearson_chi2:.1f} con {p3.df_resid:.0f} grados de libertad")
+print("\nRegresión binomial negativa")
+print(nb3.summary().tables[1])
+```
+
+a. Calcule $\hat\phi = X^2/(n-p)$. ¿Qué dice sobre los errores estándar de la regresión de
+   Poisson?
+b. Calcule a mano el error estándar cuasi-Poisson del coeficiente de `fabricante_b` y su
+   estadístico $z$.
+c. Compare la conclusión sobre el fabricante B con la regresión de Poisson y con la
+   binomial negativa. ¿Cuál reporta?
+d. ¿Cambia la conclusión sobre la temperatura? Interprete su coeficiente en la binomial
+   negativa.
+e. Con el $\hat\alpha$ de la binomial negativa, ¿cuál es la varianza de las fallas de una
+   estación con 10 fallas esperadas? Compárela con la que supone la Poisson.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+phi3 = p3.pearson_chi2 / p3.df_resid
+ee_q = p3.bse["fabricante_b"] * np.sqrt(phi3)
+z_q = p3.params["fabricante_b"] / ee_q
+a3 = nb3.params["alpha"]
+li3, ls3 = np.exp(nb3.conf_int().loc["fabricante_b"])
+assert p3.pvalues["fabricante_b"] < 0.01 and nb3.pvalues["fabricante_b"] > 0.1 and abs(z_q) < 1.96
+assert nb3.pvalues["temperatura"] < 0.01 and li3 < 1 < ls3
+```
+
+a. $\hat\phi$ = `{python} es(p3.pearson_chi2, 1)` / `{python} es(p3.df_resid, 0)` =
+   `{python} es(phi3, 2)`. La varianza de las fallas es unas `{python} es(phi3, 1)` veces la que
+   supone la Poisson, así que sus errores estándar son demasiado pequeños, en un factor
+   cercano a $\sqrt{\hat\phi}$, y sus pruebas rechazan de más.
+
+b. $\text{ee}_{\text{cuasi}} = \text{ee}_{\text{Poisson}}\sqrt{\hat\phi}$ =
+   `{python} es(p3.bse['fabricante_b'], 4)` × `{python} es(np.sqrt(phi3), 3)` =
+   `{python} es(ee_q, 4)`. El coeficiente no cambia, así que $z$ =
+   `{python} es(p3.params['fabricante_b'], 4)` / `{python} es(ee_q, 4)` = `{python} es(z_q, 2)`,
+   que no supera 1,96 en valor absoluto.
+
+c. La regresión de Poisson dice que el fabricante B tiene una tasa de fallas
+   `{python} es(1 - np.exp(p3.params['fabricante_b']), 0, pct=True)` menor, con un valor $p$ de
+   `{python} es(p3.pvalues['fabricante_b'], 4)`. La binomial negativa da una estimación parecida,
+   `{python} es(1 - np.exp(nb3.params['fabricante_b']), 0, pct=True)` menos, con valor $p$ de
+   `{python} es(nb3.pvalues['fabricante_b'], 3)` y un intervalo para la razón de tasas de
+   `{python} es(li3, 2)` a `{python} es(ls3, 2)`. Se reporta la binomial negativa (o la
+   cuasi-Poisson, que llega a lo mismo): con estos datos no se distingue la tasa de fallas de
+   los dos fabricantes, y la decisión de compras no puede apoyarse en esa diferencia.
+
+d. No. La temperatura sigue siendo clara con la binomial negativa (valor $p$ de
+   `{python} es(nb3.pvalues['temperatura'], 4)`). Cada grado de temperatura media multiplica la
+   tasa de fallas por `{python} es(np.exp(nb3.params['temperatura']), 3)`, un aumento de
+   `{python} es(np.exp(nb3.params['temperatura']) - 1, 1, pct=True)` por grado, con el fabricante
+   fijo. La sobredispersión agranda los errores estándar de todos los coeficientes; un efecto
+   grande frente a su error sobrevive a la corrección.
+
+e. $\operatorname{Var} = \mu + \hat\alpha\mu^2$ = 10 + `{python} es(a3, 3)` × 100 =
+   `{python} es(10 + 100 * a3, 1)`, contra 10 en la Poisson: `{python} es((10 + 100 * a3) / 10, 1)`
+   veces más.
+:::
+
+## Ejercicio 4. Lesiones en frentes de obra
+
+Una constructora registra las lesiones registrables de sus 120 frentes de obra durante un año,
+con la exposición en miles de horas-hombre trabajadas. Ajusta una regresión de Poisson y una
+binomial negativa con el tipo de obra como variable explicativa, y compara las frecuencias
+observadas con las esperadas por cada modelo. Después fija, para cada frente, un umbral de
+alerta igual al percentil 95 de las lesiones que el modelo le asigna, y cuenta cuántos frentes
+lo superan en el año siguiente.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261151)
+n = 120
+horas = rng.uniform(20, 120, n)                   # miles de horas-hombre
+altura = rng.binomial(1, 0.4, n)                  # 1 si es obra en altura
+alfa = 0.7
+factor = rng.gamma(1 / alfa, alfa, n)             # diferencias propias de cada frente
+media = horas * np.exp(-3.0 + 0.5 * altura)
+obra = pd.DataFrame({"lesiones": rng.poisson(media * factor),
+                     "lesiones_sig": rng.poisson(media * factor),
+                     "horas": horas, "altura": altura})
+```
+
+```{python}
+#| echo: false
+p4 = smf.glm("lesiones ~ altura", data=obra, family=sm.families.Poisson(),
+             exposure=obra["horas"]).fit()
+nb4 = smf.negativebinomial("lesiones ~ altura", data=obra, exposure=obra["horas"]).fit(disp=0)
+a4 = nb4.params["alpha"]
+mu_p4 = p4.fittedvalues
+mu_nb4 = nb4.predict(obra, exposure=obra["horas"])
+# Frecuencias esperadas: suma de las probabilidades de cada valor sobre los frentes.
+filas = []
+for k in range(6):
+    if k < 5:
+        obs = (obra["lesiones"] == k).sum()
+        e_p = stats.poisson.pmf(k, mu_p4).sum()
+        e_nb = stats.nbinom.pmf(k, 1 / a4, 1 / (1 + a4 * mu_nb4)).sum()
+        etiqueta = str(k)
+    else:
+        obs = (obra["lesiones"] >= 5).sum()
+        e_p = stats.poisson.sf(4, mu_p4).sum()
+        e_nb = stats.nbinom.sf(4, 1 / a4, 1 / (1 + a4 * mu_nb4)).sum()
+        etiqueta = "5 o más"
+    filas.append({"lesiones": etiqueta, "observados": obs,
+                  "Poisson": round(e_p, 1), "binomial negativa": round(e_nb, 1)})
+print(pd.DataFrame(filas).to_string(index=False))
+u_p = stats.poisson.ppf(0.95, mu_p4)
+u_nb = stats.nbinom.ppf(0.95, 1 / a4, 1 / (1 + a4 * mu_nb4))
+print(f"\nalfa estimado = {a4:.3f}")
+print(f"Frentes que superan el umbral en el año siguiente: Poisson {(obra['lesiones_sig'] > u_p).mean():.1%}, "
+      f"binomial negativa {(obra['lesiones_sig'] > u_nb).mean():.1%}")
+```
+
+a. Un supervisor ve que hay muchos más frentes sin lesiones de los que espera la Poisson y
+   propone un modelo inflado en cero. ¿Qué le responde con la tabla?
+b. ¿Qué umbral de alerta adopta la constructora, y por qué?
+c. Para un frente con 4 lesiones esperadas, calcule el percentil 95 con la Poisson y con la
+   binomial negativa con el $\hat\alpha$ estimado.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+f4 = pd.DataFrame(filas)
+c_obs, c_p, c_nb = f4.loc[0, "observados"], f4.loc[0, "Poisson"], f4.loc[0, "binomial negativa"]
+sup_p = (obra["lesiones_sig"] > u_p).mean(); sup_nb = (obra["lesiones_sig"] > u_nb).mean()
+assert c_obs > 2 * c_p and abs(c_nb - c_obs) < 0.3 * c_obs
+assert sup_p > 0.1 and sup_nb < 0.08
+q_p4 = stats.poisson.ppf(0.95, 4); q_nb4 = stats.nbinom.ppf(0.95, 1 / a4, 1 / (1 + 4 * a4))
+assert q_nb4 > q_p4
+```
+
+a. Hay `{python} es(c_obs, 0)` frentes sin lesiones; la Poisson espera
+   `{python} es(c_p, 1)` y la binomial negativa `{python} es(c_nb, 1)`. La binomial negativa
+   reproduce los ceros, y también los demás valores, sin un proceso aparte. El exceso de ceros
+   frente a la Poisson es lo que produce la heterogeneidad entre frentes (teoría, corolario de
+   los ceros). Un modelo inflado en cero no hace falta.
+
+b. El de la binomial negativa. Con el umbral de Poisson,
+   `{python} es(sup_p, 0, pct=True)` de los frentes dispara una alerta en el año siguiente,
+   muchas más del 5 % previsto; con el de la binomial negativa,
+   `{python} es(sup_nb, 1, pct=True)`. Un umbral que dispara demasiadas alertas manda a
+   inspeccionar frentes que no tienen nada distinto y termina siendo ignorado.
+
+c. Con la Poisson de media 4, el percentil 95 es `{python} es(q_p4, 0)`. Con la binomial
+   negativa de media 4 y $\hat\alpha$ = `{python} es(a4, 3)`, que en `scipy` es
+   `nbinom.ppf(0.95, 1/alfa, 1/(1 + 4*alfa))`, es `{python} es(q_nb4, 0)`. La varianza de la
+   binomial negativa es 4 + `{python} es(a4, 3)` × 16 = `{python} es(4 + 16 * a4, 1)`, y su
+   percentil queda más arriba.
+:::
+
+## Ejercicio 5. Dos tipos de impresoras
+
+Un taller de manufactura aditiva tiene muchas impresoras 3D de dos modelos, en igual número.
+Las del modelo viejo tienen 6 fallas esperadas por mes y las del nuevo, 2; dentro de cada
+modelo, las fallas mensuales son de Poisson.
+
+a. Calcule la media y la varianza de las fallas mensuales de una impresora tomada al azar,
+   sin saber su modelo.
+b. Un analista ajusta una regresión de Poisson de las fallas con solo una constante. ¿Qué
+   valor esperaría para $X^2/(n-p)$ con muchas impresoras?
+c. ¿Y si incluye una indicadora del modelo?
+d. Calcule la probabilidad de que una impresora tomada al azar no falle en un mes, y compárela
+   con la de una Poisson con la misma media.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+media5 = 0.5 * 6 + 0.5 * 2
+var5 = 0.5 * 6 + 0.5 * 2 + (0.5 * (6 - media5) ** 2 + 0.5 * (2 - media5) ** 2)
+cero_mezcla = 0.5 * np.exp(-6) + 0.5 * np.exp(-2)
+cero_poisson = np.exp(-media5)
+assert cero_mezcla > cero_poisson
+```
+
+a. Por la ley de la esperanza iterada, la media es 0,5 × 6 + 0,5 × 2 = `{python} es(media5, 0)`.
+   Por la ley de la varianza total, la varianza es el promedio de las varianzas dentro de cada
+   modelo, 0,5 × 6 + 0,5 × 2 = `{python} es(media5, 0)`, más la varianza de las medias,
+   0,5 × 2² + 0,5 × 2² = `{python} es(var5 - media5, 0)`: en total, `{python} es(var5, 0)`.
+
+b. Por la proposición sobre Pearson, $X^2/(n-p)$ estima la razón entre la varianza y la media,
+   `{python} es(var5, 0)` / `{python} es(media5, 0)` = `{python} es(var5 / media5, 0)`. El
+   modelo mostraría sobredispersión.
+
+c. Cerca de 1. Dentro de cada modelo los conteos son de Poisson; la sobredispersión de (b) era
+   aparente y venía de una variable omitida en la media. Antes de corregir la varianza hay que
+   revisar si falta una variable en la media.
+
+d. $P(Y = 0) = 0{,}5\,e^{-6} + 0{,}5\,e^{-2}$ = `{python} es(cero_mezcla, 4)`, contra
+   $e^{-4}$ = `{python} es(cero_poisson, 4)` en la Poisson con la misma media: unas
+   `{python} es(cero_mezcla / cero_poisson, 1)` veces más ceros. Es el corolario de los ceros de
+   la teoría con un factor que toma dos valores en lugar de una gamma.
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si los conteos tienen sobredispersión, los coeficientes de la regresión de Poisson están
+   sesgados.
+2. En una regresión de Poisson con constante, la suma de los conteos ajustados es igual a la
+   suma de los observados.
+3. Un coeficiente de 0,10 en una regresión de Poisson significa que un aumento de una unidad en
+   la variable agrega 0,10 eventos.
+4. La cuasi-Poisson y la regresión de Poisson producen los mismos coeficientes.
+5. Si un modelo de Poisson espera muchos menos ceros de los observados, hay un proceso aparte
+   que produce ceros.
+6. Incluir $\log t_i$ como variable explicativa es lo mismo que usarlo como desplazamiento.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** Las ecuaciones de puntaje solo usan la media; si la media está bien especificada,
+   los coeficientes son válidos. Lo que queda mal son los errores estándar. Si la
+   sobredispersión viene de una variable omitida correlacionada con las incluidas, el sesgo
+   existe, pero lo causa la omisión, no la sobredispersión.
+2. **Verdadera.** Es la ecuación de puntaje de la columna constante,
+   $\sum_i (y_i - \hat\mu_i) = 0$. No vale en general para la binomial negativa, cuyas
+   ecuaciones ponderan distinto.
+3. **Falsa.** El coeficiente multiplica la tasa por $e^{0{,}10}$ = `{python} es(np.exp(0.1), 3)`, un
+   aumento de `{python} es(np.exp(0.1) - 1, 1, pct=True)`. En número de eventos, el efecto es $0{,}10\,\mu_i$ y depende de la unidad.
+4. **Verdadera.** La cuasi-Poisson resuelve las mismas ecuaciones de puntaje y solo multiplica
+   la matriz de covarianzas por $\hat\phi$.
+5. **Falsa.** Cualquier heterogeneidad no observada produce más ceros que la Poisson de la
+   misma media. Primero se compara con los ceros que espera la binomial negativa.
+6. **Falsa.** Como variable, su coeficiente se estima libremente; como desplazamiento, se fija
+   en 1, que es lo que dice el proceso de Poisson (doble exposición, doble media). Las dos
+   coinciden solo si el coeficiente estimado es exactamente 1. Incluirlo como variable permite
+   revisar si la proporcionalidad se sostiene.
+:::
+

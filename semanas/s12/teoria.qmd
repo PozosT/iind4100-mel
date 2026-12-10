@@ -1,0 +1,736 @@
+---
+title: "Familia exponencial, verosimilitud y devianza"
+subtitle: "S12 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. La notación sigue a @mccullagh1989 y a @dunn2018. Se usa la
+probabilidad de la [nivelación N1](../../nivelacion/n1-probabilidad.qmd), la máxima
+verosimilitud de las semanas 10 y 11 y el modelo lineal de las semanas 2 y 3: la matriz de
+diseño $\mathbf{X}$ es de dimensión $n \times p$, tiene rango $p$ y su fila $i$ es
+$\mathbf{x}_i'$.
+
+## La familia exponencial de dispersión
+
+::: {#def-familia}
+## Familia exponencial de dispersión
+Una variable aleatoria $Y$ pertenece a la **familia exponencial de dispersión** si su
+densidad, o su función de masa, se escribe
+
+$$
+f(y; \theta, \phi) = \exp\left\{ \frac{y\,\theta - b(\theta)}{a(\phi)} + c(y, \phi) \right\},
+$$
+
+donde $\theta$, el **parámetro canónico**, recorre un intervalo abierto $\Theta$;
+$\phi > 0$ es el **parámetro de dispersión**; $a(\phi) = \phi / w$ con $w > 0$ un peso
+conocido; $b$ es una función dos veces derivable en $\Theta$, y $c$ no depende de $\theta$.
+:::
+
+La función $c$ solo normaliza. Como no depende de $\theta$, no interviene en la estimación de
+la media: toda la información sobre la media pasa por $b$.
+
+::: {#prp-miembros}
+## Cinco miembros de la familia
+Las siguientes distribuciones pertenecen a la familia, con los componentes indicados.
+
+| Distribución | $\theta$ | $b(\theta)$ | $a(\phi)$ |
+|---|---|---|---|
+| Normal$(\mu, \sigma^2)$ | $\mu$ | $\theta^2/2$ | $\sigma^2$ |
+| Bernoulli$(\pi)$ | $\log\frac{\pi}{1-\pi}$ | $\log(1 + e^\theta)$ | $1$ |
+| Proporción binomial $S/m$, con $S \sim \text{Bin}(m, \pi)$ | $\log\frac{\pi}{1-\pi}$ | $\log(1 + e^\theta)$ | $1/m$ |
+| Poisson$(\mu)$ | $\log\mu$ | $e^\theta$ | $1$ |
+| Gamma con media $\mu$ y forma $\nu$ | $-1/\mu$ | $-\log(-\theta)$ | $1/\nu$ |
+:::
+
+::: {.proof}
+En cada caso se toma el logaritmo de la densidad y se reordena.
+
+**Normal.** Al expandir el cuadrado,
+$-\frac{(y-\mu)^2}{2\sigma^2} = \frac{y\mu - \mu^2/2}{\sigma^2} - \frac{y^2}{2\sigma^2}$, así que
+$\log f = \frac{y\mu - \mu^2/2}{\sigma^2} - \frac{y^2}{2\sigma^2} - \frac12 \log(2\pi\sigma^2)$.
+Se lee $\theta = \mu$, $b(\theta) = \theta^2/2$, $a(\phi) = \sigma^2$ y
+$c(y, \phi) = -\frac{y^2}{2\sigma^2} - \frac12\log(2\pi\sigma^2)$.
+
+**Proporción binomial.** Si $Y = S/m$ toma el valor $y \in \{0, 1/m, \dots, 1\}$,
+
+$$
+\log P(Y = y) = m y \log\pi + m(1 - y)\log(1-\pi) + \log\tbinom{m}{my}
+= \frac{y \log\frac{\pi}{1-\pi} + \log(1-\pi)}{1/m} + \log\tbinom{m}{my}.
+$$
+
+Con $\theta = \log\frac{\pi}{1-\pi}$ se tiene $\pi = \frac{e^\theta}{1 + e^\theta}$ y
+$\log(1 - \pi) = -\log(1 + e^\theta)$, de modo que $b(\theta) = \log(1 + e^\theta)$ y
+$a(\phi) = 1/m$, con $\phi = 1$ y peso $w = m$. La Bernoulli es el caso $m = 1$.
+
+**Poisson.** $\log f = y\log\mu - \mu - \log(y!)$. Con $\theta = \log\mu$ se lee
+$b(\theta) = e^\theta$, $a(\phi) = 1$ y $c(y, \phi) = -\log(y!)$.
+
+**Gamma.** Con media $\mu$ y forma $\nu$, la densidad es
+$f(y) = \frac{1}{\Gamma(\nu)}\left(\frac{\nu}{\mu}\right)^\nu y^{\nu - 1} e^{-\nu y/\mu}$ para
+$y > 0$, y
+
+$$
+\log f = \nu\left(-\frac{y}{\mu} - \log\mu\right) + \nu\log\nu + (\nu - 1)\log y - \log\Gamma(\nu)
+= \frac{y\,(-1/\mu) - \log\mu}{1/\nu} + c(y, \nu).
+$$
+
+Con $\theta = -1/\mu < 0$ se tiene $\log\mu = -\log(-\theta)$, así que $b(\theta) = -\log(-\theta)$
+y $a(\phi) = 1/\nu$.
+:::
+
+::: {#thm-media-varianza}
+## Media y varianza a partir de $b$
+Si $Y$ pertenece a la familia de la @def-familia y $\theta$ está en el interior de $\Theta$,
+
+$$
+\operatorname{E}[Y] = b'(\theta), \qquad \operatorname{Var}(Y) = a(\phi)\, b''(\theta).
+$$
+:::
+
+::: {.proof}
+Para todo $\theta \in \Theta$ la densidad integra 1:
+
+$$
+\int \exp\left\{ \frac{y\,\theta - b(\theta)}{a(\phi)} + c(y, \phi) \right\} dy = 1
+$$
+
+(una suma en el caso discreto). En la familia exponencial se puede derivar con respecto a
+$\theta$ dentro de la integral en el interior de $\Theta$; este resultado de análisis se
+enuncia sin demostración y no se evalúa [@casella2002, sección 2.4]. La primera derivada da
+
+$$
+\int \frac{y - b'(\theta)}{a(\phi)}\, f(y; \theta, \phi)\, dy = 0
+\quad\Longrightarrow\quad
+\operatorname{E}[Y] = b'(\theta).
+$$
+
+La segunda derivada, aplicada a la misma identidad, da
+
+$$
+\int \left[ -\frac{b''(\theta)}{a(\phi)} + \left(\frac{y - b'(\theta)}{a(\phi)}\right)^2 \right] f(y; \theta, \phi)\, dy = 0 .
+$$
+
+Como $b'(\theta) = \operatorname{E}[Y]$, el segundo término integra
+$\operatorname{Var}(Y)/a(\phi)^2$, y queda $\operatorname{Var}(Y) = a(\phi)\, b''(\theta)$.
+:::
+
+El resultado dice que una sola función, $b$, fija la media y la forma de la varianza. La
+dispersión $\phi$ solo escala la varianza.
+
+::: {#cor-funcion-varianza}
+## La función de varianza
+Si $Y$ no es degenerada, $b''(\theta) > 0$ en todo $\Theta$. La función
+$\mu = b'(\theta)$ es entonces estrictamente creciente e invertible, y la **función de
+varianza** $V(\mu) = b''\big(\theta(\mu)\big)$ está bien definida. Además,
+$\frac{d\mu}{d\theta} = V(\mu)$ y $\operatorname{Var}(Y) = a(\phi)\,V(\mu)$.
+:::
+
+::: {.proof}
+Por el @thm-media-varianza, $a(\phi)\,b''(\theta) = \operatorname{Var}(Y) > 0$, y como
+$a(\phi) > 0$, $b''(\theta) > 0$. Una función con derivada positiva en un intervalo es
+estrictamente creciente e invertible. La derivada $d\mu/d\theta = b''(\theta)$ es, por
+definición, $V(\mu)$.
+:::
+
+Con la @prp-miembros, $V(\mu) = 1$ en la Normal, $\mu(1-\mu)$ en la Bernoulli y la
+proporción binomial, $\mu$ en la Poisson y $\mu^2$ en la gamma. La función de varianza es la
+huella que distingue a cada familia: con la Normal la variabilidad no depende de la media,
+con la Poisson crece con ella y con la gamma la desviación estándar es proporcional a la
+media.
+
+## El modelo lineal generalizado
+
+::: {#def-mlg}
+## Modelo lineal generalizado
+Un **modelo lineal generalizado** [@nelder1972] tiene tres componentes.
+
+1. **Componente aleatoria.** $Y_1, \dots, Y_n$ son independientes y $Y_i$ tiene una
+   distribución de la @def-familia con parámetro $\theta_i$, dispersión común $\phi$ y peso
+   $w_i$, de modo que $\operatorname{E}[Y_i] = \mu_i$ y
+   $\operatorname{Var}(Y_i) = \phi\,V(\mu_i)/w_i$.
+2. **Predictor lineal.** $\eta_i = \mathbf{x}_i'\beta$.
+3. **Función de enlace.** Una función $g$ estrictamente monótona y derivable con
+   $g(\mu_i) = \eta_i$.
+:::
+
+::: {#def-enlace-canonico}
+## Enlace canónico
+El enlace es **canónico** si $g(\mu_i) = \theta_i$, es decir, si $g = (b')^{-1}$ y el
+predictor lineal es el parámetro canónico.
+:::
+
+Los enlaces canónicos son la identidad para la Normal, el logit $\log\frac{\mu}{1-\mu}$ para
+la Bernoulli y la binomial, el logaritmo para la Poisson y $-1/\mu$ para la gamma. Hay
+otros enlaces de uso corriente: el probit y el log-log complementario para proporciones, y el
+logaritmo para la gamma, que garantiza $\mu_i > 0$ y hace que $e^{\beta_j} - 1$ se lea como
+el cambio relativo de la media por unidad de $x_j$.
+
+## Estimación por máxima verosimilitud
+
+Por la @def-mlg, la log-verosimilitud del modelo es
+
+$$
+\ell(\beta) = \sum_{i=1}^n \left[ \frac{w_i\big(y_i\theta_i - b(\theta_i)\big)}{\phi} + c(y_i, \phi) \right],
+$$
+
+donde $\theta_i$ depende de $\beta$ a través de la cadena
+$\beta \to \eta_i \to \mu_i \to \theta_i$.
+
+::: {#thm-puntaje}
+## Ecuaciones de puntaje
+El vector de puntaje $\mathbf{U}(\beta) = \partial\ell/\partial\beta$ tiene componentes
+
+$$
+U_j(\beta) = \sum_{i=1}^n \frac{w_i\,(y_i - \mu_i)\, x_{ij}}{\phi\, V(\mu_i)\, g'(\mu_i)},
+\qquad j = 1, \dots, p,
+$$
+
+y el estimador de máxima verosimilitud $\hat\beta$, si existe en el interior, resuelve
+$\mathbf{U}(\hat\beta) = \mathbf{0}$.
+:::
+
+::: {.proof}
+Por la regla de la cadena,
+
+$$
+\frac{\partial \ell}{\partial \beta_j}
+= \sum_{i=1}^n \frac{\partial \ell_i}{\partial \theta_i}\,
+\frac{d\theta_i}{d\mu_i}\,
+\frac{d\mu_i}{d\eta_i}\,
+\frac{\partial \eta_i}{\partial \beta_j}.
+$$
+
+El primer factor es $w_i(y_i - b'(\theta_i))/\phi = w_i(y_i - \mu_i)/\phi$. Por el
+@cor-funcion-varianza, $d\theta_i/d\mu_i = 1/V(\mu_i)$. Al derivar $g(\mu_i) = \eta_i$ con
+respecto a $\eta_i$ se obtiene $g'(\mu_i)\,d\mu_i/d\eta_i = 1$, así que
+$d\mu_i/d\eta_i = 1/g'(\mu_i)$. Por último, $\partial\eta_i/\partial\beta_j = x_{ij}$. El
+producto de los cuatro factores es el sumando del enunciado. Un máximo interior de una
+función derivable anula su gradiente.
+:::
+
+Cada ecuación pondera el residual crudo $y_i - \mu_i$ por el inverso de la varianza de la
+observación y por el enlace. La dispersión $\phi$ es un factor común y se cancela al igualar
+a cero, de modo que $\hat\beta$ no depende de $\phi$.
+
+::: {#cor-canonico}
+## El enlace canónico
+Con el enlace canónico:
+
+1. $\mathbf{U}(\beta) = \frac{1}{\phi}\mathbf{X}'\mathbf{\Omega}(\mathbf{y} - \boldsymbol\mu)$,
+   con $\mathbf{\Omega} = \operatorname{diag}(w_1, \dots, w_n)$.
+2. Si $\mathbf{X}$ tiene una columna de unos, $\sum_i w_i (y_i - \hat\mu_i) = 0$.
+3. La matriz de segundas derivadas es
+   $-\frac{1}{\phi}\mathbf{X}'\operatorname{diag}\big(w_i V(\mu_i)\big)\mathbf{X}$, no depende de
+   $\mathbf{y}$ y es definida negativa; la log-verosimilitud es estrictamente cóncava y
+   tiene a lo sumo un máximo.
+:::
+
+::: {.proof}
+Si $g = (b')^{-1}$, entonces $g'(\mu) = d\theta/d\mu = 1/V(\mu)$, y el producto
+$V(\mu_i)\,g'(\mu_i)$ del @thm-puntaje vale 1. Eso da el punto 1, y el punto 2 es la
+ecuación de la columna de unos. Para el punto 3,
+$\partial U_j/\partial\beta_k = -\frac1\phi\sum_i w_i x_{ij}\,\partial\mu_i/\partial\beta_k$, y
+con $\theta_i = \eta_i$ se tiene $\partial\mu_i/\partial\beta_k = V(\mu_i)\,x_{ik}$. Como
+$w_i V(\mu_i) > 0$ y $\mathbf{X}$ tiene rango $p$, para $\mathbf{v} \neq \mathbf{0}$ se cumple
+$\mathbf{v}'\mathbf{X}'\operatorname{diag}(w_i V(\mu_i))\mathbf{X}\mathbf{v}
+= \sum_i w_i V(\mu_i)(\mathbf{x}_i'\mathbf{v})^2 > 0$, porque $\mathbf{X}\mathbf{v} \neq \mathbf{0}$.
+Una función con hessiana definida negativa es estrictamente cóncava y no tiene dos
+máximos.
+:::
+
+El punto 2 generaliza una propiedad de mínimos cuadrados: con constante, los residuales
+crudos suman cero. Para la logística y la Poisson con constante, la suma de las
+probabilidades o de los conteos ajustados es igual a la suma observada.
+
+::: {#prp-informacion}
+## Información de Fisher
+Sea $\mathbf{W} = \operatorname{diag}(W_1, \dots, W_n)$ con
+$W_i = \dfrac{w_i}{\phi\,V(\mu_i)\,g'(\mu_i)^2}$. Si el modelo es correcto,
+$\operatorname{E}[\mathbf{U}(\beta)] = \mathbf{0}$ y la **información de Fisher** es
+
+$$
+\mathcal{I}(\beta) = \operatorname{Var}\big(\mathbf{U}(\beta)\big) = \mathbf{X}'\mathbf{W}\mathbf{X}.
+$$
+:::
+
+::: {.proof}
+La esperanza es cero porque $\operatorname{E}[Y_i - \mu_i] = 0$ en cada sumando. Para la
+varianza, sea $k_i = w_i/(\phi\,V(\mu_i)\,g'(\mu_i))$, de modo que
+$U_j = \sum_i k_i (Y_i - \mu_i) x_{ij}$. Por independencia,
+$\operatorname{Cov}(Y_i, Y_l) = 0$ si $i \neq l$, y
+
+$$
+\operatorname{Cov}(U_j, U_k) = \sum_i k_i^2\, x_{ij} x_{ik} \operatorname{Var}(Y_i)
+= \sum_i \frac{w_i^2}{\phi^2 V(\mu_i)^2 g'(\mu_i)^2}\cdot\frac{\phi\,V(\mu_i)}{w_i}\, x_{ij} x_{ik}
+= \sum_i W_i\, x_{ij} x_{ik},
+$$
+
+que es la entrada $(j, k)$ de $\mathbf{X}'\mathbf{W}\mathbf{X}$.
+:::
+
+::: {#thm-irls}
+## Puntaje de Fisher y mínimos cuadrados ponderados iterados
+El método de puntaje de Fisher actualiza
+$\beta^{(t+1)} = \beta^{(t)} + \mathcal{I}(\beta^{(t)})^{-1}\mathbf{U}(\beta^{(t)})$. Esa
+actualización es igual a
+
+$$
+\beta^{(t+1)} = \big(\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\big)^{-1}\mathbf{X}'\mathbf{W}^{(t)}\mathbf{z}^{(t)},
+\qquad
+z_i^{(t)} = \eta_i^{(t)} + \big(y_i - \mu_i^{(t)}\big)\, g'\big(\mu_i^{(t)}\big),
+$$
+
+donde $\mathbf{W}^{(t)}$, $\eta^{(t)}$ y $\mu^{(t)}$ se evalúan en $\beta^{(t)}$. Cada
+iteración es la regresión de mínimos cuadrados ponderados de la **variable de trabajo**
+$\mathbf{z}^{(t)}$ sobre $\mathbf{X}$ con pesos $\mathbf{W}^{(t)}$.
+:::
+
+::: {.proof}
+Con la notación de la @prp-informacion,
+$\frac{w_i}{\phi\,V(\mu_i)\,g'(\mu_i)} = W_i\, g'(\mu_i)$, así que el @thm-puntaje se escribe
+$\mathbf{U}(\beta^{(t)}) = \mathbf{X}'\mathbf{W}^{(t)}\mathbf{v}^{(t)}$ con
+$v_i^{(t)} = (y_i - \mu_i^{(t)})\,g'(\mu_i^{(t)})$. Además,
+$\beta^{(t)} = (\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X})^{-1}\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\beta^{(t)}$
+y $\mathbf{X}\beta^{(t)} = \eta^{(t)}$. Al reemplazar en la actualización,
+
+$$
+\beta^{(t+1)}
+= \big(\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\big)^{-1}\mathbf{X}'\mathbf{W}^{(t)}\eta^{(t)}
++ \big(\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\big)^{-1}\mathbf{X}'\mathbf{W}^{(t)}\mathbf{v}^{(t)}
+= \big(\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\big)^{-1}\mathbf{X}'\mathbf{W}^{(t)}\big(\eta^{(t)} + \mathbf{v}^{(t)}\big),
+$$
+
+y $\eta^{(t)} + \mathbf{v}^{(t)} = \mathbf{z}^{(t)}$. La última expresión es el estimador de
+mínimos cuadrados ponderados de la semana 5 con respuesta $\mathbf{z}^{(t)}$ y pesos
+$\mathbf{W}^{(t)}$. El factor $1/\phi$ es común a todos los pesos y no cambia la solución.
+:::
+
+La variable de trabajo es una linealización: $z_i = \eta_i + (y_i - \mu_i)\,g'(\mu_i)$ es la
+aproximación de primer orden de $g(y_i)$ alrededor de $\mu_i$. Cada iteración ajusta una
+regresión lineal a una versión de los datos llevada a la escala del predictor, con pesos
+inversamente proporcionales a su varianza en esa escala. Con el enlace canónico la hessiana
+no depende de $\mathbf{y}$ (@cor-canonico), y el puntaje de Fisher coincide con el método de
+Newton de la semana 10.
+
+::: {#cor-normal-un-paso}
+## Con la Normal y el enlace identidad, un solo paso
+En el modelo Normal con enlace identidad y pesos $w_i = 1$, desde cualquier $\beta^{(0)}$,
+la primera iteración de IRLS es el estimador de mínimos cuadrados ordinarios
+$(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$, y las iteraciones siguientes no lo
+cambian.
+:::
+
+::: {.proof}
+Con $V(\mu) = 1$ y $g'(\mu) = 1$, los pesos son $W_i = 1/\sigma^2$, iguales para todos, y la
+variable de trabajo es $z_i = \eta_i + (y_i - \eta_i) = y_i$, sin importar $\beta^{(0)}$. El
+@thm-irls da $\beta^{(1)} = (\mathbf{X}'\mathbf{X}/\sigma^2)^{-1}\mathbf{X}'\mathbf{y}/\sigma^2
+= (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$. Como ni los pesos ni la variable de
+trabajo dependen de $\beta$, la segunda iteración repite la primera.
+:::
+
+::: {#thm-asintotica}
+## Distribución aproximada del estimador
+Bajo condiciones de regularidad, si el modelo es correcto y $n$ es grande, $\hat\beta$ tiene
+distribución aproximadamente $N\big(\beta, \mathcal{I}(\beta)^{-1}\big)$. Los errores estándar
+que reporta `statsmodels` son las raíces de la diagonal de
+$(\mathbf{X}'\hat{\mathbf{W}}\mathbf{X})^{-1}$, con $\mathbf{W}$ evaluada en $\hat\beta$ y,
+si $\phi$ es desconocida, en su estimación (@prp-dispersion).
+:::
+
+El resultado se enuncia sin demostración y no se evalúa; está en @agresti2015, capítulo 4, y
+en @dunn2018, capítulo 7. Es el fundamento de las pruebas $z$ y de los intervalos de las
+salidas de las semanas 10 y 11.
+
+::: {#prp-misma-beta}
+## La media correcta basta para el estimador, no para su varianza
+Suponga que la media está bien especificada, $\operatorname{E}[Y_i] = \mu_i(\beta)$, pero
+que la varianza real es $\operatorname{Var}(Y_i) = \phi^*\,V(\mu_i)/w_i$ con $\phi^*$
+distinto del $\phi$ del modelo. Entonces $\operatorname{E}[\mathbf{U}(\beta)] = \mathbf{0}$ y
+$\operatorname{Var}\big(\mathbf{U}(\beta)\big) = (\phi^*/\phi)\,\mathcal{I}(\beta)$.
+:::
+
+::: {.proof}
+La esperanza depende solo de $\operatorname{E}[Y_i - \mu_i] = 0$. En la cuenta de la
+varianza de la @prp-informacion se reemplaza $\operatorname{Var}(Y_i)$ por
+$\phi^* V(\mu_i)/w_i$, y cada sumando queda multiplicado por $\phi^*/\phi$.
+:::
+
+Una ecuación de estimación con esperanza cero en el valor verdadero produce un estimador
+consistente; ese paso se enuncia sin demostración [@wedderburn1974; @agresti2015, capítulo 8].
+La consecuencia práctica es la de la semana 11: con sobredispersión, los coeficientes de la
+Poisson siguen apuntando al lugar correcto, pero su varianza real es $\phi^*$ veces la que
+reporta el modelo, y los errores estándar quedan cortos en un factor $\sqrt{\phi^*}$.
+
+## La devianza
+
+::: {#def-saturado}
+## Modelo saturado
+El **modelo saturado** deja libre un parámetro canónico por observación. Su
+log-verosimilitud es la máxima que admite la familia,
+
+$$
+\ell_s = \sum_{i=1}^n \left[ \sup_{\theta \in \Theta} \frac{w_i\big(y_i\theta - b(\theta)\big)}{\phi} + c(y_i, \phi) \right].
+$$
+
+Si $y_i$ está en el interior del conjunto de medias posibles, el supremo se alcanza en el
+$\tilde\theta_i$ con $b'(\tilde\theta_i) = y_i$, es decir, con $\tilde\mu_i = y_i$.
+:::
+
+La segunda afirmación sale de la concavidad: $h(\theta) = y\theta - b(\theta)$ tiene
+derivada $y - b'(\theta)$ y segunda derivada $-b''(\theta) < 0$, así que su único punto
+crítico, $b'(\theta) = y$, es el máximo.
+
+::: {#def-devianza}
+## Devianza
+La **devianza escalada** de un modelo ajustado es $D^* = 2\big(\ell_s - \ell(\hat\beta)\big)$
+y la **devianza** es $D = \phi\,D^*$. Cuando el supremo se alcanza,
+
+$$
+D = \sum_{i=1}^n d_i, \qquad
+d_i = 2\,w_i\Big[ y_i(\tilde\theta_i - \hat\theta_i) - b(\tilde\theta_i) + b(\hat\theta_i) \Big],
+$$
+
+con $\hat\theta_i$ el parámetro canónico de $\hat\mu_i$.
+:::
+
+Los términos $c(y_i, \phi)$ se cancelan en la resta, y el factor $\phi$ deja a $D$ sin
+depender de la dispersión. La devianza es una distancia, en la escala de la
+log-verosimilitud, entre el modelo y el ajuste perfecto.
+
+::: {#prp-devianza-positiva}
+## La devianza no es negativa
+Cada $d_i \geq 0$, con igualdad si y solo si $\hat\mu_i = y_i$. En consecuencia, $D \geq 0$.
+:::
+
+::: {.proof}
+Por la @def-saturado, $\sup_\theta w_i(y_i\theta - b(\theta)) \geq w_i(y_i\hat\theta_i - b(\hat\theta_i))$,
+y $d_i$ es dos veces esa diferencia. Cuando el supremo se alcanza en $\tilde\theta_i$, la
+concavidad estricta de $h$ hace que la igualdad ocurra solo si $\hat\theta_i = \tilde\theta_i$,
+es decir, si $\hat\mu_i = y_i$.
+:::
+
+::: {#prp-devianzas}
+## La devianza en cada familia
+Con la convención $0 \log 0 = 0$:
+
+1. Normal: $D = \sum_i (y_i - \hat\mu_i)^2$, la suma de cuadrados residual.
+2. Poisson: $D = 2\sum_i \big[ y_i \log(y_i/\hat\mu_i) - (y_i - \hat\mu_i) \big]$.
+3. Binomial, con $s_i$ éxitos en $m_i$ ensayos y $\hat\mu_i = m_i\hat\pi_i$:
+   $D = 2\sum_i \big[ s_i\log\frac{s_i}{\hat\mu_i} + (m_i - s_i)\log\frac{m_i - s_i}{m_i - \hat\mu_i} \big]$.
+4. Gamma: $D = 2\sum_i \big[ -\log(y_i/\hat\mu_i) + (y_i - \hat\mu_i)/\hat\mu_i \big]$.
+:::
+
+::: {.proof}
+Se reemplazan los componentes de la @prp-miembros en $d_i$, con $\tilde\mu_i = y_i$.
+
+**Normal.** $\tilde\theta_i = y_i$, $\hat\theta_i = \hat\mu_i$, $w_i = 1$:
+$d_i = 2\big[y_i(y_i - \hat\mu_i) - y_i^2/2 + \hat\mu_i^2/2\big] = y_i^2 - 2y_i\hat\mu_i + \hat\mu_i^2 = (y_i - \hat\mu_i)^2$.
+
+**Poisson.** $\tilde\theta_i = \log y_i$, $\hat\theta_i = \log\hat\mu_i$, $b(\theta) = e^\theta$:
+$d_i = 2\big[y_i\log(y_i/\hat\mu_i) - y_i + \hat\mu_i\big]$. Si $y_i = 0$, el supremo de
+$-e^\theta$ es 0 y no se alcanza; el término vale $2[0 - (0 - \hat\mu_i)] = 2\hat\mu_i$, que
+es la fórmula con $0\log 0 = 0$.
+
+**Binomial.** Se trabaja con la proporción $p_i = s_i/m_i$ y peso $w_i = m_i$. Con
+$\theta = \log\frac{\pi}{1 - \pi}$ y $b(\theta) = -\log(1 - \pi)$,
+
+$$
+\frac{d_i}{2 m_i}
+= p_i\log\frac{p_i}{1 - p_i} - p_i\log\frac{\hat\pi_i}{1 - \hat\pi_i} + \log(1 - p_i) - \log(1 - \hat\pi_i)
+= p_i\log\frac{p_i}{\hat\pi_i} + (1 - p_i)\log\frac{1 - p_i}{1 - \hat\pi_i}.
+$$
+
+Al multiplicar por $m_i$ y escribir $m_i p_i = s_i$ y $m_i\hat\pi_i = \hat\mu_i$ se obtiene el
+enunciado. Los casos $p_i \in \{0, 1\}$ salen por el mismo argumento de supremos que en la
+Poisson.
+
+**Gamma.** $\tilde\theta_i = -1/y_i$, $\hat\theta_i = -1/\hat\mu_i$, $b(\theta) = -\log(-\theta)$,
+$w_i = 1$:
+$d_i = 2\big[y_i(-1/y_i + 1/\hat\mu_i) - \log y_i + \log\hat\mu_i\big]
+= 2\big[-\log(y_i/\hat\mu_i) + (y_i - \hat\mu_i)/\hat\mu_i\big]$.
+:::
+
+La Normal es el caso que ya se conocía: la devianza es la SCR, y todo lo dicho sobre ella en
+las semanas 2 y 3 es un caso particular de lo que sigue.
+
+::: {#prp-bernoulli}
+## La devianza de una logística con datos binarios
+En el modelo Bernoulli con enlace logit y $w_i = 1$,
+
+$$
+D = -2\sum_{i=1}^n \big[ \hat\mu_i\log\hat\mu_i + (1 - \hat\mu_i)\log(1 - \hat\mu_i) \big].
+$$
+
+La devianza depende de los datos solo a través de las probabilidades ajustadas.
+:::
+
+::: {.proof}
+Con $y_i \in \{0, 1\}$, el supremo de $y_i\theta - \log(1 + e^\theta)$ es 0 (se acerca con
+$\theta \to +\infty$ si $y_i = 1$ y con $\theta \to -\infty$ si $y_i = 0$), así que con
+$\phi = 1$ se tiene $\ell_s = 0$ y $D = -2\ell(\hat\beta) = -2\sum_i\big[y_i\hat\theta_i - \log(1 + e^{\hat\theta_i})\big]$.
+Por el @cor-canonico, $\mathbf{X}'(\mathbf{y} - \hat{\boldsymbol\mu}) = \mathbf{0}$, y con
+$\hat\theta = \mathbf{X}\hat\beta$,
+
+$$
+\sum_i y_i\hat\theta_i = \hat\beta'\mathbf{X}'\mathbf{y} = \hat\beta'\mathbf{X}'\hat{\boldsymbol\mu} = \sum_i \hat\mu_i\hat\theta_i .
+$$
+
+Al reemplazar, cada sumando es
+$\hat\mu_i\log\frac{\hat\mu_i}{1 - \hat\mu_i} + \log(1 - \hat\mu_i) = \hat\mu_i\log\hat\mu_i + (1 - \hat\mu_i)\log(1 - \hat\mu_i)$.
+:::
+
+Dos conjuntos de datos con las mismas probabilidades ajustadas tienen la misma devianza,
+aunque en uno los unos caigan donde el modelo los espera y en el otro no. Por eso la
+devianza de una logística con datos binarios no sirve como prueba de ajuste. Con datos
+agrupados en lotes grandes sí se compara con una $\chi^2_{n-p}$; esa aproximación exige
+medias ajustadas grandes y se enuncia sin demostración [@mccullagh1989, capítulo 4].
+
+## Comparación de modelos anidados
+
+::: {#prp-anidados}
+## Modelos anidados
+Sean $M_1$ y $M_2$ dos modelos de la misma familia y el mismo enlace, con $p_1 < p_2$
+columnas, tales que el espacio columna de $\mathbf{X}_1$ está contenido en el de
+$\mathbf{X}_2$. Entonces
+
+1. $D_2 \leq D_1$: agregar columnas nunca aumenta la devianza;
+2. $D_1 - D_2 = 2\phi\,\big(\ell(\hat\beta_2) - \ell(\hat\beta_1)\big)$, de modo que
+   $(D_1 - D_2)/\phi$ es el estadístico de razón de verosimilitudes de la semana 10.
+:::
+
+::: {.proof}
+Todo predictor lineal $\mathbf{X}_1\beta_1$ se escribe como $\mathbf{X}_2\beta_2$ para algún
+$\beta_2$, porque el espacio columna de $\mathbf{X}_1$ está en el de $\mathbf{X}_2$. El
+máximo de $\ell$ en $M_2$ se toma sobre un conjunto de medias que contiene al de $M_1$, así
+que $\ell(\hat\beta_2) \geq \ell(\hat\beta_1)$. Por la @def-devianza,
+$D_k = 2\phi(\ell_s - \ell(\hat\beta_k))$ y $\ell_s$ es la misma en los dos modelos; al restar,
+$\ell_s$ se cancela y quedan los dos puntos.
+:::
+
+::: {#thm-wilks}
+## Distribución de la diferencia de devianzas
+Si $M_1$ es correcto, $\phi$ es conocida y $n$ es grande, $(D_1 - D_2)/\phi$ tiene
+distribución aproximadamente $\chi^2_{p_2 - p_1}$. Si $\phi$ es desconocida, se usa
+
+$$
+F = \frac{(D_1 - D_2)/(p_2 - p_1)}{\hat\phi_2},
+$$
+
+con $\hat\phi_2$ la dispersión estimada en $M_2$, que se compara con una
+$F_{p_2 - p_1,\, n - p_2}$.
+:::
+
+La primera parte es el teorema de Wilks y la segunda una aproximación; las dos se enuncian
+sin demostración y no se evalúan [@dunn2018, capítulo 7]. A diferencia de $D$ sola, la
+diferencia $D_1 - D_2$ se puede comparar con la $\chi^2$ también con datos binarios, porque
+el número de parámetros que se agregan, $p_2 - p_1$, queda fijo cuando $n$ crece.
+
+::: {#prp-normal-F}
+## Con la Normal, la prueba $F$ de la semana 3
+En el modelo Normal con enlace identidad, la $F$ del @thm-wilks con
+$\hat\phi_2 = \text{SCR}_2/(n - p_2)$ es exactamente la prueba $F$ de modelos anidados de la
+semana 3, y bajo los supuestos del modelo lineal clásico su distribución $F_{p_2 - p_1,\, n - p_2}$
+es exacta.
+:::
+
+::: {.proof}
+Por la @prp-devianzas, $D_k = \text{SCR}_k$. Al reemplazar,
+$F = \frac{(\text{SCR}_1 - \text{SCR}_2)/(p_2 - p_1)}{\text{SCR}_2/(n - p_2)}$, que es el
+estadístico de la semana 3, con la distribución que allí se demostró.
+:::
+
+## Residuales y dispersión
+
+::: {#def-residuales}
+## Residuales de Pearson y de devianza
+El **residual de Pearson** es $r^P_i = \sqrt{w_i}\,(y_i - \hat\mu_i)/\sqrt{V(\hat\mu_i)}$, y
+el **estadístico de Pearson** es $X^2 = \sum_i (r^P_i)^2$. El **residual de devianza** es
+$r^D_i = \operatorname{signo}(y_i - \hat\mu_i)\sqrt{d_i}$, y cumple $\sum_i (r^D_i)^2 = D$.
+:::
+
+Con la Normal, los dos coinciden con el residual $e_i = y_i - \hat\mu_i$ de mínimos
+cuadrados. En las demás familias el residual crudo tiene varianza que depende de $\mu_i$, y
+los dos residuales lo llevan a una escala común: $r^P$ divide por la desviación estándar del
+modelo, $r^D$ mide cuánto aporta la observación a la devianza. Si el modelo es correcto,
+ninguno de los dos muestra patrón contra los valores ajustados.
+
+::: {#prp-dispersion}
+## Estimación de la dispersión
+Si $\operatorname{E}[Y_i] = \mu_i$ y $\operatorname{Var}(Y_i) = \phi\,V(\mu_i)/w_i$, entonces
+
+$$
+\operatorname{E}\left[ \sum_{i=1}^n \frac{w_i (Y_i - \mu_i)^2}{V(\mu_i)} \right] = n\,\phi .
+$$
+
+Al reemplazar $\mu_i$ por $\hat\mu_i$ se pierden $p$ grados de libertad, y el estimador de la
+dispersión es $\hat\phi = X^2/(n - p)$.
+:::
+
+::: {.proof}
+Cada sumando tiene esperanza $w_i\operatorname{Var}(Y_i)/V(\mu_i) = \phi$. En el modelo
+Normal, $X^2 = \text{SCR}$ y $\hat\phi = \text{SCR}/(n-p) = s^2$, insesgado por la semana 3.
+En las demás familias la corrección por $n - p$ es aproximada; se enuncia sin demostración
+[@dunn2018, capítulo 6].
+:::
+
+`statsmodels` usa $\hat\phi = X^2/(n - p)$ en la Normal y en la gamma, donde la reporta en
+la línea `Scale`, y fija $\phi = 1$ en la Poisson y la binomial. En esas dos familias, un
+$X^2/(n-p)$ muy por encima de 1 es la señal de sobredispersión de la semana 11, y la
+@prp-misma-beta dice qué hacer con ella.
+
+## El criterio de información de Akaike
+
+::: {#def-aic}
+## AIC
+Para un modelo con $k$ parámetros estimados por máxima verosimilitud,
+$\text{AIC} = -2\,\ell(\hat\beta) + 2k$.
+:::
+
+::: {#thm-aic}
+## Lo que estima el AIC
+Bajo condiciones de regularidad y si el modelo es correcto, $\text{AIC}/n$ es,
+aproximadamente y en esperanza, $-2$ veces la log-verosimilitud media que el modelo ajustado
+asignaría a una muestra nueva e independiente de la misma población.
+:::
+
+El resultado es de @akaike1974 y se enuncia sin demostración. Su lectura es que el AIC
+estima un error de predicción fuera de muestra, medido con la log-verosimilitud: el término
+$-2\ell(\hat\beta)$ es optimista porque evalúa el modelo en los mismos datos con que se
+ajustó, y $2k$ corrige ese optimismo. Tres consecuencias:
+
+- compara modelos no anidados e incluso de familias distintas, siempre que modelen la misma
+  respuesta en la misma escala (no $y$ contra $\log y$ sin corregir por el cambio de
+  variable);
+- agregar una columna baja $-2\ell$ (@prp-anidados), y el AIC solo la acepta si la baja en
+  más de 2;
+- como estima un error de predicción, sirve para la pregunta de predecir y para escoger
+  entre descripciones de los mismos datos, no para decidir el efecto de una intervención.
+
+En `statsmodels`, $k$ cuenta solo los coeficientes de $\beta$, tanto en `smf.glm` como en
+`smf.ols`, y en la gamma la log-verosimilitud se evalúa con el $\hat\phi$ de Pearson.
+
+## Estimadores que no existen
+
+::: {#prp-frontera}
+## Un grupo con todas las respuestas en el borde
+En un modelo con enlace canónico de la familia Poisson o binomial, suponga que la columna
+$j$ de $\mathbf{X}$ es la indicadora de un grupo $G$ de observaciones. Si $y_i = 0$ para
+todo $i \in G$, entonces $U_j(\beta) < 0$ para todo $\beta$: la log-verosimilitud crece
+siempre que $\beta_j$ baja, y no tiene máximo. Lo mismo vale, con $U_j > 0$, si en la
+binomial todas las proporciones de $G$ valen 1.
+:::
+
+::: {.proof}
+Por el @cor-canonico, $U_j(\beta) = \frac1\phi\sum_{i \in G} w_i(y_i - \mu_i)$, porque
+$x_{ij} = 0$ fuera de $G$. Si $y_i = 0$ en $G$, $U_j = -\frac1\phi\sum_{i\in G} w_i\mu_i < 0$,
+porque en la Poisson y en la binomial con enlace canónico $\mu_i > 0$ para todo $\beta$. Para
+cualquier $\beta$, la derivada parcial de $\ell$ con respecto a $\beta_j$ es negativa, así
+que bajar $\beta_j$ aumenta $\ell$; ningún $\beta$ es un máximo. El caso de proporciones
+iguales a 1 es simétrico, con $1 - \mu_i > 0$.
+:::
+
+La ecuación de puntaje de la columna pide que la suma de las medias ajustadas del grupo
+iguale la suma observada, que es cero, y ninguna media del modelo vale cero. El algoritmo
+baja $\beta_j$ en cada iteración y se detiene cuando la devianza deja de cambiar: reporta un
+coeficiente grande y un error estándar enorme, aunque el máximo no exista.
+
+::: {#prp-separacion}
+## Separación completa en la logística
+En el modelo Bernoulli con enlace logit, suponga que existe $\gamma$ con
+$\mathbf{x}_i'\gamma > 0$ si $y_i = 1$ y $\mathbf{x}_i'\gamma < 0$ si $y_i = 0$. Entonces,
+para todo $\beta$, $t \mapsto \ell(\beta + t\gamma)$ es estrictamente creciente, su límite
+cuando $t \to \infty$ es 0 y ningún $\beta$ alcanza ese valor. El estimador de máxima
+verosimilitud no existe.
+:::
+
+::: {.proof}
+Con $\eta_i(t) = \mathbf{x}_i'(\beta + t\gamma)$,
+$\frac{d}{dt}\ell(\beta + t\gamma) = \sum_i (y_i - \mu_i(t))\,\mathbf{x}_i'\gamma$. Si $y_i = 1$,
+$(1 - \mu_i)\,\mathbf{x}_i'\gamma > 0$; si $y_i = 0$, $-\mu_i\,\mathbf{x}_i'\gamma > 0$. La
+derivada es positiva. Cuando $t \to \infty$, $\eta_i(t) \to +\infty$ si $y_i = 1$ y
+$\eta_i(t) \to -\infty$ si $y_i = 0$, y el sumando $y_i\eta_i - \log(1 + e^{\eta_i})$ tiende a
+0 en los dos casos. Como cada sumando es negativo para $\eta_i$ finito, $\ell(\beta) < 0$
+para todo $\beta$.
+:::
+
+La @prp-frontera es el caso de un regresor indicador; la @prp-separacion, el de cualquier
+combinación de regresores [@albert1984]. En los dos, lo que se reporta son los conteos del
+grupo o la regla que separa los datos, no el coeficiente.
+
+## Las tres preguntas y el ajuste
+
+::: {#prp-sorteo-glm}
+## Un tratamiento sorteado en un modelo con enlace canónico
+En un modelo con enlace canónico, pesos $w_i = 1$ y columnas una constante y una indicadora
+$D_i$ de tratamiento, las medias ajustadas son las medias de grupo:
+$\hat\mu_i = \bar y_1$ si $D_i = 1$ y $\hat\mu_i = \bar y_0$ si $D_i = 0$. En la Poisson con
+enlace logarítmico, $e^{\hat\beta_1} = \bar y_1/\bar y_0$. Si $D$ se asignó por sorteo,
+$\bar y_1/\bar y_0$ es un estimador consistente de $\operatorname{E}[Y(1)]/\operatorname{E}[Y(0)]$,
+sea o no Poisson la distribución de $Y$.
+:::
+
+::: {.proof}
+Las medias ajustadas son constantes dentro de cada grupo, $\mu^{(1)}$ y $\mu^{(0)}$. Por el
+@cor-canonico, las ecuaciones de la indicadora y de la constante son
+$\sum_{D_i = 1}(y_i - \mu^{(1)}) = 0$ y $\sum_i (y_i - \hat\mu_i) = 0$; restando, también
+$\sum_{D_i = 0}(y_i - \mu^{(0)}) = 0$. Así $\mu^{(d)} = \bar y_d$. En la Poisson,
+$\log\mu^{(1)} - \log\mu^{(0)} = \hat\beta_1$. Con sorteo, por el teorema de aleatorización de
+la semana 1, $\operatorname{E}[Y \mid D = d] = \operatorname{E}[Y(d)]$; la ley de los grandes
+números da $\bar y_d \to \operatorname{E}[Y(d)]$, y el cociente converge al cociente de los
+límites. Ningún paso usa la distribución Poisson, solo la media.
+:::
+
+::: {#prp-mediador}
+## Lo que estima cada modelo cuando hay un mediador
+Sea $D$ un tratamiento sorteado, $\mathbf{x}$ características previas al sorteo y $M$ un
+mediador con
+
+$$
+M = m_0 + \kappa D + \lambda'\mathbf{x} + u, \qquad
+Y \mid D, M, \mathbf{x} \sim \text{Poisson}\big(\exp(\alpha + \gamma M + \delta D + \psi'\mathbf{x})\big),
+$$
+
+donde $u$ es independiente de $(D, \mathbf{x})$ y $\operatorname{E}[e^{\gamma u}]$ es finita.
+Entonces:
+
+1. el modelo Poisson con $D$, $M$ y $\mathbf{x}$ tiene la media bien especificada, y su
+   coeficiente de $D$ es $\delta$, el efecto de $D$ a $M$ fijo;
+2. el cociente de los efectos totales es
+   $\dfrac{\operatorname{E}[Y(1) \mid \mathbf{x}]}{\operatorname{E}[Y(0) \mid \mathbf{x}]} = e^{\delta + \gamma\kappa}$
+   para todo $\mathbf{x}$, y el modelo Poisson con $D$ y $\mathbf{x}$, sin $M$, tiene la media
+   bien especificada con coeficiente de $D$ igual a $\delta + \gamma\kappa$.
+:::
+
+::: {.proof}
+El punto 1 es la definición del modelo. Para el punto 2, se fija $D = d$ y se integra $u$,
+que no depende de $D$ ni de $\mathbf{x}$:
+
+$$
+\operatorname{E}[Y(d) \mid \mathbf{x}]
+= \operatorname{E}\Big[\exp\big(\alpha + \gamma(m_0 + \kappa d + \lambda'\mathbf{x} + u) + \delta d + \psi'\mathbf{x}\big)\Big]
+= e^{\alpha + \gamma m_0}\,\operatorname{E}[e^{\gamma u}]\; e^{(\delta + \gamma\kappa)d}\; e^{(\psi + \gamma\lambda)'\mathbf{x}} .
+$$
+
+El cociente entre $d = 1$ y $d = 0$ es $e^{\delta + \gamma\kappa}$. Con sorteo,
+$\operatorname{E}[Y \mid D = d, \mathbf{x}] = \operatorname{E}[Y(d) \mid \mathbf{x}]$, y la
+expresión es la exponencial de una función lineal de $(1, D, \mathbf{x})$: la media del
+modelo sin $M$ está bien especificada con coeficiente $\delta + \gamma\kappa$.
+:::
+
+Sin $M$, la variable $Y$ dado $(D, \mathbf{x})$ es una mezcla de Poisson con varianza mayor
+que su media; por la @prp-misma-beta el coeficiente sigue siendo consistente, y sus errores
+estándar se corrigen con la dispersión o con errores robustos. En el centro de datos de la
+lectura, el sistema actúa solo a través de la temperatura, así que $\delta = 0$: el modelo
+con la temperatura estima un efecto nulo y el modelo sin ella estima $e^{\gamma\kappa} - 1$,
+con $\kappa$ el cambio de temperatura que produce el sistema y $\gamma$ el efecto de un grado
+sobre el logaritmo de la media de las fallas. Por la @prp-anidados,
+el primero siempre tiene menor devianza. La devianza ordena los modelos por su ajuste; qué
+coeficiente responde la pregunta de decidir lo dice el diagrama causal, que no está en los
+datos.
+
+## Referencias
+
+::: {#refs}
+:::

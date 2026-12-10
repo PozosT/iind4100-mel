@@ -1,0 +1,48 @@
+---
+title: "S03 · Inferencia en el modelo lineal y errores robustos"
+subtitle: "Pregunta de la semana: explicar"
+toc: false
+---
+
+Un equipo de datos ajusta el tiempo de sus trabajos en un clúster contra el tamaño de la
+entrada, obtiene un intervalo del 95 % que queda entero por encima del valor que garantiza el
+contrato y se dispone a reclamarle al proveedor, que en realidad cumple. Una empresa de reparto
+encuentra que ni las paradas ni los minutos detenido de sus furgonetas eléctricas son
+significativos, y concluye que reducir paradas no ahorra energía. Las dos conclusiones salen de
+leer mal la incertidumbre de un coeficiente. Esta semana construye la **inferencia en el modelo
+lineal**: la distribución de $\hat\beta$ y de $s^2$, las pruebas $t$ y $F$, los intervalos para
+la media y de predicción, las correcciones por comparaciones múltiples y los **errores estándar
+robustos** que siguen siendo válidos cuando la varianza del error no es constante.
+
+## Al terminar la semana
+
+- Deducir la distribución de $\hat\beta$ y de $s^2$ en el modelo lineal normal, y demostrar
+  que son independientes con formas cuadráticas en $\mathbf{P}$ y $\mathbf{M}$.
+- Construir e interpretar la prueba $t$ y el intervalo de confianza de un coeficiente y de
+  una combinación lineal $c'\beta$, y leer la cobertura como propiedad del procedimiento.
+- Explicar qué es y qué no es un valor $p$, y distinguir la significancia estadística de la
+  relevancia práctica con el tamaño del efecto y la potencia.
+- Deducir la prueba $F$ para $\mathbf{R}\beta = r$, calcularla con sumas de cuadrados de
+  modelos anidados y explicar por qué puede rechazar cuando ninguna $t$ individual lo hace.
+- Distinguir el intervalo para la media del intervalo de predicción y escoger el que responde
+  una decisión.
+- Aplicar las correcciones de Bonferroni y de Holm a una familia de pruebas.
+- Explicar qué daña la heterocedasticidad y qué no, y calcular errores estándar robustos
+  HC0, HC1 y HC3 con `statsmodels`.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | El clúster, cinco camiones a mano, las furgonetas eléctricas y una simulación de cobertura, con código |
+| [Teoría formal](teoria.qmd) | Distribuciones de $\hat\beta$ y $s^2$, pruebas $t$ y $F$, predicción, Holm y el estimador sándwich, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Lectura de salidas, una prueba $F$ a mano, predicción, errores robustos y Holm, con respuesta |
+
+## Lecturas de referencia
+
+- @wooldridge2019, capítulos 4 y 8.
+- @kutner2005, capítulos 2, 4, 6 y 7.
+
+::: {#refs}
+:::

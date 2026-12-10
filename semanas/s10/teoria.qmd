@@ -1,0 +1,636 @@
+---
+title: "Regresión logística"
+subtitle: "S10 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. La notación sigue a @agresti2013, capítulos 4 y 5, y a @hosmer2013. Se
+usan la probabilidad de la nivelación N1, el álgebra matricial de N3 y N5, y la optimización
+y el método de Newton de N6. Los vectores son columnas; $\mathbf{x}_i' = (1, x_{i1}, \dots,
+x_{ik})$ es la fila $i$ de la matriz de diseño $\mathbf{X}$, de $n \times p$ con $p = k + 1$.
+
+## La respuesta binaria
+
+::: {#def-bernoulli}
+## Variable de Bernoulli
+$Y$ tiene distribución **Bernoulli** con parámetro $p \in [0, 1]$ si $P(Y = 1) = p$ y
+$P(Y = 0) = 1 - p$, es decir, $P(Y = y) = p^y(1 - p)^{1 - y}$ para $y \in \{0, 1\}$.
+:::
+
+::: {#prp-bernoulli}
+## Media y varianza condicionales de una respuesta binaria
+Si $Y_i \in \{0, 1\}$ y $p_i = P(Y_i = 1 \mid \mathbf{x}_i)$, entonces
+
+$$
+\operatorname{E}[Y_i \mid \mathbf{x}_i] = p_i, \qquad
+\operatorname{Var}(Y_i \mid \mathbf{x}_i) = p_i(1 - p_i).
+$$
+
+En consecuencia, si $\operatorname{E}[Y_i \mid \mathbf{x}_i] = \mathbf{x}_i'\alpha$ (modelo
+lineal de probabilidad) y $\varepsilon_i = Y_i - \mathbf{x}_i'\alpha$, el error cumple
+$\operatorname{E}[\varepsilon_i \mid \mathbf{x}_i] = 0$ y
+$\operatorname{Var}(\varepsilon_i \mid \mathbf{x}_i) = \mathbf{x}_i'\alpha\,(1 - \mathbf{x}_i'\alpha)$,
+que es constante solo si $\mathbf{x}_i'\alpha$ lo es.
+:::
+
+::: {.proof}
+$\operatorname{E}[Y_i \mid \mathbf{x}_i] = 1 \cdot p_i + 0 \cdot (1 - p_i) = p_i$. Como
+$Y_i^2 = Y_i$, $\operatorname{E}[Y_i^2 \mid \mathbf{x}_i] = p_i$ y
+$\operatorname{Var}(Y_i \mid \mathbf{x}_i) = p_i - p_i^2 = p_i(1 - p_i)$. El error difiere de
+$Y_i$ en una función de $\mathbf{x}_i$, así que tiene la misma varianza condicional, con
+$p_i = \mathbf{x}_i'\alpha$. La función $t \mapsto t(1 - t)$ no es constante en ningún
+intervalo, de modo que la varianza cambia en cuanto cambia $\mathbf{x}_i'\alpha$.
+:::
+
+En palabras, el modelo lineal de probabilidad es heterocedástico por construcción. Hay además
+un problema de rango: si algún regresor no está acotado y su coeficiente no es cero,
+$\mathbf{x}_i'\alpha$ sale de $[0, 1]$ para valores suficientemente grandes de ese regresor,
+y la igualdad $\operatorname{E}[Y_i \mid \mathbf{x}_i] = \mathbf{x}_i'\alpha$ no puede valer
+para todos los $\mathbf{x}_i$.
+
+## Momios, logit y la función logística
+
+::: {#def-momios}
+## Momios y logit
+Para $p \in (0, 1)$, los **momios** (*odds*) son $o = p/(1 - p) \in (0, \infty)$ y el **logit**
+o log-momios es
+
+$$
+\operatorname{logit}(p) = \log\frac{p}{1 - p} \in \mathbb{R}.
+$$
+
+La **función logística** es $\Lambda(\eta) = 1/(1 + e^{-\eta}) = e^{\eta}/(1 + e^{\eta})$
+para $\eta \in \mathbb{R}$.
+:::
+
+::: {#prp-logistica}
+## Propiedades de la función logística
+1. $\Lambda$ es la inversa del logit: $\Lambda(\operatorname{logit}(p)) = p$ y
+   $\operatorname{logit}(\Lambda(\eta)) = \eta$.
+2. $0 < \Lambda(\eta) < 1$ para todo $\eta$, y $\Lambda(-\eta) = 1 - \Lambda(\eta)$.
+3. $\Lambda'(\eta) = \Lambda(\eta)\big(1 - \Lambda(\eta)\big)$, que es máxima en $\eta = 0$,
+   donde vale $1/4$.
+:::
+
+::: {.proof}
+1. Si $\eta = \log\big(p/(1 - p)\big)$, entonces $e^\eta = p/(1 - p)$, de donde
+   $p = e^\eta(1 - p)$, $p(1 + e^\eta) = e^\eta$ y $p = e^\eta/(1 + e^\eta) = \Lambda(\eta)$.
+   La otra composición se verifica igual.
+2. $e^{-\eta} > 0$ da $1 + e^{-\eta} > 1$, así que $0 < \Lambda(\eta) < 1$. Además
+   $1 - \Lambda(\eta) = e^{-\eta}/(1 + e^{-\eta}) = 1/(e^{\eta} + 1) = \Lambda(-\eta)$.
+3. Derivando, $\Lambda'(\eta) = e^{-\eta}/(1 + e^{-\eta})^2 = \Lambda(\eta)\cdot
+   e^{-\eta}/(1 + e^{-\eta}) = \Lambda(\eta)\big(1 - \Lambda(\eta)\big)$. La función
+   $t(1 - t)$ en $t \in (0, 1)$ es máxima en $t = 1/2$, que corresponde a $\eta = 0$, con valor
+   $1/4$.
+:::
+
+La tercera propiedad explica la forma de S: la pendiente es más grande donde la
+probabilidad está cerca de 0,5 y se anula hacia los extremos.
+
+## El modelo logístico
+
+::: {#def-logistico}
+## Modelo de regresión logística
+Las observaciones $(Y_i, \mathbf{x}_i)$, $i = 1, \dots, n$, siguen un **modelo de regresión
+logística** si, condicionalmente en $\mathbf{X}$, las $Y_i$ son independientes y
+
+1. **Distribución.** $Y_i \mid \mathbf{x}_i \sim \text{Bernoulli}(p_i)$;
+2. **Predictor lineal.** $\eta_i = \mathbf{x}_i'\beta$;
+3. **Enlace logit.** $\operatorname{logit}(p_i) = \eta_i$, es decir, $p_i = \Lambda(\mathbf{x}_i'\beta)$.
+:::
+
+Las tres piezas, una distribución, un predictor lineal y una función que une la media con el
+predictor, reaparecen en la semana 11 con la Poisson y en la semana 12, que las estudia como
+familia. No hay un término de error aditivo: la Bernoulli ya describe la variación de $Y_i$
+alrededor de $p_i$.
+
+::: {#prp-razon-momios}
+## La razón de momios
+Sea $o(\mathbf{x}) = p(\mathbf{x})/(1 - p(\mathbf{x}))$ los momios en el perfil $\mathbf{x}$.
+Si $\mathbf{x}^{*}$ difiere de $\mathbf{x}$ solo en que $x_j^{*} = x_j + 1$, y $x_j$ no aparece
+en otros términos del predictor (interacciones, potencias), entonces
+
+$$
+\frac{o(\mathbf{x}^{*})}{o(\mathbf{x})} = e^{\beta_j}.
+$$
+
+Si $x_j$ aumenta en $\Delta$ unidades, la razón es $e^{\beta_j\Delta}$.
+:::
+
+::: {.proof}
+Por la @def-logistico, $\log o(\mathbf{x}) = \mathbf{x}'\beta$. Entonces
+$\log o(\mathbf{x}^{*}) - \log o(\mathbf{x}) = (\mathbf{x}^{*} - \mathbf{x})'\beta = \beta_j$,
+porque $\mathbf{x}^{*} - \mathbf{x}$ tiene un 1 en la posición $j$ y ceros en las demás. Se
+exponencia. Con un aumento de $\Delta$, la diferencia es $\beta_j\Delta$.
+:::
+
+La razón de momios es la misma para todos los perfiles: no depende de $\mathbf{x}$. Es la
+propiedad que hace atractiva a la logística para resumir un efecto en un solo número, y
+también la razón de su confusión más común.
+
+::: {#prp-rm-rp}
+## Razón de momios y razón de probabilidades
+Sean $p_0 \in (0, 1)$ la probabilidad en un perfil y $p_1$ la probabilidad en otro, con razón
+de momios $\text{RM} = \frac{p_1/(1 - p_1)}{p_0/(1 - p_0)}$. Entonces
+
+$$
+p_1 = \frac{\text{RM}\,p_0}{1 - p_0 + \text{RM}\,p_0}, \qquad
+\text{RP} = \frac{p_1}{p_0} = \frac{\text{RM}}{1 - p_0 + \text{RM}\,p_0}.
+$$
+
+Si $\text{RM} > 1$, entonces $1 < \text{RP} < \text{RM}$; si $\text{RM} < 1$, entonces
+$\text{RM} < \text{RP} < 1$. Además $\text{RP} \to \text{RM}$ cuando $p_0 \to 0$.
+:::
+
+::: {.proof}
+De la definición, $p_1/(1 - p_1) = \text{RM}\,p_0/(1 - p_0)$. Llamando $c$ al lado derecho,
+$p_1 = c(1 - p_1)$, así que $p_1 = c/(1 + c)$. Multiplicando numerador y denominador por
+$1 - p_0$ se obtiene $p_1 = \text{RM}\,p_0/(1 - p_0 + \text{RM}\,p_0)$, y al dividir entre $p_0$
+sale la razón de probabilidades. El denominador es $1 + p_0(\text{RM} - 1)$. Si $\text{RM} > 1$,
+está entre 1 y RM (porque $0 < p_0 < 1$), y RP queda entre 1 y RM; el caso $\text{RM} < 1$ es
+simétrico. Cuando $p_0 \to 0$ el denominador tiende a 1.
+:::
+
+En palabras, la razón de probabilidades siempre está más cerca de 1 que la razón de momios.
+Leer la razón de momios como razón de probabilidades exagera el efecto, y la exageración crece
+con la probabilidad base. Solo cuando el evento es raro las dos se pueden confundir sin
+consecuencias.
+
+::: {#prp-efecto-marginal}
+## Efecto marginal
+Si $x_j$ es continuo y no aparece en otros términos del predictor,
+
+$$
+\frac{\partial p_i}{\partial x_{ij}} = \beta_j\,p_i(1 - p_i), \qquad
+\left|\frac{\partial p_i}{\partial x_{ij}}\right| \le \frac{|\beta_j|}{4}.
+$$
+:::
+
+::: {.proof}
+Por la regla de la cadena y la @prp-logistica,
+$\partial p_i/\partial x_{ij} = \Lambda'(\eta_i)\,\partial\eta_i/\partial x_{ij} = p_i(1 - p_i)\beta_j$.
+La cota sale de $p_i(1 - p_i) \le 1/4$.
+:::
+
+::: {#def-efectos-marginales}
+## Efecto marginal en un punto y efecto marginal promedio
+El **efecto marginal en el perfil** $\mathbf{x}$ de un regresor continuo es
+$\beta_j\Lambda(\mathbf{x}'\beta)\big(1 - \Lambda(\mathbf{x}'\beta)\big)$; el de un regresor
+binario $d$ es $\Lambda(\mathbf{x}_{(d=1)}'\beta) - \Lambda(\mathbf{x}_{(d=0)}'\beta)$, donde
+$\mathbf{x}_{(d=1)}$ es el perfil con $d = 1$ y lo demás igual. El **efecto marginal
+promedio** es el promedio de los efectos en los perfiles observados,
+
+$$
+\text{EMP}_j = \frac{1}{n}\sum_{i=1}^n \hat\beta_j\,\hat p_i(1 - \hat p_i)
+\quad\text{o}\quad
+\frac{1}{n}\sum_{i=1}^n \big[\Lambda(\mathbf{x}_{i(d=1)}'\hat\beta) - \Lambda(\mathbf{x}_{i(d=0)}'\hat\beta)\big].
+$$
+:::
+
+El efecto en un punto responde qué pasa con un perfil concreto; el promedio responde qué pasa,
+en promedio, en la población de la muestra. El efecto en el perfil promedio
+$\bar{\mathbf{x}}$ no es lo mismo que el efecto promedio, porque $\Lambda$ no es lineal. Su
+error estándar se obtiene con el método delta, que se enuncia en la @sec-asintotica.
+
+## Máxima verosimilitud
+
+::: {#def-verosimilitud}
+## Verosimilitud y log-verosimilitud
+Con $p_i(\beta) = \Lambda(\mathbf{x}_i'\beta)$, la **verosimilitud** del modelo logístico es
+la probabilidad de la muestra observada vista como función de $\beta$,
+
+$$
+L(\beta) = \prod_{i=1}^n p_i(\beta)^{y_i}\big(1 - p_i(\beta)\big)^{1 - y_i},
+$$
+
+y la **log-verosimilitud** es $\ell(\beta) = \log L(\beta)$. El **estimador de máxima
+verosimilitud** (EMV) es $\hat\beta = \arg\max_\beta \ell(\beta)$, cuando existe.
+:::
+
+::: {#thm-gradiente}
+## Log-verosimilitud, gradiente y Hessiana
+En el modelo logístico,
+
+$$
+\ell(\beta) = \sum_{i=1}^n \big[y_i\,\mathbf{x}_i'\beta - \log\big(1 + e^{\mathbf{x}_i'\beta}\big)\big],
+$$
+
+$$
+\nabla\ell(\beta) = \sum_{i=1}^n (y_i - p_i)\,\mathbf{x}_i = \mathbf{X}'(\mathbf{y} - \mathbf{p}),
+\qquad
+\nabla^2\ell(\beta) = -\sum_{i=1}^n p_i(1 - p_i)\,\mathbf{x}_i\mathbf{x}_i' = -\mathbf{X}'\mathbf{W}\mathbf{X},
+$$
+
+con $\mathbf{p} = (p_1, \dots, p_n)'$ y $\mathbf{W} = \operatorname{diag}\big(p_1(1 - p_1), \dots, p_n(1 - p_n)\big)$.
+:::
+
+::: {.proof}
+**Log-verosimilitud.** Tomando logaritmo,
+$\ell(\beta) = \sum_i \big[y_i\log p_i + (1 - y_i)\log(1 - p_i)\big]
+= \sum_i \big[y_i\log\frac{p_i}{1 - p_i} + \log(1 - p_i)\big]$. Por la @def-logistico,
+$\log\frac{p_i}{1 - p_i} = \eta_i = \mathbf{x}_i'\beta$, y por la @prp-logistica,
+$1 - p_i = \Lambda(-\eta_i) = 1/(1 + e^{\eta_i})$, de modo que
+$\log(1 - p_i) = -\log(1 + e^{\eta_i})$.
+
+**Gradiente.** La derivada de $\log(1 + e^{\eta})$ respecto a $\eta$ es
+$e^\eta/(1 + e^\eta) = \Lambda(\eta)$, y $\partial\eta_i/\partial\beta = \mathbf{x}_i$. Así,
+$\nabla\ell(\beta) = \sum_i \big[y_i\mathbf{x}_i - \Lambda(\eta_i)\mathbf{x}_i\big] =
+\sum_i (y_i - p_i)\mathbf{x}_i$. En forma matricial, la suma de las columnas $\mathbf{x}_i$
+ponderadas por $y_i - p_i$ es $\mathbf{X}'(\mathbf{y} - \mathbf{p})$.
+
+**Hessiana.** Se deriva otra vez. Solo $p_i$ depende de $\beta$, y por la @prp-logistica,
+$\partial p_i/\partial\beta' = p_i(1 - p_i)\mathbf{x}_i'$. Entonces
+$\nabla^2\ell(\beta) = -\sum_i \mathbf{x}_i\,p_i(1 - p_i)\,\mathbf{x}_i' = -\mathbf{X}'\mathbf{W}\mathbf{X}$.
+:::
+
+La condición de primer orden, $\mathbf{X}'(\mathbf{y} - \hat{\mathbf{p}}) = \mathbf{0}$, tiene
+la misma forma que las ecuaciones normales de mínimos cuadrados, $\mathbf{X}'\mathbf{e} =
+\mathbf{0}$: la diferencia entre lo observado y lo ajustado es ortogonal a cada columna de
+$\mathbf{X}$. La diferencia es que $\hat{\mathbf{p}}$ depende de $\hat\beta$ a través de
+$\Lambda$, y el sistema no es lineal.
+
+::: {#cor-concava}
+## Concavidad y unicidad
+Si $\mathbf{X}$ tiene rango columna completo, $\ell$ es estrictamente cóncava. En
+consecuencia, tiene a lo sumo un maximizador, y si $\nabla\ell(\hat\beta) = \mathbf{0}$,
+$\hat\beta$ es el máximo global.
+:::
+
+::: {.proof}
+Para $\mathbf{v} \ne \mathbf{0}$,
+$\mathbf{v}'\nabla^2\ell(\beta)\mathbf{v} = -\sum_i p_i(1 - p_i)(\mathbf{x}_i'\mathbf{v})^2$.
+Cada peso $p_i(1 - p_i)$ es positivo por la @prp-logistica, y como $\mathbf{X}$ tiene rango
+completo, $\mathbf{X}\mathbf{v} \ne \mathbf{0}$, es decir, algún $\mathbf{x}_i'\mathbf{v} \ne 0$.
+La forma cuadrática es negativa y la Hessiana es definida negativa en todo $\beta$. Una función
+estrictamente cóncava tiene a lo sumo un maximizador, y en ella todo punto crítico es el máximo
+global (nivelación N6).
+:::
+
+::: {#cor-calibracion-global}
+## Con intercepto, las probabilidades ajustadas suman los eventos
+Si $\mathbf{X}$ incluye una columna de unos y $\hat\beta$ es el EMV, entonces
+$\sum_i \hat p_i = \sum_i y_i$. Si además $\mathbf{X}$ incluye la indicadora de un grupo $G$,
+$\sum_{i \in G}\hat p_i = \sum_{i \in G} y_i$.
+:::
+
+::: {.proof}
+La componente del gradiente que corresponde a la columna de unos es $\sum_i (y_i - \hat p_i)$,
+y en el EMV vale cero. La que corresponde a la indicadora de $G$ es
+$\sum_{i \in G}(y_i - \hat p_i)$, que también vale cero.
+:::
+
+El corolario explica por qué la tabla de calibración de la lectura cuadra exactamente en el
+total: la proporción media ajustada es la proporción observada, por construcción.
+
+::: {#prp-tabla-2x2}
+## Un regresor binario reproduce la tabla de 2 × 2
+Sea $d_i \in \{0, 1\}$ y el modelo $\operatorname{logit}(p_i) = \beta_0 + \beta_1 d_i$. Sean
+$a$ y $b$ los eventos y no eventos con $d = 1$, y $c$ y $e$ los eventos y no eventos con
+$d = 0$, todos positivos. Entonces
+
+$$
+\hat\beta_0 = \log\frac{c}{e}, \qquad \hat\beta_1 = \log\frac{a/b}{c/e}, \qquad
+\widehat{\operatorname{Var}}(\hat\beta_1) = \frac{1}{a} + \frac{1}{b} + \frac{1}{c} + \frac{1}{e},
+$$
+
+donde la varianza es el elemento $(2, 2)$ de $(\mathbf{X}'\hat{\mathbf{W}}\mathbf{X})^{-1}$.
+:::
+
+::: {.proof}
+Por el @cor-calibracion-global aplicado a la constante y a la indicadora, las probabilidades
+ajustadas de cada grupo suman sus eventos. Todas las unidades de un grupo tienen la misma
+probabilidad ajustada, así que $\hat p_{(1)} = a/(a + b)$ y $\hat p_{(0)} = c/(c + e)$. Sus
+logit son $\log(a/b)$ y $\log(c/e)$; el primero es $\hat\beta_0 + \hat\beta_1$ y el segundo
+$\hat\beta_0$, de donde salen los dos coeficientes. Por el @cor-concava, este punto crítico es
+el máximo.
+
+Para la varianza, con $n_1 = a + b$, $n_0 = c + e$, $w_1 = \hat p_{(1)}(1 - \hat p_{(1)}) =
+ab/n_1^2$ y $w_0 = ce/n_0^2$,
+
+$$
+\mathbf{X}'\hat{\mathbf{W}}\mathbf{X} =
+\begin{pmatrix} n_0 w_0 + n_1 w_1 & n_1 w_1 \\ n_1 w_1 & n_1 w_1 \end{pmatrix},
+$$
+
+cuyo determinante es $n_0 w_0\,n_1 w_1$. El elemento $(2, 2)$ de la inversa es
+$(n_0w_0 + n_1w_1)/(n_0w_0\,n_1w_1) = 1/(n_1w_1) + 1/(n_0w_0)$. Como
+$1/(n_1w_1) = n_1/(ab) = (a + b)/(ab) = 1/a + 1/b$, y lo mismo para el otro grupo, se llega a
+la fórmula.
+:::
+
+La fórmula $\sqrt{1/a + 1/b + 1/c + 1/e}$ es el error estándar clásico del logaritmo de la
+razón de momios de una tabla de $2 \times 2$. La regresión logística la generaliza a varios
+regresores.
+
+## El método de Newton-Raphson
+
+::: {#def-newton}
+## Iteración de Newton-Raphson para la logística
+A partir de $\beta^{(0)}$, se repite
+
+$$
+\beta^{(t+1)} = \beta^{(t)} - \big[\nabla^2\ell(\beta^{(t)})\big]^{-1}\nabla\ell(\beta^{(t)})
+= \beta^{(t)} + \big(\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\big)^{-1}\mathbf{X}'\big(\mathbf{y} - \mathbf{p}^{(t)}\big),
+$$
+
+donde $\mathbf{p}^{(t)}$ y $\mathbf{W}^{(t)}$ se evalúan en $\beta^{(t)}$, hasta que el
+cambio sea menor que una tolerancia.
+:::
+
+El paso es el de la nivelación N6: se maximiza la aproximación cuadrática de $\ell$ alrededor
+del punto actual. Como $\ell$ es cóncava, cuando el máximo existe el método converge desde
+puntos iniciales razonables y lo hace con rapidez cerca de la solución (convergencia
+cuadrática). Esa propiedad se enuncia sin demostración y no se evalúa
+[@agresti2013, sección 4.6].
+
+::: {#prp-irls}
+## Newton como mínimos cuadrados ponderados
+Sea $\mathbf{z}^{(t)} = \mathbf{X}\beta^{(t)} + (\mathbf{W}^{(t)})^{-1}(\mathbf{y} - \mathbf{p}^{(t)})$,
+la **respuesta de trabajo**. Entonces $\beta^{(t+1)}$ es el estimador de mínimos cuadrados
+ponderados de $\mathbf{z}^{(t)}$ sobre $\mathbf{X}$ con pesos $\mathbf{W}^{(t)}$:
+
+$$
+\beta^{(t+1)} = \big(\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\big)^{-1}\mathbf{X}'\mathbf{W}^{(t)}\mathbf{z}^{(t)}.
+$$
+:::
+
+::: {.proof}
+Con $\mathbf{A} = \mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}$,
+$\mathbf{A}^{-1}\mathbf{X}'\mathbf{W}^{(t)}\mathbf{z}^{(t)} =
+\mathbf{A}^{-1}\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\beta^{(t)} +
+\mathbf{A}^{-1}\mathbf{X}'(\mathbf{y} - \mathbf{p}^{(t)}) =
+\beta^{(t)} + \mathbf{A}^{-1}\mathbf{X}'(\mathbf{y} - \mathbf{p}^{(t)})$, que es el paso de
+la @def-newton.
+:::
+
+Por eso el algoritmo se conoce como mínimos cuadrados ponderados iterados (IRLS). Las
+observaciones con $p_i$ cerca de 0,5 pesan más, porque su varianza $p_i(1 - p_i)$ es mayor
+y su logit se mueve menos con el ruido. La semana 12 usa el mismo algoritmo para toda la
+familia de modelos.
+
+## Existencia y separación
+
+::: {#def-separacion}
+## Separación completa y cuasicompleta
+Hay **separación completa** si existe $\mathbf{b} \ne \mathbf{0}$ con $\mathbf{x}_i'\mathbf{b} > 0$
+para todo $i$ con $y_i = 1$ y $\mathbf{x}_i'\mathbf{b} < 0$ para todo $i$ con $y_i = 0$. Hay
+**separación cuasicompleta** si las desigualdades valen en sentido débil ($\ge 0$ y
+$\le 0$), con igualdad para algunos $i$ pero no para todos.
+:::
+
+::: {#prp-separacion}
+## Con separación, el EMV no existe
+Si hay separación completa, $\ell(\beta) < 0$ para todo $\beta$ y
+$\sup_\beta \ell(\beta) = 0$, de modo que ningún $\beta$ finito alcanza el máximo.
+:::
+
+::: {.proof}
+Cada término de $\ell$ es el logaritmo de una probabilidad estrictamente entre 0 y 1, así que
+$\ell(\beta) < 0$ para todo $\beta$. Sea $\mathbf{b}$ el vector de la separación y $c > 0$.
+Si $y_i = 1$, $p_i(c\mathbf{b}) = \Lambda(c\,\mathbf{x}_i'\mathbf{b}) \to 1$ cuando
+$c \to \infty$, porque $\mathbf{x}_i'\mathbf{b} > 0$. Si $y_i = 0$,
+$1 - p_i(c\mathbf{b}) = \Lambda(-c\,\mathbf{x}_i'\mathbf{b}) \to 1$, porque
+$\mathbf{x}_i'\mathbf{b} < 0$. Cada término de $\ell(c\mathbf{b})$ tiende a $\log 1 = 0$, y
+$\ell(c\mathbf{b}) \to 0$. El supremo es 0 y no se alcanza.
+:::
+
+Con separación cuasicompleta pasa algo parecido en la dirección de $\mathbf{b}$: la
+log-verosimilitud crece sin alcanzar un máximo, aunque el supremo ya no es cero. Es lo que
+ocurre con un proveedor sin rechazos: la indicadora de ese proveedor y la constante definen un
+$\mathbf{b}$ que separa sus observaciones. @albert1984 demostraron el recíproco: si los datos
+no presentan separación completa ni cuasicompleta, el EMV existe y es único. El resultado se
+enuncia sin demostración y no se evalúa. En la práctica, el optimizador avanza en la dirección
+de $\mathbf{b}$ hasta que la mejora es menor que su tolerancia y reporta un coeficiente grande
+con un error estándar enorme, porque $\hat p_i(1 - \hat p_i) \approx 0$ en esas observaciones
+y $\mathbf{X}'\mathbf{W}\mathbf{X}$ queda casi singular.
+
+## Propiedades asintóticas e inferencia {#sec-asintotica}
+
+::: {#def-fisher}
+## Información de Fisher
+La **información de Fisher** del modelo es
+$\mathcal{I}(\beta) = -\operatorname{E}\big[\nabla^2\ell(\beta) \mid \mathbf{X}\big]$. En la
+logística, la Hessiana no depende de $\mathbf{y}$, así que
+$\mathcal{I}(\beta) = \mathbf{X}'\mathbf{W}\mathbf{X}$.
+:::
+
+::: {#thm-asintotica}
+## Normalidad asintótica del EMV
+Bajo el modelo de la @def-logistico, con observaciones independientes y condiciones de
+regularidad (en particular, que $\frac{1}{n}\mathbf{X}'\mathbf{W}\mathbf{X}$ converja a una
+matriz definida positiva), el EMV existe con probabilidad que tiende a uno, es consistente y
+
+$$
+\hat\beta \;\overset{a}{\sim}\; N\big(\beta,\; \mathcal{I}(\beta)^{-1}\big)
+= N\big(\beta,\; (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\big).
+$$
+
+La varianza se estima con $(\mathbf{X}'\hat{\mathbf{W}}\mathbf{X})^{-1}$, evaluada en $\hat\beta$.
+:::
+
+El teorema se enuncia sin demostración y no se evalúa; @casella2002, capítulo 10, y
+@wasserman2004, capítulo 9, lo demuestran para el caso general de máxima verosimilitud. Dice
+dos cosas. La primera, que en muestras grandes $\hat\beta_j$ se comporta como una normal
+centrada en el valor verdadero. La segunda, que su varianza es la inversa de la curvatura de la
+log-verosimilitud: una log-verosimilitud muy curvada alrededor del máximo identifica a $\beta$
+con precisión. Con pocos eventos, o con probabilidades cerca de 0 o 1, la aproximación es
+mala, y la separación es el caso extremo.
+
+::: {#cor-wald}
+## Prueba de Wald e intervalo
+Con $\operatorname{ee}(\hat\beta_j) = \sqrt{\big[(\mathbf{X}'\hat{\mathbf{W}}\mathbf{X})^{-1}\big]_{jj}}$,
+bajo $H_0: \beta_j = b$ el estadístico $z = (\hat\beta_j - b)/\operatorname{ee}(\hat\beta_j)$
+tiene distribución aproximada $N(0, 1)$, y
+$\hat\beta_j \pm z_{1 - \alpha/2}\operatorname{ee}(\hat\beta_j)$ es un intervalo de confianza
+con cobertura aproximada $1 - \alpha$.
+:::
+
+::: {.proof}
+Es la componente $j$ del @thm-asintotica, estandarizada, como en la nivelación N2.
+:::
+
+::: {#prp-intervalo-rm}
+## Intervalo para la razón de momios
+Si $[L, U]$ es un intervalo de confianza para $\beta_j$ con cobertura $1 - \alpha$, entonces
+$[e^L, e^U]$ es un intervalo para la razón de momios $e^{\beta_j}$ con la misma cobertura.
+:::
+
+::: {.proof}
+La función exponencial es estrictamente creciente, así que $L \le \beta_j \le U$ si y solo si
+$e^L \le e^{\beta_j} \le e^U$. Los dos eventos tienen la misma probabilidad.
+:::
+
+El intervalo para la razón de momios no es simétrico alrededor de $e^{\hat\beta_j}$, y no se
+obtiene sumando y restando un múltiplo del error estándar de $e^{\hat\beta_j}$. El argumento
+vale para cualquier transformación monótona; para transformaciones que no lo son, como el
+efecto marginal, hace falta el método delta.
+
+::: {#prp-delta}
+## Método delta
+Si $\hat\beta \overset{a}{\sim} N(\beta, \mathbf{V})$ y $g:\mathbb{R}^p \to \mathbb{R}$ es
+diferenciable con gradiente $\nabla g(\beta) \ne \mathbf{0}$, entonces
+$g(\hat\beta) \overset{a}{\sim} N\big(g(\beta),\ \nabla g(\beta)'\,\mathbf{V}\,\nabla g(\beta)\big)$.
+:::
+
+El método delta se enuncia sin demostración y no se evalúa [@wasserman2004, capítulo 9]. La
+idea es la aproximación lineal $g(\hat\beta) \approx g(\beta) + \nabla g(\beta)'(\hat\beta - \beta)$,
+cuya varianza es la del enunciado. Es lo que hace `get_margeff` para dar el error estándar del
+efecto marginal promedio.
+
+::: {#thm-wilks}
+## Prueba de razón de verosimilitudes
+Sean dos modelos logísticos anidados: el restringido impone $q$ restricciones lineales
+independientes sobre $\beta$. Sean $\hat\ell_1$ y $\hat\ell_0$ las log-verosimilitudes
+maximizadas del completo y del restringido. Bajo la hipótesis nula de que las restricciones
+son ciertas, y bajo las condiciones del @thm-asintotica,
+
+$$
+\text{RV} = 2\big(\hat\ell_1 - \hat\ell_0\big) \;\overset{a}{\sim}\; \chi^2_q .
+$$
+:::
+
+El teorema, de Wilks, se enuncia sin demostración y no se evalúa [@casella2002, capítulo 10].
+Siempre $\text{RV} \ge 0$, porque maximizar sobre un conjunto más grande no puede dar menos.
+La prueba de Wald y la de razón de verosimilitudes son asintóticamente equivalentes; en
+muestras finitas la segunda suele aproximarse mejor a su distribución nominal y, a diferencia
+de la de Wald, no cambia si se reparametriza el modelo [@agresti2013, sección 5.2].
+
+## Calibración
+
+::: {#def-calibracion}
+## Calibración
+Un modelo con probabilidades predichas $\hat p(\mathbf{x})$ está **calibrado** si
+$P\big(Y = 1 \mid \hat p(\mathbf{X}) = s\big) = s$ para todo $s$ en el rango de las
+predicciones.
+:::
+
+::: {#def-hosmer-lemeshow}
+## Estadístico de Hosmer y Lemeshow
+Se ordenan las observaciones por $\hat p_i$ y se forman $G$ grupos de tamaño parecido
+(usualmente deciles). Con $n_g$ observaciones, $O_g$ eventos observados y
+$E_g = \sum_{i \in g}\hat p_i$ eventos esperados en el grupo $g$,
+
+$$
+\text{HL} = \sum_{g=1}^G \frac{(O_g - E_g)^2}{E_g\,(1 - E_g/n_g)}.
+$$
+:::
+
+@hosmer1980 mostraron por simulación que, si el modelo está bien especificado, HL se
+distribuye aproximadamente como $\chi^2_{G-2}$. El resultado se enuncia sin demostración y no
+se evalúa. La prueba depende del número de grupos y de cómo se rompen los empates, tiene poca
+potencia con muestras pequeñas y, con muestras muy grandes, rechaza por desajustes sin
+importancia práctica [@hosmer2013, capítulo 5]. La tabla de observados y esperados por grupo
+es más informativa que su valor $p$.
+
+## Clasificación y regla de decisión
+
+Una regla de clasificación marca $\hat Y_i = 1$ si $\hat p_i \ge c$ para un umbral $c$.
+
+::: {#def-confusion}
+## Matriz de confusión y medidas derivadas
+Con VP, FP, FN y VN los conteos de verdaderos positivos, falsos positivos, falsos negativos y
+verdaderos negativos,
+
+- **sensibilidad** $= \text{VP}/(\text{VP} + \text{FN})$, la fracción de eventos que la regla
+  marca;
+- **especificidad** $= \text{VN}/(\text{VN} + \text{FP})$, la fracción de no eventos que la
+  regla deja pasar;
+- **valor predictivo positivo** $= \text{VP}/(\text{VP} + \text{FP})$, la fracción de marcados
+  que son eventos;
+- **exactitud** $= (\text{VP} + \text{VN})/n$.
+:::
+
+::: {#prp-exactitud}
+## Exactitud y tasa base
+Si $\pi$ es la fracción de eventos en la muestra,
+
+$$
+\text{exactitud} = \pi\cdot\text{sensibilidad} + (1 - \pi)\cdot\text{especificidad}.
+$$
+
+En particular, la regla que nunca marca tiene exactitud $1 - \pi$.
+:::
+
+::: {.proof}
+$\text{VP} + \text{FN} = n\pi$ y $\text{VN} + \text{FP} = n(1 - \pi)$. Entonces
+$(\text{VP} + \text{VN})/n = \pi\,\text{VP}/(n\pi) + (1 - \pi)\,\text{VN}/(n(1 - \pi))$. La regla
+que nunca marca tiene sensibilidad 0 y especificidad 1.
+:::
+
+Cuando $\pi$ es pequeña, la exactitud es casi igual a la especificidad y casi no depende de la
+sensibilidad. Por eso una exactitud alta no informa nada sobre la detección de eventos raros.
+
+::: {#prp-vpp}
+## Valor predictivo positivo y tasa base
+Con sensibilidad $s$, especificidad $e$ y tasa base $\pi$, en la población
+
+$$
+\text{VPP} = P(Y = 1 \mid \hat Y = 1) = \frac{s\,\pi}{s\,\pi + (1 - e)(1 - \pi)}.
+$$
+:::
+
+::: {.proof}
+Por el teorema de Bayes, $P(Y = 1 \mid \hat Y = 1) = P(\hat Y = 1 \mid Y = 1)P(Y = 1)/P(\hat Y = 1)$,
+y por la ley de probabilidad total
+$P(\hat Y = 1) = P(\hat Y = 1 \mid Y = 1)\pi + P(\hat Y = 1 \mid Y = 0)(1 - \pi)
+= s\pi + (1 - e)(1 - \pi)$.
+:::
+
+Con eventos raros, aun una especificidad alta deja muchos falsos positivos frente a pocos
+verdaderos, y el VPP es bajo. Eso no hace mala a la regla; el criterio es el costo.
+
+::: {#def-roc}
+## Curva ROC y área bajo la curva
+La **curva ROC** es el conjunto de puntos $\big(1 - e(c),\ s(c)\big)$ al recorrer el umbral
+$c$ de 1 a 0, donde $s(c)$ y $e(c)$ son la sensibilidad y la especificidad de la regla con
+umbral $c$. El **área bajo la curva** (AUC) es el área bajo esa curva en $[0, 1]$.
+:::
+
+::: {#prp-auc}
+## El AUC como probabilidad de orden correcto
+Si $S_1$ es la probabilidad predicha de un evento tomado al azar y $S_0$ la de un no evento
+tomado al azar, independiente del primero, entonces
+$\text{AUC} = P(S_1 > S_0) + \tfrac{1}{2}P(S_1 = S_0)$. En la muestra, el AUC empírico es la
+fracción de parejas (evento, no evento) en las que el evento recibe la probabilidad mayor,
+contando los empates como medio.
+:::
+
+El resultado, que relaciona el AUC con el estadístico de Mann-Whitney, se enuncia sin
+demostración y no se evalúa [@hanley1982; @fawcett2006]. El AUC mide **discriminación**, la
+capacidad de ordenar, y no cambia si todas las probabilidades se transforman con una función
+creciente. Por eso no informa sobre la calibración.
+
+::: {#thm-umbral-costos}
+## El umbral que minimiza el costo esperado
+Sean $c_{FP} > 0$ el costo de marcar un no evento y $c_{FN} > 0$ el de no marcar un evento,
+con costo cero para los aciertos. Si $p = P(Y = 1 \mid \mathbf{x})$ es la probabilidad
+verdadera, la regla que minimiza el costo esperado de cada caso marca si y solo si
+
+$$
+p > c^{*} = \frac{c_{FP}}{c_{FP} + c_{FN}},
+$$
+
+y es indiferente cuando $p = c^{*}$.
+:::
+
+::: {.proof}
+Si se marca, el costo es $c_{FP}$ cuando $Y = 0$, con probabilidad $1 - p$, y cero cuando
+$Y = 1$; su valor esperado es $c_{FP}(1 - p)$. Si no se marca, el costo es $c_{FN}$ cuando
+$Y = 1$; su valor esperado es $c_{FN}\,p$. Marcar tiene menor costo esperado si y solo si
+$c_{FP}(1 - p) < c_{FN}\,p$, es decir, $c_{FP} < p\,(c_{FP} + c_{FN})$, que equivale a
+$p > c_{FP}/(c_{FP} + c_{FN})$. Como la decisión de cada caso no afecta a los demás, minimizar
+cada costo esperado minimiza la suma.
+:::
+
+En palabras, el umbral depende solo de la proporción entre los dos costos. El umbral de 0,5
+corresponde a $c_{FP} = c_{FN}$. Si fallar en detectar un evento cuesta cuarenta veces más que
+una falsa alarma, el umbral es $1/41$. El teorema supone que $\hat p$ es la probabilidad
+verdadera: con un modelo mal calibrado, el umbral teórico queda mal puesto, y la calibración se
+vuelve un requisito de la decisión [@elkan2001].
+
+## Referencias
+
+::: {#refs}
+:::

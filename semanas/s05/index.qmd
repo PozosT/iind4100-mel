@@ -1,0 +1,52 @@
+---
+title: "S05 · Diagnóstico del modelo lineal"
+subtitle: "Pregunta de la semana: explicar"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Un analista estima la potencia de un compresor en función de sus dos presiones y concluye que
+bajar la presión de descarga aumenta el consumo, justo lo contrario de lo que indica la
+física del equipo. El modelo tiene un $R^2$ alto, ninguna prueba sobre sus residuales
+rechaza y, sin embargo, la cifra está equivocada: las dos presiones se mueven siempre juntas
+y los datos no traen la información para separarlas. Esta semana enseña a revisar si la
+lectura de un coeficiente se sostiene. Los residuales, la palanca y las medidas de
+influencia dicen si los supuestos sobre los errores se cumplen y si una sola fila manda;
+las pruebas formalizan lo que muestran los gráficos; y el factor de inflación de la varianza
+y el número de condición dicen si la matriz de diseño contiene la variación que la pregunta
+necesita.
+
+## Al terminar la semana
+
+- Distinguir el error del residual, deducir $\operatorname{Var}(\mathbf{e}) = \sigma^2\mathbf{M}$
+  y explicar por qué los residuales crudos no se comparan entre sí.
+- Calcular la palanca, demostrar sus cotas y que suman $p$, y leerla como distancia de
+  Mahalanobis al centro de los regresores.
+- Calcular residuales estandarizados y estudentizados, la distancia de Cook, DFFITS y
+  DFBETAS, y distinguir una observación de palanca alta de una influyente.
+- Leer los cuatro gráficos básicos y construir a mano las pruebas RESET, Breusch–Pagan,
+  White, Jarque–Bera, Durbin–Watson, Breusch–Godfrey y Bonferroni.
+- Explicar por qué una prueba y un gráfico pueden no coincidir, y decidir con la consecuencia
+  del problema y no solo con su valor $p$.
+- Deducir el VIF de la varianza de un coeficiente, calcular el número de condición con la
+  descomposición en valores singulares y decir qué hace y qué no hace la colinealidad.
+- Escoger la medida remedial que corresponde a cada problema: cambiar la forma funcional,
+  errores robustos, mínimos cuadrados ponderados, combinar variables o recolectar variación.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Las piezas de una impresora 3D, la galería de una bodega de alistamiento y el compresor de una bodega refrigerada, con código |
+| [Teoría formal](teoria.qmd) | Varianza de los residuales, palanca, fórmula de eliminación, medidas de influencia, pruebas, VIF, número de condición y mínimos cuadrados ponderados, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Palanca a mano, influencia, pruebas, colinealidad y la discrepancia entre prueba y gráfico, con respuesta |
+
+## Lecturas de referencia
+
+- @kutner2005, capítulos 7, 10 y 11.
+- @wooldridge2019, capítulos 3, 8 y 12.
+- @belsley1980, capítulos 2 y 3.
+
+::: {#refs}
+:::

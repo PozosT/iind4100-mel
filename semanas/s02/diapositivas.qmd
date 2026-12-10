@@ -1,0 +1,649 @@
+---
+title: "El modelo lineal múltiple y la geometría de la proyección"
+subtitle: "IIND-4100 Modelos Estadísticos Lineales · Semana 2"
+author: "Alejandra Tabares Pozos"
+format:
+  revealjs:
+    theme: [default, ../../estilos/diapositivas.scss]
+    slide-number: c/t
+    width: 1280
+    height: 720
+    margin: 0.06
+    transition: none
+    code-overflow: wrap
+    include-in-header: ../../estilos/fuentes.html
+    footer: "IIND-4100 · S02 · El modelo lineal múltiple y la proyección"
+jupyter: python3
+execute:
+  echo: true
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
+                     "font.size": 12})
+```
+
+## Plan de la sesión
+
+:::: {.columns}
+::: {.column width="50%"}
+**Martes**
+
+1. Una planta solar y una cifra equivocada
+2. Voto
+3. El modelo en forma matricial y sus supuestos
+4. Ecuaciones normales: cinco entregas a mano y con `numpy`
+5. La geometría de la proyección y Pitágoras
+:::
+::: {.column width="50%"}
+**Jueves**
+
+1. El $R^2$ y el $R^2$ ajustado: una flota de camiones
+2. Lo demás constante: la planta a igual irradiancia
+3. Resolución del voto y la decisión
+4. Insesgamiento, varianza y estimación de $\sigma^2$
+5. Gauss–Markov y una simulación con verdad conocida
+:::
+::::
+
+::: {.chico}
+**Lecturas:** Wooldridge (2019), cap. 3 y apéndice E · Kutner et al. (2005), caps. 5 y 6 ·
+Strang (2016), cap. 4.
+:::
+
+## La pregunta de la semana: explicar
+
+| Pregunta | Qué importa | Qué no importa |
+|---|---|---|
+| Predecir | Error en datos nuevos | Cada coeficiente |
+| **Explicar** | **Coeficientes en unidades, con su precisión** | **El $R^2$** |
+| Decidir | Qué habría pasado sin actuar | El ajuste en la muestra |
+
+Explicar es responder **cuánto cambia en promedio $y$ cuando cambia un regresor y los demás
+se quedan quietos**. La herramienta es el modelo lineal múltiple, escrito con matrices y
+leído como una proyección.
+
+## Una planta solar de 1 MWp
+
+Un año de datos diarios: energía entregada, irradiancia sobre los módulos y temperatura
+media del módulo. Una ventilación posterior baja la temperatura **5 °C**; se compra si la
+planta gana **al menos 50 kWh por día**.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260203)
+n_dias = 365
+dia = np.arange(n_dias)
+irradiancia = 4.6 + 0.7 * np.cos(4 * np.pi * (dia - 20) / 365) + rng.normal(0, 0.6, n_dias)
+irradiancia = np.clip(irradiancia, 1.8, 7.0)                   # kWh/m² por día
+t_aire = 27 + rng.normal(0, 3.0, n_dias)
+temperatura = t_aire + 4.0 * irradiancia + rng.normal(0, 1.5, n_dias)   # °C del módulo
+energia = (200 + 850 * irradiancia - 18 * temperatura
+           + rng.normal(0, 120, n_dias))                       # kWh; verdad: -18 por °C
+solar = pd.DataFrame({"energia": energia, "irradiancia": irradiancia,
+                      "temperatura": temperatura})
+```
+
+```{python}
+simple = smf.ols("energia ~ temperatura", data=solar).fit()
+print(simple.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b_simple = simple.params["temperatura"]
+assert b_simple > 0
+```
+
+Cada grado de más: **`{python} es(b_simple, 1, signo=True)` kWh por día**. Enfriar 5 °C
+«costaría» `{python} es(5 * b_simple, 0)` kWh diarios.
+
+## Voto: ¿qué hace con esta cifra?
+
+El analista concluye que enfriar los módulos 5 °C le quitaría a la planta unos
+`{python} es(5 * b_simple, 0)` kWh por día.
+
+::: {.voto}
+A. No comprar la ventilación: los datos muestran que el calor aumenta la producción.
+
+B. Comprarla: la regresión está mal calculada, porque contradice la física de las celdas.
+
+C. No decidir con esta pendiente: compara días con distinto sol, y hay que comparar a igual
+irradiancia.
+
+D. No decidir con esta pendiente: el $R^2$ de `{python} es(simple.rsquared, 2)` es muy bajo
+para confiar en ella.
+:::
+
+Voto individual, discusión con el vecino, segundo voto.
+
+## El modelo en forma matricial
+
+::: {.definicion}
+**Definición.** Con $n$ observaciones y $k$ regresores, $\mathbf{y} = \mathbf{X}\beta + \varepsilon$,
+donde la **matriz de diseño** $\mathbf{X}$ ($n \times p$, $p = k + 1$) tiene una fila por
+observación y una columna por coeficiente, la primera de unos. $\varepsilon_i$ es el
+**error**: no se observa, porque depende de $\beta$.
+:::
+
+```{python}
+X_solar = np.column_stack([np.ones(n_dias), irradiancia, temperatura])
+print(X_solar[:4].round(2))
+print("Dimensión:", X_solar.shape)
+```
+
+En la planta, cada fila es un día y $p = 3$: constante, irradiancia y temperatura.
+
+## Los supuestos
+
+::: {.definicion}
+- **S1. Linealidad.** $\mathbf{y} = \mathbf{X}\beta + \varepsilon$ para algún $\beta$.
+- **S2. Rango completo.** $\operatorname{rango}(\mathbf{X}) = p$: ninguna columna es
+  combinación de las otras.
+- **S3. Exogeneidad.** $\operatorname{E}[\varepsilon \mid \mathbf{X}] = \mathbf{0}$.
+- **S4. Varianza constante y sin correlación.**
+  $\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \sigma^2\mathbf{I}_n$.
+- **S5. Normalidad.** $\varepsilon \mid \mathbf{X} \sim N(\mathbf{0}, \sigma^2\mathbf{I}_n)$.
+:::
+
+- S1 y S3 dan $\operatorname{E}[\mathbf{y} \mid \mathbf{X}] = \mathbf{X}\beta$: el modelo
+  describe una **esperanza condicional**.
+- Hoy se usan S1 a S4. La semana 3 agrega S5 para las pruebas y estudia qué pasa si S4 falla.
+
+## Mínimos cuadrados: las ecuaciones normales
+
+$\hat\beta$ minimiza
+$S(\mathbf{b}) = \lVert \mathbf{y} - \mathbf{X}\mathbf{b} \rVert^2
+= \mathbf{y}'\mathbf{y} - 2\,\mathbf{b}'\mathbf{X}'\mathbf{y} + \mathbf{b}'\mathbf{X}'\mathbf{X}\,\mathbf{b}$.
+
+Con $\partial(\mathbf{b}'\mathbf{c})/\partial\mathbf{b} = \mathbf{c}$ y
+$\partial(\mathbf{b}'\mathbf{A}\mathbf{b})/\partial\mathbf{b} = 2\mathbf{A}\mathbf{b}$:
+
+$$
+\nabla S(\mathbf{b}) = -2\,\mathbf{X}'\mathbf{y} + 2\,\mathbf{X}'\mathbf{X}\,\mathbf{b} = \mathbf{0}
+\quad\Longrightarrow\quad
+\mathbf{X}'\mathbf{X}\,\hat\beta = \mathbf{X}'\mathbf{y}.
+$$
+
+::: {.teorema}
+**Teorema.** Si $\operatorname{rango}(\mathbf{X}) = p$, $\mathbf{X}'\mathbf{X}$ es definida
+positiva y el único minimizador es
+$$\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}.$$
+:::
+
+$\mathbf{a}'\mathbf{X}'\mathbf{X}\mathbf{a} = \lVert \mathbf{X}\mathbf{a} \rVert^2 > 0$ si
+$\mathbf{a} \neq \mathbf{0}$, porque las columnas son independientes.
+
+## Por qué es el mínimo global
+
+Sea $\mathbf{e} = \mathbf{y} - \mathbf{X}\hat\beta$, el **residual**. Las ecuaciones normales
+dicen $\mathbf{X}'\mathbf{e} = \mathbf{0}$. Para cualquier $\mathbf{b}$:
+
+$$
+\mathbf{y} - \mathbf{X}\mathbf{b} = \mathbf{e} + \mathbf{X}(\hat\beta - \mathbf{b})
+\quad\Longrightarrow\quad
+S(\mathbf{b}) = S(\hat\beta) + \underbrace{(\hat\beta - \mathbf{b})'\mathbf{X}'\mathbf{X}(\hat\beta - \mathbf{b})}_{> 0 \text{ si } \mathbf{b} \neq \hat\beta},
+$$
+
+porque el término cruzado $2(\hat\beta - \mathbf{b})'\mathbf{X}'\mathbf{e}$ vale cero.
+$\blacksquare$
+
+- Es el **teorema de Pitágoras**: $\mathbf{e}$ es perpendicular a todo vector
+  $\mathbf{X}\mathbf{v}$.
+- Si el rango es menor que $p$, hay infinitas soluciones: el ajuste es único, los
+  coeficientes no.
+- **Error y residual:** $\varepsilon_i = y_i - \mathbf{x}_i'\beta$ no se observa;
+  $e_i = y_i - \mathbf{x}_i'\hat\beta$ sí.
+
+## Cinco entregas, a mano
+
+Un mensajero en moto: tiempo (min), distancia (km) y paradas.
+
+:::: {.columns}
+::: {.column width="40%"}
+```{python}
+#| echo: false
+entregas = pd.DataFrame({
+    "tiempo": [24, 24, 30, 34, 38],
+    "distancia": [3, 4, 5, 6, 7],
+    "paradas": [2, 2, 3, 4, 4],
+})
+print(entregas.to_string(index=False))
+```
+:::
+::: {.column width="60%"}
+Con los regresores centrados en 5 km y 3 paradas (cambia el intercepto, no las pendientes):
+
+$$
+\mathbf{X}'\mathbf{X} = \begin{pmatrix} 5 & 0 & 0 \\ 0 & 10 & 6 \\ 0 & 6 & 4 \end{pmatrix},
+\quad
+\mathbf{X}'\mathbf{y} = \begin{pmatrix} 150 \\ 38 \\ 24 \end{pmatrix}
+$$
+:::
+::::
+
+El bloque de las pendientes tiene determinante $40 - 36 = 4$:
+
+$$
+\begin{pmatrix} \hat\beta_d \\ \hat\beta_s \end{pmatrix}
+= \frac{1}{4}\begin{pmatrix} 4 & -6 \\ -6 & 10 \end{pmatrix}\begin{pmatrix} 38 \\ 24 \end{pmatrix}
+= \begin{pmatrix} 2 \\ 3 \end{pmatrix},
+\qquad
+\hat\beta_0^{\text{centrado}} = 150/5 = 30.
+$$
+
+## Las mismas cuentas con `numpy`
+
+```{python}
+X_e = np.column_stack([np.ones(5), entregas["distancia"], entregas["paradas"]])
+y_e = entregas["tiempo"].to_numpy(dtype=float)
+XtX = X_e.T @ X_e
+beta_e = np.linalg.solve(XtX, X_e.T @ y_e)       # resuelve X'X b = X'y
+resid_e = y_e - X_e @ beta_e
+print("beta       =", beta_e.round(4))
+print("ajustados  =", (X_e @ beta_e).round(4))
+print("residuales =", resid_e.round(4))
+print("X'e        =", (X_e.T @ resid_e).round(10))
+```
+
+```{python}
+#| echo: false
+assert np.allclose(beta_e, [11, 2, 3])
+```
+
+**Lectura.** tiempo = `{python} es(beta_e[0], 0)` + `{python} es(beta_e[1], 0)` × km +
+`{python} es(beta_e[2], 0)` × paradas. A igual número de paradas, un km más agrega
+`{python} es(beta_e[1], 0)` minutos; a igual distancia, una parada más agrega
+`{python} es(beta_e[2], 0)`.
+
+## `numpy` contra `statsmodels`, y lo demás constante
+
+```{python}
+multiple_e = smf.ols("tiempo ~ distancia + paradas", data=entregas).fit()
+simple_e = smf.ols("tiempo ~ paradas", data=entregas).fit()
+print("numpy:      ", beta_e.round(6))
+print("statsmodels:", multiple_e.params.to_numpy().round(6))
+print(f"Paradas, sola: {simple_e.params['paradas']:.2f}   "
+      f"con distancia: {multiple_e.params['paradas']:.2f}")
+```
+
+- La simple compara entregas con más paradas contra entregas con menos, y las de más paradas
+  también son **más largas**: su pendiente carga con parte de la distancia.
+- La múltiple compara **a igual distancia**. Eso es **controlar** por la distancia.
+- La fórmula exacta que conecta las dos pendientes (Frisch–Waugh–Lovell) llega en la
+  semana 6.
+
+## La geometría de la proyección
+
+```{python}
+#| echo: false
+#| fig-width: 7
+#| fig-height: 3.2
+fig, ax = plt.subplots(figsize=(7, 3.2))
+plano = np.array([[0, 0], [6, 0], [7.6, 1.9], [1.6, 1.9], [0, 0]])
+ax.fill(plano[:, 0], plano[:, 1], color="#1f4e79", alpha=0.12)
+ax.plot(plano[:, 0], plano[:, 1], color="#1f4e79", lw=0.8)
+ax.text(6.3, 0.25, r"$\mathrm{col}(\mathbf{X})$", color="#1f4e79", fontsize=13)
+o = np.array([1.0, 0.5]); yh = np.array([4.4, 1.2]); yv = np.array([4.4, 4.0]); w = np.array([2.6, 1.5])
+def flecha(a, b, c):
+    ax.annotate("", xy=b, xytext=a, arrowprops=dict(arrowstyle="-|>", color=c, lw=1.8))
+flecha(o, o + [1.6, 0.0], "#1f4e79"); flecha(o, o + [0.5, 1.0], "#1f4e79")
+flecha(o, yv, "k"); flecha(o, yh, "#2f855a"); flecha(yh, yv, "#c0392b")
+ax.plot([yv[0], w[0]], [yv[1], w[1]], ls=":", color="0.4"); ax.plot(*w, "o", color="0.4", ms=4)
+ax.plot([yh[0], w[0]], [yh[1], w[1]], ls=":", color="0.4")
+ax.plot([yh[0] - 0.25, yh[0] - 0.25, yh[0]], [yh[1], yh[1] + 0.25, yh[1] + 0.25], color="#c0392b", lw=0.8)
+ax.text(*(o + [1.65, -0.25]), r"$\mathbf{x}_1$", color="#1f4e79")
+ax.text(*(o + [0.25, 1.05]), r"$\mathbf{x}_2$", color="#1f4e79")
+ax.text(*(yv + [0.1, 0.05]), r"$\mathbf{y}$", fontsize=13)
+ax.text(*(yh + [0.15, -0.35]), r"$\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$", color="#2f855a", fontsize=13)
+ax.text(*(yh + [0.15, 1.3]), r"$\mathbf{e} = \mathbf{M}\mathbf{y}$", color="#c0392b", fontsize=13)
+ax.text(*(w + [0.1, 0.12]), r"$\mathbf{X}\mathbf{b}$", color="0.3", fontsize=12)
+ax.text(*(o + [-0.35, -0.3]), r"$\mathbf{0}$")
+ax.set_xlim(-0.3, 8); ax.set_ylim(-0.5, 4.5); ax.axis("off")
+plt.show()
+```
+
+- $\mathbf{y} \in \mathbb{R}^n$; las combinaciones $\mathbf{X}\mathbf{b}$ forman el **espacio
+  columna** $\operatorname{col}(\mathbf{X})$, de dimensión $p$.
+- $\hat{\mathbf{y}}$ es el punto del plano **más cercano** a $\mathbf{y}$; el residual es
+  **perpendicular** al plano. Cualquier otro $\mathbf{X}\mathbf{b}$ queda más lejos.
+
+## Las matrices $\mathbf{P}$ y $\mathbf{M}$
+
+::: {.teorema}
+**Proposición.** $\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$ y
+$\mathbf{M} = \mathbf{I} - \mathbf{P}$ cumplen $\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$,
+$\mathbf{e} = \mathbf{M}\mathbf{y}$, y son **simétricas e idempotentes**;
+$\mathbf{P}\mathbf{X} = \mathbf{X}$, $\mathbf{M}\mathbf{X} = \mathbf{0}$,
+$\operatorname{tr}(\mathbf{P}) = p$, $\operatorname{tr}(\mathbf{M}) = n - p$.
+:::
+
+*Demostración.* $\mathbf{P}\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}' = \mathbf{P}$;
+$\operatorname{tr}(\mathbf{P}) = \operatorname{tr}\big((\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}\big) = \operatorname{tr}(\mathbf{I}_p) = p$,
+por $\operatorname{tr}(\mathbf{A}\mathbf{B}) = \operatorname{tr}(\mathbf{B}\mathbf{A})$. $\blacksquare$
+
+```{python}
+P_e = X_e @ np.linalg.inv(XtX) @ X_e.T
+print("simétrica:", np.allclose(P_e, P_e.T), "  idempotente:", np.allclose(P_e @ P_e, P_e),
+      "  traza:", np.trace(P_e).round(6))
+```
+
+Proyectar dos veces es proyectar una: lo que ya está en el plano no se mueve.
+
+## Ortogonalidad y sus consecuencias
+
+::: {.teorema}
+**Corolario.** $\mathbf{X}'\mathbf{e} = \mathbf{0}$ y $\hat{\mathbf{y}}'\mathbf{e} = 0$. Si
+$\mathbf{X}$ tiene una columna de unos:
+$$
+\sum_i e_i = 0, \qquad \frac{1}{n}\sum_i \hat y_i = \bar y, \qquad
+\bar y = \hat\beta_0 + \hat\beta_1\bar x_1 + \dots + \hat\beta_k\bar x_k .
+$$
+:::
+
+*Demostración.* $\mathbf{X}'\mathbf{e} = \mathbf{X}'\mathbf{M}\mathbf{y} = (\mathbf{M}\mathbf{X})'\mathbf{y} = \mathbf{0}$.
+La fila de unos da $\mathbf{1}'\mathbf{e} = 0$, y de $\mathbf{y} = \hat{\mathbf{y}} + \mathbf{e}$
+sale $\sum y_i = \sum \hat y_i$. $\blacksquare$
+
+::: {.alerta}
+Los residuales suman cero y no se correlacionan con los regresores **por construcción**.
+Mirarlo no sirve para revisar S3, que habla de los errores. Sin constante, no tienen por qué
+sumar cero.
+:::
+
+## Pitágoras: SCT = SCE + SCR
+
+$\mathbf{y} - \bar y\mathbf{1} = (\hat{\mathbf{y}} - \bar y\mathbf{1}) + \mathbf{e}$, y los
+dos sumandos son perpendiculares: $(\hat{\mathbf{y}} - \bar y\mathbf{1})'\mathbf{e} = 0 - 0$.
+
+$$
+\underbrace{\textstyle\sum (y_i - \bar y)^2}_{\text{SCT}}
+= \underbrace{\textstyle\sum (\hat y_i - \bar y)^2}_{\text{SCE}}
++ \underbrace{\textstyle\sum e_i^2}_{\text{SCR}},
+\qquad R^2 = \frac{\text{SCE}}{\text{SCT}} = 1 - \frac{\text{SCR}}{\text{SCT}}.
+$$
+
+```{python}
+aj_e = X_e @ beta_e
+sct = np.sum((y_e - y_e.mean())**2); sce = np.sum((aj_e - y_e.mean())**2)
+scr = np.sum(resid_e**2); s2 = scr / (5 - 3)
+ee = np.sqrt(np.diag(s2 * np.linalg.inv(XtX)))
+print(f"SCT {sct:.0f} = SCE {sce:.0f} + SCR {scr:.0f}   R² = {sce / sct:.4f}")
+print("errores estándar:", ee.round(3))
+```
+
+$R^2$ de `{python} es(sce / sct, 0, pct=True)` y, aun así, el error estándar de las paradas
+(`{python} es(ee[2], 2)`) es del orden del coeficiente. **El $R^2$ no mide precisión.**
+
+## El $R^2$ no baja al agregar columnas
+
+::: {.teorema}
+**Proposición.** Si $\operatorname{col}(\mathbf{X}_1) \subseteq \operatorname{col}(\mathbf{X}_2)$, entonces
+$\text{SCR}_2 \leq \text{SCR}_1$ y $R^2_2 \geq R^2_1$, sea cual sea la columna agregada.
+:::
+
+*Demostración.* El ajuste grande puede escoger $(\hat\beta_1, \mathbf{0})$, que da la SCR
+del pequeño; como minimiza, no queda peor. $\blacksquare$
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código: 150 viajes de una flota y 20 columnas de ruido"
+rng = np.random.default_rng(20260219)
+n_v = 150
+carga = rng.uniform(4, 28, n_v); velocidad = rng.uniform(45, 90, n_v)
+consumo = 17 + 0.85 * carga + 0.07 * velocidad + rng.normal(0, 3.5, n_v)   # L/100 km
+flota = pd.DataFrame({"consumo": consumo, "carga": carga, "velocidad": velocidad})
+ruido = rng.normal(0, 1, (n_v, 20)); nombres = [f"z{j + 1:02d}" for j in range(20)]
+for j in range(20):
+    flota[nombres[j]] = ruido[:, j]
+m3 = smf.ols("consumo ~ carga + velocidad", data=flota).fit()
+m23 = smf.ols("consumo ~ carga + velocidad + " + " + ".join(nombres), data=flota).fit()
+```
+
+```{python}
+#| echo: false
+print(f"carga y velocidad (p = 3):   R² = {m3.rsquared:.4f}   R² ajustado = {m3.rsquared_adj:.4f}")
+print(f"más 20 de ruido   (p = 23):  R² = {m23.rsquared:.4f}   R² ajustado = {m23.rsquared_adj:.4f}")
+assert m23.rsquared > m3.rsquared and m23.rsquared_adj < m3.rsquared_adj
+```
+
+## El $R^2$ ajustado
+
+$$
+R^2_{\text{aj}} = 1 - \frac{\text{SCR}/(n - p)}{\text{SCT}/(n - 1)}
+$$
+
+::: {.teorema}
+**Proposición.** Al agregar $q$ columnas, $R^2_{\text{aj}}$ sube si y solo si
+$$
+\frac{(\text{SCR}_1 - \text{SCR}_2)/q}{\text{SCR}_2/(n - p_2)} > 1 .
+$$
+:::
+
+*Demostración.* $R^2_{\text{aj},2} > R^2_{\text{aj},1} \iff \text{SCR}_2(n - p_1) < \text{SCR}_1(n - p_2)$;
+con $n - p_1 = (n - p_2) + q$ se despeja. $\blacksquare$
+
+- Numerador: reducción de la SCR por columna nueva. Denominador: lo que reduce, en promedio,
+  una columna de ruido ($\approx \sigma^2$).
+- Corrige el aumento automático, pero el ruido puro lo hace subir con frecuencia (lo vemos en
+  la simulación). El cociente es el estadístico $F$ de la semana 3.
+
+## Lo demás constante: la planta a igual irradiancia
+
+```{python}
+multiple = smf.ols("energia ~ irradiancia + temperatura", data=solar).fit()
+print(multiple.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b_t = multiple.params["temperatura"]; ee_t = multiple.bse["temperatura"]
+ganancia = -5 * b_t; ganancia_baja = -5 * (b_t + 2 * ee_t)
+r_gt = np.corrcoef(irradiancia, temperatura)[0, 1]
+assert b_t < 0 and ganancia_baja > 50
+```
+
+**Lectura.** Entre días con la **misma irradiancia**, un módulo 1 °C más caliente produce
+`{python} es(-b_t, 1)` kWh menos por día (verdad del mecanismo: 18). El signo cambió: la
+correlación entre irradiancia y temperatura es `{python} es(r_gt, 2)`, y los días calientes
+son los días de sol.
+
+## Lo que hace la regresión múltiple
+
+```{python}
+#| echo: false
+#| fig-width: 8
+#| fig-height: 3.2
+etiquetas = ["4,0 a 4,4", "4,4 a 4,8", "4,8 a 5,2"]
+grupos = pd.cut(solar["irradiancia"], bins=[1.0, 4.0, 4.4, 4.8, 5.2, 8.0],
+                labels=["baja", "4,0 a 4,4", "4,4 a 4,8", "4,8 a 5,2", "alta"])
+colores = {"4,0 a 4,4": "#1f4e79", "4,4 a 4,8": "#2f855a", "4,8 a 5,2": "#c0392b"}
+fig, ax = plt.subplots(figsize=(8, 3.2))
+ax.scatter(solar["temperatura"], solar["energia"], s=6, color="0.8")
+t_rango = np.linspace(temperatura.min(), temperatura.max(), 2)
+ax.plot(t_rango, simple.params["Intercept"] + b_simple * t_rango, color="0.4", lw=2, label="todos los días")
+pend_g = {}
+for g in etiquetas:
+    sub = solar[grupos == g]
+    aj = smf.ols("energia ~ temperatura", data=sub).fit()
+    pend_g[g] = aj.params["temperatura"]
+    t_sub = np.linspace(sub["temperatura"].min(), sub["temperatura"].max(), 2)
+    ax.scatter(sub["temperatura"], sub["energia"], s=8, color=colores[g])
+    ax.plot(t_sub, aj.params["Intercept"] + pend_g[g] * t_sub, color=colores[g], lw=2,
+            label=f"irradiancia {g}")
+ax.set_xlabel("Temperatura media del módulo (°C)"); ax.set_ylabel("Energía (kWh/día)")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+plt.show()
+assert all(v < 0 for v in pend_g.values())
+```
+
+- Dentro de cada grupo de días con sol parecido, la relación **baja**
+  (`{python} es(pend_g['4,0 a 4,4'], 1)`, `{python} es(pend_g['4,4 a 4,8'], 1)` y
+  `{python} es(pend_g['4,8 a 5,2'], 1)` kWh por °C).
+- La múltiple hace esa comparación con todos los días a la vez, sin cortar en grupos: usa la
+  parte de la temperatura que no se mueve con la irradiancia (semana 6).
+
+## Resolución del voto
+
+- **A. No comprar: el calor aumenta la producción.** Lee la pendiente simple como el efecto
+  de enfriar. Esa pendiente compara días calientes, que son días de sol, con días frescos.
+- **B. Comprar: la regresión está mal calculada.** La cuenta está bien: los días calientes sí
+  produjeron más. Lo que está mal es la pregunta que se le hace.
+- **C. Comparar a igual irradiancia.** ✔ La ventilación cambia la temperatura y deja el sol
+  igual; eso es lo que estima el coeficiente de la múltiple.
+- **D. El $R^2$ es bajo.** El $R^2$ no juzga una pendiente. Con un $R^2$ de
+  `{python} es(simple.rsquared, 2)` la pendiente simple está estimada con precisión
+  (error estándar `{python} es(simple.bse['temperatura'], 1)`) y sigue respondiendo otra
+  pregunta; las cinco entregas tenían un $R^2$ del `{python} es(sce / sct, 0, pct=True)` y un
+  coeficiente impreciso.
+
+## La decisión
+
+- Ganancia esperada de bajar 5 °C a igual irradiancia:
+  5 × `{python} es(-b_t, 1)` = **`{python} es(ganancia, 0)` kWh por día**.
+- Con el coeficiente dos errores estándar menos negativo:
+  **`{python} es(ganancia_baja, 0)` kWh por día**. Ambas superan los 50 kWh.
+- La cifra del comienzo, `{python} es(5 * b_simple, 0)` kWh de pérdida, respondía cuánto
+  más producen los días calientes.
+
+::: {.alerta}
+El coeficiente compara días con el mismo sol, pero no con el mismo viento ni la misma
+suciedad. Aquí la física respalda la lectura; qué variables incluir, y cuáles no, es el tema
+de la semana 6.
+:::
+
+## Insesgamiento y varianza de MCO
+
+::: {.teorema}
+**Teorema.** Bajo S1 a S3, $\operatorname{E}[\hat\beta \mid \mathbf{X}] = \beta$. Bajo S1 a S4,
+$\operatorname{Var}(\hat\beta \mid \mathbf{X}) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$.
+:::
+
+*Demostración.* Al reemplazar $\mathbf{y} = \mathbf{X}\beta + \varepsilon$:
+$$
+\hat\beta = \beta + \mathbf{A}\varepsilon, \qquad \mathbf{A} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'.
+$$
+Con $\mathbf{A}$ fija dado $\mathbf{X}$: $\operatorname{E}[\hat\beta \mid \mathbf{X}] = \beta + \mathbf{A}\operatorname{E}[\varepsilon \mid \mathbf{X}] = \beta$ y
+$$
+\operatorname{Var}(\hat\beta \mid \mathbf{X}) = \mathbf{A}(\sigma^2\mathbf{I})\mathbf{A}'
+= \sigma^2(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}
+= \sigma^2(\mathbf{X}'\mathbf{X})^{-1}. \qquad \blacksquare
+$$
+
+- La varianza baja con más datos y con regresores que varían **de manera propia**.
+- El **error estándar** es la raíz de la diagonal, con $\sigma^2$ estimado.
+
+## Estimar $\sigma^2$: la traza de $\mathbf{M}$
+
+::: {.teorema}
+**Teorema.** Bajo S1 a S4, $\operatorname{E}[\text{SCR} \mid \mathbf{X}] = (n - p)\sigma^2$, así
+que $\hat\sigma^2 = \text{SCR}/(n - p)$ es insesgado.
+:::
+
+*Demostración.* $\mathbf{e} = \mathbf{M}\mathbf{y} = \mathbf{M}\mathbf{X}\beta + \mathbf{M}\varepsilon = \mathbf{M}\varepsilon$,
+y $\text{SCR} = \varepsilon'\mathbf{M}\varepsilon$. Con
+$\operatorname{E}[\mathbf{z}'\mathbf{A}\mathbf{z}] = \operatorname{tr}(\mathbf{A}\Sigma) + \mu'\mathbf{A}\mu$
+(se demuestra con $\mathbf{z}'\mathbf{A}\mathbf{z} = \operatorname{tr}(\mathbf{A}\mathbf{z}\mathbf{z}')$):
+$$
+\operatorname{E}[\varepsilon'\mathbf{M}\varepsilon \mid \mathbf{X}] = \operatorname{tr}(\mathbf{M}\,\sigma^2\mathbf{I}) = \sigma^2(n - p). \qquad \blacksquare
+$$
+
+- $\text{SCR}/n$ subestima: la proyección absorbe $p$ dimensiones del error.
+- $\operatorname{Var}(\mathbf{e} \mid \mathbf{X}) = \sigma^2\mathbf{M}$: los residuales
+  varían menos que los errores y están correlacionados entre sí.
+
+## El teorema de Gauss–Markov
+
+::: {.teorema}
+**Teorema.** Bajo S1 a S4, si $\tilde\beta = \mathbf{C}\mathbf{y}$ es lineal e insesgado
+($\mathbf{C}\mathbf{X} = \mathbf{I}$), entonces
+$\operatorname{Var}(\tilde\beta) - \operatorname{Var}(\hat\beta)$ es semidefinida positiva:
+MCO es el **mejor estimador lineal insesgado**.
+:::
+
+*Demostración.* Sea $\mathbf{D} = \mathbf{C} - (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$.
+Entonces $\mathbf{D}\mathbf{X} = \mathbf{I} - \mathbf{I} = \mathbf{0}$ y
+$$
+\operatorname{Var}(\tilde\beta) = \sigma^2\mathbf{C}\mathbf{C}'
+= \sigma^2\big[(\mathbf{X}'\mathbf{X})^{-1} + \underbrace{(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{D}' + \mathbf{D}\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}}_{\mathbf{0}} + \mathbf{D}\mathbf{D}'\big].
+$$
+La diferencia es $\sigma^2\mathbf{D}\mathbf{D}'$, y $\mathbf{c}'\mathbf{D}\mathbf{D}'\mathbf{c} = \lVert \mathbf{D}'\mathbf{c} \rVert^2 \geq 0$. $\blacksquare$
+
+No pide normalidad. No dice nada de estimadores **sesgados** (semana 9) ni de qué pasa si
+S4 falla (semana 3).
+
+## Simulación con verdad conocida
+
+4.000 vectores de consumo nuevos con la **misma** $\mathbf{X}$ de la flota. Se compara MCO
+con otro estimador lineal e insesgado (mínimos cuadrados con pesos fijos arbitrarios).
+
+```{python}
+#| echo: false
+rng_sim = np.random.default_rng(20260221)
+X_f = np.column_stack([np.ones(n_v), carga, velocidad]); X_r = np.column_stack([X_f, ruido])
+media_v = 17 + 0.85 * carga + 0.07 * velocidad
+pesos = rng_sim.uniform(0.2, 1.8, n_v)
+C_alt = np.linalg.solve(X_f.T @ (pesos[:, None] * X_f), (pesos[:, None] * X_f).T)
+C_mco = np.linalg.solve(X_f.T @ X_f, X_f.T)
+R = 4000
+b_mco, b_alt, s2_np, s2_n, sube = (np.empty(R) for _ in range(5))
+for r in range(R):
+    y_r = media_v + rng_sim.normal(0, 3.5, n_v)
+    b_mco[r] = (C_mco @ y_r)[1]; b_alt[r] = (C_alt @ y_r)[1]
+    e3 = y_r - X_f @ (C_mco @ y_r); e23 = y_r - X_r @ np.linalg.lstsq(X_r, y_r, rcond=None)[0]
+    s2_np[r] = e23 @ e23 / (n_v - 23); s2_n[r] = e23 @ e23 / n_v
+    sube[r] = e23 @ e23 / (n_v - 23) < e3 @ e3 / (n_v - 3)
+de_teo = 3.5 * np.sqrt(np.linalg.inv(X_f.T @ X_f)[1, 1])
+print(f"Pendiente de la carga (verdad 0.85)")
+print(f"  MCO:         media {b_mco.mean():.4f}   desv. {b_mco.std():.4f}   (fórmula {de_teo:.4f})")
+print(f"  alternativo: media {b_alt.mean():.4f}   desv. {b_alt.std():.4f}")
+print(f"Varianza del error (verdad 12.25), modelo de 23 columnas")
+print(f"  SCR/(n - p): {s2_np.mean():.2f}    SCR/n: {s2_n.mean():.2f}")
+print(f"R² ajustado sube con 20 columnas de ruido: {sube.mean():.1%} de las veces")
+assert b_alt.std() > b_mco.std() and s2_n.mean() < 0.9 * 12.25
+```
+
+**Lectura.** Los dos estimadores son insesgados; MCO es `{python} es(1 - b_mco.std() / b_alt.std(), 0, pct=True)`
+menos disperso, como dice Gauss–Markov. $\text{SCR}/n$ subestima $\sigma^2$, y el $R^2$
+ajustado premia al ruido en el `{python} es(sube.mean(), 0, pct=True)` de las repeticiones.
+
+## Lo que la herramienta no resuelve
+
+- **Lo que no está en $\mathbf{X}$.** Si algo que mueve $y$ viaja con un regresor y no está
+  en el modelo, el coeficiente lo absorbe (semana 6).
+- **Varianza no constante.** Si S4 falla, $\hat\beta$ sigue insesgado pero
+  $\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ está mal (semana 3).
+- **La forma lineal.** Un grado resta lo mismo a 35 °C que a 55 °C (semana 4).
+- **El $R^2$.** No mide la precisión de un coeficiente ni la calidad de una predicción en
+  datos nuevos (semana 7).
+- **Gauss–Markov.** Solo compara con estimadores lineales **insesgados** (semana 9).
+
+## Para quien decide
+
+La comparación entre días calientes y días frescos no sirve para decidir sobre la
+ventilación, porque los días calientes son también los días de más sol. Al comparar días con
+la misma irradiancia, cada grado de temperatura en los módulos le resta a la planta unos
+`{python} es(-b_t, 0)` kWh por día. La ventilación baja la temperatura 5 °C, lo que
+significa unos `{python} es(ganancia, 0)` kWh diarios más, por encima de los 50 que se
+pidieron. La cifra sigue por encima del umbral aun con un margen amplio por la incertidumbre
+de la estimación. Hay que comprar la ventilación y medir la producción después de
+instalarla para confirmar la ganancia.
+
+## Referencias
+
+::: {#refs}
+:::

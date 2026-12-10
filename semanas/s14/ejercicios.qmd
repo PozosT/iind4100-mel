@@ -1,0 +1,472 @@
+---
+title: "Ejercicios"
+subtitle: "S14 · Diferencias en diferencias e introducción a variables instrumentales"
+jupyter: python3
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2 a 5 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import itertools
+from math import comb
+import statsmodels.formula.api as smf
+```
+
+```{python}
+#| echo: false
+# Un solo hilo de álgebra lineal: las simulaciones corren más rápido.
+from threadpoolctl import threadpool_limits
+_limite = threadpool_limits(1)
+```
+
+## Ejercicio 1. Robots de alistamiento en las bodegas
+
+Un operador logístico instala robots de alistamiento de pedidos (*picking*) en sus cinco
+bodegas de mayor volumen y deja sin ellos a otras cinco. La tabla muestra la productividad
+promedio, en unidades alistadas por hora y por operario, en el trimestre anterior a la
+instalación y en el posterior.
+
+```{python}
+#| echo: false
+bodegas = pd.DataFrame({"antes": [100, 120], "después": [115, 150]},
+                       index=["sin robots", "con robots"])
+bodegas
+```
+
+a. Calcule el antes y después de las bodegas con robots y la comparación de los dos grupos
+   en el trimestre posterior. ¿Qué decisión sugeriría cada cifra leída como efecto?
+b. Calcule la diferencia en diferencias.
+c. Escriba en palabras, para este caso, el supuesto que hace falta para leer la cifra de (b)
+   como el efecto de los robots en las bodegas donde se instalaron.
+d. Durante el trimestre posterior, las bodegas sin robots contrataron personal temporal que,
+   por sí solo, subió su productividad en 10 unidades por hora; las bodegas con robots no lo
+   contrataron. Suponiendo que sin ese personal las dos tendencias habrían sido paralelas,
+   ¿cuál es el efecto de los robots? ¿La cifra de (b) lo subestima o lo sobrestima?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+ad1 = bodegas.loc["con robots", "después"] - bodegas.loc["con robots", "antes"]
+cs1 = bodegas.loc["con robots", "después"] - bodegas.loc["sin robots", "después"]
+cambio_sin = bodegas.loc["sin robots", "después"] - bodegas.loc["sin robots", "antes"]
+did1 = ad1 - cambio_sin
+tendencia_comun = cambio_sin - 10
+efecto_d = ad1 - tendencia_comun
+assert efecto_d > did1
+```
+
+a. El antes y después es `{python} es(bodegas.loc["con robots", "después"], 0)` −
+   `{python} es(bodegas.loc["con robots", "antes"], 0)` = `{python} es(ad1, 0, signo=True)`
+   unidades por hora. La comparación después es `{python} es(bodegas.loc["con robots", "después"], 0)` −
+   `{python} es(bodegas.loc["sin robots", "después"], 0)` = `{python} es(cs1, 0, signo=True)`.
+   Las dos sugieren instalar robots en las demás bodegas, pero exageran el efecto por razones
+   distintas: la primera incluye la mejora que tuvieron todas las bodegas, y la segunda incluye
+   la diferencia de partida (las bodegas con robots ya eran
+   `{python} es(bodegas.loc["con robots", "antes"] - bodegas.loc["sin robots", "antes"], 0)`
+   unidades más productivas).
+
+b. $(150 - 120) - (115 - 100)$ = `{python} es(ad1, 0)` − `{python} es(cambio_sin, 0)` =
+   `{python} es(did1, 0, signo=True)` unidades por hora.
+
+c. Sin robots, la productividad de las cinco bodegas grandes habría subido, en promedio, lo
+   mismo que la de las cinco pequeñas, es decir, `{python} es(cambio_sin, 0)` unidades por
+   hora. No hace falta que las dos tengan el mismo nivel, sino el mismo cambio. Es dudoso si
+   las bodegas grandes tienen una dinámica propia (por ejemplo, más pedidos de temporada).
+
+d. El personal temporal explica 10 de las `{python} es(cambio_sin, 0)` unidades de mejora de
+   las bodegas sin robots; la tendencia común es de `{python} es(tendencia_comun, 0)` unidades.
+   El efecto de los robots es `{python} es(ad1, 0)` − `{python} es(tendencia_comun, 0)` =
+   `{python} es(efecto_d, 0)` unidades por hora. La diferencia en diferencias de (b) lo
+   **subestima**, porque resta como tendencia común una mejora que solo tuvo el grupo de
+   comparación. Tendencias paralelas falla cuando algo distinto del tratamiento cambia en un
+   solo grupo.
+:::
+
+## Ejercicio 2. Un algoritmo de balanceo de carga en una red celular
+
+Un operador de telecomunicaciones activa un algoritmo de balanceo de carga en las 12 celdas
+más congestionadas de 40 que cubren una ciudad. La variable de respuesta es el número de
+llamadas caídas por cada mil llamadas, promediado en las cuatro semanas anteriores
+(`despues = 0`) y en las cuatro posteriores (`despues = 1`). El operador extiende el algoritmo
+a las demás celdas solo si reduce las llamadas caídas en al menos 0,5 por mil.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261411)
+n = 40
+base = rng.gamma(6, 0.5, n) + 1                          # llamadas caídas por mil, propio de la celda
+tratada = np.zeros(n, dtype=int)
+tratada[np.argsort(-base)[:12]] = 1                      # las 12 más congestionadas
+antes = base + rng.normal(0, 0.35, n)
+despues = base - 0.3 + rng.normal(0, 0.35, n) - 0.9 * tratada   # tendencia común -0,3; efecto -0,9
+celdas = pd.DataFrame({
+    "celda": np.r_[np.arange(n), np.arange(n)],
+    "tratada": np.r_[tratada, tratada],
+    "despues": np.r_[np.zeros(n, dtype=int), np.ones(n, dtype=int)],
+    "caidas": np.r_[antes, despues],
+})
+```
+
+```{python}
+#| echo: false
+m2 = smf.ols("caidas ~ tratada + despues + tratada:despues", data=celdas).fit(
+    cov_type="cluster", cov_kwds={"groups": celdas["celda"]})
+print(m2.summary().tables[1])
+```
+
+a. Interprete los cuatro coeficientes en unidades del problema.
+b. ¿Por qué los errores estándar están agrupados por celda?
+c. Con el intervalo del 95 %, ¿se extiende el algoritmo según la regla del operador?
+d. Las celdas tratadas se escogieron por estar congestionadas. ¿Por qué eso no sesga la
+   diferencia en diferencias? ¿Qué forma de escogerlas sí la sesgaría?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b2 = m2.params
+li2, ls2 = m2.conf_int().loc["tratada:despues"]
+assert ls2 < -0.5
+```
+
+a. El intercepto, `{python} es(b2['Intercept'], 2)`, es el promedio de llamadas caídas por mil
+   en las celdas sin el algoritmo antes de activarlo. El coeficiente de `tratada`,
+   `{python} es(b2['tratada'], 2, signo=True)`, dice que las celdas escogidas ya tenían
+   `{python} es(b2['tratada'], 2)` llamadas caídas más por mil antes del algoritmo. El de
+   `despues`, `{python} es(b2['despues'], 2, signo=True)`, es el cambio entre los dos periodos
+   en las celdas sin el algoritmo, la tendencia común. La interacción,
+   `{python} es(b2['tratada:despues'], 2, signo=True)`, es la diferencia en diferencias: el
+   algoritmo reduce las llamadas caídas en `{python} es(-b2['tratada:despues'], 2)` por mil en
+   las celdas donde se activó.
+
+b. Cada celda aparece dos veces, y lo que es propio de la celda hace que sus dos
+   observaciones se parezcan. El tratamiento se asignó por celda, así que la información
+   independiente la dan las 40 celdas, no las 80 filas.
+
+c. El intervalo va de `{python} es(li2, 2)` a `{python} es(ls2, 2)`. Todo el intervalo está por
+   debajo de −0,5: incluso en el extremo menos favorable, la reducción supera la exigida. El
+   algoritmo se extiende.
+
+d. La congestión de cada celda es un nivel propio que no cambia entre los dos periodos, y la
+   diferencia en diferencias lo resta (es el coeficiente de `tratada`). Sesgaría escoger las
+   celdas por un mal periodo reciente, como las cuatro semanas con más caídas: por regresión a
+   la media (semana 1) esas celdas mejorarían solas, y esa mejora se sumaría al efecto. También
+   la sesgaría escogerlas porque su congestión venía creciendo más rápido que la de las demás.
+:::
+
+## Ejercicio 3. Entrega el mismo día en una plataforma de comercio electrónico
+
+Una plataforma de comercio electrónico ofrece entrega el mismo día en 8 de las 24 ciudades
+donde opera, desde el mes 7 de un registro de 12 meses. La variable de respuesta es el número
+de pedidos por cada mil hogares en el mes. La salida es un estudio de eventos con efectos de
+ciudad y de mes, errores agrupados por ciudad y el mes 6 ($k = -1$) como referencia, seguida
+de la prueba conjunta de los coeficientes previos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261412)
+n_ciudades, n_meses, inicio = 24, 12, 7
+ciudad = np.repeat(np.arange(n_ciudades), n_meses)
+mes = np.tile(np.arange(1, n_meses + 1), n_ciudades)
+nivel = rng.normal(50, 8, n_ciudades)
+ofrece = np.zeros(n_ciudades, dtype=int)
+ofrece[rng.choice(n_ciudades, 8, replace=False)] = 1
+comun = np.linspace(0, 3, n_meses)
+pedidos = (nivel[ciudad] + comun[mes - 1]
+           + 0.6 * ofrece[ciudad] * (mes - inicio)            # tendencia propia de las que ofrecen
+           + 4.0 * ofrece[ciudad] * (mes >= inicio)           # efecto de la entrega el mismo día
+           + rng.normal(0, 1.0, n_ciudades * n_meses))
+plataforma = pd.DataFrame({"ciudad": ciudad, "mes": mes, "pedidos": pedidos})
+nombres = []
+for k in [-6, -5, -4, -3, -2, 0, 1, 2, 3, 4, 5]:
+    nombre = f"k_m{-k}" if k < 0 else f"k_{k}"
+    plataforma[nombre] = ((ofrece[ciudad] == 1) & (mes - inicio == k)).astype(int)
+    nombres.append(nombre)
+```
+
+```{python}
+#| echo: false
+m3 = smf.ols("pedidos ~ " + " + ".join(nombres) + " + C(ciudad) + C(mes)", data=plataforma).fit(
+    cov_type="cluster", cov_kwds={"groups": plataforma["ciudad"]})
+print(m3.summary2().tables[1].loc[nombres].round(3))
+prueba3 = m3.f_test("k_m6 = 0, k_m5 = 0, k_m4 = 0, k_m3 = 0, k_m2 = 0")
+print(prueba3)
+```
+
+a. Leída al pie de la letra, ¿qué dice la salida sobre el efecto de la entrega el mismo día y
+   su evolución en los seis meses posteriores?
+b. ¿Qué concluye de la prueba conjunta de los coeficientes previos?
+c. Mire los cinco coeficientes previos en orden, de $k = -6$ a $k = -2$, junto con la
+   referencia ($k = -1$, que vale cero). ¿Qué patrón ve, y qué implica para la lectura de (a)?
+d. Si la plataforma escogió las 8 ciudades porque sus ventas en línea venían creciendo más
+   rápido, ¿qué cifra reportaría y con qué advertencia?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+c3 = m3.params[nombres]
+p3 = float(prueba3.pvalue)
+# Pendiente de los coeficientes previos (con la referencia en cero) contra k.
+k_previos = np.array([-6, -5, -4, -3, -2, -1])
+coef_previos = np.r_[c3[["k_m6", "k_m5", "k_m4", "k_m3", "k_m2"]].to_numpy(), 0.0]
+pendiente = np.polyfit(k_previos, coef_previos, 1)[0]
+posteriores = c3[["k_0", "k_1", "k_2", "k_3", "k_4", "k_5"]].to_numpy()
+corregidos = posteriores - pendiente * (np.arange(6) + 1)
+assert p3 > 0.05 and 0.3 < pendiente < 0.6 and corregidos.min() > 4
+assert posteriores[-1] > posteriores[0] + 2
+```
+
+a. Al pie de la letra, la entrega el mismo día sube los pedidos en
+   `{python} es(posteriores[0], 1)` por mil hogares el primer mes y el efecto crece hasta
+   `{python} es(posteriores[-1], 1)` en el sexto, con intervalos lejos del cero. Se leería
+   como un efecto que se acumula a medida que los hogares conocen el servicio.
+
+b. La prueba no rechaza al 5 % ($p$ = `{python} es(p3, 3)`). Eso significa que los datos no
+   bastan para descartar coeficientes previos nulos; no significa que las tendencias sean
+   paralelas. Con 24 ciudades y cinco coeficientes, la prueba tiene poca potencia.
+
+c. Los coeficientes previos suben hacia la referencia: van de `{python} es(c3['k_m6'], 2)` en
+   $k = -6$ a valores cercanos a cero en $k = -2$, con una pendiente estimada de unos
+   `{python} es(pendiente, 2)` pedidos por mes. Las ciudades que ofrecen la entrega ya crecían
+   más rápido antes de ofrecerla. Si esa tendencia sigue después, parte del crecimiento de los
+   coeficientes posteriores es tendencia y no efecto. Al restar la tendencia extrapolada con esa
+   pendiente, los coeficientes quedan entre `{python} es(corregidos.min(), 1)` y
+   `{python} es(corregidos.max(), 1)`. En la simulación la tendencia propia es de 0,6 pedidos
+   por mes y el efecto es constante, de 4 pedidos por mil hogares: la pendiente estimada con
+   cinco coeficientes ruidosos se queda corta, y la corrección también. Extrapolar una tendencia
+   es frágil.
+
+d. No reportaría el estudio de eventos como el efecto. Reportaría que la entrega el mismo día
+   está asociada con más pedidos, que las ciudades escogidas ya crecían más rápido y que, por
+   eso, el efecto es probablemente menor que los `{python} es(posteriores[0], 1)` a
+   `{python} es(posteriores[-1], 1)` pedidos que muestra la salida, sin una cifra confiable.
+   Para la próxima expansión, escoger las ciudades por sorteo entre las candidatas elimina el
+   problema.
+:::
+
+## Ejercicio 4. Peaje electrónico en pocos corredores
+
+Una concesión vial instala peaje electrónico (sin detenerse) en 2 de sus 9 corredores, escogidos
+por sorteo, desde la semana 11 de un registro de 20 semanas. La variable de respuesta es el
+tiempo promedio de viaje en el corredor, en minutos. La primera salida es la fila del
+tratamiento en el modelo de dos vías con errores agrupados por corredor; la segunda, la
+inferencia por permutación de la asignación.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261413)
+n_cor, n_sem = 9, 20
+corredor = np.repeat(np.arange(n_cor), n_sem)
+semana = np.tile(np.arange(1, n_sem + 1), n_cor)
+peaje = np.zeros(n_cor, dtype=int)
+peaje[rng.choice(n_cor, 2, replace=False)] = 1
+choque = np.zeros((n_cor, n_sem))
+for i in range(n_cor):
+    e = 0.0
+    for t in range(n_sem):
+        e = 0.7 * e + rng.normal(0, 1.2)
+        choque[i, t] = e
+minutos = rng.normal(45, 6, n_cor)[corredor] + choque.ravel() - 2.5 * peaje[corredor] * (semana >= 11)
+vias = pd.DataFrame({"corredor": corredor, "semana": semana, "peaje": peaje[corredor],
+                     "D": peaje[corredor] * (semana >= 11), "minutos": minutos})
+```
+
+```{python}
+#| echo: false
+m4 = smf.ols("minutos ~ D + C(corredor) + C(semana)", data=vias).fit(
+    cov_type="cluster", cov_kwds={"groups": vias["corredor"]})
+print(m4.summary2().tables[1].loc[["D"]].round(4))
+
+vias["despues"] = (vias["semana"] >= 11).astype(int)
+prom = vias.groupby(["corredor", "despues"])["minutos"].mean().unstack()
+cambio4 = (prom[1] - prom[0]).to_numpy()
+real4 = vias.groupby("corredor")["peaje"].first().to_numpy() == 1
+obs4 = cambio4[real4].mean() - cambio4[~real4].mean()
+estad4 = []
+for par in itertools.combinations(range(n_cor), 2):
+    asignado = np.zeros(n_cor, dtype=bool)
+    asignado[list(par)] = True
+    estad4.append(cambio4[asignado].mean() - cambio4[~asignado].mean())
+p4 = np.mean(np.abs(np.array(estad4)) >= abs(obs4) - 1e-12)
+print(f"\nPermutación: {len(estad4)} asignaciones posibles, valor p = {p4:.4f}")
+```
+
+a. Interprete el coeficiente de `D` y su valor $p$ agrupado.
+b. ¿Cuántas asignaciones posibles hay y cuál es el menor valor $p$ que puede dar la
+   permutación? ¿Qué lugar ocupa la asignación observada entre todas?
+c. La concesión exige un valor $p$ menor que 0,01 para invertir en los otros siete corredores.
+   ¿Puede este diseño cumplir esa exigencia? ¿Qué cambiaría en el diseño?
+d. ¿Cuál de los dos valores $p$ reportaría, y por qué?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p_min4 = 1 / comb(n_cor, 2)
+assert abs(p4 - p_min4) < 1e-12 and m4.pvalues["D"] < 0.001
+```
+
+a. El peaje electrónico reduce el tiempo de viaje en `{python} es(-m4.params['D'], 2)` minutos
+   por corredor. El valor $p$ agrupado es menor que 0,001, pero se apoya en una aproximación que necesita muchos grupos, y aquí hay 9 corredores y solo 2
+   tratados.
+
+b. Hay $\binom{9}{2}$ = `{python} comb(n_cor, 2)` asignaciones posibles, así que el menor valor
+   $p$ es 1/`{python} comb(n_cor, 2)` = `{python} es(p_min4, 3)`. El valor $p$ observado es
+   justo ese mínimo: la asignación real produce la diferencia en diferencias más extrema de
+   todas.
+
+c. No. Con 2 corredores tratados entre 9, ningún resultado puede dar un valor $p$ por
+   permutación menor que `{python} es(p_min4, 3)`. Para alcanzar 0,01 hacen falta más
+   asignaciones posibles, es decir, más corredores tratados o más corredores en el estudio:
+   con 3 tratados entre 9 hay `{python} comb(9, 3)` asignaciones y el mínimo es
+   `{python} es(1 / comb(9, 3), 3)`.
+
+d. El de permutación. Como los corredores se sortearon, su tamaño es exacto sin importar
+   cuántos grupos haya. El agrupado sobrestima la evidencia cuando los grupos tratados son
+   pocos. Aun así, la conclusión práctica es la misma: la reducción es la mayor posible entre
+   las `{python} comb(n_cor, 2)` asignaciones.
+:::
+
+## Ejercicio 5. Una aplicación de rutas para repartidores
+
+Una empresa de mensajería quiere saber cuántas entregas más por jornada logra un repartidor
+que usa su aplicación de rutas. Usarla es voluntario y los repartidores más hábiles la usan
+más. La empresa sorteó tabletas con la aplicación instalada entre la mitad de sus 600
+repartidores. Abajo están la primera etapa (uso de la aplicación sobre la tableta), la forma
+reducida (entregas sobre la tableta) y la segunda etapa hecha a mano (entregas sobre el uso
+ajustado por la primera etapa).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261414)
+n = 600
+habilidad = rng.normal(0, 1, n)                                   # no medida
+tableta = rng.binomial(1, 0.5, n)                                 # sorteada
+app = (-1.0 + 1.6 * tableta + 1.0 * habilidad + rng.logistic(0, 1, n) > 0).astype(int)
+entregas = 22 + 2.0 * habilidad + rng.normal(0, 3, n) + 3.0 * app # efecto verdadero: 3
+reparto = pd.DataFrame({"entregas": entregas, "app": app, "tableta": tableta})
+```
+
+```{python}
+#| echo: false
+e1 = smf.ols("app ~ tableta", data=reparto).fit()
+rf = smf.ols("entregas ~ tableta", data=reparto).fit()
+reparto["app_ajustada"] = e1.fittedvalues
+e2 = smf.ols("entregas ~ app_ajustada", data=reparto).fit()
+print("Primera etapa"); print(e1.summary().tables[1]); print(f"F = {e1.fvalue:.1f}\n")
+print("Forma reducida"); print(rf.summary().tables[1]); print()
+print("Segunda etapa manual"); print(e2.summary().tables[1])
+```
+
+a. Calcule el estimador de Wald con las dos primeras salidas y compárelo con la pendiente de
+   la tercera.
+b. ¿Es relevante el instrumento? Justifique con la primera salida.
+c. ¿Se puede usar el error estándar de la tercera salida para un intervalo de confianza?
+d. La regresión directa de las entregas sobre el uso de la aplicación da un coeficiente
+   mayor. ¿Por qué?
+e. ¿A qué repartidores se refiere el efecto estimado? Dé una razón por la que la exclusión
+   podría fallar en este diseño.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+wald5 = rf.params["tableta"] / e1.params["tableta"]
+b0_5, b1_5 = e2.params["Intercept"], e2.params["app_ajustada"]
+res5 = reparto["entregas"] - b0_5 - b1_5 * reparto["app"]
+ee5 = e2.bse["app_ajustada"] * np.sqrt(((res5**2).sum() / (n - 2)) / e2.scale)
+mco5 = smf.ols("entregas ~ app", data=reparto).fit().params["app"]
+assert abs(wald5 - b1_5) < 1e-9 and e1.fvalue > 10 and mco5 > wald5
+assert abs(ee5 - e2.bse["app_ajustada"]) / ee5 > 0.05
+```
+
+a. La tableta sube las entregas en `{python} es(rf.params['tableta'], 3)` por jornada y el uso
+   de la aplicación en `{python} es(e1.params['tableta'], 3)`. El cociente es
+   `{python} es(rf.params['tableta'], 3)` / `{python} es(e1.params['tableta'], 3)` =
+   `{python} es(wald5, 2)` entregas por jornada, igual a la pendiente de la segunda etapa.
+
+b. Sí. La tableta sube la probabilidad de usar la aplicación del
+   `{python} es(e1.params['Intercept'], 0, pct=True)` al
+   `{python} es(e1.params['Intercept'] + e1.params['tableta'], 0, pct=True)`, y el estadístico
+   F de la primera etapa, `{python} es(e1.fvalue, 1)`, está muy por encima de 10.
+
+c. No. La segunda etapa manual calcula los residuales con el uso **ajustado** y no con el
+   observado, así que su error estándar (`{python} es(e2.bse['app_ajustada'], 3)`) está mal.
+   El correcto, con el residual que usa el uso observado, es `{python} es(ee5, 3)`, y el
+   intervalo del 95 % va de `{python} es(wald5 - 1.96 * ee5, 2)` a
+   `{python} es(wald5 + 1.96 * ee5, 2)` entregas.
+
+d. La regresión directa da `{python} es(mco5, 2)`. Los repartidores más hábiles usan más la
+   aplicación y hacen más entregas con o sin ella, así que la comparación directa suma el
+   efecto de la habilidad al de la aplicación. El sorteo de las tabletas no depende de la
+   habilidad, y la variación que aprovecha el estimador de Wald tampoco.
+
+e. Al de los cumplidores: los repartidores que usan la aplicación si les dan la tableta y no
+   la usan si no se la dan. No dice nada de los que la usarían de todos modos (en su propio
+   teléfono) ni de los que no la usarían nunca. La exclusión fallaría si la tableta ayuda por
+   otra vía, por ejemplo si trae un lector de códigos que agiliza cada entrega o si el
+   repartidor la usa para comunicarse con los clientes: ese efecto se atribuiría a la
+   aplicación.
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si la prueba de tendencias previas no rechaza, el supuesto de tendencias paralelas se
+   cumple.
+2. La diferencia en diferencias exige que los dos grupos tengan el mismo nivel del resultado
+   antes del tratamiento.
+3. Con adopción simultánea y un panel balanceado, el coeficiente del modelo de dos vías es la
+   diferencia en diferencias de los promedios antes y después de cada grupo.
+4. Con 2 unidades tratadas por sorteo entre 10, la permutación puede dar un valor $p$ menor
+   que 0,01.
+5. Con adopción escalonada y efectos que crecen en el tiempo, el coeficiente del modelo de dos
+   vías puede tener el signo contrario al de todos los efectos individuales.
+6. Si el instrumento cumple la exclusión, el estimador de variables instrumentales es
+   confiable aunque la primera etapa tenga un estadístico F de 2.
+7. El error estándar de la segunda etapa hecha con dos regresiones es correcto, porque su
+   pendiente coincide con el estimador de variables instrumentales.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** La prueba solo mira los periodos previos y tiene poca potencia: tendencias que
+   sesgan mucho la estimación pasan inadvertidas con frecuencia. Además, el supuesto se
+   refiere a los periodos posteriores, que ninguna prueba puede ver.
+2. **Falsa.** El supuesto es sobre cambios, no sobre niveles. La diferencia de niveles es el
+   coeficiente del grupo en la regresión y se resta.
+3. **Verdadera.** Es la proposición de la teoría formal: con adopción simultánea, el doble
+   centrado del tratamiento es $(G_i - \pi)(P_t - p)$ y el cociente de Frisch-Waugh-Lovell da
+   la diferencia de los cambios promedio.
+4. **Falsa.** Hay $\binom{10}{2}$ = `{python} comb(10, 2)` asignaciones posibles y el menor
+   valor $p$ es 1/`{python} comb(10, 2)` = `{python} es(1 / comb(10, 2), 3)`.
+5. **Verdadera.** El estimador promedia comparaciones de dos por dos, y las que usan como
+   control a unidades ya tratadas restan el crecimiento del efecto de esas unidades. En la
+   lectura, el coeficiente sale positivo cuando la tarifa reduce el consumo en todos los
+   municipios y meses.
+6. **Falsa.** Con una primera etapa débil, el denominador del estimador es casi ruido: las
+   estimaciones se dispersan enormemente y se centran cerca de la de mínimos cuadrados. La
+   exclusión no corrige eso.
+7. **Falsa.** La pendiente coincide, pero los residuales de la segunda etapa manual usan el
+   tratamiento ajustado y mezclan el residual del modelo con el de la primera etapa. El error
+   estándar puede quedar por encima o por debajo del correcto.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

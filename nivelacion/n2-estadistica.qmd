@@ -1,0 +1,1047 @@
+---
+title: "N2. Estadística"
+subtitle: "Nivelación"
+jupyter: python3
+number-sections: true
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
+
+Un coeficiente de regresión es un **estimador**: una función de los datos que cambia de una
+muestra a otra. Todo lo que el curso dice sobre un coeficiente, su error estándar, su
+intervalo, su prueba $t$ o el valor $p$ de la salida de `statsmodels`, describe esa variación
+de muestra en muestra. Este módulo repasa las herramientas de la inferencia estadística con
+un parámetro a la vez, donde las cuentas se hacen a mano; la semana 3 las lleva al vector
+$\boldsymbol\beta$. La referencia es @wasserman2004, capítulos 6, 9 y 10; @casella2002,
+capítulos 7 a 9, trae las demostraciones con más detalle.
+
+## Muestra aleatoria y estimadores
+
+::: {#def-muestra}
+## Muestra aleatoria, estadístico y estimador
+Una **muestra aleatoria** de tamaño $n$ es una colección $X_1, \dots, X_n$ de variables
+independientes con la misma distribución $F_\theta$, que depende de un **parámetro**
+desconocido $\theta$. Un **estadístico** es una función $T(X_1, \dots, X_n)$ de la muestra que
+no depende de $\theta$. Un **estimador** $\hat\theta$ de $\theta$ es un estadístico que se usa
+para aproximar $\theta$; su distribución se llama **distribución muestral**. El número que
+toma el estimador en una muestra concreta es una **estimación**.
+:::
+
+El estimador es una variable aleatoria y la estimación es un número. La diferencia importa
+porque las propiedades de las secciones siguientes (sesgo, varianza, cobertura) son
+propiedades del estimador: describen lo que pasaría si el muestreo se repitiera, y ninguna se
+puede leer en una sola estimación.
+
+**Ejemplo.** Los tiempos de respuesta de un servidor web son asimétricos: la mayoría de las
+solicitudes se atienden rápido y unas pocas tardan mucho. Se simulan con una distribución
+lognormal, cuyo logaritmo es normal con media $\log 100$ y desviación 0,5. El equipo de
+operaciones quiere conocer la **media** del tiempo de respuesta, y tiene dos candidatos para
+estimarla con 40 solicitudes: la media muestral y la mediana muestral.
+
+```{python}
+rng = np.random.default_rng(21)
+mu_log, sigma_log = np.log(100), 0.5                       # parámetros del logaritmo del tiempo
+media_verdadera = np.exp(mu_log + sigma_log ** 2 / 2)       # media de la lognormal, en ms
+muestra = rng.lognormal(mu_log, sigma_log, size=40)
+
+print(f"Media verdadera del tiempo de respuesta: {media_verdadera:6.1f} ms")
+print(f"Media muestral (estimación):            {muestra.mean():6.1f} ms")
+print(f"Mediana muestral (estimación):          {np.median(muestra):6.1f} ms")
+```
+
+Con una sola muestra no hay manera de saber cuál de las dos estimaciones está más cerca de la
+verdad. Para comparar los **estimadores** hay que mirar su comportamiento en muchas muestras.
+
+## Sesgo, varianza y error cuadrático medio
+
+::: {#def-sesgo-ecm}
+## Sesgo, varianza y error cuadrático medio
+El **sesgo** de $\hat\theta$ es $\operatorname{sesgo}(\hat\theta) = \operatorname{E}[\hat\theta] - \theta$,
+y $\hat\theta$ es **insesgado** si su sesgo es cero para todo $\theta$. Su **error estándar**
+es $\operatorname{ee}(\hat\theta) = \sqrt{\operatorname{Var}(\hat\theta)}$. Su **error
+cuadrático medio** es $\operatorname{ECM}(\hat\theta) = \operatorname{E}\big[(\hat\theta - \theta)^2\big]$.
+:::
+
+::: {#thm-ecm}
+## Descomposición del error cuadrático medio
+$\operatorname{ECM}(\hat\theta) = \operatorname{Var}(\hat\theta) + \operatorname{sesgo}(\hat\theta)^2$.
+:::
+
+::: {.proof}
+Sea $m = \operatorname{E}[\hat\theta]$. Se suma y resta $m$ dentro del cuadrado:
+
+$$
+\operatorname{E}\big[(\hat\theta - \theta)^2\big]
+= \operatorname{E}\big[(\hat\theta - m)^2\big] + 2(m - \theta)\operatorname{E}[\hat\theta - m] + (m - \theta)^2.
+$$
+
+El primer término es $\operatorname{Var}(\hat\theta)$. El segundo es cero porque
+$\operatorname{E}[\hat\theta - m] = 0$, y $m - \theta$ es una constante que sale de la
+esperanza. El tercero es $\operatorname{sesgo}(\hat\theta)^2$.
+:::
+
+El error cuadrático medio mide la distancia típica entre el estimador y el parámetro, y se
+reparte en dos fuentes: la dispersión del estimador alrededor de su propio centro y la
+distancia entre ese centro y la verdad. Un estimador insesgado puede tener un error grande
+si varía mucho, y un estimador sesgado puede tener un error menor si su varianza es pequeña.
+La semana 7 trata ese intercambio entre sesgo y varianza en la predicción, y la semana 9 lo
+aprovecha a propósito con la regresión ridge.
+
+**Ejemplo.** Se repite 20.000 veces el muestreo de 40 solicitudes del servidor y se calcula
+cada componente del @thm-ecm para los dos estimadores de la media.
+
+```{python}
+rng = np.random.default_rng(22)
+reps, n = 20_000, 40
+muestras = rng.lognormal(mu_log, sigma_log, size=(reps, n))   # una fila por muestra
+
+# 1) Los dos estimadores, calculados en cada una de las 20.000 muestras.
+estimadores = {
+    "media muestral": muestras.mean(axis=1),
+    "mediana muestral": np.median(muestras, axis=1),
+}
+
+# 2) Sesgo, varianza y ECM respecto a la media verdadera.
+filas = []
+for nombre, valores in estimadores.items():
+    sesgo = valores.mean() - media_verdadera
+    varianza = valores.var()
+    ecm = np.mean((valores - media_verdadera) ** 2)
+    filas.append({"estimador": nombre, "sesgo": sesgo, "varianza": varianza,
+                  "sesgo² + varianza": sesgo ** 2 + varianza, "ECM": ecm})
+tabla_ecm = pd.DataFrame(filas).set_index("estimador")
+print(tabla_ecm.round(2))
+```
+
+```{python}
+#| echo: false
+ecm_media = tabla_ecm.loc["media muestral", "ECM"]
+ecm_mediana = tabla_ecm.loc["mediana muestral", "ECM"]
+sesgo_mediana = tabla_ecm.loc["mediana muestral", "sesgo"]
+assert abs(tabla_ecm.loc["media muestral", "sesgo"]) < 1
+assert sesgo_mediana < -10 and 2.5 < ecm_mediana / ecm_media < 3
+```
+
+**Lectura.** La media muestral es insesgada: su sesgo simulado es de
+`{python} es(tabla_ecm.loc['media muestral', 'sesgo'], 2)` ms, ruido de simulación. La mediana
+muestral subestima la media en `{python} es(-sesgo_mediana, 1)` ms, porque estima otro parámetro,
+la mediana de la distribución, que en una distribución asimétrica a la derecha queda por
+debajo de la media. Su error cuadrático medio, `{python} es(ecm_mediana, 0)` ms², es casi el triple
+del de la media muestral, `{python} es(ecm_media, 0)` ms². Para reportar el tiempo medio de
+respuesta hay que usar la media muestral; la mediana responde otra pregunta, la del tiempo de
+la solicitud típica.
+
+## La varianza muestral
+
+::: {#def-varianza-muestral}
+## Media y varianza muestrales
+La **media muestral** es $\bar X = \frac{1}{n}\sum_{i=1}^n X_i$ y la **varianza muestral** es
+
+$$
+S^2 = \frac{1}{n - 1}\sum_{i=1}^n (X_i - \bar X)^2 .
+$$
+:::
+
+::: {#thm-s2-insesgada}
+## La varianza muestral es insesgada
+Si $X_1, \dots, X_n$ es una muestra aleatoria con media $\mu$ y varianza $\sigma^2$ finitas y
+$n \ge 2$, entonces $\operatorname{E}[S^2] = \sigma^2$.
+:::
+
+::: {.proof}
+Se suma y resta $\mu$ dentro de cada término:
+$X_i - \bar X = (X_i - \mu) - (\bar X - \mu)$. Al elevar al cuadrado y sumar sobre $i$, el
+término cruzado vale $-2(\bar X - \mu)\sum_i (X_i - \mu) = -2n(\bar X - \mu)^2$, así que
+
+$$
+\sum_{i=1}^n (X_i - \bar X)^2 = \sum_{i=1}^n (X_i - \mu)^2 - n(\bar X - \mu)^2 .
+$$
+
+Cada $(X_i - \mu)^2$ tiene esperanza $\sigma^2$. Por independencia,
+$\operatorname{Var}(\bar X) = \sigma^2/n$ (la cuenta está en la ley de los grandes números de
+[N1](n1-probabilidad.qmd)), de modo que $\operatorname{E}[(\bar X - \mu)^2] = \sigma^2/n$. Al
+tomar esperanza,
+
+$$
+\operatorname{E}\Big[\sum_{i=1}^n (X_i - \bar X)^2\Big] = n\sigma^2 - n\,\frac{\sigma^2}{n} = (n - 1)\,\sigma^2 ,
+$$
+
+y al dividir entre $n - 1$ queda $\operatorname{E}[S^2] = \sigma^2$.
+:::
+
+La demostración dice por qué se divide entre $n - 1$. Las desviaciones se miden respecto a
+$\bar X$, que es el punto que minimiza la suma de cuadrados, y no respecto a $\mu$; por eso
+la suma queda corta en promedio en un $\sigma^2$. Con divisor $n$, el estimador
+$S_n^2 = \frac{n-1}{n}S^2$ tiene sesgo $-\sigma^2/n$. El divisor $n - 1$ es el primer caso de
+los **grados de libertad**: en la semana 2 la suma de residuales al cuadrado se divide entre
+$n - p$ por la misma razón, porque se estimaron $p$ coeficientes antes de medir las
+desviaciones.
+
+Con datos normales hay además un resultado exacto, que la semana 3 extiende al modelo lineal.
+
+::: {#thm-normal-muestral}
+## Media y varianza muestrales de una muestra normal
+Si $X_1, \dots, X_n$ es una muestra aleatoria de $N(\mu, \sigma^2)$, entonces
+
+1. $\bar X \sim N(\mu, \sigma^2/n)$;
+2. $(n - 1)S^2/\sigma^2 \sim \chi^2_{n-1}$;
+3. $\bar X$ y $S^2$ son independientes.
+:::
+
+La primera parte se sigue de que una combinación lineal de normales independientes es
+normal ([N1](n1-probabilidad.qmd)). Las partes 2 y 3 se enuncian sin demostración y no se
+evalúan en este módulo; la demostración usa formas cuadráticas de vectores normales, que
+trata la nivelación N4, y está completa en @casella2002, teorema 5.3.1.
+
+**Ejemplo.** Un laboratorio ensaya seis probetas de concreto por lote. La resistencia a la
+compresión de las probetas de un lote es normal con media 30 MPa y desviación 2 MPa. Se
+simulan 50.000 lotes y se comparan los dos divisores con la verdad.
+
+```{python}
+rng = np.random.default_rng(23)
+n_prob, mu_c, sigma_c = 6, 30.0, 2.0                   # probetas por lote, MPa, MPa
+lotes = rng.normal(mu_c, sigma_c, size=(50_000, n_prob))
+
+s2 = lotes.var(axis=1, ddof=1)                         # divisor n − 1
+s2_n = lotes.var(axis=1, ddof=0)                       # divisor n
+print(f"Promedio de S² (divisor n − 1): {s2.mean():.4f}   verdad σ² = {sigma_c ** 2:.4f}")
+print(f"Promedio de S² (divisor n):     {s2_n.mean():.4f}   σ²(n − 1)/n = {sigma_c ** 2 * (n_prob - 1) / n_prob:.4f}")
+
+# Parte 2 del teorema: (n − 1)S²/σ² supera su cuantil 0,95 en el 5 % de los lotes.
+pivote = (n_prob - 1) * s2 / sigma_c ** 2
+corte = stats.chi2.ppf(0.95, df=n_prob - 1)
+print(f"P((n − 1)S²/σ² > {corte:.3f}) simulada: {np.mean(pivote > corte):.4f}")
+print(f"Correlación entre la media y S² de cada lote: {np.corrcoef(lotes.mean(axis=1), s2)[0, 1]:.4f}")
+```
+
+La correlación casi nula entre $\bar X$ y $S^2$ es compatible con la parte 3 del teorema,
+aunque no la prueba: la correlación cero no implica independencia.
+
+## La distribución muestral de la media
+
+::: {#prp-media-muestral}
+## Media y varianza de la media muestral
+Si $X_1, \dots, X_n$ es una muestra aleatoria con media $\mu$ y varianza $\sigma^2$, entonces
+$\operatorname{E}[\bar X] = \mu$ y $\operatorname{ee}(\bar X) = \sigma/\sqrt{n}$. El error
+estándar se estima con $\widehat{\operatorname{ee}}(\bar X) = S/\sqrt{n}$.
+:::
+
+::: {.proof}
+La linealidad de la esperanza da $\operatorname{E}[\bar X] = \frac{1}{n}\sum_i \mu = \mu$. Por
+independencia, la varianza de la suma es la suma de las varianzas, así que
+$\operatorname{Var}(\bar X) = \frac{1}{n^2}\, n\sigma^2 = \sigma^2/n$.
+:::
+
+El error estándar decrece con $\sqrt{n}$ y no con $n$: para reducirlo a la mitad hay que
+cuadruplicar la muestra. Con datos normales, $\bar X$ es exactamente normal
+(@thm-normal-muestral). Con datos de cualquier otra distribución con varianza finita, el
+teorema central del límite de [N1](n1-probabilidad.qmd) dice que es aproximadamente normal
+cuando $n$ es grande.
+
+**Ejemplo.** Para el servidor, la desviación estándar de un tiempo de respuesta se calcula con
+la fórmula de la lognormal, y el error estándar de la media de 40 solicitudes es esa
+desviación dividida entre $\sqrt{40}$. Se compara con la dispersión de las 20.000 medias de la
+sección anterior.
+
+```{python}
+#| fig-cap: "Distribución muestral de la media de 40 tiempos de respuesta (20.000 muestras simuladas) y la aproximación normal con media μ y desviación σ/√40."
+sigma_t = np.sqrt((np.exp(sigma_log ** 2) - 1) * np.exp(2 * mu_log + sigma_log ** 2))
+ee_teorico = sigma_t / np.sqrt(n)
+medias = estimadores["media muestral"]
+
+fig, ax = plt.subplots(figsize=(6.5, 3.3))
+ax.hist(medias, bins=80, density=True, color="0.8")
+malla = np.linspace(medias.min(), medias.max(), 300)
+ax.plot(malla, stats.norm.pdf(malla, media_verdadera, ee_teorico), color="#1f4e79")
+ax.set_xlabel("media de 40 tiempos de respuesta (ms)")
+ax.set_ylabel("densidad")
+plt.show()
+
+print(f"Error estándar teórico σ/√n:           {ee_teorico:.2f} ms")
+print(f"Desviación de las 20.000 medias:       {medias.std():.2f} ms")
+print(f"Error estándar estimado en una muestra: {muestra.std(ddof=1) / np.sqrt(n):.2f} ms")
+```
+
+**Lectura.** Un tiempo de respuesta tiene una desviación de `{python} es(sigma_t, 1)` ms, pero la
+media de 40 solicitudes varía de muestra en muestra con una desviación de
+`{python} es(ee_teorico, 1)` ms. La distribución de la media todavía conserva algo de la
+asimetría de los tiempos (la cola derecha del histograma es más larga), y la aproximación
+normal es razonable. Una sola muestra no conoce $\sigma$, y estima el error estándar con $S/\sqrt{n}$.
+
+## Consistencia
+
+::: {#def-consistencia}
+## Consistencia
+Un estimador $\hat\theta_n$, calculado con una muestra de tamaño $n$, es **consistente** si
+para todo $\epsilon > 0$, $P(|\hat\theta_n - \theta| > \epsilon) \to 0$ cuando $n \to \infty$.
+:::
+
+::: {#prp-consistencia-ecm}
+## Un error cuadrático medio que tiende a cero da consistencia
+Si $\operatorname{ECM}(\hat\theta_n) \to 0$, es decir, si el sesgo y la varianza tienden a
+cero, entonces $\hat\theta_n$ es consistente.
+:::
+
+::: {.proof}
+Con la misma cuenta de la desigualdad de Chebyshev ([N1](n1-probabilidad.qmd)) aplicada a la
+variable no negativa $W = (\hat\theta_n - \theta)^2$ y a $a = \epsilon^2$,
+$P(|\hat\theta_n - \theta| \ge \epsilon) \le \operatorname{E}[(\hat\theta_n - \theta)^2]/\epsilon^2
+= \operatorname{ECM}(\hat\theta_n)/\epsilon^2 \to 0$. Por el @thm-ecm, el ECM tiende a cero si
+y solo si el sesgo y la varianza tienden a cero.
+:::
+
+La consistencia y el insesgamiento son propiedades distintas. $S_n^2$, con divisor $n$, es
+sesgado y consistente, porque su sesgo $-\sigma^2/n$ desaparece al crecer la muestra. La
+primera observación $X_1$, usada como estimador de $\mu$, es insesgada y no es consistente,
+porque su varianza es $\sigma^2$ sin importar cuántos datos se recojan. En la semana 6 la
+consistencia es la propiedad que pierde el estimador de mínimos cuadrados cuando falta una
+variable: más datos no corrigen ese sesgo.
+
+```{python}
+rng = np.random.default_rng(25)
+eps = 5.0                                      # tolerancia, en ms
+filas = []
+for n_cons in [10, 100, 1_000, 10_000]:
+    muestras_c = rng.lognormal(mu_log, sigma_log, size=(1_000, n_cons))
+    error_media = np.abs(muestras_c.mean(axis=1) - media_verdadera)
+    error_primera = np.abs(muestras_c[:, 0] - media_verdadera)
+    filas.append({"n": n_cons,
+                  "P(|media − μ| > 5 ms)": np.mean(error_media > eps),
+                  "P(|X₁ − μ| > 5 ms)": np.mean(error_primera > eps)})
+tabla_cons = pd.DataFrame(filas).set_index("n")
+print(tabla_cons.round(3))
+```
+
+```{python}
+#| echo: false
+assert tabla_cons.iloc[-1, 0] < 0.01 and tabla_cons.iloc[0, 0] > 0.5
+assert tabla_cons.iloc[:, 1].min() > 0.8
+```
+
+**Lectura.** Con 10 solicitudes, la media se aleja más de 5 ms de la verdad en
+`{python} es(tabla_cons.iloc[0, 0], 0, pct=True)` de las muestras; con 10.000, en
+`{python} es(tabla_cons.iloc[-1, 0], 1, pct=True)`. La primera observación se queda lejos con
+cualquier tamaño de muestra, porque no usa el resto de los datos.
+
+## Intervalos de confianza
+
+::: {#def-ic}
+## Intervalo de confianza y cobertura
+Un **intervalo de confianza** para $\theta$ es un par de estadísticos $L \le U$. Su
+**cobertura** en $\theta$ es $P_\theta(L \le \theta \le U)$, la probabilidad, calculada con la
+distribución de la muestra cuando el parámetro vale $\theta$, de que el intervalo aleatorio
+contenga a $\theta$. El intervalo tiene **nivel de confianza** $1 - \alpha$ si su cobertura es
+al menos $1 - \alpha$ para todo valor posible de $\theta$.
+:::
+
+La probabilidad de la definición es sobre $L$ y $U$, que son aleatorios; $\theta$ es fijo.
+Una vez calculado con unos datos concretos, el intervalo contiene o no contiene a $\theta$, y
+la frase «hay 95 % de probabilidad de que $\theta$ esté entre estos dos números» no tiene
+sentido en este marco. El 95 % es una propiedad del procedimiento: de cada 100 intervalos
+construidos así, unos 95 contienen el parámetro.
+
+::: {#thm-ic-t}
+## Intervalo $t$ para la media de una normal
+Si $X_1, \dots, X_n$ es una muestra aleatoria de $N(\mu, \sigma^2)$ y $t_{n-1,\,1-\alpha/2}$ es
+el cuantil $1 - \alpha/2$ de la $t_{n-1}$, el intervalo
+
+$$
+\bar X \pm t_{n-1,\,1-\alpha/2}\,\frac{S}{\sqrt{n}}
+$$
+
+tiene cobertura exactamente $1 - \alpha$ para todo $(\mu, \sigma^2)$.
+:::
+
+::: {.proof}
+Sea
+
+$$
+T = \frac{\bar X - \mu}{S/\sqrt{n}} = \frac{(\bar X - \mu)/(\sigma/\sqrt{n})}{\sqrt{\dfrac{(n-1)S^2/\sigma^2}{n-1}}} .
+$$
+
+Por el @thm-normal-muestral, el numerador es $N(0, 1)$, la cantidad bajo la raíz es una
+$\chi^2_{n-1}$ dividida entre sus grados de libertad, y las dos son independientes. Por la
+definición de la $t$ ([N1](n1-probabilidad.qmd)), $T \sim t_{n-1}$, una distribución que no
+depende de $\mu$ ni de $\sigma^2$. Entonces
+
+$$
+1 - \alpha = P\big(-t_{n-1,\,1-\alpha/2} \le T \le t_{n-1,\,1-\alpha/2}\big)
+= P\Big(\bar X - t_{n-1,\,1-\alpha/2}\tfrac{S}{\sqrt{n}} \le \mu \le \bar X + t_{n-1,\,1-\alpha/2}\tfrac{S}{\sqrt{n}}\Big),
+$$
+
+donde la segunda igualdad despeja $\mu$ de las dos desigualdades.
+:::
+
+Una variable como $T$, que depende de los datos y del parámetro pero cuya distribución no
+depende del parámetro, se llama **pivote**. Construir un intervalo es encontrar un pivote y
+despejar. Todos los intervalos de los coeficientes de la semana 3 salen así.
+
+**Ejemplo.** El laboratorio ensaya las seis probetas de un lote nuevo y calcula el intervalo
+del 95 % para la resistencia media.
+
+```{python}
+rng = np.random.default_rng(26)
+probetas = rng.normal(mu_c, sigma_c, size=n_prob)
+print("Resistencias (MPa):", np.round(probetas, 1))
+
+# 1) Media, error estándar estimado y cuantil t con n − 1 grados de libertad.
+media_lote = probetas.mean()
+ee_lote = probetas.std(ddof=1) / np.sqrt(n_prob)
+q_t = stats.t.ppf(0.975, df=n_prob - 1)
+
+# 2) El intervalo es la media más o menos el cuantil por el error estándar.
+ic_lote = (media_lote - q_t * ee_lote, media_lote + q_t * ee_lote)
+print(f"Media {media_lote:.2f} MPa, ee {ee_lote:.2f} MPa, cuantil t {q_t:.3f}")
+print(f"IC 95 %: [{ic_lote[0]:.2f}; {ic_lote[1]:.2f}] MPa")
+```
+
+```{python}
+#| echo: false
+assert ic_lote[0] < 28 < ic_lote[1]
+```
+
+**Lectura.** Con seis probetas, la resistencia media del lote está entre
+`{python} es(ic_lote[0], 1)` y `{python} es(ic_lote[1], 1)` MPa con 95 % de confianza. El cuantil
+`{python} es(q_t, 3)` es mayor que 1,96 porque la desviación se estimó con solo cinco grados
+de libertad. Si el diseño exige una resistencia media de 28 MPa, el requisito queda dentro del
+intervalo: los datos son compatibles con un lote que cumple y con uno que no cumple. Para
+certificar el lote hacen falta más probetas, porque el radio del intervalo decrece con
+$\sqrt{n}$.
+
+La cobertura se puede ver por simulación: se repite el ensayo muchas veces y se cuenta qué
+fracción de los intervalos contiene la media verdadera.
+
+```{python}
+#| fig-cap: "Cincuenta intervalos del 95 % para la resistencia media, cada uno con seis probetas. La línea vertical es la media verdadera, 30 MPa; los intervalos en rojo no la contienen."
+rng = np.random.default_rng(27)
+lotes_ic = rng.normal(mu_c, sigma_c, size=(50, n_prob))
+centro = lotes_ic.mean(axis=1)
+radio = q_t * lotes_ic.std(axis=1, ddof=1) / np.sqrt(n_prob)
+falla = (centro - radio > mu_c) | (centro + radio < mu_c)
+
+fig, ax = plt.subplots(figsize=(6.5, 4.2))
+for j in range(50):
+    color = "#b2182b" if falla[j] else "0.5"
+    ax.plot([centro[j] - radio[j], centro[j] + radio[j]], [j, j], color=color, lw=1.4)
+ax.axvline(mu_c, color="#1f4e79")
+ax.set_xlabel("resistencia media (MPa)")
+ax.set_ylabel("lote")
+plt.show()
+print(f"Intervalos que no contienen 30 MPa: {falla.sum()} de 50")
+```
+
+El intervalo $t$ es exacto con datos normales. Con datos asimétricos su cobertura es solo
+aproximada, y el teorema central del límite dice que se acerca al nivel nominal cuando $n$
+crece. La tabla mide la cobertura en 20.000 muestras para los tiempos de respuesta del servidor
+y para un segundo servidor con una cola más pesada (desviación del logaritmo igual a 1).
+
+```{python}
+rng = np.random.default_rng(28)
+casos = [("normal (probetas)", 6, None), ("lognormal σ = 0,5", 10, 0.5),
+         ("lognormal σ = 0,5", 40, 0.5), ("lognormal σ = 1", 10, 1.0),
+         ("lognormal σ = 1", 40, 1.0), ("lognormal σ = 1", 200, 1.0)]
+filas = []
+for nombre, n_ic, s_log in casos:
+    # 1) Muestras y media verdadera de cada caso.
+    if s_log is None:
+        x = rng.normal(mu_c, sigma_c, size=(20_000, n_ic))
+        verdad = mu_c
+    else:
+        x = rng.lognormal(mu_log, s_log, size=(20_000, n_ic))
+        verdad = np.exp(mu_log + s_log ** 2 / 2)
+    # 2) Intervalo t del 95 % en cada muestra y fracción que contiene la verdad.
+    q = stats.t.ppf(0.975, df=n_ic - 1)
+    r = q * x.std(axis=1, ddof=1) / np.sqrt(n_ic)
+    contiene = (x.mean(axis=1) - r <= verdad) & (verdad <= x.mean(axis=1) + r)
+    filas.append({"datos": nombre, "n": n_ic, "cobertura": contiene.mean()})
+tabla_cob = pd.DataFrame(filas)
+print(tabla_cob.round(3).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+cob = tabla_cob["cobertura"].to_numpy()
+assert abs(cob[0] - 0.95) < 0.006
+assert cob[1] < cob[2] < 0.95 and cob[3] < cob[4] < cob[5] < 0.95
+assert cob[3] < 0.86
+```
+
+**Lectura.** Con datos normales la cobertura simulada es `{python} es(cob[0], 3)`, el 95 % salvo
+ruido de simulación, aun con seis datos. Con los tiempos del servidor y 10 solicitudes baja a
+`{python} es(cob[1], 3)`; con la cola más pesada y 10 solicitudes, a `{python} es(cob[3], 3)`, y
+todavía con 200 se queda en `{python} es(cob[5], 3)`. Un intervalo calculado con pocos datos muy
+asimétricos tiene menos confianza de la que anuncia, y hay que decirlo al reportarlo. La semana
+3 mide la misma pérdida de cobertura cuando la varianza de los errores no es constante.
+
+## Pruebas de hipótesis
+
+Una prueba A/B compara dos versiones de un producto con usuarios asignados al azar. Una tienda
+en línea muestra a 5.000 visitantes la página de pago actual (A) y a otros 5.000 una versión
+con un solo botón (B), y registra cuántos compran. La pregunta es si la tasa de conversión de
+B es distinta de la de A.
+
+::: {#def-prueba}
+## Prueba de hipótesis
+Una **prueba de hipótesis** enfrenta dos afirmaciones sobre el parámetro, la **hipótesis nula**
+$H_0: \theta \in \Theta_0$ y la **alternativa** $H_1: \theta \in \Theta_1$, con
+$\Theta_0 \cap \Theta_1 = \varnothing$. Se especifica con un **estadístico de prueba**
+$T(X_1, \dots, X_n)$ y una **región de rechazo** $R$: se rechaza $H_0$ si $T \in R$.
+
+- **Error tipo I**: rechazar $H_0$ cuando es verdadera.
+- **Error tipo II**: no rechazar $H_0$ cuando es falsa.
+- La **función de potencia** es $\pi(\theta) = P_\theta(T \in R)$, la probabilidad de rechazar
+  cuando el parámetro vale $\theta$. Para $\theta \in \Theta_1$ es la **potencia** y
+  $1 - \pi(\theta)$ es la probabilidad del error tipo II.
+- La prueba tiene **nivel** $\alpha$ si $\pi(\theta) \le \alpha$ para todo $\theta \in \Theta_0$:
+  la probabilidad de un error tipo I nunca pasa de $\alpha$.
+:::
+
+Las dos hipótesis no son simétricas. La prueba controla la probabilidad del error tipo I, que
+se fija de antemano, y deja la del error tipo II a cargo del tamaño de la muestra. Por eso
+«no rechazar $H_0$» es una conclusión débil: puede deberse a que $H_0$ es verdadera o a que la
+muestra no alcanzaba para detectar la diferencia.
+
+En la prueba A/B el parámetro es la diferencia $\delta = p_B - p_A$ de las tasas de conversión, y
+las hipótesis son $H_0: \delta = 0$ y $H_1: \delta \neq 0$. El estimador
+$\hat\delta = \hat p_B - \hat p_A$ es una diferencia de proporciones muestrales, con error
+estándar estimado
+
+$$
+\widehat{\operatorname{ee}}(\hat\delta) = \sqrt{\frac{\hat p_A(1 - \hat p_A)}{n_A} + \frac{\hat p_B(1 - \hat p_B)}{n_B}} .
+$$
+
+Por el teorema central del límite, $Z = (\hat\delta - \delta)/\widehat{\operatorname{ee}}(\hat\delta)$
+es aproximadamente $N(0, 1)$ con muestras grandes. La **prueba de Wald** de nivel $\alpha$
+usa el estadístico $Z_0 = \hat\delta/\widehat{\operatorname{ee}}(\hat\delta)$ y rechaza $H_0$ si
+$|Z_0| > z_{1-\alpha/2}$, el cuantil $1 - \alpha/2$ de la normal estándar. La misma prueba,
+con $\hat\beta_j$ en lugar de $\hat\delta$, aparece en cada fila de una salida de regresión
+logística en la semana 10.
+
+```{python}
+rng = np.random.default_rng(37)
+n_a = n_b = 5_000
+p_a, p_b = 0.040, 0.048                               # tasas verdaderas de conversión
+compras_a = rng.binomial(n_a, p_a)
+compras_b = rng.binomial(n_b, p_b)
+
+# 1) Proporciones muestrales y diferencia estimada.
+phat_a, phat_b = compras_a / n_a, compras_b / n_b
+delta_hat = phat_b - phat_a
+
+# 2) Error estándar estimado, estadístico de Wald y decisión al 5 %.
+ee_delta = np.sqrt(phat_a * (1 - phat_a) / n_a + phat_b * (1 - phat_b) / n_b)
+z0 = delta_hat / ee_delta
+valor_p = 2 * stats.norm.sf(abs(z0))
+print(f"Conversión A: {compras_a} de {n_a} = {phat_a:.4f}")
+print(f"Conversión B: {compras_b} de {n_b} = {phat_b:.4f}")
+print(f"Diferencia {delta_hat:.4f}, ee {ee_delta:.4f}, Z = {z0:.3f}, valor p = {valor_p:.4f}")
+print("Se rechaza H0 al 5 %" if abs(z0) > stats.norm.ppf(0.975) else "No se rechaza H0 al 5 %")
+```
+
+```{python}
+#| echo: false
+rechaza_ab = abs(z0) > stats.norm.ppf(0.975)
+assert not rechaza_ab
+```
+
+**Lectura.** La versión B convirtió `{python} es(delta_hat * 100, 2)` puntos porcentuales más que
+la A, con un estadístico $Z$ de `{python} es(z0, 2)` y un valor $p$ de `{python} es(valor_p, 3)`. Al
+5 % no se rechaza que las dos versiones conviertan igual, aunque por construcción la B
+convierte `{python} es((p_b - p_a) * 100, 1)` puntos más. El experimento cometió un error tipo II. La
+potencia explica por qué.
+
+::: {#prp-potencia}
+## Potencia de la prueba de Wald
+Si $\hat\delta$ es aproximadamente $N(\delta, \operatorname{ee}^2)$ y el error estándar estimado
+es cercano a $\operatorname{ee}$, la potencia de la prueba de Wald bilateral de nivel $\alpha$ es
+
+$$
+\pi(\delta) \approx \Phi\Big(\frac{\delta}{\operatorname{ee}} - z_{1-\alpha/2}\Big) + \Phi\Big(-\frac{\delta}{\operatorname{ee}} - z_{1-\alpha/2}\Big).
+$$
+:::
+
+::: {.proof}
+Bajo esas aproximaciones, $Z_0 = \hat\delta/\operatorname{ee} \sim N(\delta/\operatorname{ee}, 1)$,
+es decir, $Z_0 = \delta/\operatorname{ee} + W$ con $W \sim N(0, 1)$. Se rechaza si
+$Z_0 > z_{1-\alpha/2}$ o si $Z_0 < -z_{1-\alpha/2}$. La primera ocurre con probabilidad
+$P(W > z_{1-\alpha/2} - \delta/\operatorname{ee}) = \Phi(\delta/\operatorname{ee} - z_{1-\alpha/2})$,
+por la simetría de la normal; la segunda, con probabilidad
+$P(W < -z_{1-\alpha/2} - \delta/\operatorname{ee}) = \Phi(-\delta/\operatorname{ee} - z_{1-\alpha/2})$.
+Los dos eventos son disjuntos y las probabilidades se suman.
+:::
+
+La potencia depende de $\delta/\operatorname{ee}$, la diferencia medida en errores estándar.
+Si $\delta > 0$, el segundo término es despreciable y, para alcanzar una potencia
+$1 - \beta$, hace falta $\delta/\operatorname{ee} = z_{1-\alpha/2} + z_{1-\beta}$. Con $n$
+visitantes por versión, $\operatorname{ee} = \sqrt{[p_A(1-p_A) + p_B(1-p_B)]/n}$, y despejando,
+
+$$
+n = \frac{(z_{1-\alpha/2} + z_{1-\beta})^2\,\big[p_A(1 - p_A) + p_B(1 - p_B)\big]}{\delta^2} .
+$$
+
+```{python}
+# 1) Potencia teórica con 5.000 visitantes por versión.
+z_crit = stats.norm.ppf(0.975)
+ee_verdadero = np.sqrt((p_a * (1 - p_a) + p_b * (1 - p_b)) / n_a)
+delta = p_b - p_a
+potencia = stats.norm.cdf(delta / ee_verdadero - z_crit) + stats.norm.cdf(-delta / ee_verdadero - z_crit)
+
+# 2) La misma potencia, medida repitiendo el experimento 10.000 veces.
+rng = np.random.default_rng(31)
+pa_sim = rng.binomial(n_a, p_a, size=10_000) / n_a
+pb_sim = rng.binomial(n_b, p_b, size=10_000) / n_b
+ee_sim = np.sqrt(pa_sim * (1 - pa_sim) / n_a + pb_sim * (1 - pb_sim) / n_b)
+potencia_sim = np.mean(np.abs((pb_sim - pa_sim) / ee_sim) > z_crit)
+
+# 3) Visitantes por versión para una potencia del 80 %.
+n_80 = (z_crit + stats.norm.ppf(0.80)) ** 2 * (p_a * (1 - p_a) + p_b * (1 - p_b)) / delta ** 2
+print(f"Potencia teórica: {potencia:.3f}   simulada: {potencia_sim:.3f}")
+print(f"Visitantes por versión para potencia de 0,80: {np.ceil(n_80):.0f}")
+```
+
+**Lectura.** Con 5.000 visitantes por versión, la prueba detecta una mejora de
+`{python} es(delta * 100, 1)` puntos solo en `{python} es(potencia, 0, pct=True)` de los
+experimentos, y en el `{python} es(1 - potencia, 0, pct=True)` restante comete el mismo error tipo II
+del ejemplo anterior. Para detectarla en el
+80 % de los casos hacen falta `{python} f"{int(np.ceil(n_80)):,}".replace(",", ".")` visitantes por versión. El tamaño de
+un experimento A/B se calcula antes de lanzarlo, con la mejora mínima que le interesa al
+negocio.
+
+### El valor $p$
+
+::: {#def-valor-p}
+## Valor $p$
+Sea una familia de pruebas que rechazan $H_0$ cuando $T \ge c_\alpha$, con $c_\alpha$
+escogido para que el nivel sea $\alpha$. El **valor $p$** de los datos observados es el menor
+nivel $\alpha$ al que la prueba rechaza con esos datos. Si $H_0$ fija la distribución de $T$ y
+$t_{\text{obs}}$ es el valor observado, el valor $p$ es
+
+$$
+p = P_{H_0}(T \ge t_{\text{obs}}),
+$$
+
+la probabilidad, calculada suponiendo que $H_0$ es verdadera, de obtener un estadístico al
+menos tan extremo como el observado. En la prueba bilateral de Wald, $T = |Z_0|$ y
+$p = 2\,[1 - \Phi(|z_{\text{obs}}|)]$.
+:::
+
+::: {#prp-valor-p-uniforme}
+## Bajo la hipótesis nula, el valor $p$ es uniforme
+Si $H_0$ es verdadera y $T$ tiene función de distribución $F$ continua y estrictamente
+creciente, entonces $p = 1 - F(T)$ tiene distribución uniforme en $(0, 1)$ y
+$P_{H_0}(p \le \alpha) = \alpha$.
+:::
+
+::: {.proof}
+Para $u \in (0, 1)$, $P(p \le u) = P(F(T) \ge 1 - u) = P\big(T \ge F^{-1}(1 - u)\big)
+= 1 - F\big(F^{-1}(1 - u)\big) = u$, donde la segunda igualdad usa que $F$ es estrictamente
+creciente y la tercera que es continua.
+:::
+
+Rechazar cuando $p \le \alpha$ es, por lo tanto, una prueba de nivel $\alpha$. La definición
+también dice lo que el valor $p$ **no** es.
+
+1. No es la probabilidad de que $H_0$ sea verdadera. Se calcula suponiendo que $H_0$ es
+   verdadera, y una probabilidad sobre la hipótesis pediría una distribución previa sobre
+   $\theta$, que este marco no tiene.
+2. No es la probabilidad de que el resultado se deba al azar, que es otra manera de decir lo
+   mismo.
+3. No mide el tamaño del efecto. Con una muestra enorme, una diferencia sin importancia
+   práctica produce un valor $p$ diminuto.
+4. Un valor $p$ grande no prueba $H_0$. Puede venir de una prueba con poca potencia, como en
+   el ejemplo de la página de pago.
+
+Los puntos 3 y la @prp-valor-p-uniforme se ven en dos simulaciones. La primera repite 10.000
+pruebas A/A, en las que las dos versiones son idénticas; la segunda corre un experimento con
+diez millones de visitantes por versión y una mejora de 4,00 % a 4,04 %.
+
+```{python}
+#| fig-cap: "Valores p de 10.000 pruebas A/A con 5.000 visitantes por versión y la misma tasa de conversión, 4 %. La densidad es plana: bajo la hipótesis nula, todo valor p es igual de probable."
+rng = np.random.default_rng(32)
+# 1) Pruebas A/A: H0 es verdadera por construcción.
+pa0 = rng.binomial(n_a, p_a, size=10_000) / n_a
+pb0 = rng.binomial(n_b, p_a, size=10_000) / n_b
+z_aa = (pb0 - pa0) / np.sqrt(pa0 * (1 - pa0) / n_a + pb0 * (1 - pb0) / n_b)
+p_aa = 2 * stats.norm.sf(np.abs(z_aa))
+
+fig, ax = plt.subplots(figsize=(6.5, 3.0))
+ax.hist(p_aa, bins=20, range=(0, 1), density=True, color="0.8", edgecolor="white")
+ax.set_xlabel("valor p")
+ax.set_ylabel("densidad")
+plt.show()
+
+# 2) Un experimento enorme con una mejora pequeña.
+n_grande = 10_000_000
+pa_g = rng.binomial(n_grande, 0.0400) / n_grande
+pb_g = rng.binomial(n_grande, 0.0404) / n_grande
+ee_g = np.sqrt(pa_g * (1 - pa_g) / n_grande + pb_g * (1 - pb_g) / n_grande)
+p_grande = 2 * stats.norm.sf(abs((pb_g - pa_g) / ee_g))
+print(f"Pruebas A/A con p ≤ 0,05: {np.mean(p_aa <= 0.05):.4f}")
+print(f"Experimento grande: diferencia {pb_g - pa_g:.5f}, valor p = {p_grande:.2e}")
+```
+
+```{python}
+#| echo: false
+assert abs(np.mean(p_aa <= 0.05) - 0.05) < 0.007
+assert p_grande < 0.001
+```
+
+**Lectura.** En `{python} es(np.mean(p_aa <= 0.05), 1, pct=True)` de las pruebas A/A el valor
+$p$ quedó por debajo de 0,05: una de cada veinte pruebas sin ninguna diferencia real declara
+una diferencia significativa. En el experimento grande, la mejora estimada es de
+`{python} es((pb_g - pa_g) * 100, 3)` puntos porcentuales y el valor $p$ es menor que 0,001. La
+mejora es real y diminuta: si el negocio solo cambia la página por mejoras de al menos medio
+punto, este resultado no justifica el cambio. La decisión se toma con el intervalo de la
+diferencia, leído en unidades del negocio, y no con el valor $p$.
+
+### Pruebas e intervalos
+
+::: {#prp-dualidad}
+## Una prueba se lee en el intervalo
+La prueba $t$ bilateral de nivel $\alpha$ rechaza $H_0: \mu = \mu_0$ si y solo si $\mu_0$ queda
+fuera del intervalo $t$ de nivel $1 - \alpha$ del @thm-ic-t.
+:::
+
+::: {.proof}
+La prueba rechaza si $|\bar X - \mu_0|/(S/\sqrt{n}) > t_{n-1,\,1-\alpha/2}$, es decir, si
+$|\bar X - \mu_0| > t_{n-1,\,1-\alpha/2}\,S/\sqrt{n}$, que es la condición para que $\mu_0$
+esté a más de un radio del centro del intervalo.
+:::
+
+El intervalo contiene más información que la prueba: dice cuáles valores del parámetro son
+compatibles con los datos, y no solo si uno de ellos lo es. Por eso el curso reporta
+intervalos siempre que puede.
+
+## Máxima verosimilitud
+
+Los estimadores de las secciones anteriores se propusieron a ojo. La máxima verosimilitud es
+un método general para construirlos, y es el que usan la regresión logística y la de Poisson
+de las semanas 10 a 12.
+
+::: {#def-emv}
+## Verosimilitud y estimador de máxima verosimilitud
+Sea $X_1, \dots, X_n$ una muestra aleatoria con masa o densidad $f(x; \theta)$. La
+**verosimilitud** es la función del parámetro
+
+$$
+L(\theta) = \prod_{i=1}^n f(x_i; \theta),
+$$
+
+con los datos fijos, y la **log-verosimilitud** es $\ell(\theta) = \log L(\theta)$. El
+**estimador de máxima verosimilitud** (EMV), $\hat\theta$, es el valor que maximiza $L$, o lo
+que es lo mismo, $\ell$.
+:::
+
+La verosimilitud responde con qué valor del parámetro los datos observados habrían sido más
+probables. Se maximiza el logaritmo porque convierte el producto en una suma y no cambia el
+punto del máximo, ya que el logaritmo es creciente.
+
+::: {#prp-emv-bernoulli}
+## EMV de una proporción
+Si $X_1, \dots, X_n$ es una muestra de Bernoulli$(p)$ con $s = \sum_i x_i$ éxitos y
+$0 < s < n$, el EMV es $\hat p = s/n = \bar x$.
+:::
+
+::: {.proof}
+La log-verosimilitud es
+
+$$
+\ell(p) = \sum_{i=1}^n \big[x_i \log p + (1 - x_i)\log(1 - p)\big] = s\log p + (n - s)\log(1 - p).
+$$
+
+Su derivada es $\ell'(p) = s/p - (n - s)/(1 - p)$, que se anula en $s(1 - p) = (n - s)p$, es
+decir, en $p = s/n$. La segunda derivada, $\ell''(p) = -s/p^2 - (n - s)/(1 - p)^2$, es negativa
+en todo $(0, 1)$, así que $\ell$ es cóncava y el punto crítico es el máximo. Si $s = 0$ o
+$s = n$, $\ell$ es monótona y el máximo está en el borde, $\hat p = 0$ o $\hat p = 1$, que
+también es $s/n$.
+:::
+
+::: {#prp-emv-normal}
+## EMV de la normal
+Si $X_1, \dots, X_n$ es una muestra de $N(\mu, \sigma^2)$ con $n \ge 2$ y no todos los datos
+iguales, los EMV son
+
+$$
+\hat\mu = \bar x, \qquad \hat\sigma^2 = \frac{1}{n}\sum_{i=1}^n (x_i - \bar x)^2 .
+$$
+:::
+
+::: {.proof}
+La log-verosimilitud es
+
+$$
+\ell(\mu, \sigma^2) = -\frac{n}{2}\log(2\pi) - \frac{n}{2}\log\sigma^2 - \frac{1}{2\sigma^2}\sum_{i=1}^n (x_i - \mu)^2 .
+$$
+
+Para cualquier $\sigma^2$ fijo, $\mu$ aparece solo en la suma de cuadrados, que se minimiza en
+$\mu = \bar x$: por la identidad de la demostración del @thm-s2-insesgada con $\bar x$ en lugar
+de $\bar X$, $\sum_i (x_i - \mu)^2 = \sum_i (x_i - \bar x)^2 + n(\bar x - \mu)^2$. Con
+$\mu = \bar x$ y $Q = \sum_i (x_i - \bar x)^2 > 0$, queda la función de $v = \sigma^2$
+
+$$
+g(v) = -\frac{n}{2}\log v - \frac{Q}{2v}, \qquad g'(v) = -\frac{n}{2v} + \frac{Q}{2v^2},
+$$
+
+que se anula en $v = Q/n$, es positiva antes y negativa después. El máximo está en
+$\hat\sigma^2 = Q/n$.
+:::
+
+El EMV de $\sigma^2$ divide entre $n$ y es el estimador sesgado $S_n^2$ de la sección de la
+varianza muestral: la máxima verosimilitud no garantiza insesgamiento. En la semana 2 la
+misma cuenta, con $\mathbf{X}\boldsymbol\beta$ en lugar de $\mu$, muestra que con errores
+normales el EMV de $\boldsymbol\beta$ es el de mínimos cuadrados.
+
+Dos propiedades se usan en las semanas 10 a 12 y se enuncian sin demostración; no se evalúan
+en este módulo.
+
+::: {#thm-invarianza}
+## Invarianza del EMV
+Si $\hat\theta$ es el EMV de $\theta$, para cualquier función $g$ el EMV de $g(\theta)$ es
+$g(\hat\theta)$.
+:::
+
+La demostración está en @casella2002, teorema 7.2.10. La segunda propiedad es asintótica:
+bajo condiciones de regularidad que cumplen los modelos del curso, el EMV es consistente y
+aproximadamente normal en muestras grandes, con un error estándar que se calcula con la
+curvatura de $\ell$ en el máximo; la demostración está en @wasserman2004, capítulo 9. Es la
+razón por la cual las salidas de la regresión logística reportan estadísticos $z$ en lugar de
+$t$.
+
+**Ejemplo.** Con los datos de la versión B de la página de pago se maximiza numéricamente la
+log-verosimilitud de la Bernoulli y se compara con la fórmula cerrada. Por invarianza, el EMV
+de los **momios** $p/(1 - p)$, el cociente entre la probabilidad de comprar y la de no comprar,
+es $\hat p/(1 - \hat p)$. Los momios son el objeto que estima la regresión logística.
+
+```{python}
+#| fig-cap: "Log-verosimilitud de la tasa de conversión de la versión B. El máximo está en la proporción muestral."
+from scipy import optimize
+
+s_b = compras_b
+malla_p = np.linspace(0.03, 0.065, 400)
+log_ver = s_b * np.log(malla_p) + (n_b - s_b) * np.log(1 - malla_p)
+
+# 1) Máximo numérico: se minimiza el negativo de la log-verosimilitud.
+resultado = optimize.minimize_scalar(
+    lambda p: -(s_b * np.log(p) + (n_b - s_b) * np.log(1 - p)),
+    bounds=(1e-6, 1 - 1e-6), method="bounded")
+p_emv = resultado.x
+
+fig, ax = plt.subplots(figsize=(6.5, 3.0))
+ax.plot(malla_p, log_ver, color="#1f4e79")
+ax.axvline(p_emv, color="0.5", ls=":")
+ax.set_xlabel("tasa de conversión p")
+ax.set_ylabel("log-verosimilitud ℓ(p)")
+plt.show()
+
+# 2) Comparación con la fórmula cerrada y momios por invarianza.
+print(f"EMV numérico {p_emv:.6f}   fórmula s/n {s_b / n_b:.6f}")
+print(f"EMV de los momios: {p_emv / (1 - p_emv):.5f}")
+```
+
+**Lectura.** El máximo numérico coincide con la proporción muestral,
+`{python} es(s_b / n_b, 4)`. Los momios estimados son `{python} es(p_emv / (1 - p_emv), 4)`: por
+cada visitante que compra, unos `{python} es((1 - p_emv) / p_emv, 0)` no compran.
+
+## Dónde se usa en el curso
+
+| Herramienta | Dónde reaparece |
+|---|---|
+| Sesgo, varianza y error cuadrático medio | Intercambio entre sesgo y varianza en la predicción (S07); ridge y LASSO (S09) |
+| $S^2$ insesgada y grados de libertad | Estimación de $\sigma^2$ con $n - p$ grados de libertad (S02, S03) |
+| Consistencia | Sesgo por variable omitida, que no desaparece con más datos (S06) |
+| Intervalos $t$ y pivotes | Intervalos de los coeficientes y de predicción (S03) |
+| Pruebas, potencia y valor $p$ | Pruebas $t$ y $F$ (S03); comparaciones múltiples (S07) |
+| Máxima verosimilitud | Regresión logística (S10), Poisson y binomial negativa (S11), devianza (S12) |
+
+## Ejercicios
+
+**1.** La resistencia media de los lotes de concreto de un proveedor es $\mu$, y la
+especificación del proveedor dice 28 MPa. Con cinco probetas por lote y $\sigma = 4$ MPa, un
+ingeniero propone estimar $\mu$ con $\tilde\mu = \tfrac{1}{2}\bar X + \tfrac{1}{2}\cdot 28$ en lugar
+de $\bar X$. Calcule el sesgo, la varianza y el error cuadrático medio de $\tilde\mu$ si
+$\mu = 30$ MPa, y compárelo con el de $\bar X$. ¿Para qué valores de $\mu$ es mejor $\tilde\mu$?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+s_e1, n_e1, m0, w_e1, mu_e1 = 4.0, 5, 28.0, 0.5, 30.0
+var_xbar = s_e1 ** 2 / n_e1
+sesgo_e1 = (1 - w_e1) * (mu_e1 - m0)
+var_e1 = w_e1 ** 2 * var_xbar
+ecm_e1 = var_e1 + sesgo_e1 ** 2
+umbral_e1 = np.sqrt((1 + w_e1) / (1 - w_e1) * var_xbar)
+```
+$\operatorname{E}[\tilde\mu] = \tfrac{1}{2}\mu + 14$, así que el sesgo es
+$\tfrac{1}{2}(\mu - 28) =$ `{python} es(sesgo_e1, 0)` MPa. La varianza es
+$\tfrac{1}{4}\sigma^2/n =$ `{python} es(var_e1, 2)` MPa², y por el @thm-ecm el error cuadrático medio
+es `{python} es(var_e1, 2)` + `{python} es(sesgo_e1 ** 2, 0)` = `{python} es(ecm_e1, 2)` MPa². El de
+$\bar X$ es su varianza, $\sigma^2/n =$ `{python} es(var_xbar, 1)` MPa². El estimador sesgado gana
+porque reduce la varianza a la cuarta parte a cambio de un sesgo pequeño. En general,
+$\tilde\mu$ es mejor si $\tfrac{1}{4}(\mu - 28)^2 < \tfrac{3}{4}\sigma^2/n$, es decir, si
+$|\mu - 28| <$ `{python} es(umbral_e1, 2)` MPa. Si la especificación del proveedor está lejos de la
+verdad, el sesgo domina y $\bar X$ es mejor. Es la idea de la regresión ridge de la semana 9.
+:::
+
+**2.** Con datos normales, $\operatorname{Var}(S^2) = 2\sigma^4/(n-1)$, porque
+$(n-1)S^2/\sigma^2 \sim \chi^2_{n-1}$ y la varianza de una $\chi^2_k$ es $2k$. Calcule el error
+cuadrático medio de $S^2$ y el de $S_n^2 = \frac{n-1}{n}S^2$ en función de $\sigma^4$ y $n$.
+¿Cuál es menor con $n = 5$?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+n_e2 = 5
+ecm_s2 = 2 / (n_e2 - 1)
+ecm_s2n = (2 * n_e2 - 1) / n_e2 ** 2
+```
+$S^2$ es insesgado, así que $\operatorname{ECM}(S^2) = 2\sigma^4/(n-1)$. Para $S_n^2$, la varianza
+es $\big(\tfrac{n-1}{n}\big)^2 \tfrac{2\sigma^4}{n-1} = \tfrac{2(n-1)\sigma^4}{n^2}$ y el sesgo
+es $-\sigma^2/n$; por el @thm-ecm, $\operatorname{ECM}(S_n^2) = \tfrac{(2n-1)\sigma^4}{n^2}$.
+Con $n = 5$ los dos valen `{python} es(ecm_s2, 2)`$\,\sigma^4$ y `{python} es(ecm_s2n, 2)`$\,\sigma^4$:
+el estimador sesgado tiene menor error cuadrático medio. Como
+$(2n-1)/n^2 < 2/(n-1)$ para todo $n \ge 2$, pasa con cualquier tamaño de muestra. Se usa $S^2$
+porque su insesgamiento es el que hace exacta la distribución $t$ del pivote, no porque tenga
+menor error.
+:::
+
+**3.** Ocho mediciones del tiempo de reparación de una bomba centrífuga, en horas, son
+3,1; 4,6; 2,8; 5,2; 3,9; 4,1; 6,0 y 3,5. Suponga que los tiempos son normales. Construya el
+intervalo del 95 % para el tiempo medio de reparación. El contrato de mantenimiento supone un
+tiempo medio de 3,5 horas; ¿lo contradicen los datos al 5 %?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+t_e3 = np.array([3.1, 4.6, 2.8, 5.2, 3.9, 4.1, 6.0, 3.5])
+n_e3 = len(t_e3)
+m_e3, s_e3 = t_e3.mean(), t_e3.std(ddof=1)
+q_e3 = stats.t.ppf(0.975, n_e3 - 1)
+ic_e3 = (m_e3 - q_e3 * s_e3 / np.sqrt(n_e3), m_e3 + q_e3 * s_e3 / np.sqrt(n_e3))
+t0_e3 = (m_e3 - 3.5) / (s_e3 / np.sqrt(n_e3))
+p_e3 = 2 * stats.t.sf(abs(t0_e3), n_e3 - 1)
+assert ic_e3[0] < 3.5 < ic_e3[1]
+```
+La media es `{python} es(m_e3, 3)` horas y la desviación muestral `{python} es(s_e3, 3)` horas. Con
+`{python} es(n_e3 - 1, 0)` grados de libertad el cuantil es `{python} es(q_e3, 3)`, y el intervalo es
+`{python} es(m_e3, 3)` ± `{python} es(q_e3, 3)` × `{python} es(s_e3, 3)`/√8, es decir,
+[`{python} es(ic_e3[0], 2)`; `{python} es(ic_e3[1], 2)`] horas. El valor 3,5 está dentro del intervalo,
+así que por la @prp-dualidad la prueba $t$ no rechaza al 5 % ($t =$ `{python} es(t0_e3, 2)`, valor
+$p =$ `{python} es(p_e3, 3)`). Los datos no contradicen el contrato, pero el intervalo es ancho:
+también son compatibles con un tiempo medio de hasta `{python} es(ic_e3[1], 2)` horas, y con ocho reparaciones no se
+puede afirmar que el supuesto del contrato sea correcto.
+:::
+
+**4.** En una prueba A/B de una aplicación de música, 480 de 12.000 usuarios con la portada
+actual (A) se suscribieron al plan pagado, contra 552 de 12.000 con la portada nueva (B).
+Haga la prueba de Wald de $H_0: p_A = p_B$ al 5 % y construya el intervalo del 95 % para la
+diferencia. El gerente de producto lee el valor $p$ y dice «hay una probabilidad de 1 − p de
+que B sea mejor». Corrija la frase.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+xa4, xb4, n4 = 480, 552, 12_000
+pa4, pb4 = xa4 / n4, xb4 / n4
+d4 = pb4 - pa4
+ee4 = np.sqrt(pa4 * (1 - pa4) / n4 + pb4 * (1 - pb4) / n4)
+z4 = d4 / ee4
+p4 = 2 * stats.norm.sf(abs(z4))
+ic4 = (d4 - stats.norm.ppf(0.975) * ee4, d4 + stats.norm.ppf(0.975) * ee4)
+assert p4 < 0.05 and ic4[0] > 0
+```
+Las tasas son $\hat p_A =$ `{python} es(pa4, 3)` y $\hat p_B =$ `{python} es(pb4, 3)`; la diferencia es
+`{python} es(d4 * 100, 2)` puntos porcentuales, con error estándar `{python} es(ee4 * 100, 3)` puntos. El
+estadístico es $Z =$ `{python} es(z4, 2)` y el valor $p$, `{python} es(p4, 3)`: se rechaza que las dos
+portadas conviertan igual. El intervalo del 95 % para la diferencia va de
+`{python} es(ic4[0] * 100, 2)` a `{python} es(ic4[1] * 100, 2)` puntos. La frase del gerente es
+incorrecta: el valor $p$ es la probabilidad de observar una diferencia al menos tan grande si
+las dos portadas fueran iguales, y no dice nada sobre la probabilidad de que B sea mejor. Una
+frase correcta es «si las portadas convirtieran igual, una diferencia como esta aparecería en
+el `{python} es(p4, 1, pct=True)` de los experimentos; la mejora está entre
+`{python} es(ic4[0] * 100, 2)` y `{python} es(ic4[1] * 100, 2)` puntos con 95 % de confianza».
+:::
+
+**5.** La tasa de conversión actual de un formulario de registro es 3 %. ¿Cuántos usuarios por
+versión necesita un experimento para detectar una subida a 3,6 % con potencia de 80 % al 5 %?
+¿Qué potencia tiene el experimento si solo puede correr con 5.000 usuarios por versión?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+pa5, pb5 = 0.030, 0.036
+v5 = pa5 * (1 - pa5) + pb5 * (1 - pb5)
+d5 = pb5 - pa5
+n5 = (stats.norm.ppf(0.975) + stats.norm.ppf(0.80)) ** 2 * v5 / d5 ** 2
+ee5 = np.sqrt(v5 / 5000)
+pot5 = stats.norm.cdf(d5 / ee5 - stats.norm.ppf(0.975)) + stats.norm.cdf(-d5 / ee5 - stats.norm.ppf(0.975))
+```
+Con la fórmula que sigue a la @prp-potencia, $z_{0,975} + z_{0,80} =$
+`{python} es(stats.norm.ppf(0.975) + stats.norm.ppf(0.80), 3)`, la suma de las varianzas de Bernoulli es
+`{python} es(v5, 5)` y $\delta = 0{,}006$. El resultado es $n \approx$ `{python} f"{int(np.ceil(n5)):,}".replace(",", ".")`
+usuarios por versión. Con 5.000 por versión, el error estándar es `{python} es(ee5 * 100, 3)` puntos,
+$\delta/\operatorname{ee} =$ `{python} es(d5 / ee5, 2)` y la potencia es
+`{python} es(pot5, 0, pct=True)`: el experimento no detectaría la mejora en la mayoría de los casos, y
+un resultado no significativo no permitiría concluir que la versión nueva no sirve.
+:::
+
+**6.** Diga si cada afirmación es verdadera o falsa y justifique en una frase.
+**(a)** Si el valor $p$ es 0,03, la probabilidad de que $H_0$ sea verdadera es 3 %.
+**(b)** Si $H_0$ es verdadera, una prueba al 5 % la rechaza en el 5 % de las muestras.
+**(c)** Un valor $p$ de 0,40 demuestra que el tratamiento no tiene efecto.
+**(d)** Con el mismo efecto verdadero, una muestra más grande tiende a dar valores $p$ más pequeños.
+**(e)** Un intervalo del 95 % que contiene el cero equivale a no rechazar $H_0: \theta = 0$ al 5 %.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+**(a)** Falsa: el valor $p$ se calcula suponiendo que $H_0$ es verdadera y no es una probabilidad
+sobre $H_0$. **(b)** Verdadera para un estadístico continuo, por la @prp-valor-p-uniforme; es la
+definición del nivel. **(c)** Falsa: un valor $p$ grande es compatible con un efecto real que la
+prueba no tuvo potencia para detectar; hay que mirar el intervalo. **(d)** Verdadera: el error
+estándar decrece con $\sqrt{n}$, el estadístico crece y el valor $p$ baja; por eso el valor $p$
+no mide el tamaño del efecto. **(e)** Verdadera para la prueba $t$ y el intervalo $t$, por la
+@prp-dualidad, y para la prueba de Wald con su intervalo, con el mismo argumento.
+:::
+
+**7.** Una API recibe en diez segundos consecutivos 3, 0, 2, 4, 1, 2, 0, 3, 2 y 1
+solicitudes. Suponga que los conteos son Poisson$(\lambda)$ independientes. Deduzca el EMV de
+$\lambda$ y calcúlelo. Con la invarianza, estime la probabilidad de que en un segundo no llegue
+ninguna solicitud y compárela con la fracción observada de segundos vacíos.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+x7 = np.array([3, 0, 2, 4, 1, 2, 0, 3, 2, 1])
+lam7 = x7.mean()
+p0_7 = np.exp(-lam7)
+f0_7 = np.mean(x7 == 0)
+```
+La log-verosimilitud es
+$\ell(\lambda) = \sum_i [x_i\log\lambda - \lambda - \log x_i!] = s\log\lambda - n\lambda - \sum_i \log x_i!$,
+con $s = \sum_i x_i$. Su derivada, $s/\lambda - n$, se anula en $\lambda = s/n$, y la segunda
+derivada, $-s/\lambda^2$, es negativa; el EMV es $\hat\lambda = \bar x =$ `{python} es(lam7, 1)`
+solicitudes por segundo. La probabilidad de un segundo vacío es $g(\lambda) = e^{-\lambda}$, y por
+el @thm-invarianza su EMV es $e^{-\hat\lambda} =$ `{python} es(p0_7, 3)`. La fracción observada es
+`{python} es(f0_7, 2)`. Las dos estimaciones son razonables; la del modelo usa los diez conteos y
+no solo los ceros, y es mejor si el modelo de Poisson es correcto. La semana 11 trata qué hacer
+cuando no lo es.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

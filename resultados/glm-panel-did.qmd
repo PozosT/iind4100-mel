@@ -1,0 +1,908 @@
+---
+title: "Leer resultados · Modelos lineales generalizados, panel y diferencias en diferencias"
+subtitle: "Semanas 10 a 14: logística, Poisson, devianza, efectos fijos, errores agrupados, DiD y variables instrumentales"
+jupyter: python3
+---
+
+Diez ejercicios sobre salidas de modelos para desenlaces binarios y de conteo, y de diseños
+para decidir con datos que siguen a las mismas unidades en el tiempo. Los datos se simulan
+con semilla fija en el bloque plegado de cada ejercicio; el mecanismo está a la vista y
+permite comparar la estimación con el valor verdadero. Lea la salida, escriba la respuesta
+en las unidades del problema y solo después abra el recuadro. Los ejercicios 1, 2, 3, 5, 7,
+8 y 9 incluyen una conclusión equivocada escrita por un analista o un gerente. Las
+referencias para repasar son @faraway2016 para los modelos lineales generalizados,
+@wooldridge2019, capítulos 13 a 15, y @angrist2015 para efectos fijos, diferencias en
+diferencias y variables instrumentales.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from statsmodels.sandbox.regression.gmm import IV2SLS
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+pd.set_option("display.width", 110)
+mil = lambda x: f"{x:,.0f}".replace(",", ".")   # enteros con punto de miles
+```
+
+## Ejercicio 1. Retrasos en las salidas de una aerolínea
+
+Una aerolínea modela si un vuelo sale con más de 15 minutos de retraso (`retraso` = 1) en
+3.000 vuelos, con la ocupación (%), la lluvia en el aeropuerto de salida (`lluvia` = 1) y si
+el vuelo sale del aeropuerto principal (`hub` = 1). La primera salida es la regresión
+logística; la segunda, las razones de momios con su intervalo; la tercera, los efectos
+marginales promedio.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4301)
+n = 3000
+
+# 1) Características del vuelo.
+ocupacion = rng.uniform(50, 100, n)
+lluvia = rng.binomial(1, 0.25, n)
+hub = rng.binomial(1, 0.4, n)
+
+# 2) Probabilidad de retraso: modelo logístico con los coeficientes verdaderos.
+eta = -4 + 0.03 * ocupacion + 0.9 * lluvia + 0.5 * hub
+retraso = rng.binomial(1, 1 / (1 + np.exp(-eta)))
+
+vuelos = pd.DataFrame({"retraso": retraso, "ocupacion": ocupacion, "lluvia": lluvia, "hub": hub})
+```
+
+```{python}
+#| echo: false
+m1 = smf.logit("retraso ~ ocupacion + lluvia + hub", data=vuelos).fit(disp=0)
+print(m1.summary().tables[1])
+rm1 = pd.DataFrame({"razon_momios": np.exp(m1.params),
+                    "inf_95": np.exp(m1.conf_int()[0]), "sup_95": np.exp(m1.conf_int()[1])})
+print()
+print(rm1.round(3))
+print()
+print(m1.get_margeff(at="overall", dummy=True).summary().tables[1])
+```
+
+Un analista escribió:
+
+> «La razón de momios de la lluvia es `{python} es(rm1.loc['lluvia', 'razon_momios'], 2)`: cuando
+> llueve, la probabilidad de que un vuelo salga retrasado se multiplica por
+> `{python} es(rm1.loc['lluvia', 'razon_momios'], 1)`.»
+
+a. Lea correctamente la razón de momios de la lluvia.
+b. ¿Qué está mal en la frase del analista? Calcule la probabilidad promedio de retraso con y
+   sin lluvia para los vuelos de la muestra y su cociente.
+c. Lea el efecto marginal promedio de la ocupación en puntos porcentuales por cada 10 puntos
+   de ocupación.
+d. La aerolínea programa una tripulación de reserva los días de lluvia si la lluvia sube la
+   probabilidad de retraso en al menos 10 puntos porcentuales. Con el intervalo del 95 %, ¿la
+   programa?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+rm_ll = rm1.loc["lluvia", "razon_momios"]
+con = vuelos.assign(lluvia=1); sin = vuelos.assign(lluvia=0)
+p_con, p_sin = m1.predict(con).mean(), m1.predict(sin).mean()
+mfx1 = m1.get_margeff(at="overall", dummy=True)
+mf1 = pd.DataFrame({"efecto": mfx1.margeff, "inf": mfx1.conf_int()[:, 0],
+                    "sup": mfx1.conf_int()[:, 1]}, index=["ocupacion", "lluvia", "hub"])
+assert p_con / p_sin < rm_ll - 0.3 and mf1.loc["lluvia", "inf"] > 0.10
+```
+
+a. Con la ocupación y el aeropuerto fijos, la lluvia multiplica los **momios** de retraso,
+   $p/(1 - p)$, por `{python} es(rm_ll, 2)`, con intervalo de
+   `{python} es(rm1.loc['lluvia', 'inf_95'], 2)` a `{python} es(rm1.loc['lluvia', 'sup_95'], 2)`.
+
+b. La razón de momios no es una razón de probabilidades. En la muestra, la probabilidad
+   promedio de retraso es `{python} es(p_sin, 3)` sin lluvia y `{python} es(p_con, 3)` con
+   lluvia: el cociente es `{python} es(p_con / p_sin, 2)`, no `{python} es(rm_ll, 2)`. Las dos
+   cifras se parecen solo cuando la probabilidad es pequeña, y aquí no lo es.
+
+c. El efecto marginal promedio de la ocupación es `{python} es(mf1.loc['ocupacion', 'efecto'], 4)`
+   por punto de ocupación: 10 puntos más de ocupación suben la probabilidad de retraso en
+   `{python} es(1000 * mf1.loc['ocupacion', 'efecto'], 1)` puntos porcentuales, en promedio sobre
+   los vuelos de la muestra.
+
+d. El efecto promedio de la lluvia es de `{python} es(100 * mf1.loc['lluvia', 'efecto'], 1)` puntos
+   porcentuales, con intervalo de `{python} es(100 * mf1.loc['lluvia', 'inf'], 1)` a
+   `{python} es(100 * mf1.loc['lluvia', 'sup'], 1)` puntos. Aun el extremo inferior supera los 10
+   puntos: la aerolínea programa la reserva.
+:::
+
+## Ejercicio 2. Detección de fraude en una plataforma de pagos
+
+Una plataforma de pagos ajusta una regresión logística para marcar pagos fraudulentos con
+14.000 pagos y la evalúa en 6.000 pagos que no usó para estimar. Revisar un pago marcado
+cuesta 2 dólares; dejar pasar un fraude cuesta 80. La salida muestra la tasa de fraude, la
+matriz de confusión con el corte 0,5 y con el corte por costos, y el costo total de cada
+regla en los 6.000 pagos de prueba.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4302)
+n = 20_000
+
+# 1) Rasgos del pago: monto estandarizado, si es de noche, si el país de la tarjeta
+#    difiere del de la conexión, e intentos fallidos previos.
+monto_z = rng.normal(0, 1, n)
+noche = rng.binomial(1, 0.3, n)
+pais_distinto = rng.binomial(1, 0.1, n)
+intentos = rng.poisson(0.5, n)
+
+# 2) Probabilidad de fraude: logística, con una tasa base cercana al 3 %.
+eta = -4.6 + 0.8 * monto_z + 1.2 * noche + 1.5 * pais_distinto + 0.4 * intentos
+fraude = rng.binomial(1, 1 / (1 + np.exp(-eta)))
+
+pagos = pd.DataFrame({"fraude": fraude, "monto_z": monto_z, "noche": noche,
+                      "pais_distinto": pais_distinto, "intentos": intentos})
+entrena, prueba = pagos.iloc[:14_000], pagos.iloc[14_000:].copy()
+```
+
+```{python}
+#| echo: false
+m2 = smf.logit("fraude ~ monto_z + noche + pais_distinto + intentos", data=entrena).fit(disp=0)
+prueba["p_hat"] = m2.predict(prueba)
+corte_costos = 2 / 80
+print(f"Tasa de fraude en prueba: {prueba['fraude'].mean():.4f}")
+filas2 = []
+for nombre, corte in [("corte 0,5", 0.5), ("corte por costos", corte_costos)]:
+    marcado = (prueba["p_hat"] > corte).astype(int)
+    print(f"\nMatriz de confusión, {nombre} ({corte:.4f})")
+    print(pd.crosstab(prueba["fraude"], marcado, rownames=["fraude real"], colnames=["marcado"]))
+    vp = ((marcado == 1) & (prueba["fraude"] == 1)).sum()
+    fn = ((marcado == 0) & (prueba["fraude"] == 1)).sum()
+    filas2.append({"regla": nombre, "exactitud": (marcado == prueba["fraude"]).mean(),
+                   "fraudes_detectados": vp, "fraudes_perdidos": fn,
+                   "costo_usd": 2 * marcado.sum() + 80 * fn})
+filas2.append({"regla": "no revisar nada", "exactitud": 1 - prueba["fraude"].mean(),
+               "fraudes_detectados": 0, "fraudes_perdidos": prueba["fraude"].sum(),
+               "costo_usd": 80 * prueba["fraude"].sum()})
+filas2.append({"regla": "revisar todo", "exactitud": prueba["fraude"].mean(),
+               "fraudes_detectados": prueba["fraude"].sum(), "fraudes_perdidos": 0,
+               "costo_usd": 2 * len(prueba)})
+tabla2 = pd.DataFrame(filas2)
+print()
+print(tabla2.round(4).to_string(index=False))
+```
+
+Un analista escribió: «Con el corte 0,5 el modelo clasifica bien el
+`{python} es(tabla2['exactitud'].iloc[0], 1, pct=True)` de los pagos. Es un modelo excelente y lo
+podemos poner en producción así».
+
+a. ¿Qué está mal en la conclusión? Compare con la regla de no revisar nada.
+b. Lea la matriz de confusión con el corte 0,5: ¿qué fracción de los fraudes detecta?
+c. ¿De dónde sale el corte por costos, `{python} es(corte_costos, 4)`?
+d. ¿Qué regla adopta la plataforma, y cuánto ahorra frente a las demás en los 6.000 pagos?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+t2 = tabla2.set_index("regla")
+sens05 = t2.loc["corte 0,5", "fraudes_detectados"] / prueba["fraude"].sum()
+sensc = t2.loc["corte por costos", "fraudes_detectados"] / prueba["fraude"].sum()
+assert t2["costo_usd"].idxmin() == "corte por costos"
+assert t2.drop("corte por costos")["costo_usd"].idxmin() == "revisar todo"
+assert abs(t2.loc["corte 0,5", "exactitud"] - t2.loc["no revisar nada", "exactitud"]) < 0.01
+assert sens05 < 0.3 and sensc > 0.6 and (prueba['p_hat'] > 0.5).mean() < 0.01
+```
+
+a. La exactitud premia acertar la clase mayoritaria. La regla de no revisar ningún pago acierta
+   el `{python} es(t2.loc['no revisar nada', 'exactitud'], 1, pct=True)` sin ningún modelo, porque
+   solo el `{python} es(prueba['fraude'].mean(), 1, pct=True)` de los pagos es fraude. El modelo
+   con el corte 0,5 casi no se distingue de esa regla, y la exactitud trata igual los dos
+   errores, aunque dejar pasar un fraude cuesta 40 veces más que revisar un pago.
+
+b. De `{python} es(prueba['fraude'].sum(), 0)` fraudes, detecta
+   `{python} es(t2.loc['corte 0,5', 'fraudes_detectados'], 0)`, el
+   `{python} es(sens05, 1, pct=True)` (la sensibilidad). Las probabilidades estimadas de fraude casi
+   nunca pasan de 0,5, así que ese corte deja pasar la mayoría.
+
+c. Marcar un pago cuesta 2 dólares, sea o no fraude, y la revisión detiene el fraude. No
+   marcarlo cuesta en esperanza $80\,p$, donde $p$ es la probabilidad de fraude. Marcar es la
+   opción más barata cuando $80\,p > 2$, es decir, cuando $p > 2/80$. El corte sale de los
+   costos del negocio; el modelo solo aporta la probabilidad $p$ de cada pago.
+
+d. El corte por costos. En los 6.000 pagos de prueba cuesta
+   `{python} mil(t2.loc['corte por costos', 'costo_usd'])` dólares, contra
+   `{python} mil(t2.loc['corte 0,5', 'costo_usd'])` del corte 0,5,
+   `{python} mil(t2.loc['no revisar nada', 'costo_usd'])` de no revisar nada y
+   `{python} mil(t2.loc['revisar todo', 'costo_usd'])` de revisarlo todo: ahorra
+   `{python} mil(t2.loc['revisar todo', 'costo_usd'] - t2.loc['corte por costos', 'costo_usd'])`
+   dólares frente a la mejor de las otras reglas. Detecta el
+   `{python} es(sensc, 1, pct=True)` de los fraudes a cambio de revisar muchos más pagos, y su
+   exactitud es más baja: la exactitud no era el criterio.
+:::
+
+## Ejercicio 3. Incidentes en los servicios de una empresa de software
+
+Una empresa de software cuenta los incidentes de producción de sus 120 servicios durante un
+trimestre, junto con el número de despliegues de cada servicio, si el equipo tiene pruebas
+automatizadas (`pruebas` = 1) y si el servicio es de criticidad alta (`critico` = 1). La
+primera salida da los promedios por grupo; la segunda, una regresión de Poisson con los
+despliegues como exposición.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4303)
+n = 120
+
+# 1) Los equipos con pruebas automatizadas despliegan con mucha más frecuencia.
+pruebas = rng.binomial(1, 0.5, n)
+critico = rng.binomial(1, 0.3, n)
+despliegues = 5 + rng.poisson(np.where(pruebas == 1, 60, 20))
+
+# 2) Incidentes: tasa de 0,08 por despliegue; las pruebas la multiplican por 0,6 y la
+#    criticidad alta por 1,5.
+tasa = 0.08 * 0.6 ** pruebas * 1.5 ** critico
+incidentes = rng.poisson(despliegues * tasa)
+
+servicios = pd.DataFrame({"incidentes": incidentes, "despliegues": despliegues,
+                          "pruebas": pruebas, "critico": critico})
+```
+
+```{python}
+#| echo: false
+print(servicios.groupby("pruebas")[["incidentes", "despliegues"]].mean().round(2))
+m3 = smf.glm("incidentes ~ pruebas + critico", data=servicios,
+             family=sm.families.Poisson(), exposure=servicios["despliegues"]).fit()
+print()
+print(m3.summary().tables[1])
+print(f"\nPearson chi2 / gl = {m3.pearson_chi2 / m3.df_resid:.3f}")
+```
+
+Un gerente escribió: «Los servicios con pruebas automatizadas tienen en promedio más
+incidentes que los demás. Las pruebas no reducen las fallas».
+
+a. ¿Qué está mal en el razonamiento?
+b. Lea el coeficiente de `pruebas` como razón de tasas, con su intervalo del 95 %.
+c. ¿Qué hace la exposición en el modelo, y por qué su coeficiente no aparece en la salida?
+d. ¿Qué dice el cociente de Pearson sobre el supuesto de la Poisson?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+medias3 = servicios.groupby("pruebas")[["incidentes", "despliegues"]].mean()
+rt3 = np.exp(m3.params["pruebas"])
+li3, ls3 = np.exp(m3.conf_int().loc["pruebas"])
+disp3 = m3.pearson_chi2 / m3.df_resid
+assert medias3.loc[1, "incidentes"] > medias3.loc[0, "incidentes"] and ls3 < 1 and 0.7 < disp3 < 1.3
+```
+
+a. Compara conteos de incidentes cuando los servicios con pruebas despliegan mucho más:
+   `{python} es(medias3.loc[1, 'despliegues'], 1)` despliegues por trimestre contra
+   `{python} es(medias3.loc[0, 'despliegues'], 1)`. Más despliegues son más oportunidades de
+   fallar. La comparación justa es entre tasas de incidentes por despliegue.
+
+b. La razón de tasas es $e^{\hat\beta}$ = `{python} es(rt3, 3)`: con la criticidad fija, los
+   servicios con pruebas tienen `{python} es(1 - rt3, 0, pct=True)` menos incidentes por despliegue,
+   con intervalo para la razón de `{python} es(li3, 3)` a `{python} es(ls3, 3)`. El intervalo excluye
+   el uno.
+
+c. La exposición entra como $\log(\text{despliegues})$ con coeficiente fijo en uno (un
+   desplazamiento, *offset*): el modelo describe $\log \operatorname{E}[Y] = \log(\text{despliegues})
+   + \mathbf{x}'\beta$, es decir, la tasa por despliegue. Como el coeficiente no se estima, no
+   aparece en la tabla.
+
+d. El cociente es `{python} es(disp3, 2)`, cercano a uno: la varianza de los conteos es parecida
+   a su media, como supone la Poisson, y los errores estándar de la salida son creíbles.
+:::
+
+## Ejercicio 4. Baches en la red vial de una ciudad
+
+La secretaría de movilidad de una ciudad cuenta los baches que aparecieron en un año en 150
+tramos de vía, con la longitud del tramo (km) como exposición, el tráfico pesado (miles de
+camiones por día), la edad del pavimento (años) y si el tramo tiene drenaje deficiente
+(`drenaje_malo` = 1). La secretaría invertirá en drenaje si el límite inferior del intervalo
+del 95 % de la razón de tasas de `drenaje_malo` supera uno. La primera salida es una
+regresión de Poisson; la segunda, una binomial negativa.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4344)
+n = 150
+
+# 1) Características del tramo.
+km = rng.uniform(0.5, 5, n)
+trafico = rng.uniform(0.5, 6, n)
+edad = rng.uniform(1, 20, n)
+drenaje_malo = rng.binomial(1, 0.3, n)
+
+# 2) Tasa de baches por km. Cada tramo tiene además un factor propio no medido (suelo,
+#    calidad de la obra) con media uno y varianza 0,8: los conteos quedan sobredispersos.
+media = km * np.exp(0.2 + 0.25 * trafico + 0.04 * edad + 0.15 * drenaje_malo)
+factor_tramo = rng.gamma(shape=1 / 0.8, scale=0.8, size=n)
+baches = rng.poisson(media * factor_tramo)
+
+vias = pd.DataFrame({"baches": baches, "km": km, "trafico": trafico, "edad": edad,
+                     "drenaje_malo": drenaje_malo})
+```
+
+```{python}
+#| echo: false
+m4p = smf.glm("baches ~ trafico + edad + drenaje_malo", data=vias,
+              family=sm.families.Poisson(), exposure=vias["km"]).fit()
+print("Poisson")
+print(m4p.summary().tables[1])
+print(f"Pearson chi2 / gl = {m4p.pearson_chi2 / m4p.df_resid:.2f}")
+m4n = smf.negativebinomial("baches ~ trafico + edad + drenaje_malo", data=vias,
+                           exposure=vias["km"]).fit(disp=0)
+print("\nBinomial negativa")
+print(m4n.summary().tables[1])
+```
+
+a. ¿Qué dice el cociente de Pearson? ¿Qué parámetro de la segunda salida lo confirma?
+b. Compare los coeficientes y los errores estándar de `drenaje_malo` en los dos modelos.
+c. ¿Qué decide la secretaría con cada modelo, y cuál reporta?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+disp4 = m4p.pearson_chi2 / m4p.df_resid
+alfa4 = m4n.params["alpha"]
+bp, bn = m4p.params["drenaje_malo"], m4n.params["drenaje_malo"]
+sep, sen = m4p.bse["drenaje_malo"], m4n.bse["drenaje_malo"]
+lip, lsp = np.exp(m4p.conf_int().loc["drenaje_malo"])
+lin, lsn = np.exp(m4n.conf_int().loc["drenaje_malo"])
+assert disp4 > 3 and lip > 1 and lin < 1 and sen > 2 * sep
+```
+
+a. El cociente es `{python} es(disp4, 2)`: la varianza de los conteos es varias veces lo que
+   supone la Poisson para su media. Es sobredispersión (*overdispersion*). La binomial negativa
+   la estima con $\alpha$ = `{python} es(alfa4, 2)`, que en el modelo
+   $\operatorname{Var}(Y) = \mu + \alpha\mu^2$ está lejos de cero (el valor del mecanismo es 0,8).
+
+b. Los coeficientes son `{python} es(bp, 3)` en la Poisson y `{python} es(bn, 3)` en la binomial
+   negativa. Los dos modelos describen la misma media, y la diferencia viene de que ponderan
+   distinto los tramos: la binomial negativa da menos peso relativo a los tramos de conteos
+   altos. La diferencia grande está en los errores estándar:
+   `{python} es(sep, 3)` contra `{python} es(sen, 3)`. La Poisson calcula su error estándar como
+   si la varianza fuera igual a la media y lo subestima en un factor de
+   `{python} es(sen / sep, 1)`.
+
+c. Con la Poisson, la razón de tasas tiene intervalo de `{python} es(lip, 3)` a
+   `{python} es(lsp, 3)` y su límite inferior supera uno: se invertiría. Con la binomial negativa
+   el intervalo va de `{python} es(lin, 3)` a `{python} es(lsn, 3)` e incluye el uno: con estos
+   datos no hay evidencia suficiente para la inversión. Se reporta la binomial negativa, porque
+   el cociente de Pearson muestra que el supuesto de la Poisson no se cumple. La decisión
+   correcta es no invertir todavía con esta evidencia, o medir más tramos.
+:::
+
+## Ejercicio 5. Vibración y fallas de rodamientos
+
+Un equipo de mantenimiento predictivo registra en 600 rodamientos de bombas industriales si
+fallaron en los 30 días siguientes a una medición (`falla` = 1), las horas de uso acumuladas
+(miles), la vibración RMS (mm/s) y la temperatura de la carcasa (°C). El modelo A usa solo
+las horas; el modelo B agrega la vibración y la temperatura. La salida muestra las devianzas
+y el modelo B.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4305)
+n = 600
+
+# 1) Estado de cada rodamiento al medir.
+horas = rng.uniform(0, 20, n)
+vibracion = rng.gamma(3, 0.8, n)
+temperatura = rng.normal(55, 6, n)
+
+# 2) Probabilidad de falla: logística en las horas y la vibración; la temperatura no
+#    interviene.
+eta = -3.3 + 0.08 * horas + 0.6 * vibracion
+falla = rng.binomial(1, 1 / (1 + np.exp(-eta)))
+
+rodam = pd.DataFrame({"falla": falla, "horas": horas, "vibracion": vibracion,
+                      "temperatura": temperatura})
+```
+
+```{python}
+#| echo: false
+binom = sm.families.Binomial()
+mA5 = smf.glm("falla ~ horas", data=rodam, family=binom).fit()
+mB5 = smf.glm("falla ~ horas + vibracion + temperatura", data=rodam, family=binom).fit()
+print(f"Devianza nula:        {mB5.null_deviance:.2f}  (gl {len(rodam) - 1})")
+print(f"Devianza modelo A:    {mA5.deviance:.2f}  (gl {mA5.df_resid:.0f})")
+print(f"Devianza modelo B:    {mB5.deviance:.2f}  (gl {mB5.df_resid:.0f})")
+print(f"Pseudo R2 de McFadden del modelo B: {1 - mB5.llf / mB5.llnull:.3f}")
+print()
+print(mB5.summary().tables[1])
+```
+
+Un analista escribió: «El pseudo $R^2$ del modelo B es apenas
+`{python} es(1 - mB5.llf / mB5.llnull, 2)`. La vibración casi no explica las fallas, y el
+programa de monitoreo de vibración no se justifica».
+
+a. Con las devianzas, contraste si la vibración y la temperatura, juntas, mejoran el modelo
+   A. Escriba el estadístico, sus grados de libertad y su valor $p$.
+b. Compare esa prueba con los estadísticos $z$ de la vibración y de la temperatura.
+c. ¿Qué está mal en la conclusión del analista?
+d. Lea el coeficiente de la vibración como razón de momios por cada 1 mm/s.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+lr5 = mA5.deviance - mB5.deviance
+p5 = stats.chi2.sf(lr5, 2)
+z_vib, z_temp = mB5.tvalues["vibracion"], mB5.tvalues["temperatura"]
+rm_vib = np.exp(mB5.params["vibracion"])
+li5, ls5 = np.exp(mB5.conf_int().loc["vibracion"])
+pseudo5 = 1 - mB5.llf / mB5.llnull
+assert pseudo5 < 0.2 and p5 < 1e-6 and abs(z_vib) > 4 and abs(z_temp) < 1.96
+```
+
+a. La diferencia de devianzas es la razón de verosimilitudes:
+   $D_A - D_B$ = `{python} es(mA5.deviance, 2)` − `{python} es(mB5.deviance, 2)` =
+   `{python} es(lr5, 2)`. Bajo la hipótesis de que los dos coeficientes valen cero se distribuye
+   aproximadamente como $\chi^2$ con 2 grados de libertad, el número de parámetros agregados.
+   El valor $p$ es menor que 0,000001: el modelo B describe mejor las fallas.
+
+b. La $z$ de la vibración es `{python} es(z_vib, 2)` y la de la temperatura
+   `{python} es(z_temp, 2)`. La mejora viene de la vibración; la temperatura no se distingue de
+   cero. Las pruebas $z$ (de Wald) y la de razón de verosimilitudes responden preguntas
+   distintas: una por coeficiente, la otra por el bloque.
+
+c. Con un desenlace binario, el pseudo $R^2$ suele ser bajo aunque el modelo sea útil, porque
+   cada observación es un 0 o un 1 y ningún modelo predice con certeza cuál rodamiento fallará.
+   El pseudo $R^2$ no responde si la vibración informa sobre la falla; la prueba de (a) y el
+   intervalo de (d) sí lo hacen. Si el programa se justifica depende de lo que evita (las
+   fallas que se anticipan) frente a lo que gasta, y la salida aporta la mitad de esa cuenta.
+
+d. Con las horas y la temperatura fijas, cada mm/s de vibración multiplica los momios de falla
+   por `{python} es(rm_vib, 2)`, con intervalo de `{python} es(li5, 2)` a `{python} es(ls5, 2)`.
+:::
+
+## Ejercicio 6. Horas trabajadas y productividad de repartidores
+
+Una aplicación de domicilios sigue a 60 repartidores durante 12 semanas y registra las
+entregas por hora y las horas trabajadas en la semana. La tabla compara la regresión
+agrupada (todas las semanas de todos los repartidores juntas) con la de efectos fijos por
+repartidor, con errores estándar HC1 y agrupados por repartidor.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4306)
+n_rep, n_sem = 60, 12
+
+# 1) Habilidad propia de cada repartidor, constante en el tiempo y no observada.
+habilidad = rng.normal(0, 1, n_rep)
+
+# 2) Panel: los repartidores hábiles trabajan más horas; cada hora extra de la semana
+#    cansa y baja las entregas por hora en 0,02.
+filas = []
+for i in range(n_rep):
+    for t in range(n_sem):
+        horas = 30 + 6 * habilidad[i] + rng.normal(0, 5)
+        entregas = 2.5 + 0.4 * habilidad[i] - 0.02 * horas + rng.normal(0, 0.25)
+        filas.append({"repartidor": i, "semana": t, "horas": horas, "entregas_hora": entregas})
+panel = pd.DataFrame(filas)
+```
+
+```{python}
+#| echo: false
+grupos6 = panel["repartidor"]
+modelos6 = {
+    "agrupada": "entregas_hora ~ horas",
+    "efectos_fijos": "entregas_hora ~ horas + C(repartidor)",
+}
+filas6 = []
+for nombre, formula in modelos6.items():
+    hc1 = smf.ols(formula, data=panel).fit(cov_type="HC1")
+    agr = smf.ols(formula, data=panel).fit(cov_type="cluster", cov_kwds={"groups": grupos6})
+    li, ls = agr.conf_int().loc["horas"]
+    filas6.append({"modelo": nombre, "coef_horas": hc1.params["horas"], "ee_HC1": hc1.bse["horas"],
+                   "ee_agrupado": agr.bse["horas"], "inf_95": li, "sup_95": ls})
+tabla6 = pd.DataFrame(filas6)
+print(tabla6.round(4).to_string(index=False))
+```
+
+a. ¿Por qué la pendiente cambia de signo al pasar de la regresión agrupada a la de efectos
+   fijos? ¿Qué compara cada una?
+b. ¿Por qué el error estándar agrupado de la regresión agrupada es mucho mayor que el HC1?
+c. La aplicación evalúa limitar la semana a 40 horas. Para un repartidor que hoy trabaja 50,
+   ¿cuánto cambian sus entregas por hora?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+t6 = tabla6.set_index("modelo")
+b_ag, b_fe = t6.loc["agrupada", "coef_horas"], t6.loc["efectos_fijos", "coef_horas"]
+assert b_ag > 0 > b_fe and t6.loc["efectos_fijos", "sup_95"] < 0
+assert t6.loc["agrupada", "ee_agrupado"] > 2 * t6.loc["agrupada", "ee_HC1"]
+corr6 = np.corrcoef(habilidad, panel.groupby("repartidor")["horas"].mean())[0, 1]
+```
+
+a. La regresión agrupada compara repartidores distintos: los más hábiles trabajan más horas y
+   también entregan más por hora (la correlación entre la habilidad y las horas promedio es
+   `{python} es(corr6, 2)`), y la pendiente, `{python} es(b_ag, 4)`, mezcla la habilidad con el
+   efecto de las horas. Los efectos fijos comparan a cada repartidor consigo mismo en semanas
+   en que trabajó más o menos, y la habilidad, constante en el tiempo, desaparece de la
+   comparación. Dentro del repartidor, cada hora más en la semana baja las entregas por hora en
+   `{python} es(-b_fe, 4)`; el valor del mecanismo es 0,02.
+
+b. Las 12 semanas de un mismo repartidor comparten su habilidad, que en la regresión agrupada
+   queda en el error. Los errores de un repartidor están correlacionados entre sí, y la
+   fórmula HC1 los trata como independientes: cuenta 720 observaciones cuando la información se
+   parece más a la de 60 repartidores. El error agrupado permite esa correlación. Con efectos
+   fijos la habilidad sale del error, y los dos errores estándar se parecen:
+   `{python} es(t6.loc['efectos_fijos', 'ee_HC1'], 4)` y `{python} es(t6.loc['efectos_fijos', 'ee_agrupado'], 4)`.
+
+c. Bajar de 50 a 40 horas cambia las entregas por hora en $-10\,\hat\beta$ =
+   `{python} es(-10 * b_fe, 2)`, con intervalo de `{python} es(-10 * t6.loc['efectos_fijos', 'sup_95'], 2)`
+   a `{python} es(-10 * t6.loc['efectos_fijos', 'inf_95'], 2)` entregas por hora. La regresión
+   agrupada habría dicho lo contrario. La lectura supone que nada que cambie de semana a semana
+   mueve a la vez las horas y la productividad (por ejemplo, la demanda de una semana de
+   lluvias); si eso preocupa, se agregan efectos fijos de semana.
+:::
+
+## Ejercicio 7. Un tablero de energía sorteado entre edificios
+
+Una administradora de inmuebles sortea un tablero de seguimiento de energía entre 24
+edificios de oficinas: 12 lo reciben. Durante 90 días mide el consumo diario de cada edificio
+(kWh). La salida muestra el mismo modelo con errores HC1 y con errores agrupados por
+edificio.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4327)
+n_ed, n_dias = 24, 90
+
+# 1) Sorteo del tablero y consumo propio de cada edificio (tamaño, ocupación, equipos).
+tablero_ed = rng.permutation(np.repeat([1, 0], n_ed // 2))
+nivel_ed = rng.normal(2000, 300, n_ed)
+
+# 2) Consumo diario: el tablero baja 60 kWh por día (3 %); el ruido diario es pequeño
+#    frente a las diferencias entre edificios.
+filas = []
+for i in range(n_ed):
+    for d in range(n_dias):
+        kwh = nivel_ed[i] - 60 * tablero_ed[i] + rng.normal(0, 80)
+        filas.append({"edificio": i, "dia": d, "tablero": tablero_ed[i], "kwh": kwh})
+energia = pd.DataFrame(filas)
+```
+
+```{python}
+#| echo: false
+m7_hc1 = smf.ols("kwh ~ tablero", data=energia).fit(cov_type="HC1")
+m7_agr = smf.ols("kwh ~ tablero", data=energia).fit(cov_type="cluster",
+                                                    cov_kwds={"groups": energia["edificio"]})
+print("Errores HC1")
+print(m7_hc1.summary().tables[1])
+print("\nErrores agrupados por edificio")
+print(m7_agr.summary().tables[1])
+```
+
+Un analista escribió: «Con `{python} mil(len(energia))` observaciones, el tablero reduce el
+consumo con un valor $p$ menor que 0,001. Hay que instalarlo en los 200 edificios de la
+cartera».
+
+a. ¿Por qué cambia tanto el error estándar entre las dos salidas, si el coeficiente es el
+   mismo?
+b. ¿Qué está mal en la conclusión?
+c. ¿Qué cambio de diseño o de análisis daría una respuesta más precisa con los mismos 24
+   edificios?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b7 = m7_hc1.params["tablero"]
+li7, ls7 = m7_agr.conf_int().loc["tablero"]
+assert b7 < 0 and m7_hc1.pvalues["tablero"] < 0.001 and li7 < 0 < ls7
+cociente7 = m7_agr.bse["tablero"] / m7_hc1.bse["tablero"]
+```
+
+a. El tablero se sorteó por edificio, y todos los días de un edificio comparten su nivel propio
+   de consumo, que varía mucho entre edificios. La fórmula HC1 trata los
+   `{python} mil(len(energia))` días como observaciones independientes; en realidad hay 24
+   unidades sorteadas, y la información sobre el efecto se parece a la de 24 observaciones. El
+   error agrupado permite que los errores de un edificio estén correlacionados y resulta
+   `{python} es(cociente7, 1)` veces mayor.
+
+b. El valor $p$ menor que 0,001 sale de la fórmula equivocada. Con errores agrupados, el
+   efecto estimado de `{python} es(b7, 1)` kWh por día tiene intervalo de `{python} es(li7, 0)` a
+   `{python} es(ls7, 0)` kWh: incluye el cero, reducciones grandes y aumentos. Con estos datos no
+   se sabe si el tablero ahorra, y no se justifica instalarlo en toda la cartera. Con 24
+   grupos, además, la aproximación normal del error agrupado es apenas razonable.
+
+c. Usar el consumo de cada edificio antes del sorteo. Si se compara el cambio de consumo de
+   cada edificio entre antes y después, el nivel propio se cancela en la resta, y el ruido que
+   queda es el diario, mucho menor. Es la lógica de las diferencias en diferencias y de los
+   efectos fijos por edificio.
+:::
+
+## Ejercicio 8. Semáforos adaptativos en un corredor urbano
+
+La ciudad instaló semáforos adaptativos en 20 intersecciones congestionadas de un corredor y
+dejó otras 20 sin cambio. Mide la demora media por vehículo (segundos) durante seis meses
+antes y seis meses después de la instalación. La primera salida es la tabla de promedios; la
+segunda, la regresión de diferencias en diferencias con errores agrupados por intersección.
+El programa se extiende al resto de la ciudad si reduce la demora en al menos 4 segundos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4308)
+n_int, n_mes = 40, 12
+
+# 1) Las intersecciones intervenidas eran las más congestionadas.
+tratada_int = np.repeat([1, 0], n_int // 2)
+nivel_int = 45 + 5 * tratada_int + rng.normal(0, 8, n_int)
+
+# 2) Un choque común a toda la ciudad en cada mes; al terminar unas obras, la demora baja
+#    3 s en todas partes a partir del mes 7.
+choque_mes = rng.normal(0, 1.5, n_mes)
+
+# 3) Demora: el semáforo adaptativo baja 6 s en las intersecciones tratadas.
+filas = []
+for i in range(n_int):
+    for m in range(n_mes):
+        despues = int(m >= 6)
+        demora = (nivel_int[i] + choque_mes[m] - 3 * despues
+                  - 6 * tratada_int[i] * despues + rng.normal(0, 3))
+        filas.append({"interseccion": i, "mes": m, "tratada": tratada_int[i],
+                      "despues": despues, "demora": demora})
+corredor = pd.DataFrame(filas)
+```
+
+```{python}
+#| echo: false
+tabla8 = corredor.pivot_table(index="tratada", columns="despues", values="demora", aggfunc="mean")
+tabla8.columns = ["antes", "despues"]
+tabla8["cambio"] = tabla8["despues"] - tabla8["antes"]
+print(tabla8.round(2))
+m8 = smf.ols("demora ~ tratada * despues", data=corredor).fit(
+    cov_type="cluster", cov_kwds={"groups": corredor["interseccion"]})
+print()
+print(m8.summary().tables[1])
+```
+
+Un analista escribió: «En las intersecciones con semáforos adaptativos la demora bajó
+`{python} es(-tabla8.loc[1, 'cambio'], 1)` segundos. Ese es el ahorro del programa».
+
+a. ¿Qué está mal en la cifra del analista?
+b. Calcule la diferencia en diferencias con la tabla y ubíquela en la regresión.
+c. ¿Se extiende el programa?
+d. ¿Qué supuesto sostiene la lectura causal, y qué parte de los datos permite revisarlo?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+did8 = tabla8.loc[1, "cambio"] - tabla8.loc[0, "cambio"]
+b8 = m8.params["tratada:despues"]
+li8, ls8 = m8.conf_int().loc["tratada:despues"]
+assert np.isclose(did8, b8) and ls8 < -4 and tabla8.loc[0, "cambio"] < 0
+```
+
+a. Es la comparación antes y después en las intersecciones tratadas, y mezcla el efecto de los
+   semáforos con todo lo que cambió en la ciudad entre los dos periodos. En las intersecciones
+   sin cambio la demora también bajó, `{python} es(-tabla8.loc[0, 'cambio'], 2)` segundos, por
+   razones ajenas al programa (el fin de unas obras).
+
+b. La diferencia en diferencias es el cambio de las tratadas menos el cambio de las de control:
+   (`{python} es(tabla8.loc[1, 'cambio'], 2)`) − (`{python} es(tabla8.loc[0, 'cambio'], 2)`) =
+   `{python} es(did8, 2)` segundos. Es exactamente el coeficiente de la interacción
+   `tratada:despues`. El coeficiente de `tratada` es la diferencia antes del programa (las
+   tratadas eran más congestionadas) y el de `despues` es el cambio en el grupo de control.
+
+c. El intervalo del 95 %, con errores agrupados por intersección, va de `{python} es(li8, 2)` a
+   `{python} es(ls8, 2)` segundos. Aun el extremo menos favorable es una reducción mayor que 4
+   segundos: el programa se extiende.
+
+d. Las tendencias paralelas: sin los semáforos, la demora de las intersecciones tratadas habría
+   cambiado lo mismo que la de las de control. No se puede comprobar en el periodo después, pero
+   sí revisar en el periodo antes: si las dos curvas mensuales se movían juntas en los seis
+   meses previos, el supuesto es más creíble. El estudio de eventos del ejercicio siguiente
+   hace esa revisión mes a mes.
+:::
+
+## Ejercicio 9. Un firmware nuevo en parques eólicos
+
+Un operador de energía instala un firmware de control de pitch en 15 de sus 30 parques
+eólicos en el mes 13 de un registro de 24 meses. Mide las horas mensuales de indisponibilidad
+de cada parque. El estudio de eventos estima un coeficiente por mes relativo a la
+instalación, con efectos fijos de parque y de mes, el mes −1 como referencia y errores
+agrupados por parque. La figura muestra los coeficientes con su intervalo del 95 %; la
+salida, la prueba conjunta de los once coeficientes previos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4319)
+n_parq, n_mes = 30, 24
+
+# 1) Parques con firmware nuevo, nivel propio de cada parque y estacionalidad común.
+tratado_p = np.repeat([1, 0], n_parq // 2)
+nivel_p = rng.normal(40, 6, n_parq)
+mes_comun = 4 * np.sin(2 * np.pi * np.arange(n_mes) / 12) + rng.normal(0, 1, n_mes)
+
+# 2) Efecto verdadero: −3 h el mes de la instalación, −5 h el siguiente y −7 h después.
+efecto = {0: -3, 1: -5}
+filas = []
+for i in range(n_parq):
+    for m in range(n_mes):
+        k = m - 12                                       # meses desde la instalación
+        ef = 0
+        if tratado_p[i] == 1 and k >= 0:
+            ef = efecto.get(k, -7)
+        horas_ind = nivel_p[i] + mes_comun[m] + ef + rng.normal(0, 3)
+        filas.append({"parque": i, "mes": m, "tratado": tratado_p[i], "k": k, "horas": horas_ind})
+eolico = pd.DataFrame(filas)
+```
+
+```{python}
+#| echo: false
+# 1) Una indicadora por mes relativo en los parques tratados, salvo k = −1 (referencia).
+nombres9 = []
+for k in range(-12, 12):
+    if k == -1:
+        continue
+    nombre = f"pre{-k}" if k < 0 else f"post{k}"
+    eolico[nombre] = ((eolico["tratado"] == 1) & (eolico["k"] == k)).astype(int)
+    nombres9.append(nombre)
+formula9 = "horas ~ " + " + ".join(nombres9) + " + C(parque) + C(mes)"
+m9 = smf.ols(formula9, data=eolico).fit(cov_type="cluster",
+                                        cov_kwds={"groups": eolico["parque"]})
+# 2) Prueba conjunta de los adelantos (los once meses previos distintos de −1).
+previos = [nm for nm in nombres9 if nm.startswith("pre")]
+prueba9 = m9.f_test(", ".join(f"{nm} = 0" for nm in previos))
+print(prueba9)
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Estudio de eventos: diferencia en horas de indisponibilidad entre parques con y sin firmware, por mes relativo a la instalación, frente al mes −1. Barras, intervalos del 95 % con errores agrupados por parque."
+ks9 = [int(nm[3:]) * -1 if nm.startswith("pre") else int(nm[4:]) for nm in nombres9]
+ic9 = m9.conf_int().loc[nombres9]
+fig, ax = plt.subplots(figsize=(7, 3.2))
+ax.errorbar(ks9, m9.params[nombres9], yerr=[m9.params[nombres9] - ic9[0], ic9[1] - m9.params[nombres9]],
+            fmt="o", ms=4, capsize=2)
+ax.scatter([-1], [0], color="black", s=16)
+ax.axhline(0, color="gray", lw=1)
+ax.axvline(-0.5, color="gray", lw=1, ls="--")
+ax.set_xlabel("Meses desde la instalación")
+ax.set_ylabel("Diferencia (h/mes)")
+plt.show()
+```
+
+Un analista escribió: «Ningún coeficiente previo es significativo y la prueba conjunta no
+rechaza. Queda demostrado que, sin el firmware, los parques tratados habrían seguido la misma
+tendencia que los demás».
+
+a. Lea los coeficientes previos a la instalación. ¿Qué revisan?
+b. Lea los coeficientes posteriores. ¿Cómo evoluciona el efecto?
+c. ¿Qué está mal en la conclusión del analista?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p9 = float(prueba9.pvalue)
+pre_p = m9.params[previos]
+post_tard = m9.params[[f"post{k}" for k in range(2, 12)]].mean()
+assert p9 > 0.05 and (m9.pvalues[previos] > 0.05).all() and m9.conf_int().loc["post3", 1] < 0
+```
+
+a. Cada coeficiente previo compara la diferencia entre parques con y sin firmware en ese mes
+   con la diferencia en el mes −1, antes de que nada cambiara. Van de
+   `{python} es(pre_p.min(), 2)` a `{python} es(pre_p.max(), 2)` horas, sin una tendencia
+   visible, y la prueba conjunta da un valor $p$ de `{python} es(p9, 2)`. Revisan si las dos
+   series se movían juntas antes de la instalación, lo que hace creíble que lo sigan haciendo
+   sin el firmware.
+
+b. El mes de la instalación la diferencia es `{python} es(m9.params['post0'], 2)` horas; el
+   siguiente, `{python} es(m9.params['post1'], 2)`; desde el segundo mes se estabiliza alrededor de
+   `{python} es(post_tard, 2)` horas al mes. El efecto tarda unos dos meses en llegar completo,
+   un patrón que un solo coeficiente de diferencias en diferencias promediaría.
+
+c. Un no rechazo no demuestra la hipótesis nula. Las tendencias paralelas se refieren a lo que
+   habría pasado después sin el firmware, que no se observa; los datos previos solo pueden
+   contradecirlas o no. Además, con intervalos de unas
+   `{python} es(np.mean(ic9.loc[previos, 1] - ic9.loc[previos, 0]) / 2, 1)` horas a cada lado, la
+   prueba no detectaría una tendencia previa moderada. La frase correcta es que los datos
+   previos no muestran una divergencia, y que el supuesto es plausible.
+:::
+
+## Ejercicio 10. El tiempo de carga de una tienda en línea
+
+Una tienda en línea quiere saber cuántas páginas más ve un visitante si la página carga un
+segundo más rápido. Los visitantes con conexión lenta tienen páginas más lentas y, además,
+navegan menos, y la conexión no se observa. La tienda sorteó por sesión un servicio nuevo de
+distribución de contenido (`cdn_nuevo` = 1), que acelera la carga. Las salidas son, en orden,
+la primera etapa, la forma reducida, mínimos cuadrados ordinarios y mínimos cuadrados en dos
+etapas con `cdn_nuevo` como instrumento.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4310)
+n = 5000
+
+# 1) Calidad de la conexión del visitante (no observada) y sorteo del servicio nuevo.
+conexion_lenta = rng.normal(0, 1, n)
+cdn_nuevo = rng.binomial(1, 0.5, n)
+
+# 2) Tiempo de carga en segundos: lo suben la conexión lenta y lo baja el servicio nuevo.
+carga_s = 3 + 0.8 * conexion_lenta - 0.9 * cdn_nuevo + rng.normal(0, 0.5, n)
+
+# 3) Páginas vistas: cada segundo de carga resta una página; la conexión lenta resta además
+#    por su cuenta (visitantes en el celular, con menos tiempo).
+paginas = 8 - 1.0 * carga_s - 1.5 * conexion_lenta + rng.normal(0, 2, n)
+
+tienda = pd.DataFrame({"paginas": paginas, "carga_s": carga_s, "cdn_nuevo": cdn_nuevo})
+```
+
+```{python}
+#| echo: false
+etapa1 = smf.ols("carga_s ~ cdn_nuevo", data=tienda).fit(cov_type="HC1")
+reducida = smf.ols("paginas ~ cdn_nuevo", data=tienda).fit(cov_type="HC1")
+mco10 = smf.ols("paginas ~ carga_s", data=tienda).fit(cov_type="HC1")
+iv10 = IV2SLS(tienda["paginas"], sm.add_constant(tienda[["carga_s"]]),
+              sm.add_constant(tienda[["cdn_nuevo"]])).fit()
+print("Primera etapa"); print(etapa1.summary().tables[1])
+print(f"F de la primera etapa: {etapa1.tvalues['cdn_nuevo'] ** 2:.1f}")
+print("\nForma reducida"); print(reducida.summary().tables[1])
+print("\nMínimos cuadrados ordinarios"); print(mco10.summary().tables[1])
+print("\nMínimos cuadrados en dos etapas"); print(iv10.summary().tables[1])
+```
+
+a. Lea la primera etapa. ¿Es fuerte el instrumento?
+b. Verifique que el coeficiente de dos etapas es el cociente entre la forma reducida y la
+   primera etapa.
+c. ¿Por qué mínimos cuadrados ordinarios da un efecto más grande, en valor absoluto, que dos
+   etapas?
+d. Un ingeniero advierte que el servicio nuevo, además de acelerar la carga, comprime las
+   imágenes y las muestra con menos calidad. ¿Qué supuesto pone en duda, y en qué dirección
+   movería la estimación?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+pi10 = etapa1.params["cdn_nuevo"]; f10 = etapa1.tvalues["cdn_nuevo"] ** 2
+rho10 = reducida.params["cdn_nuevo"]
+b_iv = iv10.params["carga_s"]; b_mco = mco10.params["carga_s"]
+li10, ls10 = iv10.conf_int().loc["carga_s"]
+assert np.isclose(b_iv, rho10 / pi10) and f10 > 100 and b_mco < li10 and li10 < -1 < ls10
+```
+
+a. El servicio nuevo baja el tiempo de carga en `{python} es(-pi10, 3)` segundos por sesión, en
+   promedio. La $F$ de la primera etapa, `{python} es(f10, 0)`, está muy por encima del umbral
+   habitual de 10: el instrumento mueve con fuerza la variable endógena.
+
+b. La forma reducida dice que el servicio nuevo aumenta las páginas vistas en
+   `{python} es(rho10, 3)`. El cociente `{python} es(rho10, 4)` / (`{python} es(pi10, 4)`) =
+   `{python} es(rho10 / pi10, 3)` es el coeficiente de dos etapas: cada segundo menos de carga
+   aumenta las páginas vistas en `{python} es(-b_iv, 2)`, con intervalo para el coeficiente de
+   `{python} es(li10, 2)` a `{python} es(ls10, 2)`. El valor del mecanismo es −1.
+
+c. La conexión lenta sube el tiempo de carga y, por su cuenta, baja las páginas vistas. Mínimos
+   cuadrados ordinarios atribuye a la carga lo que hace la conexión, y da
+   `{python} es(b_mco, 2)` páginas por segundo. El sorteo del servicio no depende de la conexión,
+   y dos etapas usa solo la variación de la carga que viene del sorteo.
+
+d. La restricción de exclusión: el instrumento debe afectar las páginas vistas solo a través
+   del tiempo de carga. Si las imágenes de menor calidad hacen que la gente navegue menos, la
+   forma reducida mezcla dos efectos de signo contrario, y el cociente subestimaría el
+   beneficio de acelerar la carga. Esa restricción no se puede probar con estos datos; se
+   defiende con el conocimiento del sistema, o se rediseña el experimento para que el servicio
+   nuevo no cambie las imágenes.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

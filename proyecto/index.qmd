@@ -1,8 +1,90 @@
 ---
 title: "Proyecto"
+subtitle: "Una pregunta propia, respondida con los métodos del curso"
 ---
 
-El proyecto se desarrolla durante el semestre en grupos de tres. Cada grupo escoge una base
-del catálogo, formula una pregunta que el curso pueda responder, compara un modelo
-interpretable con uno predictivo y entrega un informe y una presentación. El catálogo de
-bases, la rúbrica y un proyecto modelo completo están en preparación.
+El proyecto vale el 35 % de la nota. Se trabaja en grupos de tres personas, de composición
+distinta a la de los grupos de taller, que se conforman en la semana 2. Cada grupo escoge una
+base del catálogo del curso, formula una pregunta que pueda responderse con los métodos vistos
+y la responde con un argumento defendible. La calificación se concentra en la pregunta, en las
+decisiones de modelado y en el argumento. Describir los datos no da puntos.
+
+## La prueba de cinco puntos
+
+Una pregunta sirve para el proyecto si el grupo puede responder estas cinco cosas en una
+página.
+
+1. ¿Cuál de las tres preguntas del curso es? ¿Predecir, explicar o decidir?
+2. ¿Cuál es la unidad de observación?
+3. ¿Qué varía y a lo largo de qué? ¿Entre unidades, en el tiempo o en ambas dimensiones?
+4. ¿Contra qué se compara? ¿Cuál es el contraste que le da sentido al número?
+5. ¿Qué número zanjaría el asunto y qué valor de ese número cambiaría la decisión?
+
+El punto 4 es el que más falla. Una pregunta de decidir sin un contraste explícito se convierte
+en una correlación con una recomendación pegada al final, que es justamente el error que la
+semana 1 enseña a ver.
+
+## El catálogo de bases
+
+Las bases del proyecto se construyeron para el curso. Son sintéticas, generadas con semilla
+fija y calibradas contra lo que reporta cada sector, de modo que los órdenes de magnitud son
+los que un ingeniero encontraría en la práctica. Todas permiten recorrer el semestre: tienen
+dimensión temporal, regresores continuos correlacionados, un desenlace binario, uno de conteo
+con su exposición, y un cambio de régimen que deja unidades tratadas y sin tratar. Traen además
+las dificultades de una base real, como faltantes con mecanismo, panel desbalanceado o un
+cambio de definición a mitad de serie.
+
+| Base | Unidad de observación | Sector |
+|---|---|---|
+| Siniestralidad en seguros de automóviles | póliza-año | seguros |
+| Corresponsales bancarios e inclusión financiera | municipio-trimestre | banca |
+| Microcrédito y ventas del negocio | cliente-trimestre | microfinanzas |
+| Medición inteligente y pérdidas no técnicas | circuito-mes | energía |
+| Promociones en el comercio minorista | referencia-tienda-semana | mercadeo |
+| Fuga de clientes en telecomunicaciones | cliente-mes | telecomunicaciones |
+| Programa de crónicos y reingresos | paciente-trimestre | salud |
+
+Los datos y el diccionario de cada base se entregan en Bloque Neón. Dos grupos pueden compartir
+base si responden preguntas distintas.
+
+## Hitos y reparto de la nota
+
+| Hito | Semana | Peso |
+|---|---|---|
+| Hito 1. Pregunta definitiva con la prueba de cinco puntos resuelta, en dos páginas | 5 | retroalimentación escrita, sin nota |
+| Hito 2. Modelo base, amenazas a la interpretación de los coeficientes y el hallazgo exploratorio que cambió una decisión | 10 | 6 % |
+| Hito 3. Clínica de proyectos: exposición y crítica del curso | 15 | 4 % |
+| Informe final | 16 | 17 % |
+| Presentación final | 16 | 8 % |
+
+Un grupo puede cambiar de pregunta después del hito 1, hasta la semana 8, sin penalización.
+
+## El informe final
+
+El informe tiene entre seis y ocho páginas de cuerpo, más los anexos que hagan falta. El
+análisis exploratorio completo va al anexo. Al cuerpo entra solo el hallazgo que cambió una
+decisión de modelado, con la figura o la tabla del anexo que lo sostiene.
+
+| Criterio | Puntos |
+|---|---|
+| La pregunta y su contraste: qué se compara contra qué, y qué número la zanjaría | 3 |
+| Selección y justificación del modelo, con al menos dos candidatos plausibles y un criterio riguroso para escoger entre ellos | 3 |
+| Comparación explícita entre un modelo interpretable y uno predictivo sobre la misma pregunta, con un argumento de cuál responde mejor y por qué | 3 |
+| Ajuste e interpretación, con los coeficientes leídos en unidades del problema y su significado práctico | 3 |
+| Diagnóstico y crítica, con los supuestos que podrían estar fallando y qué evidencia lo mostraría | 3 |
+| Conclusión que responde la pregunta original, declara la incertidumbre que queda y dice qué decisión cambiaría | 2 |
+| **Total** | **17** |
+
+## Métodos que el curso no vio
+
+Un grupo puede usar un método que no se vio en clase. Si lo hace, el informe lo explica con sus
+palabras, dice qué supuestos necesita y por qué se escogió sobre las alternativas del curso, y
+en la presentación final el grupo responde preguntas sobre él.
+
+## Dónde mirar mientras se trabaja
+
+- La [semana 1](../semanas/s01/index.qmd) para el contraste y el contrafactual.
+- Las [evaluaciones resueltas](../evaluaciones/index.qmd) para ver respuestas completas leídas
+  en unidades del problema.
+- El [banco de lectura de resultados](../resultados/index.qmd) para practicar la interpretación
+  de salidas.

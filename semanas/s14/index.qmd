@@ -1,0 +1,53 @@
+---
+title: "S14 · Diferencias en diferencias e introducción a variables instrumentales"
+subtitle: "Pregunta de la semana: decidir"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Una secretaría de salud instala un sistema de despacho inteligente de ambulancias en las
+zonas más lentas de la ciudad. Un año después, en esas zonas el tiempo de respuesta bajó varios
+minutos, y aun así siguen tardando más que las zonas sin el sistema. La primera cifra pide
+extender el sistema y la segunda pide retirarlo; ninguna mide lo que hizo. Esta semana junta el
+modelo de resultados potenciales de la semana 1 con los datos de panel de la semana 13 para
+construir la **diferencia en diferencias**, que compara el cambio de los tratados con el cambio
+de un grupo de comparación, y estudia el supuesto que la sostiene, el de **tendencias
+paralelas**. Cierra con las **variables instrumentales**, la estrategia para cuando cada unidad
+escoge su tratamiento por razones que no se miden y no hay un grupo de comparación creíble.
+
+## Al terminar la semana
+
+- Calcular la diferencia en diferencias con la tabla de cuatro medias, demostrar que es el
+  coeficiente de la interacción en la regresión con dos indicadoras, y descomponer las dos
+  comparaciones ingenuas en el efecto más un sesgo.
+- Escribir el supuesto de tendencias paralelas en resultados potenciales y demostrar que con
+  él la diferencia en diferencias identifica el efecto promedio en los tratados (ATT).
+- Estimar la diferencia en diferencias con efectos fijos de dos vías, leer un estudio de
+  eventos y explicar por qué la prueba de tendencias previas tiene poca potencia.
+- Agrupar los errores estándar al nivel de la asignación y, con pocos grupos tratados,
+  calcular un valor $p$ por permutación de la asignación.
+- Reconocer el problema del estimador de dos vías con adopción escalonada y efectos que
+  cambian en el tiempo.
+- Definir relevancia y exclusión, demostrar el estimador de Wald, codificar mínimos cuadrados
+  en dos etapas con dos regresiones y explicar por qué su error estándar manual está mal.
+- Diagnosticar un instrumento débil con el estadístico $F$ de la primera etapa y decir qué
+  efecto identifica el instrumento (LATE).
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Las ambulancias, la tarifa horaria de energía y el curso de conducción eficiente, con código |
+| [Teoría formal](teoria.qmd) | Tendencias paralelas y ATT, la regresión saturada, dos vías, estudio de eventos, permutación, adopción escalonada y variables instrumentales, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Tabla de cuatro medias, lectura de salidas de diferencias en diferencias y de variables instrumentales, con respuesta |
+
+## Lecturas de referencia
+
+- @cunningham2021, capítulos 7 y 9.
+- @huntingtonklein2022, capítulos 18 y 19.
+- @angrist2015, capítulos 3 y 5.
+- @gertler2016, capítulos 5 y 7.
+
+::: {#refs}
+:::

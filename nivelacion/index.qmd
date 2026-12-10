@@ -14,10 +14,9 @@ Los módulos se pueden leer en cualquier orden, aunque N4 usa N1 y N3, y N5 usa 
 | Módulo | Contenido | Dónde se usa |
 |---|---|---|
 | [N1. Probabilidad](n1-probabilidad.qmd) | Variables aleatorias, esperanza, varianza y covarianza; esperanza condicional, ley de la esperanza iterada y de la varianza total; la esperanza condicional como mejor predictor; normal, $\chi^2$, $t$ y $F$; ley de los grandes números y teorema central del límite | S01, S02, S03 y todo el curso |
-| N2. Estadística | Estimadores, sesgo, varianza y error cuadrático medio; consistencia; intervalos de confianza; pruebas de hipótesis, valor $p$ y potencia; verosimilitud | S03, S07, S10 a S12 |
-| N3. Vectores y matrices | Espacio columna, rango e inversa; ortogonalidad y proyecciones; formas cuadráticas y matrices definidas positivas; derivadas de funciones de vectores | S02, S05, S06 |
-| N4. Vectores y matrices aleatorios | Media y matriz de covarianza de un vector aleatorio; $\operatorname{Var}(\mathbf{A}\mathbf{Y}) = \mathbf{A}\boldsymbol{\Sigma}\mathbf{A}'$; normal multivariada; distribución de formas cuadráticas | S02, S03 |
-| N5. Descomposiciones de matrices | Descomposición espectral, SVD, QR y Cholesky; número de condición; su lectura en la multicolinealidad, el VIF y la regresión ridge | S05, S09 |
-| N6. Optimización | Convexidad; condiciones de primer y segundo orden; mínimos cuadrados como problema de optimización; Newton y *Fisher scoring*; multiplicadores de Lagrange y condiciones KKT para ridge y LASSO | S02, S09, S10 a S12 |
+| [N2. Estadística](n2-estadistica.qmd) | Estimadores, sesgo, varianza y error cuadrático medio; consistencia; intervalos de confianza; pruebas de hipótesis, valor $p$ y potencia; verosimilitud | S03, S07, S10 a S12 |
+| [N3. Vectores y matrices](n3-vectores-matrices.qmd) | Espacio columna, rango e inversa; ortogonalidad y proyecciones; formas cuadráticas y matrices definidas positivas; derivadas de funciones de vectores | S02, S05, S06 |
+| [N4. Vectores y matrices aleatorios](n4-vectores-aleatorios.qmd) | Media y matriz de covarianza de un vector aleatorio; $\operatorname{Var}(\mathbf{A}\mathbf{Y}) = \mathbf{A}\boldsymbol{\Sigma}\mathbf{A}'$; normal multivariada; distribución de formas cuadráticas | S02, S03 |
+| [N5. Descomposiciones de matrices](n5-descomposiciones.qmd) | Descomposición espectral, SVD, QR y Cholesky; número de condición; su lectura en la multicolinealidad, el VIF y la regresión ridge | S05, S09 |
+| [N6. Optimización](n6-optimizacion.qmd) | Convexidad; condiciones de primer y segundo orden; mínimos cuadrados como problema de optimización; Newton y *Fisher scoring*; multiplicadores de Lagrange y condiciones KKT para ridge y LASSO | S02, S09, S10 a S12 |
 
-Los módulos N2 a N6 están en preparación.

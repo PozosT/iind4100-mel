@@ -1,0 +1,651 @@
+---
+title: "Sesgo por variable omitida y buenos y malos controles"
+subtitle: "S06 · Lectura"
+jupyter: python3
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
+
+## Una cifra para decidir
+
+Esta semana responde la pregunta de **decidir**. En la semana 1 la comparación directa entre
+tratados y no tratados falló porque quien decide escogió a quién tratar con base en algo que
+también mueve el resultado. Allí la salida fue sortear. Aquí no se puede sortear, y la
+pregunta es otra: si la variable que explica la selección está en la base, ¿basta con
+agregarla a la regresión? La respuesta es «a veces», y la semana dice exactamente cuándo.
+
+Una empresa que instala fibra óptica en hogares tiene 600 técnicos de campo. Hace un año
+ofreció un curso voluntario de empalme por fusión, y lo tomó una parte de los técnicos. La
+productividad se mide en instalaciones completadas por semana. La gerencia evalúa volver el
+curso obligatorio para todos. Con lo que cuestan el curso y las horas fuera de campo, la
+decisión es rentable solo si el curso sube la productividad en al menos **2 instalaciones por
+semana** por técnico.
+
+Los datos se simulan con un modelo estructural cuyo mecanismo está en el código plegado; la
+verdad se usa al final para juzgar cada estimación. Por ahora, se lee lo que vería el analista
+de la empresa.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos (modelo estructural)"
+def generar_tecnicos(rng, n=600):
+    """Modelo estructural de los técnicos de campo. Cada variable depende de sus causas."""
+    # 1) Características previas al curso.
+    exper = rng.uniform(0, 15, n)          # años de experiencia
+    km_ordenes = rng.uniform(2, 12, n)     # km promedio entre órdenes en la zona asignada
+    dist_sede = rng.uniform(1, 50, n)      # km del domicilio a la sede del curso
+    # 2) Inscripción: más probable con experiencia y cerca de la sede.
+    prob = 1 / (1 + np.exp(-(-0.6 + 0.30 * exper - 0.10 * dist_sede)))
+    curso = rng.binomial(1, prob)
+    # 3) El curso reduce las visitas de retorno por trabajos mal hechos.
+    reprocesos = 3 - 0.8 * curso + rng.normal(0, 0.6, n)
+    # 4) Productividad: instalaciones completadas por semana.
+    instalaciones = (14 + 0.5 * exper + 0.6 * curso - 0.5 * reprocesos
+                     - 0.3 * km_ordenes + rng.normal(0, 1.8, n))
+    # 5) Evaluación anual de desempeño, que premia el curso y la productividad.
+    puntaje = 30 + 2.5 * instalaciones + 4 * curso + rng.normal(0, 5, n)
+    return pd.DataFrame({"exper": exper, "km_ordenes": km_ordenes, "dist_sede": dist_sede,
+                         "curso": curso, "reprocesos": reprocesos,
+                         "instalaciones": instalaciones, "puntaje": puntaje})
+
+# Efecto total del curso: directo (0,6) más el que pasa por los reprocesos (−0,8 × −0,5).
+EFECTO_TOTAL = 0.6 + (-0.8) * (-0.5)
+UMBRAL = 2.0                               # instalaciones por semana
+
+tec = generar_tecnicos(np.random.default_rng(20260602))
+```
+
+```{python}
+corto = smf.ols("instalaciones ~ curso", data=tec).fit()
+print(corto.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b_corto = corto.params["curso"]
+assert b_corto > UMBRAL
+```
+
+Los técnicos que tomaron el curso completan `{python} es(b_corto, 2)` instalaciones más por
+semana que los demás, con un error estándar de `{python} es(corto.bse['curso'], 2)`. La cifra
+supera con holgura el umbral de 2, y la recomendación del analista es volver el curso
+obligatorio. Antes de decidir hay que preguntar qué distingue, además del curso, a quienes
+lo tomaron.
+
+```{python}
+print(tec.groupby("curso")[["exper", "km_ordenes", "dist_sede"]].mean().round(2))
+```
+
+Quienes tomaron el curso tienen, en promedio,
+`{python} es(tec.groupby('curso')['exper'].mean().diff().iloc[-1], 1)` años más de
+experiencia. Los técnicos con más años son más productivos, con o sin curso, y también se
+inscriben más. La diferencia de `{python} es(b_corto, 2)` mezcla el efecto del curso con el de
+la experiencia, que es el sesgo de selección de la semana 1 visto desde la regresión.
+
+## El sesgo por variable omitida
+
+El analista estimó un **modelo corto**, $y_i = \alpha_0 + \alpha_1 d_i + v_i$, con $d_i$ la
+indicadora del curso. Si el modelo que describe los datos es el **largo**,
+
+$$
+y_i = \beta_0 + \beta_1 d_i + \beta_2 x_i + \varepsilon_i ,
+$$
+
+con $x_i$ la experiencia, la pendiente del modelo corto, $\tilde\beta_1$, no estima $\beta_1$.
+El [teorema del sesgo por variable omitida](teoria.qmd#thm-sesgo-omitida) da su esperanza:
+
+$$
+\operatorname{E}[\tilde\beta_1 \mid \mathbf{X}] = \beta_1 + \beta_2\,\hat\delta ,
+$$
+
+donde $\hat\delta$ es la pendiente de la **regresión auxiliar** de la variable omitida sobre la
+incluida, $x_i = \hat\delta_0 + \hat\delta\, d_i + r_i$. Con una indicadora, $\hat\delta$ es la
+diferencia de medias de la experiencia entre los dos grupos. El sesgo es un producto: cuánto
+mueve la omitida al resultado ($\beta_2$) por cuánto se asocia la omitida con el tratamiento
+($\hat\delta$). Si cualquiera de los dos es cero, no hay sesgo. Por eso el sorteo de la semana 1
+funciona: hace $\hat\delta \approx 0$ para cualquier variable omitida, medida o no.
+
+El signo del sesgo es el producto de los dos signos, y casi siempre se puede razonar sin
+observar la variable omitida.
+
+| | $\hat\delta > 0$ (la omitida acompaña al tratamiento) | $\hat\delta < 0$ (la omitida va en contra) |
+|---|---|---|
+| $\beta_2 > 0$ (la omitida sube $y$) | sesgo positivo | sesgo negativo |
+| $\beta_2 < 0$ (la omitida baja $y$) | sesgo negativo | sesgo positivo |
+
+En los técnicos, la experiencia sube la productividad ($\beta_2 > 0$) y acompaña al curso
+($\hat\delta > 0$): el modelo corto exagera el efecto. Cuando el sesgo tiene el signo contrario
+al efecto, lo atenúa, y si es más grande que el efecto en valor absoluto, invierte su signo.
+
+## Ejemplo a mano: seis técnicos
+
+Antes de los 600, seis técnicos con números escogidos para que todo se pueda seguir con lápiz.
+
+```{python}
+seis = pd.DataFrame({
+    "tecnico": list("ABCDEF"),
+    "exper": [1, 3, 5, 5, 7, 9],                       # años
+    "curso": [0, 0, 0, 1, 1, 1],
+    "instalaciones": [11, 11, 12.5, 13.5, 14, 16],     # por semana
+})
+seis
+```
+
+**El modelo corto.** Con una indicadora, la pendiente es la diferencia de medias. Los que
+tomaron el curso completan (13,5 + 14 + 16)/3 = `{python} es(seis.loc[seis.curso == 1, 'instalaciones'].mean(), 1)`
+instalaciones y los demás (11 + 11 + 12,5)/3 = `{python} es(seis.loc[seis.curso == 0, 'instalaciones'].mean(), 1)`.
+
+**La regresión auxiliar.** La experiencia media es (5 + 7 + 9)/3 =
+`{python} es(seis.loc[seis.curso == 1, 'exper'].mean(), 0)` años con curso y (1 + 3 + 5)/3 =
+`{python} es(seis.loc[seis.curso == 0, 'exper'].mean(), 0)` sin él, así que
+$\hat\delta$ = `{python} es(seis.loc[seis.curso == 1, 'exper'].mean() - seis.loc[seis.curso == 0, 'exper'].mean(), 0)`.
+
+**El modelo largo y la identidad.** Las tres regresiones con `statsmodels`:
+
+```{python}
+corto6 = smf.ols("instalaciones ~ curso", data=seis).fit()
+aux6 = smf.ols("exper ~ curso", data=seis).fit()
+largo6 = smf.ols("instalaciones ~ curso + exper", data=seis).fit()
+
+print("Corto:    ", corto6.params.round(4).to_dict())
+print("Auxiliar: ", aux6.params.round(4).to_dict())
+print("Largo:    ", largo6.params.round(4).to_dict())
+```
+
+```{python}
+#| echo: false
+b1_6, b2_6, d_6 = largo6.params["curso"], largo6.params["exper"], aux6.params["curso"]
+assert np.isclose(corto6.params["curso"], b1_6 + b2_6 * d_6)
+```
+
+En el modelo largo, a igual experiencia, el curso agrega `{python} es(b1_6, 1)` instalación
+por semana, y cada año de experiencia agrega `{python} es(b2_6, 1)`. La identidad del sesgo se
+cumple con exactitud: el coeficiente corto, `{python} es(corto6.params['curso'], 1)`, es igual
+al largo, `{python} es(b1_6, 1)`, más $\hat\beta_2 \times \hat\delta$ =
+`{python} es(b2_6, 1)` × `{python} es(d_6, 0)`.
+
+De las `{python} es(corto6.params['curso'], 1)` instalaciones de la comparación directa, solo
+`{python} es(b1_6, 1)` son del curso. Las otras `{python} es(b2_6 * d_6, 1)` son los
+`{python} es(d_6, 0)` años de experiencia de ventaja, a `{python} es(b2_6, 1)` instalaciones
+cada uno. Esta identidad no es una aproximación ni un resultado en promedio: vale en cualquier
+muestra, porque es álgebra de mínimos cuadrados ([proposición](teoria.qmd#prp-identidad)).
+
+**Controlar es residualizar.** ¿Qué hace la regresión larga para «mantener constante» la
+experiencia? El [teorema de Frisch–Waugh–Lovell](teoria.qmd#thm-fwl) responde con un
+procedimiento de dos pasos. Primero se le quita al curso la parte que la experiencia predice:
+se regresa el curso sobre la experiencia y se guardan los residuales. Después se regresa la
+productividad sobre esos residuales.
+
+```{python}
+aux_d = smf.ols("curso ~ exper", data=seis).fit()
+seis["curso_res"] = aux_d.resid
+print(aux_d.params.round(4).to_dict())
+print(seis[["tecnico", "exper", "curso", "curso_res", "instalaciones"]].round(2).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+s_ry = (seis["curso_res"] * seis["instalaciones"]).sum()
+s_rr = (seis["curso_res"] ** 2).sum()
+assert np.isclose(s_ry / s_rr, b1_6)
+```
+
+La pendiente del curso sobre la experiencia es `{python} es(aux_d.params['exper'], 2)`: por cada
+año de experiencia, la probabilidad lineal de haber tomado el curso sube
+`{python} es(aux_d.params['exper'], 2)`. Los residuales dicen cuánto más (o menos) curso tiene cada
+técnico del que su experiencia haría esperar. Los técnicos C y D tienen la misma experiencia y
+distinto curso, y son los que más pesan. Como los residuales suman cero, la regresión del
+segundo paso pasa por el origen y su pendiente es un cociente de sumas,
+$\hat\beta_1 = \sum_i r_i\, y_i \big/ \sum_i r_i^2$ = `{python} es(s_ry, 2)` /
+`{python} es(s_rr, 2)` = `{python} es(s_ry / s_rr, 1)`, el mismo coeficiente del modelo largo. Controlar por la experiencia es comparar la
+productividad con la parte del curso que la experiencia no explica.
+
+## Ejemplo: los 600 técnicos
+
+**El modelo largo.** Se vuelve a los 600 técnicos con la experiencia como control.
+
+```{python}
+largo = smf.ols("instalaciones ~ curso + exper", data=tec).fit()
+print(largo.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b1, b2 = largo.params["curso"], largo.params["exper"]
+li, ls = largo.conf_int().loc["curso"]
+assert ls < UMBRAL and li > 0
+```
+
+**Lectura.** Entre técnicos con la misma experiencia, quienes tomaron el curso completan
+`{python} es(b1, 2)` instalaciones más por semana, con un intervalo del 95 % de
+`{python} es(li, 2)` a `{python} es(ls, 2)`. Cada año de experiencia agrega
+`{python} es(b2, 2)` instalaciones por semana. El efecto del curso es distinguible de cero y
+está lejos del umbral: el extremo superior del intervalo, `{python} es(ls, 2)`, queda por
+debajo de las 2 instalaciones que harían rentable el curso obligatorio. Con estos datos, el
+curso obligatorio no se justifica. La cifra de `{python} es(b_corto, 2)` que motivaba la
+decisión era, en su mayor parte, experiencia.
+
+**La identidad en la muestra.** La descomposición de los seis técnicos vale igual con 600.
+
+```{python}
+aux = smf.ols("exper ~ curso", data=tec).fit()
+delta = aux.params["curso"]
+print(f"Corto:                         {b_corto:.6f}")
+print(f"Largo + beta_exper * delta:    {b1 + b2 * delta:.6f}")
+print(f"  largo = {b1:.4f}, beta_exper = {b2:.4f}, delta = {delta:.4f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(b_corto, b1 + b2 * delta)
+```
+
+El sesgo de la comparación directa es `{python} es(b2, 2)` × `{python} es(delta, 2)` =
+`{python} es(b2 * delta, 2)` instalaciones: los `{python} es(delta, 2)` años de experiencia de
+ventaja de quienes se inscribieron, a `{python} es(b2, 2)` instalaciones por año.
+
+**Frisch–Waugh–Lovell por los dos caminos.** El coeficiente del curso sale igual de la
+regresión larga y de la regresión de residuales sobre residuales. También coinciden los
+residuales de las dos regresiones; los errores estándar difieren solo en los grados de
+libertad.
+
+```{python}
+# 1) Residualizar el curso y la productividad respecto a la experiencia (con constante).
+tec["curso_res"] = smf.ols("curso ~ exper", data=tec).fit().resid
+tec["inst_res"] = smf.ols("instalaciones ~ exper", data=tec).fit().resid
+
+# 2) Regresión de residuales sobre residuales, sin constante.
+fwl = smf.ols("inst_res ~ curso_res - 1", data=tec).fit()
+
+# 3) Comparar coeficiente, residuales y errores estándar.
+n = len(tec)
+print(f"Coeficiente: largo {b1:.10f}   FWL {fwl.params['curso_res']:.10f}")
+print(f"Máxima diferencia entre residuales: {np.abs(largo.resid - fwl.resid).max():.1e}")
+print(f"Error estándar: largo {largo.bse['curso']:.5f}   FWL {fwl.bse['curso_res']:.5f}")
+print(f"FWL corregido por grados de libertad: "
+      f"{fwl.bse['curso_res'] * np.sqrt((n - 1) / (n - 3)):.5f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(fwl.params["curso_res"], b1)
+assert np.isclose(fwl.bse["curso_res"] * np.sqrt((n - 1) / (n - 3)), largo.bse["curso"])
+```
+
+Los dos caminos dan el mismo coeficiente hasta el último decimal impreso. La regresión de
+residuales divide la suma de cuadrados de los residuales entre $n - 1 =$ `{python} n - 1`,
+porque solo ve un coeficiente; la larga la divide entre $n - 3 =$ `{python} n - 3`, porque
+estimó tres. Al multiplicar el error estándar de la primera por
+$\sqrt{(n-1)/(n-3)}$ se recupera el de la segunda
+([proposición](teoria.qmd#prp-errores-estandar)).
+
+**La variación propia del curso.** El coeficiente se estima solo con la parte del curso que la
+experiencia no explica. Esa parte se mide con el $R^2$ de la regresión del curso sobre la
+experiencia, y su recíproco es el factor de inflación de la varianza (VIF) de la semana 5.
+
+```{python}
+r2_aux = smf.ols("curso ~ exper", data=tec).fit().rsquared
+var_total = ((tec["curso"] - tec["curso"].mean()) ** 2).sum()
+var_propia = (tec["curso_res"] ** 2).sum()
+print(f"Variación total del curso:  {var_total:.2f}")
+print(f"Variación propia:           {var_propia:.2f}  ({var_propia / var_total:.1%})")
+print(f"1 - R2 de la auxiliar:      {1 - r2_aux:.4f}")
+print(f"VIF = 1 / (1 - R2):         {1 / (1 - r2_aux):.3f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(var_propia / var_total, 1 - r2_aux)
+```
+
+La experiencia explica el `{python} es(r2_aux, 1, pct=True)` de la variación del curso. El
+`{python} es(1 - r2_aux, 1, pct=True)` restante es la información con que se estima el efecto, y
+la varianza del coeficiente queda multiplicada por `{python} es(1 / (1 - r2_aux), 2)` frente a la
+que tendría si el curso no dependiera de la experiencia
+([corolario](teoria.qmd#cor-varianza-fwl)). Controlar elimina el sesgo y, a la vez, reduce
+la variación con que se estima el efecto.
+
+**El gráfico de regresión parcial.** Dibujar los residuales de la productividad contra los
+residuales del curso muestra el coeficiente múltiple como la pendiente de una nube de puntos.
+
+```{python}
+#| fig-cap: "Gráfico de regresión parcial del curso. A la izquierda, la productividad contra el curso, con la recta del modelo corto. A la derecha, las dos variables limpias de experiencia; la pendiente es el coeficiente del modelo largo."
+fig, axs = plt.subplots(1, 2, figsize=(9, 3.6), sharey=False)
+jit = np.random.default_rng(20260614).uniform(-0.08, 0.08, n)   # solo para ver los puntos
+axs[0].scatter(tec["curso"] + jit, tec["instalaciones"], s=8, alpha=0.4, color="0.4")
+axs[0].plot([0, 1], [corto.params["Intercept"], corto.params["Intercept"] + b_corto],
+            color="#c0392b", lw=2)
+axs[0].set_xlabel("Curso (0 = no, 1 = sí)")
+axs[0].set_ylabel("Instalaciones por semana")
+axs[0].set_title(f"Pendiente {es(b_corto, 2)}", fontsize=10)
+axs[1].scatter(tec["curso_res"], tec["inst_res"], s=8, alpha=0.4, color="0.4")
+xs = np.linspace(tec["curso_res"].min(), tec["curso_res"].max(), 2)
+axs[1].plot(xs, b1 * xs, color="#1f4e79", lw=2)
+axs[1].set_xlabel("Curso limpio de experiencia")
+axs[1].set_ylabel("Instalaciones limpias de experiencia")
+axs[1].set_title(f"Pendiente {es(b1, 2)}", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+En el panel derecho, el curso limpio toma muchos valores: un técnico novato que tomó el curso
+tiene un residual cercano a 1, porque se inscribió contra lo que su experiencia hacía esperar,
+y un técnico veterano que no lo tomó tiene un residual negativo grande. La dispersión vertical
+alrededor de la recta son los residuales del modelo largo.
+
+## Ejemplo: qué controlar
+
+La base de la empresa trae más columnas que la experiencia: los kilómetros promedio entre
+órdenes de la zona asignada, la distancia del domicilio a la sede del curso, las visitas de
+retorno por trabajos mal hechos (reprocesos) y el puntaje de la evaluación anual de desempeño.
+Con cinco controles posibles, la tentación es ponerlos todos y quedarse con el modelo de mayor
+$R^2$. El sesgo por variable omitida dice qué pasa al quitar una variable; falta saber qué pasa
+al agregarla, y eso depende del lugar que ocupa en el mecanismo. Los diagramas causales dibujan
+ese lugar: cada flecha dice qué variable es causa de cuál
+[@cunningham2021, cap. 3; @huntingtonklein2022, caps. 6 a 8].
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de los diagramas"
+#| fig-cap: "Cinco papeles que puede tener una variable candidata a control, con el curso (D) y la productividad (Y). Las flechas son el mecanismo del código que genera los datos."
+fig, axs = plt.subplots(1, 5, figsize=(12, 2.9))
+pos = {"D": (0, 0), "Y": (2, 0), "V": (1, 1.1)}
+casos = [
+    ("Confusor", "Experiencia", [("V", "D"), ("V", "Y"), ("D", "Y")]),
+    ("Predictor solo de Y", "Km entre órdenes", [("V", "Y"), ("D", "Y")]),
+    ("Predictor solo de D", "Distancia a la sede", [("V", "D"), ("D", "Y")]),
+    ("Mediador", "Reprocesos", [("D", "V"), ("V", "Y"), ("D", "Y")]),
+    ("Colisionador", "Puntaje", [("D", "V"), ("Y", "V"), ("D", "Y")]),
+]
+for ax, (titulo, nombre, flechas) in zip(axs, casos):
+    etiquetas = {"D": "Curso", "Y": "Instal.", "V": nombre}
+    for k, (x, y) in pos.items():
+        color = "#fdebd0" if k == "V" else "#d6e4f0"
+        ax.text(x, y, etiquetas[k], ha="center", va="center", fontsize=9,
+                bbox=dict(boxstyle="round,pad=0.4", fc=color, ec="0.3"))
+    for a, b in flechas:
+        ax.annotate("", xy=pos[b], xytext=pos[a],
+                    arrowprops=dict(arrowstyle="-|>", color="0.2", lw=1.3,
+                                    shrinkA=17, shrinkB=17))
+    ax.set_title(titulo, fontsize=10)
+    ax.set_xlim(-0.6, 2.6)
+    ax.set_ylim(-0.5, 1.6)
+    ax.axis("off")
+plt.tight_layout()
+plt.show()
+```
+
+Las seis especificaciones sobre la misma muestra de 600 técnicos dan coeficientes muy
+distintos para el curso.
+
+```{python}
+especificaciones = {
+    "sin controles": "instalaciones ~ curso",
+    "+ experiencia (confusor)": "instalaciones ~ curso + exper",
+    "+ km entre órdenes (solo de Y)": "instalaciones ~ curso + exper + km_ordenes",
+    "+ distancia a la sede (solo de D)": "instalaciones ~ curso + exper + dist_sede",
+    "+ reprocesos (mediador)": "instalaciones ~ curso + exper + reprocesos",
+    "+ puntaje (colisionador)": "instalaciones ~ curso + exper + puntaje",
+}
+filas = []
+for nombre, formula in especificaciones.items():
+    m = smf.ols(formula, data=tec).fit()
+    filas.append({"modelo": nombre, "coef. curso": m.params["curso"],
+                  "ee": m.bse["curso"], "R2": m.rsquared})
+tabla = pd.DataFrame(filas).set_index("modelo")
+print(tabla.round(3))
+```
+
+```{python}
+#| echo: false
+r2_max = tabla["R2"].idxmax()
+assert r2_max == "+ puntaje (colisionador)"
+coef_punt = tabla.loc["+ puntaje (colisionador)", "coef. curso"]
+assert coef_punt < 0
+```
+
+El modelo con el puntaje tiene el $R^2$ más alto, `{python} es(tabla['R2'].max(), 3)`, y dice
+que el curso **reduce** la productividad en `{python} es(-coef_punt, 2)` instalaciones. Una sola
+muestra no basta para juzgar estimadores, así que la siguiente celda repite 500 veces el
+mecanismo completo, cada vez con 600 técnicos nuevos, y resume el coeficiente del curso en cada
+especificación contra el efecto total verdadero, `{python} es(EFECTO_TOTAL, 1)` instalación por
+semana.
+
+```{python}
+rng_mc = np.random.default_rng(20260613)
+repeticiones = 500
+coefs = {nombre: [] for nombre in especificaciones}
+cubre = {nombre: 0 for nombre in especificaciones}
+
+for r in range(repeticiones):
+    datos = generar_tecnicos(rng_mc)
+    for nombre, formula in especificaciones.items():
+        m = smf.ols(formula, data=datos).fit()
+        coefs[nombre].append(m.params["curso"])
+        li_r, ls_r = m.conf_int().loc["curso"]
+        cubre[nombre] += (li_r <= EFECTO_TOTAL <= ls_r)
+
+resumen = pd.DataFrame({
+    "media": {k: np.mean(v) for k, v in coefs.items()},
+    "desv. est.": {k: np.std(v) for k, v in coefs.items()},
+    "cobertura IC 95 %": {k: cubre[k] / repeticiones for k in coefs},
+})
+print(resumen.round(3))
+```
+
+```{python}
+#| echo: false
+mc = resumen
+de_conf = mc.loc["+ experiencia (confusor)", "desv. est."]
+de_soloy = mc.loc["+ km entre órdenes (solo de Y)", "desv. est."]
+de_solod = mc.loc["+ distancia a la sede (solo de D)", "desv. est."]
+assert de_soloy < de_conf < de_solod
+for k in ["+ experiencia (confusor)", "+ km entre órdenes (solo de Y)", "+ distancia a la sede (solo de D)"]:
+    assert abs(mc.loc[k, "media"] - EFECTO_TOTAL) < 0.03
+assert mc.loc["+ reprocesos (mediador)", "cobertura IC 95 %"] < 0.8
+```
+
+La tabla separa las cinco variables en tres clases.
+
+- **Buenos controles.** La experiencia es un confusor: causa la inscripción y la productividad.
+  Sin ella, el coeficiente se centra en `{python} es(mc.loc['sin controles', 'media'], 2)` y el
+  intervalo nunca cubre la verdad; con ella, se centra en
+  `{python} es(mc.loc['+ experiencia (confusor)', 'media'], 2)`. Los kilómetros entre órdenes
+  solo mueven la productividad: no cambian el centro, pero bajan la desviación estándar de
+  `{python} es(de_conf, 3)` a `{python} es(de_soloy, 3)`, porque le quitan al error una parte
+  de su varianza.
+- **Un control neutro que resta precisión.** La distancia a la sede solo mueve la inscripción.
+  No sesga, pero le quita al curso variación propia, y la desviación estándar sube a
+  `{python} es(de_solod, 3)`. Una variable con este papel reaparece en la semana 14, donde
+  se usa de otra manera.
+- **Malos controles.** Los reprocesos son un mediador: el curso los reduce y por esa vía sube la
+  productividad. Controlar por ellos compara técnicos con los mismos reprocesos y borra esa vía;
+  el coeficiente se centra en `{python} es(mc.loc['+ reprocesos (mediador)', 'media'], 2)`, el
+  efecto directo, y el intervalo cubre el efecto total solo el
+  `{python} es(mc.loc['+ reprocesos (mediador)', 'cobertura IC 95 %'], 0, pct=True)` de las veces.
+  El puntaje es un colisionador: lo causan el curso y la productividad. Entre técnicos con el
+  mismo puntaje, el que tomó el curso necesitó menos productividad para llegar a él, y la
+  regresión encuentra una asociación negativa que el mecanismo no tiene; se centra en
+  `{python} es(mc.loc['+ puntaje (colisionador)', 'media'], 2)`.
+
+Los dos malos controles tienen algo en común: ocurren **después** del tratamiento. La regla
+práctica es controlar por lo que causa el tratamiento o el resultado y ocurre antes de la
+decisión, y no controlar por nada que el tratamiento pueda haber cambiado [@cinelli2024]. El
+$R^2$ no distingue los buenos controles de los malos: el colisionador es el que más lo sube.
+
+## Un confusor que no está en la base
+
+La regresión con controles corrige el sesgo solo si el confusor está medido. Con frecuencia lo
+que hay es una medición imperfecta de él, un **sustituto ruidoso** (*proxy*).
+
+Un equipo de infraestructura activó un caché en una parte de sus 500 servidores de
+aplicaciones y quiere saber cuántos milisegundos de latencia ahorra. El caché se activó sobre
+todo en los servidores con menos carga, porque eran los más fáciles de intervenir sin afectar a
+los usuarios. La carga real (miles de solicitudes por segundo en el mes) no quedó registrada;
+lo que hay es la utilización de CPU medida en una sola hora, que sube con la carga pero con
+ruido. Activar el caché en toda la flota es rentable si reduce la latencia en al menos 10 ms.
+
+```{python}
+rng = np.random.default_rng(20260611)
+m_srv = 500
+
+# 1) Carga real de cada servidor (no observada), miles de solicitudes por segundo.
+carga = rng.uniform(1, 9, m_srv)
+
+# 2) El caché se activó sobre todo donde había poca carga.
+cache = rng.binomial(1, 1 / (1 + np.exp(-(2.5 - 0.6 * carga))))
+
+# 3) Latencia en ms: sube con la carga; el caché la baja 8 ms.
+latencia = 30 + 6 * carga - 8 * cache + rng.normal(0, 6, m_srv)
+
+# 4) Sustituto: CPU medida en una hora, la carga más ruido.
+cpu = carga + rng.normal(0, 1.5, m_srv)
+
+srv = pd.DataFrame({"latencia": latencia, "cache": cache, "cpu": cpu, "carga": carga})
+modelos_srv = {
+    "sin controles": smf.ols("latencia ~ cache", data=srv).fit(),
+    "con el sustituto (CPU)": smf.ols("latencia ~ cache + cpu", data=srv).fit(),
+    "con la carga real": smf.ols("latencia ~ cache + carga", data=srv).fit(),
+}
+for nombre, m in modelos_srv.items():
+    li_s, ls_s = m.conf_int().loc["cache"]
+    print(f"{nombre:24s} {m.params['cache']:7.2f}   IC 95 %: [{li_s:6.2f}, {ls_s:6.2f}]")
+```
+
+```{python}
+#| echo: false
+c_sin = modelos_srv["sin controles"].params["cache"]
+c_prox = modelos_srv["con el sustituto (CPU)"].params["cache"]
+c_real = modelos_srv["con la carga real"].params["cache"]
+assert c_sin < c_prox < c_real < 0
+assert modelos_srv["con el sustituto (CPU)"].conf_int().loc["cache", 1] < -10
+assert modelos_srv["con la carga real"].conf_int().loc["cache", 0] > -10
+```
+
+**Lectura.** La comparación directa atribuye al caché una reducción de
+`{python} es(-c_sin, 1)` ms, casi todo carga: los servidores con caché ya eran los más
+livianos. Con la CPU como control, la reducción baja a `{python} es(-c_prox, 1)` ms, y con la
+carga real, que en la práctica no se tiene, a `{python} es(-c_real, 1)` ms, cerca de los 8 ms del
+mecanismo. El sustituto quitó parte del sesgo, pero no todo, y lo que dejó basta para cambiar
+la decisión: con la CPU, el intervalo entero queda por debajo de −10 ms y el caché parece
+rentable; con la carga real, el intervalo entero queda por encima de −10 ms, es decir, el caché
+reduce la latencia menos de lo que exige la regla, y la decisión se invierte.
+
+La [proposición del sustituto ruidoso](teoria.qmd#prp-sustituto) dice que, en un modelo lineal,
+el sesgo que queda está entre cero y el sesgo de la comparación directa, y que crece con la
+varianza del ruido de la medición. La figura lo muestra con muestras grandes.
+
+```{python}
+#| fig-cap: "Coeficiente del caché al controlar por un sustituto de la carga, según la desviación estándar del ruido de medición (200.000 servidores por punto). Con ruido cero el sustituto es la carga; con mucho ruido, controlar por él equivale a no controlar."
+rng_p = np.random.default_rng(20260612)
+N = 200_000
+carga_g = rng_p.uniform(1, 9, N)
+cache_g = rng_p.binomial(1, 1 / (1 + np.exp(-(2.5 - 0.6 * carga_g))))
+lat_g = 30 + 6 * carga_g - 8 * cache_g + rng_p.normal(0, 6, N)
+ruidos = [0, 0.5, 1, 1.5, 2, 3, 4, 6, 8]
+coef_g = []
+for sd in ruidos:
+    cpu_g = carga_g + rng_p.normal(0, sd, N)
+    X = np.column_stack([np.ones(N), cache_g, cpu_g])
+    coef_g.append(np.linalg.lstsq(X, lat_g, rcond=None)[0][1])
+sin_ctrl_g = lat_g[cache_g == 1].mean() - lat_g[cache_g == 0].mean()
+
+fig, ax = plt.subplots(figsize=(6.5, 3.4))
+ax.plot(ruidos, coef_g, marker="o", color="#1f4e79", label="con el sustituto")
+ax.axhline(-8, ls="--", color="k", label="efecto verdadero")
+ax.axhline(sin_ctrl_g, ls=":", color="#c0392b", label="sin controles")
+ax.set_xlabel("Desviación estándar del ruido de la CPU (miles de solicitudes/s)")
+ax.set_ylabel("Coeficiente del caché (ms)")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert all(sin_ctrl_g < c < -8 + 0.05 for c in coef_g)
+```
+
+## Cuándo los controles bastan
+
+La semana 1 mostró que la diferencia de medias mide el efecto cuando la asignación es
+independiente de los resultados potenciales. La regresión con controles descansa en una
+versión condicional de esa idea, la **independencia condicional** (*conditional independence*
+o *unconfoundedness*): entre unidades con los mismos valores de los controles, quién recibe el
+tratamiento es tan bueno como un sorteo. En los técnicos se cumple por construcción, porque la
+inscripción depende solo de la experiencia y de la distancia a la sede, y la distancia no
+afecta la productividad. En los servidores no se cumple con la CPU, porque dos servidores con
+la misma CPU medida pueden tener cargas reales distintas, y esa diferencia decide a la vez el
+caché y la latencia.
+
+La [teoría formal](teoria.qmd#prp-independencia-condicional) demuestra que, con independencia
+condicional, un efecto igual para todas las unidades y una relación lineal entre los controles
+y el resultado sin tratamiento, el coeficiente del tratamiento en la regresión con controles
+es el efecto. Ninguna de esas tres condiciones se verifica con los datos: la independencia
+condicional se argumenta con el conocimiento del proceso que asignó el tratamiento.
+
+## Lo que la herramienta no resuelve
+
+- **Los confusores no medidos.** Si una variable que causa el tratamiento y el resultado no
+  está en la base, ningún control la reemplaza; un sustituto reduce el sesgo sin eliminarlo.
+  Lo que queda es razonar su signo con la tabla de la sección 2.
+- **La elección de los controles.** Ninguna prueba estadística distingue un confusor de un
+  colisionador. El $R^2$, la significancia de un control y el cambio del coeficiente al
+  agregarlo dicen lo mismo en los dos casos; lo que los distingue es el orden temporal y el
+  mecanismo, que vienen del conocimiento del proceso.
+- **La forma funcional.** El argumento supone que la relación entre los controles y el
+  resultado está bien escrita. Si la productividad crece con la experiencia de manera no lineal
+  y el modelo pone una recta, queda sesgo; las herramientas de la semana 4 se aplican a los
+  controles igual que al tratamiento.
+- **Los datos de las mismas unidades en el tiempo.** Cuando el confusor es una característica
+  fija de cada técnico, como la habilidad, y se observa a cada técnico antes y después del
+  curso, hay una salida que no exige medirlo. Esa salida es el tema de la semana 13.
+
+## Para quien decide
+
+La diferencia de `{python} es(b_corto, 1)` instalaciones por semana entre quienes tomaron el curso y quienes no lo
+tomaron no mide el curso, porque los que se inscribieron eran, en promedio, más experimentados.
+Al comparar técnicos con la misma experiencia, el curso agrega cerca de una instalación por
+semana, y aun en el escenario más favorable no llega a las dos que harían rentable volverlo
+obligatorio. Esa comparación es válida porque la experiencia es lo único que, además de la
+distancia a la sede, explica quién se inscribe. Las variables que el curso mismo cambia, como
+los reprocesos o la evaluación de desempeño, no se deben usar para corregir la comparación,
+porque borran o falsean el efecto que se quiere medir. Antes de usar una cifra como esta,
+hay que preguntar quién recibió el tratamiento y por qué.
+
+```{python}
+#| echo: false
+# La prosa de «Para quien decide» redondea estas cifras.
+assert round(b_corto, 1) == 2.9 and round(b1) == 1 and ls < 2
+```
+
+## Preguntas para llevar a clase
+
+1. En el ejemplo de los seis técnicos, ¿cómo tendrían que estar repartidos el curso y la
+   experiencia para que el modelo corto y el largo dieran el mismo coeficiente del curso?
+2. Una empresa de transporte compara el consumo de combustible de los buses con y sin un
+   sistema de asistencia a la conducción, que se instaló primero en las rutas planas. ¿Qué
+   signo tiene, probablemente, el sesgo de la comparación directa? ¿Qué variable controlaría?
+3. Dé un ejemplo de ingeniería o de ciencia de datos de una variable medida después del
+   tratamiento que parezca un buen control y sea un mediador o un colisionador.
+
+## Referencias
+
+::: {#refs}
+:::

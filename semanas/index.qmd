@@ -8,18 +8,17 @@ aplicada, la teoría formal, las diapositivas de clase y los ejercicios con resp
 | Semana | Pregunta | Tema |
 |---|---|---|
 | [S01](s01/index.qmd) | decidir | Introducción, contrafactuales y modelo causal de Rubin |
-| S02 | explicar | Modelo lineal múltiple en forma matricial y geometría de la proyección |
-| S03 | explicar | Inferencia, heterocedasticidad, errores robustos y prueba $F$ conjunta |
-| S04 | explicar | Forma funcional: indicadoras, interacciones, logaritmos y polinomios |
-| S05 | explicar | Diagnóstico: residuales, observaciones influyentes, multicolinealidad |
-| S06 | decidir | Sesgo por variable omitida, Frisch–Waugh–Lovell, buenos y malos controles |
-| S07 | predecir | Sesgo y varianza, validación cruzada, bootstrap, selección de variables |
+| [S02](s02/index.qmd) | explicar | Modelo lineal múltiple en forma matricial y geometría de la proyección |
+| [S03](s03/index.qmd) | explicar | Inferencia, heterocedasticidad, errores robustos y prueba $F$ conjunta |
+| [S04](s04/index.qmd) | explicar | Forma funcional: indicadoras, interacciones, logaritmos y polinomios |
+| [S05](s05/index.qmd) | explicar | Diagnóstico: residuales, observaciones influyentes, multicolinealidad |
+| [S06](s06/index.qmd) | decidir | Sesgo por variable omitida, Frisch–Waugh–Lovell, buenos y malos controles |
+| [S07](s07/index.qmd) | predecir | Sesgo y varianza, validación cruzada, bootstrap, selección de variables |
 | S08 | — | Parcial |
-| S09 | predecir | Ridge, LASSO y Elastic Net |
-| S10 | explicar | Regresión logística |
-| S11 | explicar | Conteos: Poisson y binomial negativa |
-| S12 | las tres | Familia exponencial, verosimilitud y devianza |
-| S13 | decidir | Datos de panel y efectos fijos |
-| S14 | decidir | Diferencias en diferencias e introducción a variables instrumentales |
+| [S09](s09/index.qmd) | predecir | Ridge, LASSO y Elastic Net |
+| [S10](s10/index.qmd) | explicar | Regresión logística |
+| [S11](s11/index.qmd) | explicar | Conteos: Poisson y binomial negativa |
+| [S12](s12/index.qmd) | las tres | Familia exponencial, verosimilitud y devianza |
+| [S13](s13/index.qmd) | decidir | Datos de panel y efectos fijos |
+| [S14](s14/index.qmd) | decidir | Diferencias en diferencias e introducción a variables instrumentales |
 
-Las semanas S02 a S14 están en preparación.

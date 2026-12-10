@@ -1,0 +1,640 @@
+---
+title: "El modelo lineal múltiple y la geometría de la proyección"
+subtitle: "S02 · Teoría formal"
+number-sections: true
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. Se usan el álgebra de matrices de la nivelación (rango, inversa,
+transpuesta, traza, matrices definidas positivas), la esperanza y la varianza de vectores
+aleatorios (nivelación N4) y la derivación de funciones de varias variables (nivelación N6).
+La presentación sigue a @wooldridge2019, apéndice E, y a @kutner2005, capítulos 5 y 6;
+@strang2016, capítulo 4, y @deisenroth2020, sección 3.8, traen la geometría de las
+proyecciones con más detalle.
+
+## El modelo y sus supuestos
+
+Se observan $n$ unidades. Para cada una se registra una respuesta $y_i$ y $k$ regresores
+$x_{i1}, \dots, x_{ik}$.
+
+::: {#def-modelo}
+## Modelo lineal múltiple y matriz de diseño
+La **matriz de diseño** $\mathbf{X}$ es la matriz de $n \times p$ cuya fila $i$ es
+$(1, x_{i1}, \dots, x_{ik})$, con $p = k + 1$. El **modelo lineal múltiple** es
+
+$$
+\mathbf{y} = \mathbf{X}\beta + \varepsilon,
+$$
+
+donde $\mathbf{y} = (y_1, \dots, y_n)'$, $\beta = (\beta_0, \dots, \beta_k)'$ es el vector
+de parámetros y $\varepsilon = (\varepsilon_1, \dots, \varepsilon_n)'$ es el vector de
+**errores**.
+:::
+
+El error $\varepsilon_i$ es la diferencia entre $y_i$ y la combinación
+$\mathbf{x}_i'\beta$ con los parámetros verdaderos. No se observa, porque $\beta$ no se
+conoce.
+
+::: {#def-supuestos}
+## Supuestos del modelo lineal
+1. **(S1) Linealidad.** Existe $\beta \in \mathbb{R}^p$ tal que
+   $\mathbf{y} = \mathbf{X}\beta + \varepsilon$.
+2. **(S2) Rango completo.** $\operatorname{rango}(\mathbf{X}) = p$; en particular, $n \geq p$.
+3. **(S3) Exogeneidad.** $\operatorname{E}[\varepsilon \mid \mathbf{X}] = \mathbf{0}$.
+4. **(S4) Varianza constante y sin correlación.**
+   $\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \sigma^2 \mathbf{I}_n$ para algún
+   $\sigma^2 > 0$.
+5. **(S5) Normalidad.** $\varepsilon \mid \mathbf{X} \sim N(\mathbf{0}, \sigma^2 \mathbf{I}_n)$.
+:::
+
+Esta semana usa S1 a S4; la semana 3 agrega S5 para construir pruebas e intervalos, y
+estudia qué pasa cuando S4 falla. Bajo S1 y S3,
+$\operatorname{E}[\mathbf{y} \mid \mathbf{X}] = \mathbf{X}\beta$: el modelo describe la
+esperanza condicional de la respuesta. S4 dice que todos los errores tienen la misma varianza
+y que no están correlacionados entre sí.
+
+## Mínimos cuadrados
+
+::: {#def-mco}
+## Estimador de mínimos cuadrados ordinarios
+Para $\mathbf{b} \in \mathbb{R}^p$, sea
+$S(\mathbf{b}) = (\mathbf{y} - \mathbf{X}\mathbf{b})'(\mathbf{y} - \mathbf{X}\mathbf{b})
+= \lVert \mathbf{y} - \mathbf{X}\mathbf{b} \rVert^2$. El **estimador de mínimos cuadrados
+ordinarios** (MCO) es el vector $\hat\beta$ que minimiza $S$. Los **valores ajustados** son
+$\hat{\mathbf{y}} = \mathbf{X}\hat\beta$ y los **residuales** son
+$\mathbf{e} = \mathbf{y} - \hat{\mathbf{y}}$.
+:::
+
+El residual $e_i$ se calcula con $\hat\beta$ y se observa; el error $\varepsilon_i$ se
+define con $\beta$ y no se observa. La @prp-residual-error muestra la relación entre los dos.
+
+::: {#lem-rango}
+## Rango completo y la matriz $\mathbf{X}'\mathbf{X}$
+La matriz $\mathbf{X}'\mathbf{X}$ es simétrica y semidefinida positiva. Es definida positiva,
+y por lo tanto invertible, si y solo si $\operatorname{rango}(\mathbf{X}) = p$.
+:::
+
+::: {.proof}
+La simetría sale de $(\mathbf{X}'\mathbf{X})' = \mathbf{X}'\mathbf{X}$. Para todo
+$\mathbf{a} \in \mathbb{R}^p$, $\mathbf{a}'\mathbf{X}'\mathbf{X}\mathbf{a} =
+\lVert \mathbf{X}\mathbf{a} \rVert^2 \geq 0$, con igualdad si y solo si
+$\mathbf{X}\mathbf{a} = \mathbf{0}$.
+
+Si $\operatorname{rango}(\mathbf{X}) = p$, las columnas de $\mathbf{X}$ son linealmente
+independientes, así que $\mathbf{X}\mathbf{a} = \mathbf{0}$ implica $\mathbf{a} = \mathbf{0}$ y
+la forma cuadrática es positiva para todo $\mathbf{a} \neq \mathbf{0}$. Una matriz definida
+positiva no tiene valores propios nulos y es invertible.
+
+Si $\operatorname{rango}(\mathbf{X}) < p$, existe $\mathbf{a} \neq \mathbf{0}$ con
+$\mathbf{X}\mathbf{a} = \mathbf{0}$; entonces $\mathbf{X}'\mathbf{X}\mathbf{a} = \mathbf{0}$ y
+$\mathbf{X}'\mathbf{X}$ no es invertible.
+:::
+
+::: {#thm-ecuaciones-normales}
+## Ecuaciones normales
+Todo minimizador $\hat\beta$ de $S$ cumple las **ecuaciones normales**
+
+$$
+\mathbf{X}'\mathbf{X}\,\hat\beta = \mathbf{X}'\mathbf{y}.
+$$
+
+Si $\operatorname{rango}(\mathbf{X}) = p$, el minimizador existe, es único y vale
+
+$$
+\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}.
+$$
+:::
+
+::: {.proof}
+**Condición necesaria.** Al expandir,
+
+$$
+S(\mathbf{b}) = \mathbf{y}'\mathbf{y} - 2\,\mathbf{b}'\mathbf{X}'\mathbf{y}
++ \mathbf{b}'\mathbf{X}'\mathbf{X}\,\mathbf{b},
+$$
+
+porque $\mathbf{y}'\mathbf{X}\mathbf{b}$ es un escalar y es igual a su transpuesta
+$\mathbf{b}'\mathbf{X}'\mathbf{y}$. Con las reglas
+$\partial(\mathbf{b}'\mathbf{c})/\partial\mathbf{b} = \mathbf{c}$ y
+$\partial(\mathbf{b}'\mathbf{A}\mathbf{b})/\partial\mathbf{b} = 2\mathbf{A}\mathbf{b}$ para
+$\mathbf{A}$ simétrica (nivelación N6), el gradiente es
+
+$$
+\nabla S(\mathbf{b}) = -2\,\mathbf{X}'\mathbf{y} + 2\,\mathbf{X}'\mathbf{X}\,\mathbf{b}.
+$$
+
+$S$ es diferenciable en todo $\mathbb{R}^p$, así que en un minimizador el gradiente se anula,
+que es la ecuación del enunciado.
+
+**Existencia, unicidad y fórmula.** Si $\operatorname{rango}(\mathbf{X}) = p$, el
+@lem-rango asegura que $\mathbf{X}'\mathbf{X}$ es invertible, y las ecuaciones normales tienen
+la solución única $\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$. Falta ver
+que es el mínimo global. Sea $\mathbf{e} = \mathbf{y} - \mathbf{X}\hat\beta$; las ecuaciones
+normales dicen que $\mathbf{X}'\mathbf{e} = \mathbf{X}'\mathbf{y} -
+\mathbf{X}'\mathbf{X}\hat\beta = \mathbf{0}$. Para cualquier $\mathbf{b}$,
+
+$$
+\mathbf{y} - \mathbf{X}\mathbf{b} = \mathbf{e} + \mathbf{X}(\hat\beta - \mathbf{b}),
+$$
+
+y al calcular la norma al cuadrado el término cruzado es
+$2(\hat\beta - \mathbf{b})'\mathbf{X}'\mathbf{e} = 0$. Queda
+
+$$
+S(\mathbf{b}) = S(\hat\beta) + (\hat\beta - \mathbf{b})'\mathbf{X}'\mathbf{X}\,(\hat\beta - \mathbf{b}).
+$$
+
+El segundo sumando es positivo para todo $\mathbf{b} \neq \hat\beta$, porque
+$\mathbf{X}'\mathbf{X}$ es definida positiva. Así, $S(\mathbf{b}) > S(\hat\beta)$ para todo
+$\mathbf{b} \neq \hat\beta$.
+:::
+
+La última identidad es el teorema de Pitágoras en $\mathbb{R}^n$: el vector
+$\mathbf{y} - \mathbf{X}\mathbf{b}$ es la suma de $\mathbf{e}$ y de un vector del espacio
+columna, y los dos son perpendiculares. Si el rango es menor que $p$, alguna columna es
+combinación de las otras, las ecuaciones normales tienen infinitas soluciones y los
+coeficientes individuales no están determinados por los datos, aunque el ajuste
+$\hat{\mathbf{y}}$ sí lo está.
+
+## La matriz de proyección
+
+::: {#def-proyeccion}
+## Matrices de proyección
+Si $\operatorname{rango}(\mathbf{X}) = p$, se definen las matrices de $n \times n$
+
+$$
+\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}',
+\qquad
+\mathbf{M} = \mathbf{I}_n - \mathbf{P}.
+$$
+
+El **espacio columna** $\operatorname{col}(\mathbf{X}) = \{\mathbf{X}\mathbf{b} : \mathbf{b} \in
+\mathbb{R}^p\}$ es el subespacio de $\mathbb{R}^n$ generado por las columnas de $\mathbf{X}$.
+:::
+
+Por el @thm-ecuaciones-normales, $\hat{\mathbf{y}} = \mathbf{X}\hat\beta = \mathbf{P}\mathbf{y}$
+y $\mathbf{e} = \mathbf{y} - \mathbf{P}\mathbf{y} = \mathbf{M}\mathbf{y}$.
+
+::: {#prp-proyeccion}
+## Propiedades de $\mathbf{P}$ y $\mathbf{M}$
+1. $\mathbf{P}$ y $\mathbf{M}$ son simétricas: $\mathbf{P}' = \mathbf{P}$ y $\mathbf{M}' = \mathbf{M}$.
+2. $\mathbf{P}$ y $\mathbf{M}$ son idempotentes: $\mathbf{P}\mathbf{P} = \mathbf{P}$ y
+   $\mathbf{M}\mathbf{M} = \mathbf{M}$.
+3. $\mathbf{P}\mathbf{X} = \mathbf{X}$ y $\mathbf{M}\mathbf{X} = \mathbf{0}$.
+4. $\mathbf{P}\mathbf{M} = \mathbf{M}\mathbf{P} = \mathbf{0}$.
+:::
+
+::: {.proof}
+Como $\mathbf{X}'\mathbf{X}$ es simétrica, su inversa también lo es, y
+$\mathbf{P}' = \mathbf{X}\big((\mathbf{X}'\mathbf{X})^{-1}\big)'\mathbf{X}' = \mathbf{P}$.
+Además,
+
+$$
+\mathbf{P}\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\underbrace{\mathbf{X}'\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}}_{\mathbf{I}_p}\mathbf{X}' = \mathbf{P},
+\qquad
+\mathbf{P}\mathbf{X} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X} = \mathbf{X}.
+$$
+
+Para $\mathbf{M}$: $\mathbf{M}' = \mathbf{I}_n - \mathbf{P}' = \mathbf{M}$;
+$\mathbf{M}\mathbf{M} = \mathbf{I}_n - 2\mathbf{P} + \mathbf{P}\mathbf{P} = \mathbf{I}_n - \mathbf{P} = \mathbf{M}$;
+$\mathbf{M}\mathbf{X} = \mathbf{X} - \mathbf{P}\mathbf{X} = \mathbf{0}$. Finalmente,
+$\mathbf{P}\mathbf{M} = \mathbf{P} - \mathbf{P}\mathbf{P} = \mathbf{0}$, y
+$\mathbf{M}\mathbf{P} = (\mathbf{P}\mathbf{M})' = \mathbf{0}$.
+:::
+
+Cada propiedad tiene su lectura geométrica. $\mathbf{P}\mathbf{X} = \mathbf{X}$ dice que un
+vector que ya está en $\operatorname{col}(\mathbf{X})$ no se mueve al proyectarlo; la idempotencia
+dice que proyectar dos veces es lo mismo que proyectar una; $\mathbf{M}\mathbf{X} = \mathbf{0}$
+dice que $\mathbf{M}$ borra todo lo que está en el espacio columna y deja solo la parte
+perpendicular. El @thm-ecuaciones-normales dice que $\mathbf{P}\mathbf{y}$ es el punto de
+$\operatorname{col}(\mathbf{X})$ más cercano a $\mathbf{y}$.
+
+::: {#lem-traza}
+## Propiedad cíclica de la traza
+Si $\mathbf{A}$ es de $m \times r$ y $\mathbf{B}$ es de $r \times m$, entonces
+$\operatorname{tr}(\mathbf{A}\mathbf{B}) = \operatorname{tr}(\mathbf{B}\mathbf{A})$.
+:::
+
+::: {.proof}
+$\operatorname{tr}(\mathbf{A}\mathbf{B}) = \sum_{i=1}^m \sum_{j=1}^r a_{ij} b_{ji}
+= \sum_{j=1}^r \sum_{i=1}^m b_{ji} a_{ij} = \operatorname{tr}(\mathbf{B}\mathbf{A})$.
+:::
+
+::: {#prp-traza}
+## Traza de las proyecciones
+$\operatorname{tr}(\mathbf{P}) = p$ y $\operatorname{tr}(\mathbf{M}) = n - p$.
+:::
+
+::: {.proof}
+Por el @lem-traza con $\mathbf{A} = \mathbf{X}$ y
+$\mathbf{B} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$,
+
+$$
+\operatorname{tr}(\mathbf{P}) = \operatorname{tr}\big((\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}\big)
+= \operatorname{tr}(\mathbf{I}_p) = p.
+$$
+
+Entonces $\operatorname{tr}(\mathbf{M}) = \operatorname{tr}(\mathbf{I}_n) - \operatorname{tr}(\mathbf{P}) = n - p$.
+:::
+
+La traza de una matriz idempotente es la dimensión del subespacio sobre el que proyecta:
+$\mathbf{P}$ proyecta sobre el espacio columna, de dimensión $p$, y $\mathbf{M}$ sobre su
+complemento ortogonal, de dimensión $n - p$. Ese número, $n - p$, son los **grados de
+libertad residuales**, y reaparece en la @sec-sigma2.
+
+## Ortogonalidad y sus consecuencias
+
+::: {#cor-ortogonalidad}
+## Ortogonalidad de los residuales
+$\mathbf{X}'\mathbf{e} = \mathbf{0}$ y $\hat{\mathbf{y}}'\mathbf{e} = 0$. Si $\mathbf{X}$
+tiene una columna de unos, además
+
+$$
+\sum_{i=1}^n e_i = 0,
+\qquad
+\frac{1}{n}\sum_{i=1}^n \hat y_i = \bar y,
+\qquad
+\bar y = \hat\beta_0 + \hat\beta_1 \bar x_1 + \dots + \hat\beta_k \bar x_k .
+$$
+:::
+
+::: {.proof}
+$\mathbf{X}'\mathbf{e} = \mathbf{X}'\mathbf{M}\mathbf{y} = (\mathbf{M}\mathbf{X})'\mathbf{y} = \mathbf{0}$
+por la @prp-proyeccion, y $\hat{\mathbf{y}}'\mathbf{e} = \hat\beta'\mathbf{X}'\mathbf{e} = 0$.
+Si la primera columna de $\mathbf{X}$ es $\mathbf{1}$, la primera componente de
+$\mathbf{X}'\mathbf{e} = \mathbf{0}$ es $\mathbf{1}'\mathbf{e} = \sum_i e_i = 0$. Como
+$\mathbf{y} = \hat{\mathbf{y}} + \mathbf{e}$, se tiene $\sum_i y_i = \sum_i \hat y_i$, que es la
+segunda igualdad. La tercera es la segunda escrita con
+$\hat y_i = \hat\beta_0 + \hat\beta_1 x_{i1} + \dots + \hat\beta_k x_{ik}$.
+:::
+
+Los residuales no tienen correlación muestral con ningún regresor ni con los ajustados, por
+construcción: es una propiedad del método, no un hallazgo sobre los datos. Por eso mirar la
+correlación entre residuales y regresores no sirve para revisar el supuesto S3, que habla de
+los errores. La tercera igualdad dice que el hiperplano ajustado pasa por el punto de las
+medias. Sin la columna de unos, los residuales no tienen por qué sumar cero.
+
+## Descomposición de la suma de cuadrados
+
+::: {#thm-pitagoras}
+## Suma de cuadrados total, explicada y residual
+Si $\mathbf{X}$ tiene una columna de unos, se definen
+
+$$
+\text{SCT} = \sum_{i=1}^n (y_i - \bar y)^2,
+\qquad
+\text{SCE} = \sum_{i=1}^n (\hat y_i - \bar y)^2,
+\qquad
+\text{SCR} = \sum_{i=1}^n e_i^2 .
+$$
+
+Entonces $\text{SCT} = \text{SCE} + \text{SCR}$.
+:::
+
+::: {.proof}
+Se escribe $\mathbf{y} - \bar y\,\mathbf{1} = (\hat{\mathbf{y}} - \bar y\,\mathbf{1}) + \mathbf{e}$.
+El producto interno de los dos sumandos es
+
+$$
+(\hat{\mathbf{y}} - \bar y\,\mathbf{1})'\mathbf{e} = \hat{\mathbf{y}}'\mathbf{e} - \bar y\,\mathbf{1}'\mathbf{e} = 0 - 0,
+$$
+
+por el @cor-ortogonalidad. Al calcular la norma al cuadrado de la suma, el término cruzado
+desaparece y queda
+$\lVert \mathbf{y} - \bar y\,\mathbf{1} \rVert^2 = \lVert \hat{\mathbf{y}} - \bar y\,\mathbf{1} \rVert^2 + \lVert \mathbf{e} \rVert^2$.
+:::
+
+::: {#def-r2}
+## Coeficiente de determinación
+Si $\mathbf{X}$ tiene una columna de unos y $\text{SCT} > 0$,
+
+$$
+R^2 = \frac{\text{SCE}}{\text{SCT}} = 1 - \frac{\text{SCR}}{\text{SCT}},
+\qquad
+R^2_{\text{aj}} = 1 - \frac{\text{SCR}/(n - p)}{\text{SCT}/(n - 1)} .
+$$
+:::
+
+Por el @thm-pitagoras, $0 \leq R^2 \leq 1$. El $R^2$ es la fracción de la variación de $y$
+alrededor de su media que reproduce el ajuste; geométricamente, es el cuadrado del coseno
+del ángulo entre $\mathbf{y} - \bar y\,\mathbf{1}$ y $\hat{\mathbf{y}} - \bar y\,\mathbf{1}$.
+
+::: {#prp-r2-monotono}
+## El $R^2$ no baja al agregar columnas
+Sea $\mathbf{X}_1$ una matriz de diseño con constante y $\mathbf{X}_2 = [\mathbf{X}_1 \;\, \mathbf{Z}]$
+la que resulta de agregarle $q$ columnas, con $\operatorname{rango}(\mathbf{X}_2) = p_1 + q$.
+Si $\text{SCR}_1$ y $\text{SCR}_2$ son las sumas de cuadrados residuales de los dos ajustes,
+entonces $\text{SCR}_2 \leq \text{SCR}_1$ y $R^2_2 \geq R^2_1$.
+:::
+
+::: {.proof}
+Sea $\hat\beta_1$ el estimador MCO con $\mathbf{X}_1$. El vector $(\hat\beta_1', \mathbf{0}')'$
+es uno de los candidatos que considera el ajuste con $\mathbf{X}_2$, y produce el mismo
+ajuste que $\mathbf{X}_1\hat\beta_1$. Como el ajuste con $\mathbf{X}_2$ minimiza sobre todos
+los candidatos,
+
+$$
+\text{SCR}_2 = \min_{\mathbf{b}} \lVert \mathbf{y} - \mathbf{X}_2\mathbf{b} \rVert^2
+\leq \lVert \mathbf{y} - \mathbf{X}_1\hat\beta_1 \rVert^2 = \text{SCR}_1 .
+$$
+
+La SCT depende solo de $\mathbf{y}$, así que $R^2_2 = 1 - \text{SCR}_2/\text{SCT} \geq R^2_1$.
+:::
+
+Geométricamente, $\operatorname{col}(\mathbf{X}_1) \subseteq \operatorname{col}(\mathbf{X}_2)$: el subespacio
+grande contiene al pequeño, y el punto más cercano a $\mathbf{y}$ en el grande no puede estar
+más lejos. Esto vale para cualquier columna, incluida una de ruido puro, y por eso el $R^2$
+no sirve para comparar modelos con distinto número de columnas.
+
+::: {#prp-r2-ajustado}
+## Cuándo sube el $R^2$ ajustado
+En las condiciones de la @prp-r2-monotono, con $p_2 = p_1 + q$ y $\text{SCR}_2 > 0$,
+$R^2_{\text{aj},2} > R^2_{\text{aj},1}$ si y solo si
+
+$$
+\frac{(\text{SCR}_1 - \text{SCR}_2)/q}{\text{SCR}_2/(n - p_2)} > 1 .
+$$
+:::
+
+::: {.proof}
+Como $\text{SCT}/(n-1)$ es común a los dos modelos, $R^2_{\text{aj},2} > R^2_{\text{aj},1}$
+equivale a $\text{SCR}_2/(n - p_2) < \text{SCR}_1/(n - p_1)$, es decir, a
+$\text{SCR}_2\,(n - p_1) < \text{SCR}_1\,(n - p_2)$. Con $n - p_1 = (n - p_2) + q$, la
+desigualdad se escribe $q\,\text{SCR}_2 < (\text{SCR}_1 - \text{SCR}_2)(n - p_2)$, y al
+dividir por $q\,\text{SCR}_2 > 0$ se obtiene el enunciado.
+:::
+
+El numerador es la reducción promedio de la suma de cuadrados residual por cada columna
+nueva; el denominador estima $\sigma^2$ (@thm-sigma2), que es lo que reduce en promedio una
+columna de ruido. El $R^2$ ajustado sube cuando las columnas nuevas reducen la SCR más que el
+ruido típico, lo que le pasa al ruido puro con frecuencia. El cociente reaparece en la
+semana 3 como el estadístico $F$ para contrastar que los $q$ coeficientes nuevos valen cero.
+
+## La lectura de un coeficiente
+
+Bajo S1 y S3, $\operatorname{E}[y_i \mid \mathbf{X}] = \beta_0 + \beta_1 x_{i1} + \dots +
+\beta_k x_{ik}$. El coeficiente $\beta_j$ es el cambio en la esperanza de la respuesta
+cuando $x_{ij}$ aumenta en una unidad y los demás regresores no cambian. Esa es la lectura
+«con lo demás constante», y la estimación $\hat\beta_j$ la hereda. Tiene sentido cuando es
+posible mover $x_j$ sin mover las otras columnas; si una columna es el cuadrado de otra, o un
+producto de dos, la lectura cambia (semana 4).
+
+La lectura de un coeficiente depende de qué otras columnas tiene $\mathbf{X}$, y no de cómo
+están escritas. La proposición siguiente lo precisa.
+
+::: {#prp-reparametrizacion}
+## Reparametrización
+Sea $\mathbf{A}$ una matriz invertible de $p \times p$ y $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$.
+Entonces $\operatorname{col}(\tilde{\mathbf{X}}) = \operatorname{col}(\mathbf{X})$, las dos matrices
+producen la misma $\mathbf{P}$, los mismos ajustados y los mismos residuales, y los
+estimadores cumplen $\tilde\beta = \mathbf{A}^{-1}\hat\beta$.
+:::
+
+::: {.proof}
+Todo $\tilde{\mathbf{X}}\mathbf{b} = \mathbf{X}(\mathbf{A}\mathbf{b})$ está en
+$\operatorname{col}(\mathbf{X})$, y todo $\mathbf{X}\mathbf{c} = \tilde{\mathbf{X}}(\mathbf{A}^{-1}\mathbf{c})$
+está en $\operatorname{col}(\tilde{\mathbf{X}})$. Con
+$(\tilde{\mathbf{X}}'\tilde{\mathbf{X}})^{-1} = (\mathbf{A}'\mathbf{X}'\mathbf{X}\mathbf{A})^{-1}
+= \mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}')^{-1}$,
+
+$$
+\tilde{\mathbf{P}} = \mathbf{X}\mathbf{A}\,\mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}')^{-1}\mathbf{A}'\mathbf{X}' = \mathbf{P},
+\qquad
+\tilde\beta = \mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}')^{-1}\mathbf{A}'\mathbf{X}'\mathbf{y} = \mathbf{A}^{-1}\hat\beta .
+$$
+
+Los ajustados y los residuales dependen solo de $\mathbf{P}$.
+:::
+
+::: {#cor-centrado}
+## Centrar los regresores
+Si cada regresor se reemplaza por su desviación respecto de su media,
+$\tilde x_{ij} = x_{ij} - \bar x_j$, las pendientes no cambian y el intercepto pasa a ser
+$\bar y$.
+:::
+
+::: {.proof}
+Centrar es $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$ con $\mathbf{A}$ igual a la identidad
+salvo la primera fila, que es $(1, -\bar x_1, \dots, -\bar x_k)$. Esa matriz es triangular con
+unos en la diagonal, así que es invertible, y su inversa es la identidad salvo la primera
+fila, que es $(1, \bar x_1, \dots, \bar x_k)$. Por la @prp-reparametrizacion,
+$\tilde\beta = \mathbf{A}^{-1}\hat\beta$: las pendientes son las mismas y el intercepto es
+$\hat\beta_0 + \hat\beta_1\bar x_1 + \dots + \hat\beta_k\bar x_k$, que es $\bar y$ por el
+@cor-ortogonalidad.
+:::
+
+Lo que sí cambia la lectura de $\hat\beta_j$ es agregar o quitar columnas, porque cambia el
+espacio columna y, con él, contra qué se compara. Cuánto cambia el coeficiente de una variable
+al agregar otra lo responde el teorema de Frisch–Waugh–Lovell [@frisch1933; @lovell1963], que
+se demuestra en la semana 6.
+
+## Propiedades del estimador en muestras repetidas
+
+Esta sección trata a $\mathbf{X}$ como fija (o condiciona en ella) y al vector $\varepsilon$
+como aleatorio. Se usa el resultado siguiente de la nivelación N4.
+
+::: {#lem-lineal}
+## Esperanza y varianza de una transformación lineal
+Si $\mathbf{z}$ es un vector aleatorio con media $\mu$ y matriz de varianzas $\Sigma$, y
+$\mathbf{A}$ y $\mathbf{c}$ son una matriz y un vector fijos, entonces
+$\operatorname{E}[\mathbf{A}\mathbf{z} + \mathbf{c}] = \mathbf{A}\mu + \mathbf{c}$ y
+$\operatorname{Var}(\mathbf{A}\mathbf{z} + \mathbf{c}) = \mathbf{A}\Sigma\mathbf{A}'$.
+:::
+
+::: {.proof}
+La primera igualdad es la linealidad de la esperanza componente por componente. Para la
+segunda, $\mathbf{A}\mathbf{z} + \mathbf{c} - (\mathbf{A}\mu + \mathbf{c}) = \mathbf{A}(\mathbf{z} - \mu)$, y
+
+$$
+\operatorname{Var}(\mathbf{A}\mathbf{z} + \mathbf{c})
+= \operatorname{E}\big[\mathbf{A}(\mathbf{z} - \mu)(\mathbf{z} - \mu)'\mathbf{A}'\big]
+= \mathbf{A}\operatorname{E}\big[(\mathbf{z} - \mu)(\mathbf{z} - \mu)'\big]\mathbf{A}'
+= \mathbf{A}\Sigma\mathbf{A}' .
+$$
+:::
+
+::: {#thm-insesgamiento}
+## Insesgamiento de MCO
+Bajo S1, S2 y S3, $\hat\beta = \beta + (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon$ y
+$\operatorname{E}[\hat\beta \mid \mathbf{X}] = \beta$.
+:::
+
+::: {.proof}
+Al reemplazar $\mathbf{y} = \mathbf{X}\beta + \varepsilon$ en la fórmula del estimador,
+
+$$
+\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'(\mathbf{X}\beta + \varepsilon)
+= \beta + (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon .
+$$
+
+Condicional en $\mathbf{X}$, la matriz $(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$ es fija y,
+por el @lem-lineal y S3,
+$\operatorname{E}[\hat\beta \mid \mathbf{X}] = \beta + (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\operatorname{E}[\varepsilon \mid \mathbf{X}] = \beta$.
+:::
+
+::: {#thm-varianza-beta}
+## Varianza de MCO
+Bajo S1 a S4, $\operatorname{Var}(\hat\beta \mid \mathbf{X}) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$.
+:::
+
+::: {.proof}
+Por el @thm-insesgamiento, $\hat\beta = \beta + \mathbf{A}\varepsilon$ con
+$\mathbf{A} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$. Por el @lem-lineal y S4,
+
+$$
+\operatorname{Var}(\hat\beta \mid \mathbf{X}) = \mathbf{A}\,\sigma^2\mathbf{I}_n\,\mathbf{A}'
+= \sigma^2(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}
+= \sigma^2(\mathbf{X}'\mathbf{X})^{-1}.
+$$
+:::
+
+La varianza de $\hat\beta_j$ es $\sigma^2$ por el elemento $j$ de la diagonal de
+$(\mathbf{X}'\mathbf{X})^{-1}$. Baja cuando hay más observaciones, porque
+$\mathbf{X}'\mathbf{X}$ crece, y cuando el regresor varía mucho y de manera propia, sin
+moverse con los demás; la semana 5 escribe esa dependencia con el factor de inflación de la
+varianza. El **error estándar** de $\hat\beta_j$ es la raíz de esa varianza con $\sigma^2$
+reemplazado por su estimación de la @sec-sigma2.
+
+::: {#prp-residual-error}
+## Residuales y errores
+Bajo S1, $\mathbf{e} = \mathbf{M}\varepsilon$. Bajo S1 a S4,
+$\operatorname{E}[\mathbf{e} \mid \mathbf{X}] = \mathbf{0}$ y
+$\operatorname{Var}(\mathbf{e} \mid \mathbf{X}) = \sigma^2\mathbf{M}$.
+:::
+
+::: {.proof}
+$\mathbf{e} = \mathbf{M}\mathbf{y} = \mathbf{M}\mathbf{X}\beta + \mathbf{M}\varepsilon = \mathbf{M}\varepsilon$,
+porque $\mathbf{M}\mathbf{X} = \mathbf{0}$. Por el @lem-lineal, la esperanza es
+$\mathbf{M}\operatorname{E}[\varepsilon \mid \mathbf{X}] = \mathbf{0}$ y la varianza es
+$\mathbf{M}\,\sigma^2\mathbf{I}_n\,\mathbf{M}' = \sigma^2\mathbf{M}\mathbf{M} = \sigma^2\mathbf{M}$.
+:::
+
+Los errores $\varepsilon_i$ tienen todos varianza $\sigma^2$ y no están correlacionados; los
+residuales $e_i$ tienen varianza $\sigma^2(1 - p_{ii})$, con $p_{ii}$ el elemento diagonal de
+$\mathbf{P}$, y están correlacionados entre sí. Los residuales son la proyección de los
+errores sobre un subespacio de dimensión $n - p$, y por eso son más pequeños que los errores
+en promedio. La semana 5 usa $p_{ii}$ para medir la influencia de cada observación.
+
+## Estimación de la varianza del error {#sec-sigma2}
+
+::: {#lem-forma-cuadratica}
+## Esperanza de una forma cuadrática
+Si $\mathbf{z}$ tiene media $\mu$ y matriz de varianzas $\Sigma$, y $\mathbf{A}$ es una
+matriz fija de $n \times n$, entonces
+$\operatorname{E}[\mathbf{z}'\mathbf{A}\mathbf{z}] = \operatorname{tr}(\mathbf{A}\Sigma) + \mu'\mathbf{A}\mu$.
+:::
+
+::: {.proof}
+El escalar $\mathbf{z}'\mathbf{A}\mathbf{z}$ es igual a su traza, y por el @lem-traza,
+$\mathbf{z}'\mathbf{A}\mathbf{z} = \operatorname{tr}(\mathbf{A}\mathbf{z}\mathbf{z}')$. La
+traza y la esperanza son lineales y se pueden intercambiar, y
+$\operatorname{E}[\mathbf{z}\mathbf{z}'] = \Sigma + \mu\mu'$, así que
+
+$$
+\operatorname{E}[\mathbf{z}'\mathbf{A}\mathbf{z}]
+= \operatorname{tr}\big(\mathbf{A}(\Sigma + \mu\mu')\big)
+= \operatorname{tr}(\mathbf{A}\Sigma) + \operatorname{tr}(\mathbf{A}\mu\mu')
+= \operatorname{tr}(\mathbf{A}\Sigma) + \mu'\mathbf{A}\mu ,
+$$
+
+donde el último paso usa de nuevo el @lem-traza.
+:::
+
+::: {#thm-sigma2}
+## Estimador insesgado de $\sigma^2$
+Bajo S1 a S4, $\operatorname{E}[\text{SCR} \mid \mathbf{X}] = (n - p)\,\sigma^2$. En
+consecuencia,
+
+$$
+\hat\sigma^2 = \frac{\text{SCR}}{n - p} = \frac{\mathbf{e}'\mathbf{e}}{n - p}
+$$
+
+cumple $\operatorname{E}[\hat\sigma^2 \mid \mathbf{X}] = \sigma^2$.
+:::
+
+::: {.proof}
+Por la @prp-residual-error y la @prp-proyeccion,
+$\text{SCR} = \mathbf{e}'\mathbf{e} = \varepsilon'\mathbf{M}'\mathbf{M}\varepsilon = \varepsilon'\mathbf{M}\varepsilon$.
+Condicional en $\mathbf{X}$, $\varepsilon$ tiene media $\mathbf{0}$ (S3) y varianza
+$\sigma^2\mathbf{I}_n$ (S4). Por el @lem-forma-cuadratica con $\mathbf{A} = \mathbf{M}$ y
+$\mu = \mathbf{0}$, y por la @prp-traza,
+
+$$
+\operatorname{E}[\text{SCR} \mid \mathbf{X}] = \operatorname{tr}(\mathbf{M}\,\sigma^2\mathbf{I}_n) = \sigma^2\operatorname{tr}(\mathbf{M}) = (n - p)\,\sigma^2 .
+$$
+:::
+
+El estimador $\text{SCR}/n$ tiene esperanza $\frac{n - p}{n}\sigma^2$ y subestima la varianza
+del error. La razón es geométrica: los residuales viven en un subespacio de dimensión
+$n - p$, y las otras $p$ dimensiones del error las absorbe el ajuste. Con $n$ grande frente a
+$p$ la diferencia es pequeña; con muchas columnas, no. La raíz $\hat\sigma$ es el «error
+estándar de la regresión»; aunque $\hat\sigma^2$ es insesgado, $\hat\sigma$ no lo es para
+$\sigma$, porque la raíz es cóncava (desigualdad de Jensen).
+
+## El teorema de Gauss–Markov
+
+::: {#def-lineal-insesgado}
+## Estimador lineal e insesgado
+Un estimador $\tilde\beta$ de $\beta$ es **lineal** si $\tilde\beta = \mathbf{C}\mathbf{y}$
+para alguna matriz $\mathbf{C}$ de $p \times n$ que depende solo de $\mathbf{X}$. Es
+**insesgado** si $\operatorname{E}[\tilde\beta \mid \mathbf{X}] = \beta$ para todo
+$\beta \in \mathbb{R}^p$.
+:::
+
+MCO es lineal con $\mathbf{C} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$. Bajo S1 y S3, un
+estimador lineal tiene esperanza $\mathbf{C}\mathbf{X}\beta$, y es insesgado para todo $\beta$
+si y solo si $\mathbf{C}\mathbf{X} = \mathbf{I}_p$.
+
+::: {#thm-gauss-markov}
+## Gauss–Markov
+Bajo S1 a S4, para todo estimador lineal e insesgado $\tilde\beta$ la matriz
+$\operatorname{Var}(\tilde\beta \mid \mathbf{X}) - \operatorname{Var}(\hat\beta \mid \mathbf{X})$
+es semidefinida positiva. En particular, para todo vector $\mathbf{c} \in \mathbb{R}^p$,
+
+$$
+\operatorname{Var}(\mathbf{c}'\tilde\beta \mid \mathbf{X}) \geq \operatorname{Var}(\mathbf{c}'\hat\beta \mid \mathbf{X}),
+$$
+
+y con $\mathbf{c}$ igual al vector canónico $j$, $\operatorname{Var}(\tilde\beta_j \mid \mathbf{X}) \geq \operatorname{Var}(\hat\beta_j \mid \mathbf{X})$.
+:::
+
+::: {.proof}
+Sea $\tilde\beta = \mathbf{C}\mathbf{y}$ con $\mathbf{C}\mathbf{X} = \mathbf{I}_p$, y sea
+$\mathbf{D} = \mathbf{C} - (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$, la diferencia entre la
+matriz del estimador y la de MCO. Entonces
+
+$$
+\mathbf{D}\mathbf{X} = \mathbf{C}\mathbf{X} - (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X} = \mathbf{I}_p - \mathbf{I}_p = \mathbf{0}.
+$$
+
+Por el @lem-lineal y S4,
+$\operatorname{Var}(\tilde\beta \mid \mathbf{X}) = \sigma^2\mathbf{C}\mathbf{C}'$, y
+
+$$
+\mathbf{C}\mathbf{C}' = \big[(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}' + \mathbf{D}\big]\big[\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1} + \mathbf{D}'\big]
+= (\mathbf{X}'\mathbf{X})^{-1} + (\mathbf{X}'\mathbf{X})^{-1}(\mathbf{D}\mathbf{X})' + \mathbf{D}\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1} + \mathbf{D}\mathbf{D}'.
+$$
+
+Los dos términos del medio son cero porque $\mathbf{D}\mathbf{X} = \mathbf{0}$. Con el
+@thm-varianza-beta,
+
+$$
+\operatorname{Var}(\tilde\beta \mid \mathbf{X}) - \operatorname{Var}(\hat\beta \mid \mathbf{X}) = \sigma^2\mathbf{D}\mathbf{D}'.
+$$
+
+Para todo $\mathbf{c}$, $\mathbf{c}'\mathbf{D}\mathbf{D}'\mathbf{c} = \lVert \mathbf{D}'\mathbf{c} \rVert^2 \geq 0$,
+así que la diferencia es semidefinida positiva. Por el @lem-lineal,
+$\operatorname{Var}(\mathbf{c}'\tilde\beta \mid \mathbf{X}) - \operatorname{Var}(\mathbf{c}'\hat\beta \mid \mathbf{X}) = \sigma^2\mathbf{c}'\mathbf{D}\mathbf{D}'\mathbf{c} \geq 0$.
+:::
+
+MCO es el **mejor estimador lineal insesgado**: cualquier otra forma de combinar linealmente
+las respuestas sin sesgo produce coeficientes, o combinaciones de coeficientes, con al menos la
+misma varianza. El teorema no pide normalidad. Tiene dos límites que el curso retoma. Si S4
+falla, MCO sigue siendo insesgado pero deja de ser el de menor varianza (semana 3). Y el
+teorema no dice nada de estimadores sesgados, que pueden tener menor error cuadrático medio;
+la regularización de la semana 9 se apoya en eso.
+
+## Referencias
+
+::: {#refs}
+:::

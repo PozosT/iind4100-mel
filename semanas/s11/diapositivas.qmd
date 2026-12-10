@@ -1,0 +1,638 @@
+---
+title: "Datos de conteo: Poisson, exposición y sobredispersión"
+subtitle: "IIND-4100 Modelos Estadísticos Lineales · Semana 11"
+author: "Alejandra Tabares Pozos"
+format:
+  revealjs:
+    theme: [default, ../../estilos/diapositivas.scss]
+    slide-number: c/t
+    width: 1280
+    height: 720
+    margin: 0.06
+    transition: none
+    code-overflow: wrap
+    include-in-header: ../../estilos/fuentes.html
+    footer: "IIND-4100 · S11 · Datos de conteo"
+jupyter: python3
+execute:
+  echo: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
+                     "font.size": 12})
+```
+
+```{python}
+#| echo: false
+# Red de distribución: el mismo mecanismo y la misma semilla de la lectura.
+rng = np.random.default_rng(20261102)
+n = 300
+alfa = 1.0
+km = rng.gamma(3, 8, n) + 3
+vegetacion = rng.uniform(0, 1, n)
+semiaislado = rng.binomial(1, 0.4, n)
+factor = rng.gamma(1 / alfa, alfa, n)
+media = km * np.exp(-2.3 + 1.2 * vegetacion - 0.12 * semiaislado)
+red = pd.DataFrame({"fallas": rng.poisson(media * factor), "km": km,
+                    "vegetacion": vegetacion, "semiaislado": semiaislado})
+red["fallas_sig"] = rng.poisson(media * factor)
+```
+
+## Plan de la sesión
+
+:::: {.columns}
+::: {.column width="50%"}
+**Martes**
+
+1. Un conteo y una regresión lineal que falla
+2. Trescientos alimentadores y una cifra
+3. Voto
+4. El proceso de Poisson y la exposición
+5. Verosimilitud, puntaje y Newton sobre seis lotes
+:::
+::: {.column width="50%"}
+**Jueves**
+
+1. Tasas contra conteos: sesenta servidores
+2. Razón de tasas y efecto marginal
+3. Sobredispersión: la mezcla gamma-Poisson
+4. Cuasi-Poisson, errores robustos y binomial negativa
+5. Ceros y umbrales de alerta fuera de muestra
+:::
+::::
+
+::: {.chico}
+**Lecturas:** Cameron y Trivedi (2013), caps. 1 a 4 · Agresti (2015), cap. 7 ·
+Wooldridge (2019), sec. 17.3.
+:::
+
+## Explicar un conteo
+
+Fallas de un equipo en un año, incidentes de un servidor, defectos de un lote.
+
+- Toma valores 0, 1, 2, …; nunca negativos.
+- Es asimétrico cuando la media es pequeña.
+- Su variabilidad **crece con su nivel**.
+
+Hoy: **explicar** cuánto cambia el número esperado de eventos con cada variable, en
+unidades del problema y con una incertidumbre creíble. La semana 10 hizo lo mismo con una
+respuesta binaria y la verosimilitud; hoy, con conteos.
+
+## La regresión lineal sobre un conteo
+
+Una distribuidora eléctrica: 300 alimentadores, fallas del año, km de red, fracción bajo
+arbolado y tipo de conductor (desnudo o semiaislado).
+
+```{python}
+f_mco = "fallas ~ km + vegetacion + semiaislado"
+mco = smf.ols(f_mco, data=red).fit()
+grupo = pd.qcut(mco.fittedvalues, 4, labels=False)
+de = mco.resid.groupby(grupo).std()
+print(f"Predicciones negativas: {(mco.fittedvalues < 0).sum()}")
+print("DE del residual por cuarto:", de.round(1).tolist())
+```
+
+```{python}
+#| echo: false
+neg = (mco.fittedvalues < 0).sum()
+assert neg > 0 and de.iloc[-1] > 2.5 * de.iloc[0]
+```
+
+Predice fallas negativas y su varianza no es constante. El analista cambia a Poisson.
+
+## La cifra: el conductor semiaislado
+
+```{python}
+f_red = "fallas ~ vegetacion + semiaislado"
+poisson_red = smf.poisson(f_red, data=red,
+                          exposure=red["km"]).fit(disp=0)
+print(poisson_red.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b_p = poisson_red.params["semiaislado"]; z_p = poisson_red.tvalues["semiaislado"]
+li_p, ls_p = poisson_red.conf_int().loc["semiaislado"]
+p_p = poisson_red.pvalues["semiaislado"]
+assert ls_p < 0 and p_p < 0.001
+```
+
+El informe: **`{python} es(1 - np.exp(b_p), 0, pct=True)` menos fallas por km**, $z$ =
+`{python} es(z_p, 1)`, valor $p$ = `{python} es(p_p, 4)`, intervalo de la reducción de
+`{python} es(1 - np.exp(ls_p), 0, pct=True)` a `{python} es(1 - np.exp(li_p), 0, pct=True)`.
+La gerencia se dispone a reemplazar el conductor desnudo en toda la red.
+
+## Voto: ¿qué hace con esta cifra?
+
+La regresión de Poisson dice que el semiaislado reduce las fallas por km un
+`{python} es(1 - np.exp(b_p), 0, pct=True)`, con $z$ = `{python} es(z_p, 1)`.
+
+::: {.voto}
+A. Aprobar el reemplazo: un valor $p$ de `{python} es(p_p, 4)` es evidencia contundente.
+
+B. Aprobar el reemplazo: aun en el peor extremo del intervalo, la reducción es de
+`{python} es(1 - np.exp(ls_p), 0, pct=True)`.
+
+C. No decidir todavía: revisar si las fallas varían tanto como supone la Poisson.
+
+D. Descartar la Poisson y volver a mínimos cuadrados con errores robustos.
+:::
+
+Voto individual, discusión con el vecino, segundo voto.
+
+## El proceso de Poisson
+
+::: {.definicion}
+**Definición.** Un proceso de conteo $N(t)$ es **de Poisson con tasa $\lambda$** si tiene
+incrementos independientes y estacionarios, $P(N(h) = 1) = \lambda h + o(h)$ y
+$P(N(h) \geq 2) = o(h)$.
+:::
+
+::: {.teorema}
+**Teorema.** Entonces $P(N(t) = n) = e^{-\lambda t}(\lambda t)^n / n!$, con
+$\operatorname{E}[N(t)] = \operatorname{Var}(N(t)) = \lambda t$.
+:::
+
+*Demostración (idea).* $P_0(t + h) = P_0(t)(1 - \lambda h + o(h))$ da $P_0' = -\lambda P_0$, así
+que $P_0 = e^{-\lambda t}$. Para $n \geq 1$,
+$P_n' = -\lambda P_n + \lambda P_{n-1}$, es decir,
+$\big(e^{\lambda t}P_n\big)' = \lambda e^{\lambda t}P_{n-1}$, y se integra por inducción.
+$\blacksquare$
+
+La exposición $t$ (horas, km, uniones) **multiplica** la media.
+
+## La exposición multiplica la media
+
+Alarmas de un sensor de vibración: 3 por cada 100 horas, tiempos entre alarmas
+exponenciales.
+
+```{python}
+rng_s = np.random.default_rng(20261105)
+llegadas = np.cumsum(rng_s.exponential(100 / 3, size=20_000))
+llegadas = llegadas[llegadas < 400_000]
+for v in [50, 100, 400]:
+    c, _ = np.histogram(llegadas, bins=np.arange(0, 400_000 + v, v))
+    print(f"ventana {v:>3} h: λt = {0.03 * v:5.1f}"
+          f"  media {c.mean():6.2f}  varianza {c.var(ddof=1):6.2f}")
+```
+
+Media ≈ varianza ≈ $\lambda t$. Comparar dos conteos con exposición distinta compara
+exposiciones; lo que se compara es la **tasa**.
+
+## El modelo de regresión de Poisson
+
+::: {.definicion}
+**Definición.** Conteos independientes con
+$$
+Y_i \sim \text{Poisson}(\mu_i), \qquad
+\log\mu_i = \log t_i + \mathbf{x}_i'\beta .
+$$
+El término $\log t_i$, con coeficiente fijo en 1, es el **desplazamiento** (*offset*).
+La tasa es $\lambda_i = \mu_i/t_i = e^{\mathbf{x}_i'\beta}$.
+:::
+
+- El logaritmo mantiene $\mu_i > 0$ para cualquier $\beta$.
+- Cada variable **multiplica** la tasa: si $x_j$ sube $\Delta$, la tasa se multiplica por
+  $e^{\Delta\beta_j}$ (razón de tasas).
+- La varianza es la media: la heterocedasticidad está en el modelo.
+
+## Seis lotes de tarjetas electrónicas
+
+Dos perfiles térmicos del horno de reflujo; exposición en miles de uniones soldadas.
+
+```{python}
+lotes = pd.DataFrame({"perfil_b": [0, 0, 0, 1, 1, 1],
+                      "uniones_miles": [10, 20, 30, 10, 20, 10],
+                      "defectos": [4, 6, 10, 2, 5, 1]})
+tot = lotes.groupby("perfil_b")[["defectos", "uniones_miles"]].sum()
+tot["tasa"] = tot["defectos"] / tot["uniones_miles"]
+print(tot)
+```
+
+```{python}
+#| echo: false
+rr_mano = tot.loc[1, "tasa"] / tot.loc[0, "tasa"]
+```
+
+Razón de tasas a mano: `{python} es(tot.loc[1, 'tasa'], 1)` / `{python} es(tot.loc[0, 'tasa'], 3)`
+= **`{python} es(rr_mano, 1)`**. ¿De dónde sale en el modelo?
+
+## Verosimilitud y ecuaciones de puntaje
+
+::: {.teorema}
+**Teorema.** $\ell(\beta) = \sum_i \big[y_i(\log t_i + \mathbf{x}_i'\beta) - t_i e^{\mathbf{x}_i'\beta} - \log y_i!\big]$
+tiene
+$$
+\nabla\ell = \mathbf{X}'(\mathbf{y} - \boldsymbol\mu), \qquad
+\nabla^2\ell = -\mathbf{X}'\mathbf{W}\mathbf{X}, \quad \mathbf{W} = \operatorname{diag}(\mu_i).
+$$
+Con $\mathbf{X}$ de rango completo, $\ell$ es estrictamente cóncava: el EMV, si existe, es
+único y resuelve $\mathbf{X}'(\mathbf{y} - \hat{\boldsymbol\mu}) = \mathbf{0}$.
+:::
+
+*Demostración.* $\partial\mu_i/\partial\beta = \mu_i\mathbf{x}_i$ da el gradiente y la
+hessiana; $\mathbf{v}'\mathbf{X}'\mathbf{W}\mathbf{X}\mathbf{v} = \sum_i\mu_i(\mathbf{x}_i'\mathbf{v})^2 > 0$
+si $\mathbf{v} \neq \mathbf{0}$. $\blacksquare$
+
+**Newton:** $\beta^{(m+1)} = \beta^{(m)} + (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'(\mathbf{y} - \boldsymbol\mu)$,
+con todo evaluado en $\beta^{(m)}$.
+
+## Newton a mano
+
+```{python}
+X = np.column_stack([np.ones(6), lotes["perfil_b"]])
+y = lotes["defectos"].to_numpy()
+log_t = np.log(lotes["uniones_miles"].to_numpy())
+beta = np.zeros(2)
+for paso in range(1, 7):
+    mu = np.exp(log_t + X @ beta)
+    puntaje = X.T @ (y - mu)
+    beta = beta + np.linalg.solve(X.T @ (mu[:, None] * X), puntaje)
+    print(f"paso {paso}: {beta[0]:+.6f} {beta[1]:+.6f}"
+          f"   |puntaje| = {np.abs(puntaje).max():.1e}")
+```
+
+$e^{\hat\beta_1}$ = `{python} es(np.exp(beta[1]), 4)`: la razón de tasas de la cuenta a mano.
+
+## La misma estimación con `statsmodels`
+
+```{python}
+glm_lotes = smf.glm("defectos ~ perfil_b", data=lotes,
+                    family=sm.families.Poisson(),
+                    offset=np.log(lotes["uniones_miles"])).fit()
+print(glm_lotes.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+assert np.allclose(beta, glm_lotes.params.to_numpy(), atol=1e-8)
+li_l, ls_l = np.exp(glm_lotes.conf_int().loc["perfil_b"])
+assert li_l < 1 < ls_l
+```
+
+::: {.resultado}
+**Corolario (dos grupos).** $\hat\beta_1 = \log\frac{Y_1/T_1}{Y_0/T_0}$ y
+$\operatorname{ee}(\hat\beta_1) = \sqrt{1/Y_0 + 1/Y_1}$ = $\sqrt{1/20 + 1/8}$ =
+`{python} es(glm_lotes.bse['perfil_b'], 3)`.
+:::
+
+**Lectura.** El perfil B tendría `{python} es(1 - rr_mano, 0, pct=True)` menos defectos por
+unión, pero el intervalo de la razón (`{python} es(li_l, 2)` a `{python} es(ls_l, 2)`) incluye
+el 1: con `{python} es(y.sum(), 0)` defectos no se distingue del azar. La precisión depende del
+número de **eventos**.
+
+## Con constante, los ajustados suman lo observado
+
+::: {.teorema}
+**Corolario.** Si $\mathbf{X}$ tiene la columna constante, la ecuación de puntaje de esa
+columna es $\sum_i (y_i - \hat\mu_i) = 0$. Si tiene la indicadora de un grupo $G$,
+$\sum_{i\in G}\hat\mu_i = \sum_{i \in G} y_i$.
+:::
+
+```{python}
+aj = glm_lotes.fittedvalues
+print(f"Perfil A: ajustados {aj[:3].sum():.4f}, observados {y[:3].sum()}")
+print(f"Perfil B: ajustados {aj[3:].sum():.4f}, observados {y[3:].sum()}")
+```
+
+- La tasa de cada perfil es el **cociente de totales**, no el promedio de las tasas de los
+  lotes: la verosimilitud pondera por exposición.
+- Es la versión de Poisson de $\mathbf{X}'\mathbf{e} = \mathbf{0}$ en mínimos cuadrados.
+
+## Sesenta servidores: ¿a quién revisar?
+
+```{python}
+#| echo: false
+rng = np.random.default_rng(20261103)
+k = 60
+expuesto = rng.binomial(1, 0.35, k)
+horas = np.where(expuesto == 1, rng.uniform(800, 3500, k), rng.uniform(2500, 8760, k))
+atraso = rng.integers(0, 91, k)
+incidentes = rng.poisson(np.exp(-0.6 + 1.1 * expuesto + 0.012 * atraso) * horas / 1000)
+srv = pd.DataFrame({"servidor": [f"S{i + 1:02d}" for i in range(k)], "horas": horas.round(0),
+                    "expuesto": expuesto, "atraso": atraso, "incidentes": incidentes})
+srv["miles_horas"] = srv["horas"] / 1000
+srv["tasa"] = srv["incidentes"] / srv["miles_horas"]
+```
+
+Incidentes de seguridad del año; los servidores expuestos a internet son recientes y suman
+menos horas en línea.
+
+```{python}
+top_conteo = srv.nlargest(10, "incidentes")
+top_tasa = srv.nlargest(10, "tasa")
+comunes = set(top_conteo["servidor"]) & set(top_tasa["servidor"])
+print("Expuestos, 10 más atacados:", top_conteo["expuesto"].sum())
+print("Expuestos, 10 de mayor tasa:", top_tasa["expuesto"].sum())
+print("Servidores en las dos listas:", len(comunes))
+```
+
+Ordenar por conteo premia las **horas en línea**, no el riesgo.
+
+## El desplazamiento dentro de la regresión
+
+```{python}
+f = "incidentes ~ expuesto + atraso"
+sin_t = smf.poisson(f, data=srv).fit(disp=0)
+desplaz = np.log(srv["miles_horas"])
+con_t = smf.poisson(f, data=srv, offset=desplaz).fit(disp=0)
+print(pd.DataFrame({"sin exposición": np.exp(sin_t.params),
+                    "con exposición": np.exp(con_t.params)}).round(3))
+```
+
+```{python}
+#| echo: false
+rr_con = np.exp(con_t.params["expuesto"]); rr_sin = np.exp(sin_t.params["expuesto"])
+li_e, ls_e = np.exp(con_t.conf_int().loc["expuesto"])
+assert rr_sin < 1.1 and li_e > 2
+```
+
+**Lectura.** Sin exposición, un servidor expuesto parece igual de seguro (razón
+`{python} es(rr_sin, 2)`). Con ella, a igual atraso en parches, recibe **`{python} es(rr_con, 2)`
+veces** los incidentes por hora (IC 95 %: `{python} es(li_e, 2)` a `{python} es(ls_e, 2)`). La
+revisión se prioriza por tasa.
+
+## Razón de tasas y efecto marginal
+
+::: {.resultado}
+**Proposición.** $\lambda(\mathbf{x} + \Delta\mathbf{e}_j)/\lambda(\mathbf{x}) = e^{\Delta\beta_j}$,
+igual para toda unidad. En eventos, $\partial\mu_i/\partial x_{ij} = \beta_j\mu_i$, distinto
+para cada unidad; con constante, el efecto marginal promedio es $\hat\beta_j\bar y$.
+:::
+
+```{python}
+b = con_t.params["atraso"]
+mu_srv = con_t.predict()
+print(f"Razón de tasas por 30 días de atraso: {np.exp(30 * b):.3f}")
+ybar = srv["incidentes"].mean()
+print(f"Efecto marginal promedio: {30 * b * mu_srv.mean():.2f}")
+print(f"Con la fórmula 30 b ȳ:     {30 * b * ybar:.2f}")
+print(f"Rango entre servidores: {30 * b * mu_srv.min():.2f}"
+      f" a {30 * b * mu_srv.max():.2f}")
+```
+
+Un mismo porcentaje son muchos incidentes donde la tasa es alta y pocos donde es baja.
+
+## Volver a la red: la mezcla gamma-Poisson
+
+Cada alimentador tiene un factor propio $\nu_i$ no registrado (aisladores, descargas,
+mantenimiento), con media 1 y varianza $\alpha$.
+
+::: {.teorema}
+**Teorema.** Si $Y \mid \nu \sim \text{Poisson}(\mu\nu)$ y $\nu$ es gamma con media 1 y
+varianza $\alpha$, entonces $\operatorname{E}[Y] = \mu$, $\operatorname{Var}(Y) = \mu + \alpha\mu^2$
+y $Y$ es **binomial negativa** (NB2).
+:::
+
+*Demostración de los momentos.* Esperanza iterada: $\operatorname{E}[Y] = \operatorname{E}[\mu\nu] = \mu$.
+Varianza total:
+$\operatorname{Var}(Y) = \operatorname{E}[\mu\nu] + \operatorname{Var}(\mu\nu) = \mu + \alpha\mu^2$.
+$\blacksquare$
+
+La varianza supera a la media: **sobredispersión** (*overdispersion*). La parte $\alpha\mu^2$
+es la heterogeneidad entre unidades.
+
+## Detectarla: el estadístico de Pearson
+
+Si $\operatorname{Var}(Y_i) = \phi\mu_i$, entonces
+$\operatorname{E}[(Y_i - \mu_i)^2/\mu_i] = \phi$, y $\hat\phi = X^2/(n - p)$ con
+$X^2 = \sum_i (y_i - \hat\mu_i)^2/\hat\mu_i$.
+
+```{python}
+glm_red = smf.glm("fallas ~ vegetacion + semiaislado", data=red,
+                  family=sm.families.Poisson(),
+                  offset=np.log(red["km"])).fit()
+phi = glm_red.pearson_chi2 / glm_red.df_resid
+print(f"X2/(n - p) = {phi:.2f}")
+```
+
+```{python}
+#| echo: false
+assert phi > 3
+```
+
+**Lectura.** La varianza de las fallas es unas `{python} es(phi, 1)` veces la que supone la
+Poisson. Con conteos de Poisson, $\hat\phi$ estaría cerca de 1.
+
+## La varianza crece con el cuadrado de la media
+
+```{python}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 3.2
+nb_red = smf.negativebinomial("fallas ~ vegetacion + semiaislado", data=red,
+                              exposure=red["km"]).fit(disp=0)
+alfa_hat = nb_red.params["alpha"]
+mu_red = glm_red.fittedvalues
+gr = pd.DataFrame({"mu": mu_red, "c": (red["fallas"] - mu_red) ** 2,
+                   "g": pd.qcut(mu_red, 20, labels=False)}).groupby("g").mean()
+m = np.linspace(gr["mu"].min() * 0.8, gr["mu"].max() * 1.2, 100)
+fig, ax = plt.subplots(figsize=(10, 3.2))
+ax.scatter(gr["mu"], gr["c"], color="#1f4e79", label="20 grupos de alimentadores")
+ax.plot(m, m, ls=":", color="k", label="Poisson: varianza = media")
+ax.plot(m, m + alfa_hat * m ** 2, color="#c0392b", label="μ + αμ² (binomial negativa)")
+ax.set_xscale("log"); ax.set_yscale("log")
+ax.set_xlabel("Fallas esperadas por año"); ax.set_ylabel("Varianza de las fallas")
+ax.legend(frameon=False, fontsize=10)
+plt.show()
+assert (gr["c"] > gr["mu"]).mean() >= 0.95
+```
+
+Casi todos los grupos quedan sobre la línea de Poisson, y la distancia crece con la media. La
+curva $\mu + \hat\alpha\mu^2$, con $\hat\alpha$ =
+`{python} es(alfa_hat, 2)`, sigue a los puntos.
+
+## Qué le hace a las pruebas
+
+500 redes simuladas con el mismo mecanismo y un conductor **sin efecto**:
+
+```{python}
+#| echo: false
+rng_mc = np.random.default_rng(20261106)
+rechazos = {"Poisson": 0, "cuasi-Poisson": 0, "robusto": 0, "binomial negativa": 0}
+for r in range(500):
+    km_r = rng_mc.gamma(3, 8, n) + 3
+    veg_r = rng_mc.uniform(0, 1, n)
+    semi_r = rng_mc.binomial(1, 0.4, n)
+    factor_r = rng_mc.gamma(1 / alfa, alfa, n)
+    y_r = rng_mc.poisson(km_r * np.exp(-2.3 + 1.2 * veg_r) * factor_r)
+    d = pd.DataFrame({"y": y_r, "veg": veg_r, "semi": semi_r, "km": km_r})
+    modelo = smf.glm("y ~ veg + semi", data=d, family=sm.families.Poisson(),
+                     offset=np.log(d["km"]))
+    rechazos["Poisson"] += modelo.fit().pvalues["semi"] < 0.05
+    rechazos["cuasi-Poisson"] += modelo.fit(scale="X2").pvalues["semi"] < 0.05
+    rechazos["robusto"] += modelo.fit(cov_type="HC0").pvalues["semi"] < 0.05
+    nb_r = smf.negativebinomial("y ~ veg + semi", data=d, exposure=d["km"]).fit(disp=0)
+    rechazos["binomial negativa"] += nb_r.pvalues["semi"] < 0.05
+tasa_rechazo = pd.Series(rechazos) / 500
+print("Rechazos al 5 % con efecto nulo (%):")
+print((100 * tasa_rechazo).round(1).to_string())
+assert tasa_rechazo["Poisson"] > 0.3
+```
+
+**Lectura.** La regresión de Poisson encuentra un efecto que no existe en
+`{python} es(tasa_rechazo['Poisson'], 0, pct=True)` de las redes. Los coeficientes no están
+sesgados: lo que falla es el **error estándar**, que supone una varianza
+`{python} es(phi, 1)` veces menor que la real.
+
+## Tres correcciones
+
+::: {.teorema}
+**Proposición.** Con la media bien especificada y $\operatorname{Var}(Y_i) = v_i$,
+$$
+\operatorname{Var}(\hat\beta) \approx (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\,\mathbf{X}'\mathbf{V}\mathbf{X}\,(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1},
+\qquad \mathbf{V} = \operatorname{diag}(v_i).
+$$
+Si $\mathbf{V} = \phi\mathbf{W}$, queda $\phi\,(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}$.
+:::
+
+*Idea.* $\mathbf{0} = \nabla\ell(\hat\beta) \approx \mathbf{X}'(\mathbf{y} - \boldsymbol\mu) - \mathbf{X}'\mathbf{W}\mathbf{X}(\hat\beta - \beta)$,
+y $\operatorname{Var}(\mathbf{A}\mathbf{y}) = \mathbf{A}\mathbf{V}\mathbf{A}'$.
+
+1. **Cuasi-Poisson:** mismos coeficientes, errores estándar por $\sqrt{\hat\phi}$
+   [@wedderburn1974].
+2. **Robustos:** $\mathbf{V} \approx \operatorname{diag}\big((y_i - \hat\mu_i)^2\big)$, el
+   sándwich de la semana 3.
+3. **Binomial negativa:** estima $\beta$ y $\alpha$ por máxima verosimilitud
+   [@greenwood1920; @cameron2013].
+
+## Los cuatro métodos sobre la red
+
+```{python}
+s = "semiaislado"
+ajustes = {"Poisson": glm_red,
+           "cuasi-Poisson": glm_red.model.fit(scale="X2"),
+           "robusto": glm_red.model.fit(cov_type="HC0"),
+           "binomial negativa": nb_red}
+filas = []
+for nombre, a in ajustes.items():
+    filas.append([a.params[s], a.bse[s], a.pvalues[s]])
+tabla = pd.DataFrame(filas, index=list(ajustes),
+                     columns=["coef", "ee", "valor_p"])
+print(tabla.round(4))
+```
+
+```{python}
+#| echo: false
+b_nb = nb_red.params["semiaislado"]
+li_nb, ls_nb = np.exp(nb_red.conf_int().loc["semiaislado"])
+assert tabla["valor_p"].iloc[1:].min() > 0.05 and li_nb < 1 < ls_nb
+```
+
+**Lectura.** El coeficiente cambia poco; el error estándar se multiplica por
+`{python} es(tabla['ee'].iloc[1:].min() / tabla['ee'].iloc[0], 1)` a
+`{python} es(tabla['ee'].iloc[1:].max() / tabla['ee'].iloc[0], 1)`. Con la binomial negativa,
+la razón de tasas va de `{python} es(li_nb, 2)` a `{python} es(ls_nb, 2)`: compatible con una
+reducción de `{python} es(1 - li_nb, 0, pct=True)` y con un aumento de `{python} es(ls_nb - 1, 0, pct=True)`.
+
+## Resolución del voto
+
+- **A. El valor $p$ es contundente.** Viene de un error estándar que supone varianza igual a
+  la media; con varianza `{python} es(phi, 1)` veces mayor, el valor $p$ corregido es
+  `{python} es(tabla['valor_p'].iloc[3], 2)`. Con efecto nulo, la Poisson rechaza en
+  `{python} es(tasa_rechazo['Poisson'], 0, pct=True)` de las redes.
+- **B. El peor extremo del intervalo.** Ese intervalo se construyó con el mismo error estándar
+  y es demasiado angosto; el corregido incluye un aumento de las fallas.
+- **C. Revisar la variabilidad.** ✔ $X^2/(n - p)$ = `{python} es(phi, 2)` y la conclusión
+  cambia. La estimación central sigue indicando menos fallas, sin precisión para decidir.
+- **D. Volver a mínimos cuadrados.** Las predicciones negativas y la escala aditiva siguen
+  ahí; los errores robustos se pueden usar **dentro** de la Poisson, que es la corrección 2.
+
+## Los ceros
+
+```{python}
+mu_nb = nb_red.predict(red, exposure=red["km"])
+r = 1 / alfa_hat
+p_nb = 1 / (1 + alfa_hat * mu_nb)
+ceros = pd.Series({
+    "observados": (red["fallas"] == 0).sum(),
+    "Poisson": np.exp(-mu_red).sum(),
+    "binomial negativa": stats.nbinom.pmf(0, r, p_nb).sum()})
+print(ceros.round(1).to_string())
+```
+
+```{python}
+#| echo: false
+assert ceros["observados"] > 3 * ceros["Poisson"]
+assert abs(ceros["binomial negativa"] - ceros["observados"]) < 0.15 * ceros["observados"]
+```
+
+::: {.resultado}
+**Corolario.** Con la mezcla, $P(Y = 0) = \operatorname{E}[e^{-\mu\nu}] > e^{-\mu}$ por la
+desigualdad de Jensen.
+:::
+
+El exceso de ceros es otra cara de la heterogeneidad. Antes de un modelo **inflado en cero**
+[@lambert1992] se compara con lo que espera la binomial negativa; aquí no hace falta.
+
+## Umbrales de alerta para el año siguiente
+
+Inspección si un alimentador supera el percentil 95 de sus fallas: debería pasar en un 5 %.
+
+```{python}
+u_p = stats.poisson.ppf(0.95, mu_red)
+u_nb = stats.nbinom.ppf(0.95, r, p_nb)
+sig = red["fallas_sig"]
+print(f"Superan el umbral de Poisson:     {(sig > u_p).mean():.1%}")
+print(f"Superan el umbral binom. negativo: {(sig > u_nb).mean():.1%}")
+```
+
+```{python}
+#| echo: false
+sup_p = (red["fallas_sig"] > u_p).mean(); sup_nb = (red["fallas_sig"] > u_nb).mean()
+assert sup_p > 0.1 and sup_nb < 0.07
+assert 2.4 < sup_p / 0.05 < 3.2
+```
+
+**Lectura.** El umbral de Poisson es demasiado bajo y dispara
+`{python} es(sup_p, 0, pct=True)` de inspecciones; el binomial negativo,
+`{python} es(sup_nb, 1, pct=True)`. La cobertura se comprueba con datos que el modelo no vio.
+
+## Lo que la herramienta no resuelve
+
+::: {.alerta}
+- Si el factor propio se correlaciona con una variable (el semiaislado se instaló donde el
+  mantenimiento era mejor), los coeficientes quedan sesgados con los cuatro métodos: es la
+  variable omitida de la semana 6.
+- La sobredispersión puede ser **aparente**: una curva o una variable que falta en la media.
+  Primero se corrige la media.
+- Las fallas del mismo alimentador en años distintos comparten el factor propio; los datos
+  de las mismas unidades en el tiempo llegan en la semana 13.
+:::
+
+La semana 12 muestra que la logística y la Poisson son casos de un mismo marco, y que el paso
+de Newton es una sucesión de mínimos cuadrados ponderados.
+
+## Para quien decide
+
+La comparación de conductores que reportó el primer análisis exageraba la certeza, porque
+los alimentadores difieren entre sí mucho más de lo que ese análisis suponía. Con un modelo que
+reconoce esa variabilidad, el conductor semiaislado se asocia con cerca de un
+`{python} es(1 - np.exp(b_nb), 0, pct=True)` menos de fallas por kilómetro, pero el resultado es
+compatible con una reducción grande, con ninguna y con un leve aumento. Con esta evidencia no se
+justifica el reemplazo en toda la red; sí un piloto o registrar la causa de cada falla. Para
+comparar alimentadores, servidores o lotes hay que usar tasas, nunca conteos crudos. Los
+umbrales de alerta deben calcularse con el modelo que reconoce la variabilidad, porque los del
+modelo simple disparan casi el triple de inspecciones.
+
+## Referencias
+
+::: {#refs}
+:::

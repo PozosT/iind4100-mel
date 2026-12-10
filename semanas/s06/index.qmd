@@ -1,0 +1,53 @@
+---
+title: "S06 · Sesgo por variable omitida y buenos y malos controles"
+subtitle: "Pregunta de la semana: decidir"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Una empresa de fibra óptica encuentra que los técnicos que tomaron un curso voluntario
+completan bastantes más instalaciones por semana que los demás, y propone volverlo
+obligatorio. Un equipo de infraestructura activó un caché en algunos servidores, y esos
+servidores responden mucho más rápido que el resto. En los dos casos el tratamiento llegó primero a
+quienes ya iban a tener mejor resultado: los técnicos con más años y los servidores con menos
+carga. Esta semana muestra qué le pasa al coeficiente de una regresión cuando falta una
+variable que explica a la vez el tratamiento y el resultado, qué hace exactamente la regresión
+múltiple cuando «mantiene constante» un control (el teorema de **Frisch–Waugh–Lovell**), y
+cuáles variables hay que agregar y cuáles no.
+
+## Al terminar la semana
+
+- Deducir la fórmula del sesgo por variable omitida, $\operatorname{E}[\tilde\beta_1] = \beta_1
+  + \beta_2\hat\delta$, y razonar su signo sin observar la variable omitida.
+- Verificar con código la identidad exacta entre el coeficiente corto, el largo y la regresión
+  auxiliar.
+- Enunciar y demostrar el teorema de Frisch–Waugh–Lovell por álgebra de bloques y por
+  geometría de proyecciones, y reproducir un coeficiente múltiple residualizando.
+- Relacionar la variación propia de un regresor con su factor de inflación de la varianza, y
+  explicar por qué los errores estándar de los dos caminos difieren solo en los grados de
+  libertad.
+- Dibujar el diagrama causal de un confusor, un mediador, un colisionador y un predictor solo
+  del tratamiento, y decidir en cada caso si la variable se controla.
+- Explicar por qué un sustituto ruidoso de un confusor reduce el sesgo sin eliminarlo.
+- Enunciar la independencia condicional y su papel para leer como efecto el coeficiente de una
+  regresión con controles.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Seis técnicos a mano, los 600 técnicos de la empresa de fibra, qué controlar y el caché de los servidores, con código |
+| [Teoría formal](teoria.qmd) | El sesgo por variable omitida, el teorema de Frisch–Waugh–Lovell con dos demostraciones, sus consecuencias y los papeles de un control, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Lectura de salidas, identidad del sesgo, residualización a mano y elección de controles, con respuesta |
+
+## Lecturas de referencia
+
+- @wooldridge2019, secciones 3.3, 5.1 y 9.2.
+- @angrist2015, capítulo 2.
+- @huntingtonklein2022, capítulos 6 a 8.
+- @cinelli2024.
+- @davidson2004, sección 2.4, para el teorema de Frisch–Waugh–Lovell.
+
+::: {#refs}
+:::

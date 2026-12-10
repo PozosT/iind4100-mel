@@ -1,6 +1,8 @@
 project:
   type: website
   output-dir: _site
+  render:
+    - "*.qmd"
 
 lang: es
 
@@ -42,12 +44,17 @@ website:
       contents:
         - nivelacion/index.qmd
         - nivelacion/n1-probabilidad.qmd
+        - nivelacion/n2-estadistica.qmd
+        - nivelacion/n3-vectores-matrices.qmd
+        - nivelacion/n4-vectores-aleatorios.qmd
+        - nivelacion/n5-descomposiciones.qmd
+        - nivelacion/n6-optimizacion.qmd
     - id: semanas
       title: Semanas
       style: docked
       contents:
         - semanas/index.qmd
-        - section: "S01 · Contrafactuales y el modelo de Rubin"
+        - section: "S01 · Contrafactuales y el modelo causal de Rubin"
           contents:
             - semanas/s01/index.qmd
             - semanas/s01/lectura.qmd
@@ -55,6 +62,110 @@ website:
             - semanas/s01/ejercicios.qmd
             - text: "Diapositivas"
               href: semanas/s01/diapositivas.qmd
+        - section: "S02 · El modelo lineal múltiple y la geometría de la proyección"
+          contents:
+            - semanas/s02/index.qmd
+            - semanas/s02/lectura.qmd
+            - semanas/s02/teoria.qmd
+            - semanas/s02/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s02/diapositivas.qmd
+        - section: "S03 · Inferencia en el modelo lineal y errores robustos"
+          contents:
+            - semanas/s03/index.qmd
+            - semanas/s03/lectura.qmd
+            - semanas/s03/teoria.qmd
+            - semanas/s03/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s03/diapositivas.qmd
+        - section: "S04 · Forma funcional: indicadoras, interacciones, logaritmos y polinomios"
+          contents:
+            - semanas/s04/index.qmd
+            - semanas/s04/lectura.qmd
+            - semanas/s04/teoria.qmd
+            - semanas/s04/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s04/diapositivas.qmd
+        - section: "S05 · Diagnóstico del modelo lineal"
+          contents:
+            - semanas/s05/index.qmd
+            - semanas/s05/lectura.qmd
+            - semanas/s05/teoria.qmd
+            - semanas/s05/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s05/diapositivas.qmd
+        - section: "S06 · Sesgo por variable omitida y buenos y malos controles"
+          contents:
+            - semanas/s06/index.qmd
+            - semanas/s06/lectura.qmd
+            - semanas/s06/teoria.qmd
+            - semanas/s06/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s06/diapositivas.qmd
+        - section: "S07 · Sesgo, varianza y validación"
+          contents:
+            - semanas/s07/index.qmd
+            - semanas/s07/lectura.qmd
+            - semanas/s07/teoria.qmd
+            - semanas/s07/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s07/diapositivas.qmd
+        - section: "S09 · Ridge, LASSO y Elastic Net"
+          contents:
+            - semanas/s09/index.qmd
+            - semanas/s09/lectura.qmd
+            - semanas/s09/teoria.qmd
+            - semanas/s09/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s09/diapositivas.qmd
+        - section: "S10 · GLM I: regresión logística"
+          contents:
+            - semanas/s10/index.qmd
+            - semanas/s10/lectura.qmd
+            - semanas/s10/teoria.qmd
+            - semanas/s10/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s10/diapositivas.qmd
+        - section: "S11 · Datos de conteo: Poisson, exposición y sobredispersión"
+          contents:
+            - semanas/s11/index.qmd
+            - semanas/s11/lectura.qmd
+            - semanas/s11/teoria.qmd
+            - semanas/s11/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s11/diapositivas.qmd
+        - section: "S12 · Familia exponencial, verosimilitud y devianza"
+          contents:
+            - semanas/s12/index.qmd
+            - semanas/s12/lectura.qmd
+            - semanas/s12/teoria.qmd
+            - semanas/s12/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s12/diapositivas.qmd
+        - section: "S13 · Datos de panel y efectos fijos"
+          contents:
+            - semanas/s13/index.qmd
+            - semanas/s13/lectura.qmd
+            - semanas/s13/teoria.qmd
+            - semanas/s13/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s13/diapositivas.qmd
+        - section: "S14 · Diferencias en diferencias e introducción a variables instrumentales"
+          contents:
+            - semanas/s14/index.qmd
+            - semanas/s14/lectura.qmd
+            - semanas/s14/teoria.qmd
+            - semanas/s14/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s14/diapositivas.qmd
+    - id: resultados
+      title: Leer resultados
+      style: docked
+      contents:
+        - resultados/index.qmd
+        - resultados/modelo-lineal.qmd
+        - resultados/prediccion.qmd
+        - resultados/glm-panel-did.qmd
   page-footer:
     left: "IIND-4100 · Departamento de Ingeniería Industrial · Universidad de los Andes"
     right: "Alejandra Tabares Pozos"

@@ -1,0 +1,398 @@
+---
+title: "Ejercicios"
+subtitle: "S13 · Datos de panel y efectos fijos"
+jupyter: python3
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2, 3 y 5 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+```
+
+## Ejercicio 1. Bonos a conductores, a mano
+
+Una aplicación de movilidad paga bonos semanales a sus conductores para que se conecten más
+horas. El equipo de operaciones le da bonos más altos a los conductores que se conectan poco,
+para reactivarlos. La tabla muestra tres conductores durante dos semanas: el bono, en decenas de
+miles de pesos, y las horas conectadas.
+
+```{python}
+#| echo: false
+cond = pd.DataFrame({
+    "conductor": list("AABBCC"),
+    "semana": [1, 2] * 3,
+    "bono": [1, 3, 4, 6, 7, 9],
+    "horas": [40, 44, 30, 34, 20, 24],
+})
+cond
+```
+
+a. Calcule las medias de cada conductor, $W_{xx}$, $W_{xy}$, $B_{xx}$ y $B_{xy}$.
+b. Calcule la pendiente dentro, la pendiente entre y la pendiente de la regresión agrupada, y
+   verifique que la agrupada es el promedio ponderado de las otras dos.
+c. Calcule la pendiente de primeras diferencias. ¿Por qué coincide con la de dentro?
+d. ¿Qué concluiría quien mira solo la regresión agrupada? ¿Qué se debe concluir sobre el
+   programa de bonos?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+xb1, yb1 = cond["bono"].mean(), cond["horas"].mean()
+med1 = cond.groupby("conductor")[["bono", "horas"]].mean()
+cx = cond["bono"] - cond.groupby("conductor")["bono"].transform("mean")
+cy = cond["horas"] - cond.groupby("conductor")["horas"].transform("mean")
+W1xx, W1xy = (cx ** 2).sum(), (cx * cy).sum()
+B1xx = 2 * ((med1["bono"] - xb1) ** 2).sum()
+B1xy = 2 * ((med1["bono"] - xb1) * (med1["horas"] - yb1)).sum()
+bw1, bb1 = W1xy / W1xx, B1xy / B1xx
+ba1 = (W1xy + B1xy) / (W1xx + B1xx)
+w1 = W1xx / (W1xx + B1xx)
+dif = cond.groupby("conductor")[["bono", "horas"]].diff().dropna()
+bpd1 = (dif["bono"] * dif["horas"]).sum() / (dif["bono"] ** 2).sum()
+assert np.isclose(ba1, w1 * bw1 + (1 - w1) * bb1) and np.isclose(bpd1, bw1)
+assert np.isclose(ba1, smf.ols("horas ~ bono", data=cond).fit().params["bono"])
+```
+
+a. Las medias de los conductores son $\bar x = (2, 5, 8)$ y $\bar y = (42, 32, 22)$; las globales,
+   `{python} es(xb1, 0)` y `{python} es(yb1, 0)`. Cada desviación dentro vale $\pm 1$ en el bono y
+   $\pm 2$ en las horas, así que $W_{xx} =$ `{python} es(W1xx, 0)` y $W_{xy} =$
+   `{python} es(W1xy, 0)`. Entre conductores,
+   $B_{xx} = 2[(-3)^2 + 0 + 3^2] =$ `{python} es(B1xx, 0)` y
+   $B_{xy} = 2[(-3)(10) + 0 + (3)(-10)] =$ `{python} es(B1xy, 0)`.
+
+b. Dentro: $12/6 =$ `{python} es(bw1, 0)` horas por cada diez mil pesos de bono. Entre:
+   $-120/36 =$ `{python} es(bb1, 3)`. Agrupada: $-108/42 =$ `{python} es(ba1, 3)`. El peso de la
+   variación dentro es $w = 6/42 =$ `{python} es(w1, 3)`, y
+   `{python} es(w1, 3)` × `{python} es(bw1, 0)` + `{python} es(1 - w1, 3)` × (`{python} es(bb1, 3)`)
+   = `{python} es(ba1, 3)`.
+
+c. Las diferencias son $\Delta x = 2$ y $\Delta y = 4$ para los tres conductores, así que la
+   pendiente de primeras diferencias es `{python} es(bpd1, 0)`. Coincide con la de dentro porque
+   hay solo dos semanas: con dos periodos los dos estimadores son el mismo.
+
+d. La regresión agrupada dice que cada diez mil pesos de bono se asocian con
+   `{python} es(-ba1, 2)` horas **menos** de conexión, y llevaría a eliminar los bonos. Esa cifra
+   mezcla en un `{python} es(1 - w1, 0, pct=True)` la comparación entre conductores, que refleja la
+   regla de asignación: los bonos altos van a quien se conecta poco. Al comparar a cada conductor
+   consigo mismo, un bono diez mil pesos mayor acompaña `{python} es(bw1, 0)` horas más de
+   conexión. Con tres conductores no hay base para decidir, pero la dirección correcta es la de
+   dentro, siempre que la regla de asignación no responda a las horas de la semana anterior.
+:::
+
+## Ejercicio 2. La tarifa de las estaciones de carga
+
+Una empresa opera estaciones de carga de vehículos eléctricos y cambia cada mes la tarifa de
+cada estación. Las estaciones de las zonas con más demanda tienen tarifas más altas. Quiere
+saber cuántos MWh al mes deja de vender una estación si sube la tarifa en 100 pesos por kWh, y
+si las estaciones ubicadas en centros comerciales venden más. La tarifa está en cientos de pesos
+por kWh; la demanda, en MWh por mes.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261331)
+n_e, n_m = 40, 18
+zona = rng.normal(0, 1, n_e)                              # demanda propia de la zona
+centro = (rng.uniform(size=n_e) < 0.5).astype(int)        # 1 si está en un centro comercial
+filas = []
+for i in range(n_e):
+    tarifa = 12 + 1.5 * zona[i] + rng.normal(0, 0.8, n_m)
+    demanda = 30 + 6 * zona[i] + 3 * centro[i] - 2.0 * tarifa + rng.normal(0, 2.5, n_m)
+    for t in range(n_m):
+        filas.append([i + 1, t + 1, centro[i], tarifa[t], demanda[t]])
+estaciones = pd.DataFrame(filas, columns=["estacion", "mes", "centro_comercial", "tarifa", "demanda"])
+por_estacion = {"cov_type": "cluster", "cov_kwds": {"groups": estaciones["estacion"]}}
+```
+
+```{python}
+m2a = smf.ols("demanda ~ tarifa", data=estaciones).fit(**por_estacion)
+print(m2a.summary().tables[1])
+m2b = smf.ols("demanda ~ tarifa + centro_comercial + C(estacion)", data=estaciones).fit(**por_estacion)
+print(m2b.summary2().tables[1].loc[["tarifa", "centro_comercial"]].round(4))
+```
+
+a. Interprete el coeficiente de `tarifa` en la primera regresión. ¿Qué decisión de precios
+   sugeriría?
+b. Interprete el coeficiente de `tarifa` en la segunda regresión, en las unidades del problema.
+c. Explique por qué los dos coeficientes tienen signos opuestos. ¿Cuál de los dos responde la
+   pregunta de la empresa?
+d. ¿Qué dice la segunda salida sobre los centros comerciales?
+e. La empresa sube la tarifa 100 pesos por kWh en todas las estaciones solo si la demanda cae
+   menos de 2,5 MWh por estación al mes. Con el intervalo del 95 %, ¿la sube?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b2a = m2a.params["tarifa"]
+b2b = m2b.params["tarifa"]
+li2, ls2 = m2b.conf_int().loc["tarifa"]
+g2 = m2b.params["centro_comercial"]
+assert b2a > 0 > b2b and li2 > -2.5
+```
+
+a. Entre todas las estaciones-mes, cien pesos más de tarifa se asocian con
+   `{python} es(b2a, 2)` MWh **más** de demanda al mes. Leída como efecto, sugeriría subir las
+   tarifas en todas partes porque la demanda sube con el precio.
+
+b. Dentro de una misma estación, un mes con cien pesos más de tarifa vende
+   `{python} es(-b2b, 2)` MWh menos, con un intervalo del 95 % de `{python} es(li2, 2)` a
+   `{python} es(ls2, 2)` MWh. Los errores estándar son agrupados por estación.
+
+c. La primera regresión mezcla la comparación entre estaciones con la comparación de cada
+   estación consigo misma. Entre estaciones, las de zonas con mucha demanda tienen tarifas altas,
+   así que la tarifa alta acompaña demanda alta por la zona y no por la tarifa. Esa demanda propia
+   de la zona no está en la base y es constante en el tiempo; los efectos fijos de estación la
+   eliminan. La pregunta de la empresa es qué pasa si cambia la tarifa de una estación dada, y la
+   responde la segunda regresión.
+
+d. Nada. `centro_comercial` no cambia en el tiempo, así que es una combinación de las
+   indicadoras de estación y su coeficiente no se identifica. `statsmodels` resuelve con la
+   seudoinversa y reporta `{python} es(g2, 2)` MWh con un error estándar minúsculo, que no tienen
+   interpretación: con otra codificación de la columna saldría otro número. Para comparar
+   centros comerciales con calles habría que comparar entre estaciones, con el riesgo de que la
+   zona confunda esa comparación igual que confundió la tarifa en la primera regresión.
+
+e. El extremo menos favorable del intervalo es una caída de `{python} es(-li2, 2)` MWh por cada
+   cien pesos, menor que el umbral de 2,5 MWh. La empresa sube la tarifa. La decisión supone
+   que la exogeneidad estricta se cumple, es decir, que la empresa no fija la tarifa de un mes
+   mirando la demanda del mes anterior en esa estación.
+:::
+
+## Ejercicio 3. Carga y latencia en un centro de datos
+
+Un comercio electrónico registra durante 26 semanas, para cada uno de sus 50 servidores, la carga
+promedio de CPU (en porcentaje) y la latencia del percentil 95 (en milisegundos). En algunas
+semanas hay campañas de descuentos que suben la carga y la latencia de todos los servidores a la
+vez. El equipo evalúa un balanceador que bajaría la carga de cada servidor en 10 puntos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261322)
+n_s, n_w = 50, 26
+capacidad = rng.normal(0, 1, n_s)                         # rasgo propio de cada servidor
+campana = np.zeros(n_w)
+campana[[8, 9, 20, 21, 22]] = 1
+choque = 3 * rng.normal(0, 1, n_w) + 15 * campana         # choque común de cada semana
+u = np.empty((n_s, n_w))
+e = np.empty((n_s, n_w))
+u[:, 0] = rng.normal(0, 6, n_s)
+e[:, 0] = rng.normal(0, 8, n_s)
+for t in range(1, n_w):                                   # partes que persisten en el tiempo
+    u[:, t] = 0.6 * u[:, t - 1] + rng.normal(0, 4.8, n_s)
+    e[:, t] = 0.6 * e[:, t - 1] + rng.normal(0, 6.4, n_s)
+cpu = 55 - 8 * capacidad[:, None] + 0.8 * choque[None, :] + u
+lat = 120 - 20 * capacidad[:, None] + 2 * choque[None, :] + 1.5 * cpu + e
+servidores = pd.DataFrame({"servidor": np.repeat(np.arange(1, n_s + 1), n_w),
+                           "semana": np.tile(np.arange(1, n_w + 1), n_s),
+                           "carga": cpu.ravel(), "latencia": lat.ravel()})
+```
+
+```{python}
+por_servidor = {"cov_type": "cluster", "cov_kwds": {"groups": servidores["servidor"]}}
+una = smf.ols("latencia ~ carga + C(servidor)", data=servidores).fit(**por_servidor)
+dos = smf.ols("latencia ~ carga + C(servidor) + C(semana)", data=servidores).fit(**por_servidor)
+dos_clasico = smf.ols("latencia ~ carga + C(servidor) + C(semana)", data=servidores).fit()
+print(una.summary2().tables[1].loc[["carga"]].round(4))
+print(dos.summary2().tables[1].loc[["carga"]].round(4))
+print(f"Error estándar clásico del modelo de dos vías: {dos_clasico.bse['carga']:.4f}")
+```
+
+a. Interprete el coeficiente de `carga` en el modelo de dos vías.
+b. ¿Por qué el modelo con efectos de servidor solamente da un coeficiente tan distinto? ¿Cuál de
+   los dos usaría para evaluar el balanceador?
+c. Compare el error estándar agrupado con el clásico en el modelo de dos vías. ¿Qué rasgo de los
+   datos explica la diferencia, si los efectos fijos ya quitaron lo propio de cada servidor?
+d. Con el intervalo del 95 % del modelo que escogió, ¿cuántos milisegundos bajaría la latencia
+   el balanceador?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b3u, b3d = una.params["carga"], dos.params["carga"]
+li3, ls3 = dos.conf_int().loc["carga"]
+r3 = dos.bse["carga"] / dos_clasico.bse["carga"]
+assert b3u > b3d + 0.5 and r3 > 1.2
+```
+
+a. Dentro de un mismo servidor y comparando con los demás servidores en la misma semana, un
+   punto más de carga acompaña `{python} es(b3d, 2)` ms más de latencia en el percentil 95.
+
+b. Con efectos de servidor solamente, el coeficiente es `{python} es(b3u, 2)`. En las semanas
+   de campaña sube la carga de todos los servidores y también sube la latencia por razones
+   distintas de la carga (más consultas a la base de datos, más tráfico de red). Ese choque
+   común cambia en el tiempo, así que los efectos de servidor no lo quitan, y la comparación de
+   cada servidor consigo mismo atribuye a la carga lo que hizo la campaña. Las indicadoras de
+   semana comparan cada servidor con los demás en la misma semana y absorben el choque. Para el
+   balanceador, que cambia la carga sin cambiar la campaña, se usa el modelo de dos vías.
+
+c. El agrupado es `{python} es(r3, 2)` veces el clásico. Los efectos fijos quitan lo que es
+   constante en cada servidor, pero el error de un servidor se arrastra de una semana a la
+   siguiente, y la carga también. Con errores y regresor persistentes dentro del servidor, las
+   semanas de un mismo servidor no son observaciones independientes, y el clásico subestima la
+   incertidumbre.
+
+d. El intervalo del coeficiente va de `{python} es(li3, 2)` a `{python} es(ls3, 2)` ms por punto,
+   así que bajar 10 puntos de carga reduciría la latencia entre `{python} es(10 * li3, 1)` y
+   `{python} es(10 * ls3, 1)` ms por servidor.
+:::
+
+## Ejercicio 4. El factor de Moulton
+
+Una cadena de bodegas regresa los errores de alistamiento semanales de cada operario sobre la
+antigüedad del operario en la bodega, con 52 semanas por operario y sin efectos fijos. La
+antigüedad cambia poco en un año, así que su correlación dentro de cada operario es
+$\rho_x = 0{,}9$. La correlación de los errores de un mismo operario es $\rho_v = 0{,}3$.
+
+a. Use el factor de Moulton para calcular cuántas veces la varianza verdadera del coeficiente es
+   mayor que la clásica, y cuántas veces el error estándar.
+b. El coeficiente tiene un estadístico $t$ clásico de 4. ¿Qué estadístico $t$ tendría con el
+   error estándar corregido?
+c. ¿Qué pasaría con el factor si el regresor fuera un incentivo que se sortea cada semana entre
+   los operarios?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+fac4 = 1 + (52 - 1) * 0.9 * 0.3
+t4 = 4 / np.sqrt(fac4)
+assert t4 < 1.96
+```
+
+a. $1 + (T - 1)\rho_x\rho_v = 1 + 51 \times 0{,}9 \times 0{,}3 =$ `{python} es(fac4, 2)`. La
+   varianza es unas `{python} es(fac4, 1)` veces la clásica, y el error estándar, su raíz,
+   `{python} es(np.sqrt(fac4), 2)` veces el clásico.
+
+b. El estadístico $t$ se divide entre el mismo factor: $4/$`{python} es(np.sqrt(fac4), 2)` =
+   `{python} es(t4, 2)`. Con el error corregido la relación deja de distinguirse de cero al 5 %.
+
+c. Un incentivo sorteado cada semana no tiene correlación dentro del operario: $\rho_x \approx 0$
+   y el factor es cercano a 1. El error clásico no se equivoca, aunque los errores de un mismo
+   operario sigan correlacionados.
+:::
+
+## Ejercicio 5. Cuadrillas de búsqueda de fugas
+
+Una empresa de acueducto divide la ciudad en 45 sectores hidráulicos y registra durante 24 meses
+las horas-cuadrilla de búsqueda activa de fugas en cada sector y el agua no contabilizada, en
+puntos porcentuales del agua producida. El jefe de pérdidas manda las cuadrillas a los sectores
+que tuvieron un mal mes.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261323)
+n_z, n_t = 45, 24
+red = rng.normal(0, 1, n_z)                          # estado propio de la red del sector
+e = rng.normal(0, 1.2, (n_z, n_t))
+horas = np.empty((n_z, n_t))
+horas[:, 0] = 20 + 5 * red + rng.normal(0, 4, n_z)
+for t in range(1, n_t):                              # las cuadrillas siguen al mes malo
+    horas[:, t] = 20 + 5 * red + 3 * e[:, t - 1] + rng.normal(0, 4, n_z)
+perdidas = 30 + 4 * red[:, None] - 0.15 * horas + e
+acu = pd.DataFrame({"sector": np.repeat(np.arange(1, n_z + 1), n_t),
+                    "mes": np.tile(np.arange(1, n_t + 1), n_z),
+                    "busqueda": horas.ravel(), "perdidas": perdidas.ravel()})
+acu["busqueda_sig"] = acu.groupby("sector")["busqueda"].shift(-1)
+acu["d_busqueda"] = acu.groupby("sector")["busqueda"].diff()
+acu["d_perdidas"] = acu.groupby("sector")["perdidas"].diff()
+```
+
+```{python}
+sin_ultimo = acu.dropna(subset=["busqueda_sig"])
+prueba5 = smf.ols("perdidas ~ busqueda + busqueda_sig + C(sector)", data=sin_ultimo).fit(
+    cov_type="cluster", cov_kwds={"groups": sin_ultimo["sector"]})
+ef5 = smf.ols("perdidas ~ busqueda + C(sector)", data=acu).fit(
+    cov_type="cluster", cov_kwds={"groups": acu["sector"]})
+difs = acu.dropna(subset=["d_busqueda"])
+pd5 = smf.ols("d_perdidas ~ d_busqueda - 1", data=difs).fit(
+    cov_type="cluster", cov_kwds={"groups": difs["sector"]})
+print(prueba5.summary2().tables[1].loc[["busqueda", "busqueda_sig"]].round(4))
+print(ef5.summary2().tables[1].loc[["busqueda"]].round(4))
+print(pd5.summary().tables[1])
+```
+
+a. ¿Qué mide el coeficiente de `busqueda_sig` y qué dice su valor sobre la exogeneidad estricta?
+b. Los efectos fijos y las primeras diferencias dan cifras distintas. Con lo que sabe de la regla
+   del jefe de pérdidas, ¿cuál está más cerca del efecto y por qué?
+c. ¿En qué dirección se equivocaría la empresa si usara las primeras diferencias para
+   dimensionar el programa de búsqueda?
+d. Proponga un cambio en la manera de asignar las cuadrillas que elimine el problema.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+c5 = prueba5.params["busqueda_sig"]
+b5ef, b5pd = ef5.params["busqueda"], pd5.params["d_busqueda"]
+assert prueba5.pvalues["busqueda_sig"] < 0.001 and c5 > 0
+assert b5pd < b5ef < 0
+```
+
+a. Es la relación entre el agua no contabilizada de este mes y la búsqueda del mes siguiente,
+   dentro de cada sector. Vale `{python} es(c5, 3)` puntos por hora con un valor $p$ menor que
+   0,001: los meses de muchas pérdidas anticipan más búsqueda al mes siguiente. Con exogeneidad
+   estricta ese coeficiente sería cero; aquí el supuesto falla por la regla del jefe.
+
+b. Efectos fijos dan `{python} es(b5ef, 3)` puntos por hora-cuadrilla y primeras diferencias
+   `{python} es(b5pd, 3)`. Con retroalimentación hacia el mes siguiente, el sesgo de efectos fijos
+   es de orden $1/T$ y con 24 meses es pequeño; el de primeras diferencias no se achica con la
+   longitud del registro, porque cada diferencia compara dos meses vecinos, que es justo donde
+   actúa la regla. La cifra de efectos fijos es la más cercana al efecto.
+
+c. Las primeras diferencias exageran el beneficio: dicen que cada hora-cuadrilla baja el agua
+   no contabilizada en `{python} es(-b5pd, 3)` puntos, contra `{python} es(-b5ef, 3)` de los
+   efectos fijos. La empresa sobredimensionaría el programa.
+
+d. Fijar el calendario de las cuadrillas con anticipación, con una regla que no mire las pérdidas
+   del mes anterior, o sortear cada mes qué sectores reciben búsqueda adicional. En los dos casos
+   la búsqueda deja de responder al error pasado.
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Con efectos fijos de unidad se puede estimar el efecto de una característica que no cambia en
+   el tiempo si se incluye en la regresión.
+2. Si el efecto propio de cada unidad no está relacionado con el regresor, la regresión agrupada
+   no tiene sesgo, pero su error estándar clásico puede ser demasiado pequeño.
+3. Los efectos fijos eliminan el sesgo de cualquier variable omitida.
+4. Con dos periodos por unidad, primeras diferencias y efectos fijos dan el mismo coeficiente.
+5. El $R^2$ de la regresión con indicadoras de unidad mide qué tan bien el regresor de interés
+   explica la respuesta.
+6. Si el regresor del periodo siguiente no es significativo en la regresión de efectos fijos, la
+   exogeneidad estricta se cumple.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** Una columna constante en el tiempo es una combinación de las indicadoras de unidad
+   y su coeficiente no se identifica. `statsmodels` devuelve un número calculado con la
+   seudoinversa, que cambia con la codificación de la columna.
+2. **Verdadera.** El sesgo de la regresión agrupada viene de la relación entre el efecto propio
+   y las medias del regresor. Pero el efecto propio queda en el error y lo correlaciona dentro de
+   cada unidad, y el error clásico, que supone filas independientes, sale demasiado pequeño
+   (factor de Moulton).
+3. **Falsa.** Eliminan las variables omitidas constantes en el tiempo dentro de cada unidad. Una
+   variable omitida que cambia en el tiempo y se mueve con el regresor deja sesgo.
+4. **Verdadera.** Con dos periodos, las desviaciones respecto a la media de la unidad son la mitad
+   de la diferencia, con signo opuesto en cada periodo, y el factor un medio se cancela.
+5. **Falsa.** Las indicadoras explican las diferencias de nivel entre unidades, que suelen ser la
+   mayor parte de la variación de la respuesta. El $R^2$ alto dice poco del regresor de interés.
+6. **Falsa.** La prueba revisa solo la relación entre el error y el regresor del periodo
+   siguiente. Un coeficiente que no se distingue de cero es compatible con otras formas de
+   retroalimentación y con una prueba de poca potencia.
+:::

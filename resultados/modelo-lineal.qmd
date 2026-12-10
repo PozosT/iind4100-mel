@@ -1,0 +1,875 @@
+---
+title: "Leer resultados · El modelo lineal"
+subtitle: "Semanas 2 a 6: coeficientes, inferencia, forma funcional, diagnóstico y controles"
+jupyter: python3
+---
+
+Diez ejercicios sobre salidas del modelo lineal estimado por mínimos cuadrados. Cada uno
+trae los datos simulados en un bloque plegado, con su mecanismo a la vista, y la salida tal
+como la imprime `statsmodels`. Lea la salida, escriba la respuesta en las unidades del
+problema y solo después abra el recuadro. Los ejercicios 3, 5, 7, 9 y 10 incluyen una
+conclusión equivocada escrita por un analista o un operario; la tarea es encontrar el error. Las referencias para
+repasar son @wooldridge2019, capítulos 3 a 9, y @kutner2005, capítulos 6 a 10.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from statsmodels.stats.anova import anova_lm
+from statsmodels.stats.outliers_influence import OLSInfluence, variance_inflation_factor
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+pd.set_option("display.width", 110)
+```
+
+## Ejercicio 1. La producción de una granja solar
+
+Una granja solar registra durante 120 días la energía que entrega a la red (MWh), la
+irradiancia del día (kWh/m²), la temperatura media de los paneles (°C) y los días que han
+pasado desde la última limpieza. El modelo A explica la energía con esas tres variables. El
+modelo B agrega cinco señales del sistema de monitoreo (`s1` a `s5`). Al final aparece la
+regresión simple de la energía sobre la temperatura del panel.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4101)
+n = 120
+
+# 1) Irradiancia del día y temperatura del panel, que sube con la irradiancia.
+irradiancia = rng.uniform(3, 7, n)
+temp_panel = 15 + 5 * irradiancia + rng.normal(0, 3, n)
+
+# 2) Días desde la última limpieza: la granja limpia cada 30 días.
+dias_limpieza = rng.integers(0, 30, n)
+
+# 3) Energía en MWh: el sol suma; el calor del panel y el polvo restan.
+energia = 4 + 9 * irradiancia - 0.25 * temp_panel - 0.06 * dias_limpieza + rng.normal(0, 1.2, n)
+
+solar = pd.DataFrame({"energia": energia, "irradiancia": irradiancia,
+                      "temp_panel": temp_panel, "dias_limpieza": dias_limpieza})
+
+# 4) Cinco señales del monitoreo que no intervienen en la producción.
+for k in range(1, 6):
+    solar[f"s{k}"] = rng.normal(0, 1, n)
+```
+
+```{python}
+#| echo: false
+mA = smf.ols("energia ~ irradiancia + temp_panel + dias_limpieza", data=solar).fit()
+mB = smf.ols("energia ~ irradiancia + temp_panel + dias_limpieza + s1 + s2 + s3 + s4 + s5",
+             data=solar).fit()
+simple1 = smf.ols("energia ~ temp_panel", data=solar).fit()
+print("Modelo A")
+print(mA.summary(slim=True))
+print("\nModelo B: R² =", round(mB.rsquared, 4), "  R² ajustado =", round(mB.rsquared_adj, 4))
+print("\nRegresión simple")
+print(simple1.summary().tables[1])
+```
+
+a. Lea el coeficiente de `temp_panel` del modelo A en las unidades del problema.
+b. En la regresión simple el coeficiente de la temperatura es positivo. ¿Contradice al modelo
+   A? ¿Cuál de las dos salidas responde la pregunta «¿cuánta energía se pierde por cada grado
+   que se calientan los paneles en un día con la misma irradiancia?»?
+c. Compare el $R^2$ y el $R^2$ ajustado de los modelos A y B. ¿Con cuál se queda?
+d. Un sistema de aspersión baja 6 °C la temperatura de los paneles y gasta el equivalente a
+   0,8 MWh por día. Con el intervalo del 95 % del modelo A, ¿se instala?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b_temp = mA.params["temp_panel"]
+li_t, ls_t = mA.conf_int().loc["temp_panel"]
+b_simple = simple1.params["temp_panel"]
+ganancia, gan_li, gan_ls = -6 * b_temp, -6 * ls_t, -6 * li_t
+corr_it = np.corrcoef(solar["irradiancia"], solar["temp_panel"])[0, 1]
+assert b_temp < 0 < b_simple
+assert mB.rsquared > mA.rsquared and mB.rsquared_adj < mA.rsquared_adj
+assert gan_li > 0.8
+```
+
+a. Entre dos días con la misma irradiancia y el mismo tiempo desde la limpieza, el día en que
+   los paneles están un grado más calientes la granja entrega en promedio
+   `{python} es(-b_temp, 3)` MWh menos. El intervalo del 95 % va de `{python} es(li_t, 3)` a
+   `{python} es(ls_t, 3)` MWh por grado.
+
+b. No hay contradicción: las dos salidas responden preguntas distintas. La regresión simple
+   compara días calurosos con días frescos, y los días calurosos son los de más sol (la
+   correlación entre irradiancia y temperatura es `{python} es(corr_it, 2)`). Su pendiente,
+   `{python} es(b_simple, 3)` MWh por grado, mezcla el efecto del calor con el del sol. La
+   pregunta fija la irradiancia, y eso es lo que hace el modelo A al incluirla.
+
+c. El $R^2$ sube de `{python} es(mA.rsquared, 4)` a `{python} es(mB.rsquared, 4)` porque
+   agregar columnas nunca lo baja: el espacio columna del modelo B contiene al de A. El
+   $R^2$ ajustado, que descuenta los grados de libertad, baja de
+   `{python} es(mA.rsquared_adj, 4)` a `{python} es(mB.rsquared_adj, 4)`. Las cinco señales no
+   mejoran el ajuste más de lo que haría ruido, y el modelo A se queda.
+
+d. Bajar 6 °C aumenta la energía en $-6\hat\beta$ = `{python} es(ganancia, 2)` MWh por día, con
+   intervalo de `{python} es(gan_li, 2)` a `{python} es(gan_ls, 2)` MWh. Aun el extremo menos
+   favorable supera los 0,8 MWh que gasta el sistema, así que se instala. La lectura causal
+   descansa en que el modelo incluye lo que mueve a la vez la temperatura y la producción
+   (aquí, la irradiancia).
+:::
+
+## Ejercicio 2. Dos temperaturas en una estación de carga
+
+Una estación de carga rápida para vehículos eléctricos registra 150 sesiones: la energía
+entregada (kWh), los minutos que el vehículo estuvo conectado, la temperatura ambiente y la
+temperatura de la batería al conectar (°C). Con la batería caliente, el cargador reduce la
+potencia para protegerla. La primera salida es el modelo completo; la segunda compara el
+modelo sin las dos temperaturas contra el completo; la tercera estima el cambio de energía
+cuando las dos temperaturas suben un grado a la vez.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4102)
+n = 150
+
+# 1) Minutos conectado y temperatura ambiente.
+minutos = rng.uniform(20, 90, n)
+temp_amb = rng.normal(24, 6, n)
+
+# 2) La batería llega unos 8 °C más caliente que el ambiente.
+temp_bat = temp_amb + 8 + rng.normal(0, 1.0, n)
+
+# 3) Energía en kWh: 0,6 kWh por minuto; cada grado de la batería resta 0,35 kWh.
+#    La temperatura ambiente actúa solo a través de la batería.
+energia = 5 + 0.6 * minutos - 0.35 * temp_bat + rng.normal(0, 4, n)
+
+carga = pd.DataFrame({"energia": energia, "minutos": minutos,
+                      "temp_amb": temp_amb, "temp_bat": temp_bat})
+```
+
+```{python}
+#| echo: false
+completo = smf.ols("energia ~ minutos + temp_amb + temp_bat", data=carga).fit()
+reducido = smf.ols("energia ~ minutos", data=carga).fit()
+print(completo.summary(slim=True))
+print()
+print(anova_lm(reducido, completo))
+print()
+print(completo.t_test("temp_amb + temp_bat = 0"))
+```
+
+a. Con los estadísticos $t$ individuales, ¿alguna de las dos temperaturas tiene un efecto
+   distinto de cero al 5 %?
+b. ¿Qué hipótesis contrasta la tabla `anova_lm` y qué concluye? ¿Cómo se reconcilia con (a)?
+c. La estación va a instalar una cubierta que baja 5 °C la temperatura ambiente y, con ella,
+   la de las baterías que llegan. Con la tercera salida, ¿cuánta energía más entrega una
+   sesión, con su intervalo del 95 %? ¿Supera el kilovatio-hora por sesión que el operador
+   pide para justificar la obra?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p_amb, p_bat = completo.pvalues["temp_amb"], completo.pvalues["temp_bat"]
+tabla_f = anova_lm(reducido, completo)
+F2, pF2 = tabla_f["F"].iloc[1], tabla_f["Pr(>F)"].iloc[1]
+r_temps = np.corrcoef(carga["temp_amb"], carga["temp_bat"])[0, 1]
+tt2 = completo.t_test("temp_amb + temp_bat = 0")
+suma = float(np.squeeze(tt2.effect))
+li_s, ls_s = np.squeeze(tt2.conf_int())
+cub, cub_li, cub_ls = -5 * suma, -5 * ls_s, -5 * li_s
+assert p_amb > 0.05 and p_bat > 0.05 and pF2 < 0.001
+assert cub > 1 and cub_li < 1
+```
+
+a. No. Los valores $p$ son `{python} es(p_amb, 2)` para la temperatura ambiente y
+   `{python} es(p_bat, 2)` para la de la batería. Ninguna se distingue de cero por separado.
+
+b. Contrasta que los dos coeficientes de temperatura valen cero a la vez. La $F$ es
+   `{python} es(F2, 1)` con dos y `{python} es(completo.df_resid, 0)` grados de libertad, y el valor
+   $p$ es menor que 0,001: las temperaturas, juntas, sí explican la energía. Las dos
+   temperaturas tienen una correlación de `{python} es(r_temps, 3)`. Cada $t$ pregunta qué
+   aporta una temperatura cuando la otra ya está en el modelo, y casi no queda variación
+   propia con la cual responder; los errores estándar se inflan. La $F$ pregunta si el bloque
+   aporta algo, y para eso la información sobra. Un no rechazo individual no dice que la
+   variable no importe.
+
+c. Cuando las dos temperaturas suben un grado, la energía cambia en
+   $\hat\beta_{\text{amb}} + \hat\beta_{\text{bat}}$ = `{python} es(suma, 3)` kWh. Bajarlas 5 °C
+   suma `{python} es(cub, 2)` kWh por sesión, con intervalo de `{python} es(cub_li, 2)` a
+   `{python} es(cub_ls, 2)` kWh. La estimación puntual supera el kilovatio-hora, pero el extremo
+   inferior del intervalo no: los datos no permiten afirmar que la cubierta alcance el umbral.
+   La combinación lineal se estima con precisión aunque cada coeficiente por separado no, porque
+   la pregunta de la obra mueve las dos temperaturas juntas, que es justamente como varían en los
+   datos.
+:::
+
+## Ejercicio 3. La espera en urgencias
+
+Un hospital registra el tiempo que esperan 400 pacientes de urgencias antes de la primera
+atención (minutos), el número de pacientes en sala cuando llegaron y el número de médicos de
+turno. La salida muestra el modelo y la predicción para una llegada con 18 pacientes en sala
+y 3 médicos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4103)
+n = 400
+
+# 1) Pacientes en sala al llegar y médicos de turno.
+en_sala = rng.poisson(12, n)
+medicos = rng.choice([2, 3, 4], size=n)
+
+# 2) Espera en minutos: 3 minutos por paciente en sala, 6 menos por médico, y una
+#    variación grande entre pacientes (gravedad, papeleo, exámenes).
+espera = 20 + 3.0 * en_sala - 6 * medicos + rng.normal(0, 10, n)
+
+urg = pd.DataFrame({"espera": espera, "en_sala": en_sala, "medicos": medicos})
+```
+
+```{python}
+#| echo: false
+m3 = smf.ols("espera ~ en_sala + medicos", data=urg).fit()
+print(m3.summary().tables[1])
+nuevo3 = pd.DataFrame({"en_sala": [18], "medicos": [3]})
+pred3 = m3.get_prediction(nuevo3).summary_frame(alpha=0.05)
+print()
+print(pred3.round(2).to_string(index=False))
+```
+
+Un analista escribió en el informe:
+
+> «Con 18 pacientes en sala y 3 médicos, el 95 % de los pacientes espera entre
+> `{python} es(pred3['mean_ci_lower'].iloc[0], 1)` y `{python} es(pred3['mean_ci_upper'].iloc[0], 1)`
+> minutos. La pantalla de la sala puede anunciar que ningún paciente esperará más de
+> `{python} es(pred3['mean_ci_upper'].iloc[0], 0)` minutos.»
+
+a. ¿Qué está mal en la conclusión?
+b. ¿Qué intervalo de la salida describe la espera de un paciente concreto? ¿Qué número
+   anunciaría en la pantalla si quiere que solo uno de cada veinte pacientes lo supere?
+c. La simulación permite comprobarlo: genere muchos pacientes nuevos que llegan con 18 en sala
+   y 3 médicos, y cuente qué fracción cae dentro de cada intervalo.
+d. Si el hospital juntara cuatro veces más registros, ¿qué le pasaría a cada intervalo?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+# Pacientes nuevos del mismo mecanismo, con 18 en sala y 3 médicos.
+rng_v = np.random.default_rng(4113)
+nuevos = 20 + 3.0 * 18 - 6 * 3 + rng_v.normal(0, 10, 20_000)
+r3 = pred3.iloc[0]
+cob_media = np.mean((nuevos >= r3["mean_ci_lower"]) & (nuevos <= r3["mean_ci_upper"]))
+cob_pred = np.mean((nuevos >= r3["obs_ci_lower"]) & (nuevos <= r3["obs_ci_upper"]))
+tope90 = m3.get_prediction(nuevo3).summary_frame(alpha=0.10)["obs_ci_upper"].iloc[0]
+supera = np.mean(nuevos > tope90)
+s3 = np.sqrt(m3.scale)
+assert cob_media < 0.3 and abs(cob_pred - 0.95) < 0.02
+```
+
+a. El intervalo que cita, de `{python} es(r3['mean_ci_lower'], 1)` a `{python} es(r3['mean_ci_upper'], 1)`
+   minutos, es el intervalo de confianza para la **espera media** de todos los pacientes que
+   llegan en esas condiciones. Dice dónde está el promedio, no dónde cae cada paciente. La
+   espera de un paciente concreto incluye su propio error $\varepsilon_i$, cuya desviación
+   estándar estimada es `{python} es(s3, 1)` minutos, mucho mayor que el ancho de ese intervalo.
+
+b. El intervalo de predicción (`obs_ci`), de `{python} es(r3['obs_ci_lower'], 1)` a
+   `{python} es(r3['obs_ci_upper'], 1)` minutos. Para que solo uno de cada veinte pacientes supere
+   el número anunciado, se toma el extremo superior del intervalo de predicción del 90 %, que
+   deja un 5 % en cada cola: `{python} es(tope90, 0)` minutos.
+
+c. De 20.000 pacientes simulados con el mismo mecanismo, el intervalo para la media contiene
+   la espera del `{python} es(cob_media, 1, pct=True)` de ellos y el de predicción la del
+   `{python} es(cob_pred, 1, pct=True)`. El tope de `{python} es(tope90, 0)` minutos lo supera el
+   `{python} es(supera, 1, pct=True)` de los pacientes.
+
+d. El intervalo para la media se angosta a la mitad aproximadamente, porque su error estándar
+   decrece como $1/\sqrt{n}$. El intervalo de predicción casi no cambia: su ancho lo domina
+   la variación del error, que no depende del tamaño de la muestra.
+:::
+
+## Ejercicio 4. Alistamiento de pedidos en un centro de distribución
+
+Un operador logístico mide en 150 pedidos el tiempo de alistamiento (minutos) y el número de
+líneas del pedido. La empresa automatizará el alistamiento si demuestra, con un 95 % de
+confianza, que cada línea adicional toma más de 0,35 minutos. La primera salida usa los
+errores estándar clásicos; la segunda, los robustos HC1. La figura muestra los residuales.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4104)
+n = 150
+
+# 1) Líneas por pedido: muchos pedidos pequeños y unos pocos grandes.
+lineas = 1 + np.round(rng.gamma(1.3, 9, n))
+
+# 2) Tiempo en minutos: 0,40 por línea. La dispersión crece con el tamaño del pedido,
+#    porque un pedido grande recorre más pasillos y acumula más interrupciones.
+tiempo = 3 + 0.40 * lineas + rng.normal(0, 0.06 * lineas ** 1.5)
+
+alist = pd.DataFrame({"tiempo": tiempo, "lineas": lineas})
+```
+
+```{python}
+#| echo: false
+clas4 = smf.ols("tiempo ~ lineas", data=alist).fit()
+hc4 = smf.ols("tiempo ~ lineas", data=alist).fit(cov_type="HC1")
+print("Errores estándar clásicos")
+print(clas4.summary().tables[1])
+print("\nErrores estándar HC1")
+print(hc4.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Residuales del modelo contra el número de líneas del pedido."
+fig, ax = plt.subplots(figsize=(6.5, 3.2))
+ax.scatter(alist["lineas"], clas4.resid, s=12, alpha=0.7)
+ax.axhline(0, color="gray", lw=1)
+ax.set_xlabel("Líneas del pedido")
+ax.set_ylabel("Residual (min)")
+plt.show()
+```
+
+a. ¿Qué supuesto del modelo pone en duda la figura?
+b. ¿Cambia el coeficiente de `lineas` entre las dos salidas? ¿Qué cambia y por qué?
+c. ¿Qué decide la empresa con cada salida, y cuál debe reportar?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b4 = clas4.params["lineas"]
+li_c4, ls_c4 = clas4.conf_int().loc["lineas"]
+li_h4, ls_h4 = hc4.conf_int().loc["lineas"]
+se_c4, se_h4 = clas4.bse["lineas"], hc4.bse["lineas"]
+assert np.isclose(b4, hc4.params["lineas"])
+assert li_c4 > 0.35 > li_h4
+```
+
+a. La varianza constante del error. Los residuales se abren en abanico: los pedidos de pocas
+   líneas quedan cerca de la recta y los grandes se alejan mucho más. Es heterocedasticidad.
+
+b. El coeficiente es el mismo, `{python} es(b4, 3)` minutos por línea, porque los errores
+   robustos no cambian el estimador de mínimos cuadrados; cambian la estimación de su varianza.
+   El error estándar pasa de `{python} es(se_c4, 3)` (clásico) a `{python} es(se_h4, 3)` (HC1), un
+   aumento del `{python} es(se_h4 / se_c4 - 1, 0, pct=True)`. La fórmula clásica supone la misma
+   varianza para todos los pedidos; los pedidos grandes, que pesan más en la pendiente, son
+   justamente los más ruidosos, y la fórmula clásica subestima la incertidumbre.
+
+c. Con los errores clásicos el intervalo va de `{python} es(li_c4, 3)` a `{python} es(ls_c4, 3)` y
+   queda entero por encima de 0,35: se automatizaría. Con HC1 va de `{python} es(li_h4, 3)` a
+   `{python} es(ls_h4, 3)` e incluye el 0,35: la evidencia no alcanza. Se reporta la salida HC1,
+   porque la figura muestra que el supuesto de la fórmula clásica no se cumple. La decisión
+   correcta es no automatizar todavía con estos datos, o medir más pedidos grandes.
+:::
+
+## Ejercicio 5. Un algoritmo de recomendación en una plataforma de *streaming*
+
+Una plataforma de video sortea, sesión por sesión, un algoritmo nuevo de recomendación
+(`nuevo` = 1) contra el actual. Mide los minutos vistos en 3.000 sesiones y el dispositivo:
+móvil, televisor (`tv`) o navegador (`web`). La categoría de referencia es el móvil. Los
+errores estándar son HC1.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4105)
+n = 3000
+
+# 1) Dispositivo de la sesión y sorteo del algoritmo.
+dispositivo = rng.choice(["movil", "tv", "web"], size=n, p=[0.5, 0.3, 0.2])
+nuevo = rng.binomial(1, 0.5, n)
+
+# 2) Minutos esperados por dispositivo y efecto del algoritmo en cada uno.
+base = {"movil": 25, "tv": 60, "web": 35}
+efecto = {"movil": 0.5, "tv": 10, "web": 4}
+media = np.array([base[d] + efecto[d] * t for d, t in zip(dispositivo, nuevo)])
+
+# 3) Minutos vistos: positivos y asimétricos, con media igual a la esperada.
+minutos = rng.gamma(shape=4, scale=media / 4)
+
+stream = pd.DataFrame({"minutos": minutos, "nuevo": nuevo, "dispositivo": dispositivo})
+```
+
+```{python}
+#| echo: false
+m5 = smf.ols("minutos ~ nuevo * C(dispositivo)", data=stream).fit(cov_type="HC1")
+print(m5.summary().tables[1])
+```
+
+a. Lea el intercepto, el coeficiente de `C(dispositivo)[T.tv]` y el de `nuevo`.
+b. ¿Cuál es el efecto del algoritmo en el televisor? Calcule su intervalo del 95 %.
+c. Un analista escribió: «El coeficiente de `nuevo` no es significativo, así que el algoritmo
+   no aumenta el tiempo de visualización y hay que descartarlo». ¿Qué está mal?
+d. La plataforma activa el algoritmo solo en los dispositivos donde el extremo inferior del
+   intervalo del efecto supere 2 minutos por sesión. ¿Dónde lo activa?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+ef5 = {}
+for d, h in [("movil", "nuevo = 0"),
+             ("tv", "nuevo + nuevo:C(dispositivo)[T.tv] = 0"),
+             ("web", "nuevo + nuevo:C(dispositivo)[T.web] = 0")]:
+    tt = m5.t_test(h)
+    li, ls = np.squeeze(tt.conf_int())
+    ef5[d] = (float(np.squeeze(tt.effect)), li, ls)
+p_nuevo = m5.pvalues["nuevo"]
+assert p_nuevo > 0.05 and ef5["tv"][1] > 2 and ef5["movil"][1] < 2 and ef5["web"][1] < 2
+```
+
+a. El intercepto, `{python} es(m5.params['Intercept'], 1)` minutos, es la media de las sesiones en
+   móvil con el algoritmo actual. El coeficiente de `C(dispositivo)[T.tv]`,
+   `{python} es(m5.params['C(dispositivo)[T.tv]'], 1)`, es cuántos minutos más se ven en el
+   televisor que en el móvil, con el algoritmo actual. El de `nuevo`,
+   `{python} es(m5.params['nuevo'], 2)`, es el efecto del algoritmo **en el móvil**, la categoría de
+   referencia; no es un efecto promedio de toda la plataforma.
+
+b. En el televisor el efecto es la suma del coeficiente de `nuevo` y el de su interacción con
+   `tv`: `{python} es(ef5['tv'][0], 2)` minutos por sesión, con intervalo de
+   `{python} es(ef5['tv'][1], 2)` a `{python} es(ef5['tv'][2], 2)`. Se calcula con
+   `t_test("nuevo + nuevo:C(dispositivo)[T.tv] = 0")`, que usa la covarianza entre los dos
+   coeficientes.
+
+c. Dos errores. Primero, el coeficiente de `nuevo` mide el efecto solo en el móvil, y la
+   interacción dice que el efecto cambia por dispositivo. Segundo, no rechazar que el efecto en
+   el móvil sea cero (valor $p$ = `{python} es(p_nuevo, 2)`) no prueba que sea cero: el
+   intervalo va de `{python} es(ef5['movil'][1], 2)` a `{python} es(ef5['movil'][2], 2)` minutos y
+   contiene efectos pequeños positivos.
+
+d. Solo en el televisor. En el navegador el efecto es `{python} es(ef5['web'][0], 2)` minutos, con
+   intervalo de `{python} es(ef5['web'][1], 2)` a `{python} es(ef5['web'][2], 2)`: el extremo
+   inferior no llega a los 2 minutos, y los datos del navegador no bastan para activarlo. En el móvil el intervalo va de
+   `{python} es(ef5['movil'][1], 2)` a `{python} es(ef5['movil'][2], 2)`.
+:::
+
+## Ejercicio 6. El costo de nube de una empresa de software
+
+Una empresa de software como servicio revisa la factura mensual de nube (dólares) de 90
+clientes, el número de usuarios activos de cada uno y si el cliente está alojado en la
+región europea (`ue` = 1), que tiene tarifas más altas. Los errores estándar son HC1.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4106)
+n = 90
+
+# 1) Usuarios activos por cliente, entre decenas y miles.
+usuarios = np.round(np.exp(rng.normal(6, 1.2, n)))
+ue = rng.binomial(1, 0.4, n)
+
+# 2) Costo mensual: elasticidad de 0,78 frente a los usuarios y 30 puntos log más en Europa.
+log_costo = 1.2 + 0.78 * np.log(usuarios) + 0.30 * ue + rng.normal(0, 0.3, n)
+
+nube = pd.DataFrame({"costo": np.exp(log_costo), "usuarios": usuarios, "ue": ue})
+```
+
+```{python}
+#| echo: false
+m6 = smf.ols("np.log(costo) ~ np.log(usuarios) + ue", data=nube).fit(cov_type="HC1")
+print(m6.summary(slim=True))
+```
+
+a. Lea el coeficiente de `np.log(usuarios)`. ¿Cuánto sube la factura si un cliente crece un
+   50 % en usuarios?
+b. Un analista escribió: «Alojarse en Europa encarece la factura exactamente en un 30 %».
+   ¿Qué corrige?
+c. ¿Hay economías de escala, es decir, crece la factura menos que proporcionalmente con los
+   usuarios? Plantee la hipótesis y decida al 5 %.
+d. El modelo predice el logaritmo del costo. Si se toma la exponencial de la predicción, ¿qué
+   se obtiene en dólares?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b_u = m6.params["np.log(usuarios)"]
+b_ue = m6.params["ue"]
+li_ue, ls_ue = m6.conf_int().loc["ue"]
+R = np.array([[0, 1, 0]])
+tt6 = m6.t_test((R, np.array([1.0])))
+t6 = float(np.squeeze(tt6.tvalue)); p6 = float(np.squeeze(tt6.pvalue))
+duan = np.mean(np.exp(m6.resid))
+assert b_u < 1 and t6 < 0 and p6 < 1e-4
+```
+
+a. Es una elasticidad: con la región fija, un aumento del 1 % en los usuarios se asocia con un
+   aumento de `{python} es(b_u, 3)` % en la factura. Con un 50 %, el cambio exacto es
+   $1{,}5^{\hat\beta} - 1$ = `{python} es(1.5 ** b_u - 1, 1, pct=True)`; la aproximación
+   $50\,\hat\beta$ da `{python} es(50 * b_u, 1)` %, que solo sirve para cambios pequeños.
+
+b. El coeficiente `{python} es(b_ue, 3)` está en puntos logarítmicos. El cambio porcentual
+   exacto es $e^{\hat\beta} - 1$ = `{python} es(np.exp(b_ue) - 1, 1, pct=True)`, con intervalo de
+   `{python} es(np.exp(li_ue) - 1, 1, pct=True)` a `{python} es(np.exp(ls_ue) - 1, 1, pct=True)`.
+   La lectura «30 %» subestima el recargo y además omite que la estimación tiene un intervalo
+   ancho.
+
+c. Hay economías de escala si la elasticidad es menor que uno. Se contrasta
+   $H_0\colon \beta_{\log u} = 1$ contra $H_1\colon \beta_{\log u} < 1$. El estadístico es
+   $t = (\hat\beta - 1)/\text{ee}$ = `{python} es(t6, 2)`, con valor $p$ menor que 0,0001. Se rechaza: duplicar los usuarios multiplica
+   la factura por $2^{\hat\beta}$ = `{python} es(2 ** b_u, 2)`, no por 2, y el costo por usuario
+   baja con el tamaño del cliente.
+
+d. Se obtiene una estimación de la **mediana** del costo, no de la media, porque
+   $\operatorname{E}[e^{\varepsilon}] > 1$. Para estimar la media se multiplica por el factor de
+   Duan, el promedio de $e^{e_i}$ sobre los residuales, que aquí vale `{python} es(duan, 3)`: la
+   exponencial sola subestima la factura media en cerca de un
+   `{python} es(1 - 1 / duan, 0, pct=True)`.
+:::
+
+## Ejercicio 7. La temperatura de la boquilla en una impresora 3D industrial
+
+Un taller de manufactura aditiva imprime 60 probetas y mide su resistencia a la tracción
+(MPa) junto con la temperatura de la boquilla (°C) y la velocidad de impresión (mm/s).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4107)
+n = 60
+
+# 1) Temperatura de la boquilla y velocidad de impresión.
+temp = rng.uniform(195, 250, n)
+velocidad = rng.uniform(40, 80, n)
+
+# 2) Resistencia: crece con la temperatura hasta unos 228 °C y después cae.
+resistencia = -700 + 6.84 * temp - 0.015 * temp ** 2 - 0.12 * velocidad + rng.normal(0, 2, n)
+
+imp = pd.DataFrame({"resistencia": resistencia, "temp": temp, "velocidad": velocidad})
+```
+
+```{python}
+#| echo: false
+m7 = smf.ols("resistencia ~ temp + I(temp ** 2) + velocidad", data=imp).fit()
+print(m7.summary().tables[1])
+```
+
+a. Un operario lee: «El coeficiente de `temp` es positivo y grande: cada grado sube la
+   resistencia en más de 6 MPa». ¿Qué está mal? Calcule el efecto de un grado más a 210 °C y a
+   240 °C.
+b. ¿A qué temperatura se alcanza la resistencia máxima? ¿Está dentro del rango observado?
+c. La planta imprime hoy a 245 °C. Estime el cambio de resistencia si baja a 235 °C, con su
+   intervalo del 95 %. La planta cambia la consigna si gana al menos 2 MPa. ¿La cambia?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b1, b2 = m7.params["temp"], m7.params["I(temp ** 2)"]
+em210, em240 = b1 + 2 * b2 * 210, b1 + 2 * b2 * 240
+vertice = -b1 / (2 * b2)
+# Contraste: resistencia(235) - resistencia(245), con la misma velocidad.
+c7 = np.array([[0, 235 - 245, 235 ** 2 - 245 ** 2, 0]])
+tt7 = m7.t_test(c7)
+d7 = float(np.squeeze(tt7.effect)); li7, ls7 = np.squeeze(tt7.conf_int())
+assert em210 > 0 > em240 and 195 < vertice < 250 and li7 > 2
+```
+
+a. Con un término cuadrático, el coeficiente de `temp` solo no tiene lectura: el efecto de un
+   grado más depende de la temperatura de partida, $\partial \hat y/\partial T = \hat\beta_1 + 2\hat\beta_2 T$. A 210 °C vale `{python} es(em210, 2)` MPa por grado; a 240 °C vale
+   `{python} es(em240, 2)` MPa por grado. El coeficiente `{python} es(b1, 2)` sería el efecto en
+   $T = 0$, fuera de todo rango con sentido.
+
+b. En el vértice, $T^* = -\hat\beta_1/(2\hat\beta_2)$ = `{python} es(vertice, 1)` °C, dentro del
+   rango observado de `{python} es(imp['temp'].min(), 0)` a `{python} es(imp['temp'].max(), 0)` °C.
+
+c. El cambio es $\hat\beta_1(235 - 245) + \hat\beta_2(235^2 - 245^2)$ = `{python} es(d7, 2)` MPa, con
+   intervalo de `{python} es(li7, 2)` a `{python} es(ls7, 2)` MPa, calculado con `t_test` sobre la
+   combinación lineal. Aun el extremo inferior supera los 2 MPa: la planta baja la consigna a
+   235 °C. A 245 °C opera del lado descendente de la curva, pasado el vértice.
+:::
+
+## Ejercicio 8. La calibración de un sensor de calidad del aire
+
+Una red de monitoreo calibra un sensor de bajo costo de material particulado PM2,5 contra la
+estación de referencia ubicada a su lado. Se tienen 60 horas con la lectura del sensor y la
+de la referencia (µg/m³). La figura muestra los datos con dos rectas y la palanca de cada
+hora contra su residual estudentizado; la tabla lista las tres horas con mayor distancia de
+Cook.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4108)
+
+# 1) Cincuenta y nueve horas normales: la referencia es 0,85 veces la lectura del sensor.
+lectura = rng.uniform(5, 60, 59)
+referencia = 1.5 + 0.85 * lectura + rng.normal(0, 2.5, 59)
+
+# 2) Una hora con humedad del 97 %: el sensor sobrecuenta las gotas como partículas.
+lectura = np.append(lectura, 140.0)
+referencia = np.append(referencia, 60.0)
+
+aire = pd.DataFrame({"hora": np.arange(1, 61), "lectura": lectura, "referencia": referencia})
+```
+
+```{python}
+#| echo: false
+m8 = smf.ols("referencia ~ lectura", data=aire).fit()
+m8_sin = smf.ols("referencia ~ lectura", data=aire[aire["hora"] != 60]).fit()
+infl = OLSInfluence(m8)
+cook8 = np.asarray(infl.cooks_distance[0])
+h8 = np.asarray(infl.hat_matrix_diag)
+r8 = np.asarray(infl.resid_studentized_external)
+diag8 = pd.DataFrame({"hora": aire["hora"], "lectura": aire["lectura"].round(1),
+                      "residual": m8.resid.round(2),
+                      "palanca": h8.round(3),
+                      "r_estud": r8.round(2),
+                      "cook": cook8.round(3)})
+print(m8.summary().tables[1])
+print()
+print(diag8.sort_values("cook", ascending=False).head(3).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Izquierda, los datos con la recta de todas las horas (continua) y la recta sin la hora 60 (punteada). Derecha, palanca contra residual estudentizado."
+fig, ax = plt.subplots(1, 2, figsize=(8, 3.2))
+xs = np.linspace(0, 145, 50)
+ax[0].scatter(aire["lectura"], aire["referencia"], s=12)
+ax[0].plot(xs, m8.params["Intercept"] + m8.params["lectura"] * xs, color="C1")
+ax[0].plot(xs, m8_sin.params["Intercept"] + m8_sin.params["lectura"] * xs, color="C2", ls="--")
+ax[0].set_xlabel("Lectura del sensor (µg/m³)")
+ax[0].set_ylabel("Referencia (µg/m³)")
+ax[1].scatter(h8, r8, s=12)
+ax[1].axhline(0, color="gray", lw=1)
+ax[1].set_xlabel("Palanca $h_{ii}$")
+ax[1].set_ylabel("Residual estudentizado")
+plt.tight_layout()
+plt.show()
+```
+
+a. ¿Qué hora es influyente? Compare su palanca con la palanca promedio, $p/n$.
+b. Compare el residual de la hora 60 con su distancia vertical a la recta ajustada sin ella.
+   ¿Qué dice esa comparación sobre buscar observaciones problemáticas solo con los residuales?
+c. La alerta sanitaria se activa cuando la referencia supera 55 µg/m³. ¿Qué lectura del sensor
+   dispara la alerta con la recta de todas las horas y con la recta sin la hora 60?
+d. ¿Se borra la hora 60?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+h60 = h8[-1]; cook60 = cook8[-1]
+res60 = m8.resid.iloc[-1]
+h_media = 2 / len(aire)
+max_res = np.abs(m8.resid).max()
+alerta_con = (55 - m8.params["Intercept"]) / m8.params["lectura"]
+alerta_sin = (55 - m8_sin.params["Intercept"]) / m8_sin.params["lectura"]
+res60_sin = aire["referencia"].iloc[-1] - m8_sin.predict(aire.iloc[[-1]]).iloc[0]
+assert diag8["cook"].idxmax() == 59 and abs(res60) < abs(res60_sin) and cook60 > 1
+```
+
+a. La hora 60, con distancia de Cook `{python} es(cook60, 2)`, muy por encima de las demás. Su
+   palanca es `{python} es(h60, 3)`, `{python} es(h60 / h_media, 0)` veces la palanca promedio
+   $p/n$ = `{python} es(h_media, 3)`: la lectura de 140 µg/m³ está lejos de todas las demás.
+
+b. Con todas las horas, el residual de la hora 60 es `{python} es(res60, 2)` µg/m³; frente a la
+   recta ajustada sin ella, la distancia es `{python} es(res60_sin, 2)` µg/m³. Una observación con
+   palanca alta arrastra el ajuste hacia sí, y su residual se achica justamente por eso: el
+   residual subestima cuánto se aparta la hora del patrón de las demás. Por eso la búsqueda no
+   se hace solo con residuales; la distancia de Cook combina palanca y residual, y el residual
+   estudentizado externo (`{python} es(r8[-1], 1)`) compara cada hora con la recta ajustada sin
+   ella. La pendiente pasa de `{python} es(m8_sin.params['lectura'], 3)` sin la hora 60 a
+   `{python} es(m8.params['lectura'], 3)` con ella.
+
+c. La lectura que dispara la alerta resuelve $55 = \hat\beta_0 + \hat\beta_1 x$. Con todas las
+   horas es `{python} es(alerta_con, 1)` µg/m³; sin la hora 60 es `{python} es(alerta_sin, 1)`
+   µg/m³. Con la recta arrastrada, el sensor tardaría más en avisar.
+
+d. Una observación no se borra porque sea influyente. Se borra, o se trata aparte, cuando hay
+   una razón física documentada para que no pertenezca al mismo mecanismo. Aquí la hay: la
+   humedad del 97 % hace que el sensor cuente gotas como partículas, un régimen que la
+   calibración no pretende cubrir. Se informa la recta sin esa hora, se declara la exclusión y
+   su motivo, y se agrega una regla de humedad para descartar lecturas en esas condiciones.
+:::
+
+## Ejercicio 9. La batería de una flota de drones de reparto
+
+Una empresa de reparto con drones registra 200 vuelos: el consumo de batería (% de la carga),
+el peso del paquete (kg), la distancia del recorrido (km) y la duración del vuelo (minutos).
+La segunda salida muestra los factores de inflación de varianza (VIF).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4109)
+n = 200
+
+# 1) Distancia y peso de cada vuelo; la velocidad de crucero varía poco.
+distancia = rng.uniform(2, 15, n)
+peso = rng.uniform(0.5, 5, n)
+velocidad = 50 + rng.normal(0, 2, n)                       # km/h
+
+# 2) Duración en minutos: casi determinada por la distancia.
+duracion = 60 * distancia / velocidad + rng.normal(0, 0.8, n)
+
+# 3) Consumo en %: depende del tiempo en el aire y del peso. La distancia actúa a través
+#    de la duración.
+consumo = 4 + 2.2 * peso + 0.9 * duracion + rng.normal(0, 2.5, n)
+
+drones = pd.DataFrame({"consumo": consumo, "peso": peso,
+                       "distancia": distancia, "duracion": duracion})
+```
+
+```{python}
+#| echo: false
+m9 = smf.ols("consumo ~ peso + distancia + duracion", data=drones).fit()
+print(m9.summary(slim=True))
+X9 = m9.model.exog
+vif9 = pd.DataFrame({"variable": m9.model.exog_names[1:],
+                     "VIF": [round(variance_inflation_factor(X9, j), 1) for j in range(1, 4)]})
+print()
+print(vif9.to_string(index=False))
+```
+
+Un analista escribió:
+
+> «La distancia no afecta el consumo de batería (valor $p$ =
+> `{python} es(m9.pvalues['distancia'], 2)`). Podemos ampliar el radio de entrega de 15 a 20 km
+> sin revisar la autonomía de los drones.»
+
+a. Lea los VIF. ¿Qué les hacen a los errores estándar de `distancia` y `duracion`?
+b. Señale los dos errores de la conclusión.
+c. Ajuste el modelo sin la duración. ¿Cuánta batería adicional consume un recorrido 5 km más
+   largo?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+m9b = smf.ols("consumo ~ peso + distancia", data=drones).fit()
+vif_d = vif9.loc[vif9["variable"] == "distancia", "VIF"].iloc[0]
+li9, ls9 = m9.conf_int().loc["distancia"]
+b9b = m9b.params["distancia"]; li9b, ls9b = m9b.conf_int().loc["distancia"]
+assert m9.pvalues["distancia"] > 0.05 and li9 < 0 < ls9 and vif_d > 20 and li9b > 0
+```
+
+a. El VIF de la distancia es `{python} es(vif_d, 0)`: la varianza de su coeficiente es
+   `{python} es(vif_d, 0)` veces la que tendría si la distancia no estuviera correlacionada con las
+   demás columnas, y su error estándar, $\sqrt{\text{VIF}}$ = `{python} es(np.sqrt(vif_d), 1)`
+   veces más grande. Con la duración pasa lo mismo. La distancia y la duración casi se
+   determinan una a la otra, y los datos no separan bien sus papeles.
+
+b. Primero, un valor $p$ alto no prueba que el efecto sea cero: el intervalo del coeficiente va
+   de `{python} es(li9, 2)` a `{python} es(ls9, 2)` puntos por km, y contiene efectos de magnitud
+   apreciable en las dos direcciones. Segundo, ese coeficiente responde otra pregunta: el efecto de un km más
+   **con la duración constante**, es decir, volando más rápido. Ampliar el radio aumenta la
+   duración, y la pregunta del analista pide el efecto total de la distancia. Además, 20 km está
+   fuera del rango observado (hasta 15 km), y cualquier predicción allí es una extrapolación.
+
+c. Sin la duración, el coeficiente de la distancia es `{python} es(b9b, 3)` puntos de batería por
+   km, con intervalo de `{python} es(li9b, 3)` a `{python} es(ls9b, 3)`. Cinco kilómetros más
+   consumen `{python} es(5 * b9b, 1)` puntos (entre `{python} es(5 * li9b, 1)` y
+   `{python} es(5 * ls9b, 1)`). Quitar la duración es correcto aquí porque es un mediador de la
+   distancia: está en el camino por el cual la distancia gasta batería.
+:::
+
+## Ejercicio 10. La capacitación de un centro de llamadas
+
+Un centro de llamadas quiere saber cuánto aumenta una hora de capacitación las llamadas
+resueltas por hora de sus 300 agentes. Los supervisores envían más a capacitación a los
+agentes con más experiencia. La tabla compara tres modelos: (1) solo la capacitación; (2) la
+capacitación y la experiencia; (3) la capacitación, la experiencia y la duración media de la
+llamada. Abajo está la regresión auxiliar de la experiencia sobre la capacitación. Los errores estándar son HC1.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4110)
+n = 300
+
+# 1) Experiencia en meses; los más experimentados reciben más capacitación.
+experiencia = rng.uniform(1, 48, n)
+capacitacion = 8 + 0.3 * experiencia + rng.normal(0, 3, n)   # horas
+
+# 2) La capacitación y la experiencia acortan la duración media de la llamada (minutos).
+duracion = 9 - 0.08 * capacitacion - 0.03 * experiencia + rng.normal(0, 0.8, n)
+
+# 3) Llamadas resueltas por hora: efecto directo de la capacitación y efecto a través
+#    de llamadas más cortas.
+resueltas = 2 + 0.04 * experiencia + 0.03 * capacitacion - 0.25 * duracion + rng.normal(0, 0.5, n)
+
+agentes = pd.DataFrame({"resueltas": resueltas, "capacitacion": capacitacion,
+                        "experiencia": experiencia, "duracion": duracion})
+```
+
+```{python}
+#| echo: false
+m10 = {
+    "(1)": smf.ols("resueltas ~ capacitacion", data=agentes).fit(cov_type="HC1"),
+    "(2)": smf.ols("resueltas ~ capacitacion + experiencia",
+                                 data=agentes).fit(cov_type="HC1"),
+    "(3)": smf.ols("resueltas ~ capacitacion + experiencia + duracion",
+                                            data=agentes).fit(cov_type="HC1"),
+}
+tabla10 = pd.DataFrame({
+    "coef_cap": [m.params["capacitacion"] for m in m10.values()],
+    "ee_cap": [m.bse["capacitacion"] for m in m10.values()],
+    "coef_exp": [m.params.get("experiencia", np.nan) for m in m10.values()],
+    "R2": [m.rsquared for m in m10.values()],
+}, index=m10.keys()).round(5)
+print(tabla10)
+aux10 = smf.ols("experiencia ~ capacitacion", data=agentes).fit(cov_type="HC1")
+print("\nRegresión auxiliar")
+print(aux10.summary().tables[1])
+```
+
+a. Verifique con las cifras de la salida la identidad del sesgo por variable omitida entre
+   los modelos (1) y (2).
+b. ¿En qué dirección sesga el modelo (1) y por qué?
+c. Un analista escribió: «El modelo (3) tiene el $R^2$ más alto y controla por más variables,
+   así que es el correcto. Una hora de capacitación aumenta las llamadas resueltas en apenas
+   `{python} es(tabla10.iloc[2, 0], 3)` por hora». ¿Qué está mal?
+d. Un programa de 20 horas se justifica si aumenta en al menos 0,5 las llamadas resueltas por
+   hora de cada agente. ¿Se justifica?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b_c = m10["(1)"].params["capacitacion"]
+b_l = m10["(2)"].params["capacitacion"]
+g_l = m10["(2)"].params["experiencia"]
+d_aux = aux10.params["capacitacion"]
+b_m = m10["(3)"].params["capacitacion"]
+li10, ls10 = m10["(2)"].conf_int().loc["capacitacion"]
+verdad_total = 0.03 + (-0.25) * (-0.08)
+assert np.isclose(b_c, b_l + g_l * d_aux)
+assert abs(round(b_l, 5) + round(g_l, 5) * round(d_aux, 4) - b_c) < 5e-6
+assert b_c > b_l > b_m and li10 < verdad_total < ls10 and 20 * li10 > 0.5
+assert m10["(3)"].rsquared > m10["(2)"].rsquared
+```
+
+a. La identidad dice $\tilde\beta_{\text{cap}} = \hat\beta_{\text{cap}} +
+   \hat\gamma_{\text{exp}}\,\hat\delta$, donde $\hat\gamma_{\text{exp}}$ es el coeficiente de la
+   experiencia en el modelo (2) y $\hat\delta$ la pendiente de la auxiliar. Con las cifras,
+   `{python} es(b_l, 5)` + `{python} es(g_l, 5)` × `{python} es(d_aux, 4)` =
+   `{python} es(b_l + g_l * d_aux, 5)`, que es el coeficiente del modelo (1). La identidad es
+   algebraica: se cumple exacta en cualquier muestra.
+
+b. Hacia arriba. La experiencia aumenta las llamadas resueltas ($\hat\gamma > 0$) y los agentes
+   con más horas de capacitación tienen más experiencia ($\hat\delta > 0$). El modelo (1) atribuye
+   a la capacitación lo que hace la experiencia, y su coeficiente es
+   `{python} es(b_c / b_l, 1)` veces el del modelo (2).
+
+c. La duración de la llamada es un **mediador**: la capacitación acorta las llamadas y las
+   llamadas cortas aumentan las resueltas. Al controlarla, el modelo (3) mide solo el efecto
+   directo, que excluye el camino principal por el que el programa funciona. El $R^2$ mide
+   cuánto de la variación de las llamadas resueltas explica el modelo, y no dice cuál
+   coeficiente responde una pregunta causal. Para el efecto total del programa el modelo
+   correcto es el (2), que controla la causa común (la experiencia) y deja abierto el camino de
+   la duración.
+
+d. Con el modelo (2), 20 horas aumentan las llamadas resueltas en `{python} es(20 * b_l, 2)` por
+   hora, con intervalo de `{python} es(20 * li10, 2)` a `{python} es(20 * ls10, 2)`. El extremo
+   inferior supera 0,5: el programa se justifica. Con el modelo (1) se habría exagerado el
+   beneficio y con el (3) se habría descartado.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

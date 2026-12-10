@@ -1,0 +1,556 @@
+---
+title: "Ejercicios"
+subtitle: "S07 · Sesgo, varianza y validación"
+jupyter: python3
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2 a 6 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+from sklearn.model_selection import KFold, GroupKFold, cross_val_score
+```
+
+## Ejercicio 1. Seis días de un panel solar
+
+Una empresa de energía ajusta por mínimos cuadrados la generación diaria de un panel solar
+(kWh) contra la irradiancia del día (kWh/m²), con seis días de datos. La tabla muestra, para
+cada día, el residual $e_i$ y la palanca $h_{ii}$ del ajuste con los seis días.
+
+```{python}
+#| echo: false
+solar = pd.DataFrame({"irradiancia": [2, 3, 4, 5, 6, 10],
+                      "generacion": [11, 14, 15, 19, 24.75, 42.25]})
+m1 = smf.ols("generacion ~ irradiancia", data=solar).fit()
+solar["e"] = m1.resid.round(3)
+solar["h"] = m1.get_influence().hat_matrix_diag.round(3)
+print(solar.to_string(index=False))
+```
+
+a. Calcule el error de pronosticar cada día con el modelo ajustado sin ese día, sin volver a
+   ajustar el modelo.
+b. Calcule el error cuadrático medio de entrenamiento y el de dejar uno fuera. ¿Cuántas
+   veces mayor es el segundo?
+c. ¿Qué día tiene el error más grande al dejarlo fuera y por qué, si su residual es de los
+   más pequeños?
+d. El cliente pregunta con qué error típico se pronosticará la generación de un día nuevo.
+   ¿Cuál de las dos cifras le daría y por qué?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+solar["loo"] = solar["e"] / (1 - solar["h"])
+mse_e1 = np.mean(solar["e"] ** 2)
+mse_l1 = np.mean(solar["loo"] ** 2)
+i_max = solar["loo"].abs().idxmax()
+assert i_max == 5 and abs(solar.loc[5, "e"]) <= abs(solar["e"]).median()
+```
+
+a. Por la fórmula cerrada de dejar uno fuera, el error es $e_i/(1 - h_{ii})$:
+   `{python} ", ".join(es(v, 2) for v in solar["loo"])` kWh, en el orden de la tabla. Por
+   ejemplo, para el último día, `{python} es(solar.loc[5, 'e'], 2)` / (1 − `{python} es(solar.loc[5, 'h'], 3)`)
+   = `{python} es(solar.loc[5, 'loo'], 2)`.
+
+b. El error cuadrático de entrenamiento es la media de los $e_i^2$,
+   `{python} es(mse_e1, 2)` kWh². El de dejar uno fuera es la media de los cuadrados de (a),
+   `{python} es(mse_l1, 2)` kWh², `{python} es(mse_l1 / mse_e1, 1)` veces mayor.
+
+c. El día de irradiancia 10, con error `{python} es(solar.loc[5, 'loo'], 2)` kWh. Su
+   palanca, `{python} es(solar.loc[5, 'h'], 3)`, es la más alta: está lejos de los demás días,
+   y la recta pasa cerca de él porque lo tiene en el ajuste. Sin él, la recta se estima solo
+   con días de irradiancia entre 2 y 6 y el pronóstico a 10 se extrapola.
+
+d. La de dejar uno fuera, cuya raíz es `{python} es(np.sqrt(mse_l1), 2)` kWh. El error de
+   entrenamiento (raíz `{python} es(np.sqrt(mse_e1), 2)` kWh) se mide sobre días que el modelo
+   ya vio y subestima el error en un día nuevo. Con seis días, cualquiera de las dos cifras es
+   muy imprecisa, y lo honesto es decírselo al cliente.
+:::
+
+## Ejercicio 2. La latencia de un servicio web
+
+Un equipo de infraestructura modela la latencia media de un servicio web (en milisegundos)
+según la carga, en solicitudes por segundo, con 80 minutos de medición. La carga entra
+centrada y en centenas: $c = (\text{carga} - 500)/100$. Se comparan tres polinomios con diez
+pliegues de validación cruzada y se imprime el resumen del cuadrático.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260721)
+n = 80
+carga = rng.uniform(100, 900, n)                                    # solicitudes por segundo
+latencia = 40 + 0.02 * carga + 0.00008 * (carga - 300) ** 2 + rng.normal(0, 8, n)   # ms
+web = pd.DataFrame({"c": (carga - 500) / 100, "latencia": latencia})
+formulas = {"recta": "latencia ~ c",
+            "cuadrática": "latencia ~ c + I(c**2)",
+            "grado 6": "latencia ~ c + I(c**2) + I(c**3) + I(c**4) + I(c**5) + I(c**6)"}
+pliegues = list(KFold(n_splits=10, shuffle=True, random_state=4).split(web))
+filas = []
+for nombre, f in formulas.items():
+    errores = []
+    for entren, valid in pliegues:
+        ajuste = smf.ols(f, data=web.iloc[entren]).fit()
+        errores.extend((web["latencia"].iloc[valid] - ajuste.predict(web.iloc[valid])) ** 2)
+    completo = smf.ols(f, data=web).fit()
+    filas.append({"modelo": nombre, "R²": completo.rsquared,
+                  "RMSE validación (ms)": np.sqrt(np.mean(errores))})
+tabla2 = pd.DataFrame(filas).set_index("modelo")
+```
+
+```{python}
+#| echo: false
+print(tabla2.round(3).to_string())
+m2 = smf.ols(formulas["cuadrática"], data=web).fit()
+print()
+print(m2.summary(slim=True))
+```
+
+a. Interprete el intercepto y el coeficiente de `c` del modelo cuadrático en unidades del
+   problema. ¿Qué dice el coeficiente de `I(c ** 2)`?
+b. ¿Qué modelo escogería el $R^2$ y cuál la validación cruzada? ¿Cuál usaría y por qué?
+c. El acuerdo de servicio exige que la latencia de cada minuto quede por debajo de 100 ms. Con
+   el modelo cuadrático,
+   pronostique la latencia a 900 solicitudes por segundo y diga si la operación a esa carga
+   es segura, usando el error de validación como medida del error típico.
+d. Después de escoger el cuadrático, el equipo lo evalúa en 20 minutos de prueba reservados.
+   Un integrante propone evaluar también el de grado 6 en esa prueba y quedarse con el que
+   salga mejor. ¿Qué problema tiene la propuesta?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b0, b1, b2 = m2.params["Intercept"], m2.params["c"], m2.params["I(c ** 2)"]
+pron900 = m2.predict(pd.DataFrame({"c": [4.0]})).iloc[0]
+rmse_cv2 = tabla2.loc["cuadrática", "RMSE validación (ms)"]
+assert tabla2["R²"].idxmax() == "grado 6"
+assert tabla2["RMSE validación (ms)"].idxmin() == "cuadrática"
+assert pron900 + 2 * rmse_cv2 > 100 > pron900
+```
+
+a. A 500 solicitudes por segundo ($c = 0$) la latencia media es de `{python} es(b0, 1)` ms.
+   En ese punto, 100 solicitudes por segundo más aumentan la latencia en
+   `{python} es(b1, 2)` ms. El coeficiente del cuadrado, `{python} es(b2, 2)`, es positivo:
+   la pendiente crece con la carga, en `{python} es(2 * b2, 2)` ms por cada centena adicional,
+   que es lo esperado en un servidor que se acerca a su capacidad.
+
+b. El $R^2$ escoge el grado 6 (`{python} es(tabla2.loc['grado 6', 'R²'], 3)` contra
+   `{python} es(tabla2.loc['cuadrática', 'R²'], 3)`), porque el $R^2$ en la muestra no baja al
+   agregar columnas. La validación cruzada escoge el cuadrático, con
+   `{python} es(rmse_cv2, 2)` ms contra `{python} es(tabla2.loc['grado 6', 'RMSE validación (ms)'], 2)`
+   del grado 6 y `{python} es(tabla2.loc['recta', 'RMSE validación (ms)'], 2)` de la recta. Se
+   usa el cuadrático: la recta tiene sesgo, y los cuatro coeficientes extra del grado 6 agregan
+   varianza sin reducir el error en datos nuevos.
+
+c. A 900 solicitudes por segundo, $c = 4$ y el pronóstico es
+   `{python} es(b0, 2)` + `{python} es(b1, 2)` × 4 + `{python} es(b2, 2)` × 16 =
+   `{python} es(pron900, 1)` ms. Con un error típico de `{python} es(rmse_cv2, 1)` ms, dos
+   errores típicos llevan a `{python} es(pron900 + 2 * rmse_cv2, 1)` ms, por encima del
+   límite. El pronóstico central cumple, pero no con margen suficiente para operar a esa carga
+   sin riesgo de incumplir. Además, 900 está en el borde de las cargas observadas, donde la
+   varianza del pronóstico es mayor. El error de validación mide el error de pronosticar un
+   minuto, que es lo que exige el acuerdo.
+
+d. Si la prueba sirve para escoger entre dos modelos, el error reportado del ganador es, en
+   promedio, menor que su error real: es el mínimo de dos estimaciones con ruido. La prueba
+   se convierte en validación, y haría falta otra prueba para tener una cifra honesta. La
+   decisión ya se tomó con la validación cruzada; la prueba se usa una vez, con el cuadrático.
+:::
+
+## Ejercicio 3. Alistamiento de pedidos con operarios nuevos
+
+Un centro de distribución quiere pronosticar el tiempo de alistamiento de un pedido (minutos)
+para planear turnos con **operarios que todavía no ha contratado**. Tiene 1.200 pedidos de 30
+operarios, 40 por operario, con el número de ítems del pedido y la experiencia del operario
+en meses. Se comparan dos modelos: A, lineal en ítems y experiencia; B, lineal en ítems y un
+polinomio de grado 10 en la experiencia. La tabla reporta la raíz del error cuadrático medio
+con cinco pliegues al azar y con cinco pliegues por operario. Después de escoger, la empresa
+contrató 20 operarios y midió 40 pedidos de cada uno.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260722)
+G, m = 30, 40
+exper = rng.uniform(1, 60, G)                      # meses de experiencia de cada operario
+propio = rng.normal(0, 1.5, G)                     # ritmo propio de cada operario, no medido
+operario = np.repeat(np.arange(G), m)
+items = rng.integers(1, 15, G * m)
+tiempo = 6 + 0.8 * items - 0.03 * exper[operario] + propio[operario] + rng.normal(0, 1, G * m)
+bodega = pd.DataFrame({"operario": operario, "items": items, "exper": exper[operario],
+                       "tiempo": tiempo})
+bodega["z"] = (bodega["exper"] - 30) / 30
+f_A = "tiempo ~ items + exper"
+f_B = "tiempo ~ items + z + " + " + ".join(f"I(z**{k})" for k in range(2, 11))
+esquemas = {"al azar": list(KFold(n_splits=5, shuffle=True, random_state=5).split(bodega)),
+            "por operario": list(GroupKFold(n_splits=5).split(bodega, groups=bodega["operario"]))}
+filas = []
+for nombre, particion in esquemas.items():
+    fila = {"pliegues": nombre}
+    for etiqueta, f in [("A", f_A), ("B", f_B)]:
+        errores = []
+        for entren, valid in particion:
+            ajuste = smf.ols(f, data=bodega.iloc[entren]).fit()
+            errores.extend((bodega["tiempo"].iloc[valid] - ajuste.predict(bodega.iloc[valid])) ** 2)
+        fila[etiqueta] = np.sqrt(np.mean(errores))
+    filas.append(fila)
+tabla3 = pd.DataFrame(filas).set_index("pliegues")
+
+# Veinte operarios nuevos, 40 pedidos cada uno.
+exper2 = rng.uniform(1, 60, 20)
+propio2 = rng.normal(0, 1.5, 20)
+op2 = np.repeat(np.arange(20), 40)
+items2 = rng.integers(1, 15, 800)
+nuevos = pd.DataFrame({"items": items2, "exper": exper2[op2]})
+nuevos["z"] = (nuevos["exper"] - 30) / 30
+nuevos["tiempo"] = 6 + 0.8 * items2 - 0.03 * exper2[op2] + propio2[op2] + rng.normal(0, 1, 800)
+nuevos_rmse = {}
+for etiqueta, f in [("A", f_A), ("B", f_B)]:
+    pron = smf.ols(f, data=bodega).fit().predict(nuevos)
+    nuevos_rmse[etiqueta] = np.sqrt(np.mean((nuevos["tiempo"] - pron) ** 2))
+tabla3.loc["operarios nuevos"] = [nuevos_rmse["A"], nuevos_rmse["B"]]
+```
+
+```{python}
+#| echo: false
+print(tabla3.round(3).to_string())
+```
+
+a. ¿Qué modelo escogen los pliegues al azar y cuál los pliegues por operario?
+b. Explique por qué el modelo B gana con pliegues al azar. Pista: ¿cuántos valores distintos
+   de experiencia hay en los datos?
+c. ¿Qué esquema reproduce la situación de la empresa? ¿Qué dicen los operarios nuevos?
+d. ¿Con qué error típico debe planear los turnos?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+assert tabla3.loc["al azar", "B"] < tabla3.loc["al azar", "A"]
+assert tabla3.loc["por operario", "B"] > tabla3.loc["por operario", "A"]
+assert nuevos_rmse["B"] > nuevos_rmse["A"]
+```
+
+a. Al azar gana B (`{python} es(tabla3.loc['al azar', 'B'], 2)` contra
+   `{python} es(tabla3.loc['al azar', 'A'], 2)` minutos). Por operario gana A
+   (`{python} es(tabla3.loc['por operario', 'A'], 2)` contra
+   `{python} es(tabla3.loc['por operario', 'B'], 2)`).
+
+b. Cada operario tiene una experiencia distinta, así que solo hay 30 valores de experiencia
+   y cada uno identifica a un operario. Un polinomio de grado 10 tiene flexibilidad para
+   acercarse al tiempo medio de cada operario, que incluye su ritmo propio no medido. Con
+   pliegues al azar, los pedidos de validación de un operario tienen a sus otros pedidos en el
+   entrenamiento, y el polinomio usa el ritmo aprendido de ese mismo operario. Es una fuga de
+   información por la estructura de grupos.
+
+c. Los pliegues por operario: la empresa pronosticará para personas que el modelo no ha visto.
+   En los operarios nuevos, A falla por `{python} es(nuevos_rmse['A'], 2)` minutos y B por
+   `{python} es(nuevos_rmse['B'], 2)`, el orden que anticipó la validación por grupos.
+
+d. Con el modelo A y un error típico cercano a `{python} es(tabla3.loc['por operario', 'A'], 1)`
+   minutos por pedido. La mayor parte de ese error es el ritmo propio de cada operario, que
+   ninguna variable del modelo mide; en la planeación de turnos se traduce en que algunos
+   operarios nuevos serán consistentemente más lentos que el pronóstico.
+:::
+
+## Ejercicio 4. Altura de las antenas y llamadas caídas
+
+Un operador de telecomunicaciones registra las llamadas caídas por día en 40 antenas durante 15
+días (600 filas), con la altura de la antena (m) y el tráfico del día (miles de llamadas).
+Evalúa si subir las antenas reduce las caídas. Estima la regresión con errores robustos HC1
+y, además, el error estándar del coeficiente de la altura con dos bootstrap de 1.000 réplicas:
+por filas y por antenas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos y los bootstrap"
+rng = np.random.default_rng(20260723)
+A, d = 40, 15
+altura = rng.uniform(20, 60, A)                    # m, una por antena
+propio = rng.normal(0, 4, A)                       # condiciones propias de cada antena
+antena = np.repeat(np.arange(A), d)
+trafico = rng.uniform(50, 150, A * d)
+caidas = 30 - 0.15 * altura[antena] + 0.1 * trafico + propio[antena] + rng.normal(0, 3, A * d)
+tel = pd.DataFrame({"antena": antena, "altura": altura[antena], "trafico": trafico,
+                    "caidas": caidas})
+f4 = "caidas ~ altura + trafico"
+m4 = smf.ols(f4, data=tel).fit(cov_type="HC1")
+
+rng_b = np.random.default_rng(20260724)
+B = 1000
+por_fila = np.empty(B)
+por_antena = np.empty(B)
+filas_de = {a: tel[tel["antena"] == a] for a in range(A)}
+for b in range(B):
+    idx = rng_b.integers(0, len(tel), len(tel))
+    por_fila[b] = smf.ols(f4, data=tel.iloc[idx]).fit().params["altura"]
+    elegidas = rng_b.choice(A, size=A, replace=True)
+    remuestra = pd.concat([filas_de[a] for a in elegidas])
+    por_antena[b] = smf.ols(f4, data=remuestra).fit().params["altura"]
+```
+
+```{python}
+#| echo: false
+print(m4.summary().tables[1])
+boot4 = pd.DataFrame({
+    "ee bootstrap": [por_fila.std(ddof=1), por_antena.std(ddof=1)],
+    "percentil 2,5": [np.percentile(por_fila, 2.5), np.percentile(por_antena, 2.5)],
+    "percentil 97,5": [np.percentile(por_fila, 97.5), np.percentile(por_antena, 97.5)],
+}, index=["por filas", "por antenas"])
+print()
+print(boot4.round(4).to_string())
+```
+
+a. Interprete el coeficiente de la altura en unidades del problema, para una antena 10 m más
+   alta.
+b. ¿Por qué el bootstrap por filas da un error estándar parecido al HC1 y el bootstrap por
+   antenas uno mucho mayor? ¿Cuál es el correcto aquí?
+c. Con el intervalo percentil por antenas, ¿se puede afirmar que subir las antenas reduce las
+   caídas? ¿Entre qué valores queda la reducción para 10 m más?
+d. Un analista propone pasar de 1.000 a 100.000 réplicas para achicar el error estándar por
+   antenas. ¿Tiene razón?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b4 = m4.params["altura"]
+ee_f, ee_a = boot4.loc["por filas", "ee bootstrap"], boot4.loc["por antenas", "ee bootstrap"]
+li4, ls4 = boot4.loc["por antenas", "percentil 2,5"], boot4.loc["por antenas", "percentil 97,5"]
+assert ee_a > 2 * ee_f and ls4 < 0
+```
+
+a. A igual tráfico, una antena 10 m más alta tiene en promedio `{python} es(-10 * b4, 2)`
+   llamadas caídas menos por día (coeficiente `{python} es(b4, 4)` por metro). Como la altura
+   no se asignó al azar, la cifra es una asociación; la lectura causal pediría lo de las
+   semanas 1 y 6.
+
+b. El bootstrap por filas (`{python} es(ee_f, 4)`) y el HC1 (`{python} es(m4.bse['altura'], 4)`)
+   tratan las 600 filas como independientes. Pero la altura es la misma en los 15 días de
+   cada antena, y las condiciones propias de cada antena hacen que sus días se parezcan: la
+   información sobre el efecto de la altura viene de 40 antenas, no de 600 días. El bootstrap
+   por antenas remuestrea la unidad independiente y da `{python} es(ee_a, 4)`,
+   `{python} es(ee_a / ee_f, 1)` veces más. Es el correcto.
+
+c. El intervalo percentil por antenas va de `{python} es(li4, 3)` a `{python} es(ls4, 3)` por
+   metro, y excluye el cero: la asociación negativa se sostiene. Para 10 m, la reducción queda
+   entre `{python} es(-10 * ls4, 2)` y `{python} es(-10 * li4, 2)` llamadas por día. La cota
+   inferior es pequeña, y antes de invertir en subir antenas habría que compararla con el
+   costo de la obra.
+
+d. No. Más réplicas reducen el error de Monte Carlo con que se calcula la desviación estándar
+   de las réplicas, pero esa desviación aproxima la variabilidad de una estimación con 40
+   antenas. Para reducirla hacen falta más antenas.
+:::
+
+## Ejercicio 5. Vida útil de rodamientos y mil variables de vibración
+
+Un equipo de mantenimiento predictivo quiere pronosticar las horas de vida restante de un
+rodamiento a partir de 1.000 variables extraídas de su espectro de vibración. Tiene 120
+rodamientos, uno por fila. El procedimiento del equipo es: (1) calcular la correlación de cada
+variable con la vida restante en los 120 rodamientos, (2) quedarse con las 20 más
+correlacionadas, y (3) estimar el error con validación cruzada de cinco pliegues de una
+regresión sobre esas 20. Una revisora repite la validación con los pasos (1) y (2) dentro de
+cada pliegue. Después llegan 500 rodamientos nuevos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+from sklearn.feature_selection import SelectKBest, f_regression
+from sklearn.linear_model import LinearRegression
+from sklearn.pipeline import make_pipeline
+
+rng = np.random.default_rng(20260725)
+n, q, k = 120, 1000, 20
+X = rng.normal(size=(n, q))
+vida = 500 - 40 * X[:, 0] - 30 * X[:, 1] - 20 * X[:, 2] + rng.normal(0, 60, n)   # horas
+cinco = KFold(n_splits=5, shuffle=True, random_state=6)
+
+# Procedimiento del equipo: selección con los 120 rodamientos, luego validación.
+X20 = SelectKBest(f_regression, k=k).fit_transform(X, vida)
+rmse_equipo = np.sqrt(-cross_val_score(LinearRegression(), X20, vida, cv=cinco,
+                                       scoring="neg_mean_squared_error").mean())
+# Revisora: selección dentro de cada pliegue.
+procedimiento = make_pipeline(SelectKBest(f_regression, k=k), LinearRegression())
+rmse_revisora = np.sqrt(-cross_val_score(procedimiento, X, vida, cv=cinco,
+                                         scoring="neg_mean_squared_error").mean())
+# Rodamientos nuevos, con el procedimiento ajustado en los 120.
+procedimiento.fit(X, vida)
+X_n = rng.normal(size=(500, q))
+vida_n = 500 - 40 * X_n[:, 0] - 30 * X_n[:, 1] - 20 * X_n[:, 2] + rng.normal(0, 60, 500)
+rmse_nuevos = np.sqrt(np.mean((vida_n - procedimiento.predict(X_n)) ** 2))
+```
+
+```{python}
+#| echo: false
+print(f"Desviación estándar de la vida restante: {vida.std(ddof=1):6.1f} h")
+print(f"Validación del equipo (selección afuera): {rmse_equipo:6.1f} h")
+print(f"Validación de la revisora (adentro):      {rmse_revisora:6.1f} h")
+print(f"Error en 500 rodamientos nuevos:          {rmse_nuevos:6.1f} h")
+```
+
+a. ¿Por qué la validación del equipo da un error menor que la de la revisora, si los datos y
+   el modelo final son los mismos?
+b. ¿Cuál de las dos cifras anticipó mejor el error en los rodamientos nuevos?
+c. El ruido del mecanismo tiene desviación estándar de 60 horas. ¿Qué tiene de sospechoso la
+   cifra del equipo?
+d. Si cada rodamiento hubiera aportado diez mediciones en distintos días, ¿qué más habría que
+   cambiar en la validación?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+assert rmse_equipo < rmse_revisora
+assert abs(rmse_revisora - rmse_nuevos) < abs(rmse_equipo - rmse_nuevos)
+assert rmse_equipo < 62
+```
+
+a. Porque el equipo escogió las 20 variables mirando la vida restante de los 120 rodamientos,
+   incluidos los que después sirvieron de validación. Entre 1.000 variables, varias de las
+   escogidas están correlacionadas con la respuesta solo por azar en esta muestra, y esa
+   correlación también está en los pliegues de validación. Es fuga de información: el paso de
+   selección es parte del procedimiento y tiene que repetirse dentro de cada pliegue.
+
+b. La de la revisora, `{python} es(rmse_revisora, 1)` horas, frente a
+   `{python} es(rmse_nuevos, 1)` en los rodamientos nuevos. La del equipo,
+   `{python} es(rmse_equipo, 1)`, fue optimista en
+   `{python} es(rmse_nuevos - rmse_equipo, 0)` horas.
+
+c. Es casi igual a la desviación estándar del ruido, el error de la esperanza condicional
+   verdadera. Un modelo que estima 20 coeficientes con 96 rodamientos por pliegue no puede
+   llegar a ese error, porque la varianza de sus coeficientes se suma al ruido. Un error de
+   validación cercano al ruido irreducible con un modelo grande es una señal de fuga.
+
+d. Las diez mediciones de un rodamiento comparten su estado, así que los pliegues tendrían
+   que formarse por rodamiento (validación por grupos), además de hacer la selección dentro
+   de cada pliegue.
+:::
+
+## Ejercicio 6. Selección de variables en un horno de curado
+
+Un fabricante de piezas de material compuesto registra, en 60 ciclos de un horno de curado, la
+resistencia de las piezas (MPa) y diez variables del ciclo, $x_1$ a $x_{10}$, estandarizadas.
+Un analista corre el mejor subconjunto y reporta, para cada tamaño, el modelo de menor SCR con
+sus criterios. Después ajusta el modelo de menor BIC.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos y el mejor subconjunto"
+from itertools import combinations
+rng = np.random.default_rng(20260726)
+n, k = 60, 10
+Z = rng.normal(size=(n, k))
+resistencia = 5 + 1.0 * Z[:, 0] + 0.7 * Z[:, 1] + 0.4 * Z[:, 2] + rng.normal(0, 1.5, n)
+horno = pd.DataFrame(Z, columns=[f"x{j + 1}" for j in range(k)])
+horno["resistencia"] = resistencia
+candidatas = [f"x{j + 1}" for j in range(k)]
+s2 = smf.ols("resistencia ~ " + " + ".join(candidatas), data=horno).fit().mse_resid
+
+filas = []
+for tam in range(k + 1):
+    for sub in combinations(candidatas, tam):
+        derecha = " + ".join(sub) if tam > 0 else "1"
+        mm = smf.ols("resistencia ~ " + derecha, data=horno).fit()
+        p = tam + 1
+        filas.append({"p": p, "variables": ", ".join(sub), "SCR": mm.ssr,
+                      "R² aj.": mm.rsquared_adj, "Cp": mm.ssr / s2 - n + 2 * p,
+                      "AIC": mm.aic, "BIC": mm.bic})
+todos6 = pd.DataFrame(filas)
+mejores6 = todos6.loc[todos6.groupby("p")["SCR"].idxmin()].set_index("p")
+```
+
+```{python}
+#| echo: false
+print(mejores6.round(2).to_string())
+gana6 = {"R² aj.": todos6.loc[todos6["R² aj."].idxmax(), "variables"]}
+for c in ["Cp", "AIC", "BIC"]:
+    gana6[c] = todos6.loc[todos6[c].idxmin(), "variables"]
+m6 = smf.ols("resistencia ~ " + " + ".join(gana6["BIC"].split(", ")), data=horno).fit()
+print()
+print(m6.summary().tables[1])
+```
+
+a. ¿Qué modelo escoge cada criterio? ¿Por qué el $R^2$ ajustado escoge uno más grande?
+b. Lea el $C_p$ de los modelos con $p = 4$ y $p = 6$. ¿Qué indica cada uno sobre el sesgo?
+c. El analista concluye que las cinco variables del modelo de menor BIC afectan la resistencia,
+   porque todas tienen valor $p$ menor que 0,05. ¿Qué objeción le haría?
+d. ¿Cómo se podría poner a prueba esa conclusión con los datos de los próximos ciclos?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p_bic = len(gana6["BIC"].split(", ")) + 1
+assert gana6["Cp"] == gana6["AIC"] == gana6["BIC"] and gana6["R² aj."] != gana6["BIC"]
+assert (m6.pvalues.drop("Intercept") < 0.05).all() and p_bic == 6
+assert mejores6.loc[4, "Cp"] > 4 and mejores6.loc[6, "Cp"] < 6
+assert mejores6.loc[4, "variables"] == "x1, x2, x3"
+```
+
+a. $C_p$, AIC y BIC escogen `{python} gana6['BIC']`. El $R^2$ ajustado escoge
+   `{python} gana6['R² aj.']`, con una variable más: el $R^2$ ajustado sube cuando la variable
+   agregada tiene $|t| > 1$, un umbral más permisivo que el castigo de los otros criterios.
+
+b. Con $p = 4$ ($x_1, x_2, x_3$) el $C_p$ es `{python} es(mejores6.loc[4, 'Cp'], 2)`, por
+   encima de su número de columnas: hay indicio de que le falta algo. Con $p = 6$ es
+   `{python} es(mejores6.loc[6, 'Cp'], 2)`, por debajo de 6, compatible con un modelo sin
+   sesgo. Hay que tener presente que $\hat\sigma^2$ sale del modelo completo y que el $C_p$
+   del modelo escogido está sesgado hacia abajo, porque se escogió por tener el menor $C_p$.
+
+c. Los valores $p$ del modelo escogido no tienen su significado usual: el modelo se escogió
+   entre `{python} 2 ** k` posibles precisamente porque esas variables ajustan bien en esta
+   muestra, y una variable sin efecto que por azar se correlacionó con la resistencia tiene
+   más probabilidad de entrar y de salir con un valor $p$ pequeño. En el mecanismo, solo
+   $x_1$, $x_2$ y $x_3$ afectan la resistencia: $x_5$ y $x_6$ entraron con valores $p$ de
+   `{python} es(m6.pvalues['x5'], 3)` y `{python} es(m6.pvalues['x6'], 3)` sin tener ningún
+   efecto.
+
+d. Fijar la lista de cinco variables con estos 60 ciclos y probar sus coeficientes con ciclos
+   nuevos, que no participaron en la selección. Por la división de la muestra, esas pruebas sí
+   tienen su nivel nominal. Si el interés es causal, además hay que variar las condiciones del
+   ciclo de manera controlada.
+:::
+
+## Ejercicio 7. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si un modelo tiene mayor $R^2$ que otro en la misma muestra, también tendrá menor error de
+   validación cruzada.
+2. Dejar uno fuera con un modelo de mínimos cuadrados exige ajustar el modelo $n$ veces.
+3. Aumentar el número de réplicas $B$ reduce el error estándar bootstrap de un coeficiente.
+4. Aun si el modelo contiene la esperanza condicional verdadera, el error de entrenamiento de
+   mínimos cuadrados subestima en promedio el error frente a respuestas nuevas.
+5. Estandarizar las variables con toda la base antes de validar un modelo de mínimos cuadrados
+   produce un error de validación muy optimista.
+6. Si se escoge el modelo por validación cruzada, el error de validación del modelo escogido
+   estima sin sesgo su error en datos nuevos.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** El $R^2$ en la muestra nunca baja al agregar columnas, aunque las columnas solo
+   agreguen varianza. En el ejercicio 2, el grado 6 tiene el mayor $R^2$ y no el menor error de
+   validación.
+2. **Falsa.** Por la fórmula cerrada de dejar uno fuera, el error de cada observación es
+   $e_i/(1 - h_{ii})$, que sale de un solo ajuste.
+3. **Falsa.** $B$ controla el error de Monte Carlo con que se aproxima la distribución
+   bootstrap. El error estándar aproxima la variabilidad de la estimación con $n$
+   observaciones y solo baja con más datos.
+4. **Verdadera.** El teorema del optimismo da una diferencia promedio de $2p\sigma^2/n$ por
+   observación, aun con $\mathbf M\boldsymbol\mu = \mathbf 0$.
+5. **Falsa.** Los pronósticos de mínimos cuadrados no cambian al reescalar las columnas, así
+   que esa fuga casi no se nota. Es una mala práctica igual, y con otros métodos que sí dependen
+   de la escala, como los de la semana 9, puede importar. La fuga grave es escoger variables
+   con la respuesta antes de validar.
+6. **Falsa.** El error de validación del ganador es el mínimo de varios errores estimados y
+   está sesgado hacia abajo. Para una cifra honesta hace falta una prueba que no participó en
+   la selección.
+:::

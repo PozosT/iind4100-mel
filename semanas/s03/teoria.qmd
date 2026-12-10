@@ -1,0 +1,737 @@
+---
+title: "Inferencia en el modelo lineal y errores robustos"
+subtitle: "S03 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. Se da por sabido lo de la semana 2: la matriz de diseño $\mathbf{X}$ de
+$n \times p$ con rango $p$ (contando la constante), el estimador
+$\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'y$, la proyección
+$\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$, la matriz
+$\mathbf{M} = \mathbf{I} - \mathbf{P}$, ambas simétricas e idempotentes, con $\mathbf{M}\mathbf{X} = 0$
+y $\operatorname{tr}(\mathbf{M}) = n - p$. De la nivelación se usan las distribuciones
+$\chi^2$, $t$ y $F$, la normal multivariada (N4) y la descomposición espectral (N5). La
+notación sigue a @wooldridge2019, capítulos 4 y 8, y a @kutner2005, capítulos 6 y 7.
+
+## El modelo lineal normal
+
+::: {#def-modelo-normal}
+## Modelo lineal normal
+El vector de respuestas cumple $y = \mathbf{X}\beta + \varepsilon$, donde $\mathbf{X}$ tiene
+rango $p$ y
+
+$$
+\varepsilon \mid \mathbf{X} \sim N(0, \sigma^2 \mathbf{I}_n).
+$$
+
+El **residual** es $e = y - \mathbf{X}\hat\beta = \mathbf{M}y$, la **suma de cuadrados
+residual** es $\text{SCR} = e'e$ y la **varianza estimada del error** es
+$s^2 = \text{SCR}/(n - p)$.
+:::
+
+El error $\varepsilon_i$ es la distancia entre $y_i$ y la recta poblacional, y no se observa;
+el residual $e_i$ es la distancia entre $y_i$ y la recta ajustada, y se calcula. Como
+$\mathbf{M}\mathbf{X} = 0$, los dos se relacionan por $e = \mathbf{M}y = \mathbf{M}(\mathbf{X}\beta + \varepsilon) = \mathbf{M}\varepsilon$:
+el residual es la parte del error que queda fuera del espacio columna de $\mathbf{X}$. Todas las
+distribuciones de esta página son condicionales en $\mathbf{X}$; para aligerar la notación se
+omite el condicionamiento.
+
+Dos resultados de la nivelación N4 se usan todo el tiempo.
+
+::: {#lem-normal-afin}
+## Transformaciones afines y no correlación
+Sea $Z \sim N(\mu, \boldsymbol{\Sigma})$ un vector normal de dimensión $n$.
+
+1. Para $\mathbf{A}$ de $k \times n$ y $b \in \mathbb{R}^k$,
+   $\mathbf{A}Z + b \sim N(\mathbf{A}\mu + b,\ \mathbf{A}\boldsymbol{\Sigma}\mathbf{A}')$.
+2. Si $(U, V)$ es un vector conjuntamente normal y $\operatorname{Cov}(U, V) = 0$, entonces $U$
+   y $V$ son independientes, y también lo son $g(U)$ y $h(V)$ para funciones cualesquiera.
+:::
+
+El lema se demostró en la nivelación N4 con la función característica y no se repite aquí.
+
+## La distribución de $\hat\beta$ y de $s^2$
+
+::: {#thm-dist-beta}
+## Distribución de $\hat\beta$
+En el modelo lineal normal, $\hat\beta \sim N\big(\beta,\ \sigma^2(\mathbf{X}'\mathbf{X})^{-1}\big)$.
+:::
+
+::: {.proof}
+Al reemplazar $y = \mathbf{X}\beta + \varepsilon$,
+
+$$
+\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'(\mathbf{X}\beta + \varepsilon)
+= \beta + (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon .
+$$
+
+Es una transformación afín de $\varepsilon \sim N(0, \sigma^2\mathbf{I})$ con
+$\mathbf{A} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$ y $b = \beta$. Por el @lem-normal-afin,
+$\hat\beta$ es normal con media $\beta$ y varianza
+$\mathbf{A}(\sigma^2\mathbf{I})\mathbf{A}' = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1} = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$.
+:::
+
+La media y la varianza ya se conocían desde la semana 2 sin suponer normalidad. Lo que agrega
+la normalidad es la **forma** de la distribución, que es lo que permite calcular probabilidades.
+
+::: {#lem-forma-cuadratica}
+## Formas cuadráticas idempotentes
+Si $Z \sim N(0, \mathbf{I}_n)$ y $\mathbf{A}$ es simétrica, idempotente y de rango $r$,
+entonces $Z'\mathbf{A}Z \sim \chi^2_r$.
+:::
+
+::: {.proof}
+Por la descomposición espectral (N5), $\mathbf{A} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'$
+con $\mathbf{Q}$ ortogonal. Como $\mathbf{A}^2 = \mathbf{A}$, cada valor propio cumple
+$\lambda^2 = \lambda$, así que vale 0 o 1, y hay tantos unos como el rango, $r$. Sea
+$W = \mathbf{Q}'Z$. Por el @lem-normal-afin, $W \sim N(0, \mathbf{Q}'\mathbf{Q}) = N(0, \mathbf{I}_n)$,
+de modo que sus componentes son normales estándar independientes. Entonces
+$Z'\mathbf{A}Z = W'\boldsymbol{\Lambda}W = \sum_{i:\lambda_i = 1} W_i^2$, una suma de $r$
+cuadrados de normales estándar independientes, que por definición es $\chi^2_r$.
+:::
+
+::: {#lem-chi-inversa}
+## La forma cuadrática con la inversa de la covarianza
+Si $W \sim N(0, \boldsymbol{\Sigma})$ tiene dimensión $q$ y $\boldsymbol{\Sigma}$ es definida
+positiva, entonces $W'\boldsymbol{\Sigma}^{-1}W \sim \chi^2_q$.
+:::
+
+::: {.proof}
+Sea $\boldsymbol{\Sigma}^{-1/2}$ la raíz simétrica de $\boldsymbol{\Sigma}^{-1}$, que existe por
+la descomposición espectral. Por el @lem-normal-afin,
+$V = \boldsymbol{\Sigma}^{-1/2}W \sim N(0, \boldsymbol{\Sigma}^{-1/2}\boldsymbol{\Sigma}\boldsymbol{\Sigma}^{-1/2}) = N(0, \mathbf{I}_q)$,
+y $W'\boldsymbol{\Sigma}^{-1}W = V'V$ es la suma de $q$ cuadrados de normales estándar
+independientes.
+:::
+
+::: {#thm-s2}
+## Distribución de $s^2$ e independencia
+En el modelo lineal normal,
+
+$$
+\frac{(n - p)\,s^2}{\sigma^2} = \frac{\text{SCR}}{\sigma^2} \sim \chi^2_{n-p},
+$$
+
+y $s^2$ es independiente de $\hat\beta$. En particular, $\operatorname{E}[s^2] = \sigma^2$.
+:::
+
+::: {.proof}
+**Distribución.** Con $Z = \varepsilon/\sigma \sim N(0, \mathbf{I}_n)$ y $e = \mathbf{M}\varepsilon$,
+
+$$
+\frac{\text{SCR}}{\sigma^2} = \frac{\varepsilon'\mathbf{M}'\mathbf{M}\varepsilon}{\sigma^2}
+= Z'\mathbf{M}Z ,
+$$
+
+porque $\mathbf{M}$ es simétrica e idempotente. Su rango es igual a su traza, $n - p$, porque
+sus valores propios son 0 o 1. El @lem-forma-cuadratica da la distribución $\chi^2_{n-p}$, y como
+la media de una $\chi^2_{n-p}$ es $n - p$, $\operatorname{E}[s^2] = \sigma^2$.
+
+**Independencia.** Los vectores $\hat\beta - \beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon$
+y $e = \mathbf{M}\varepsilon$ son transformaciones lineales del mismo vector normal, así que
+son conjuntamente normales. Su covarianza es
+
+$$
+\operatorname{Cov}\big((\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon,\ \mathbf{M}\varepsilon\big)
+= (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'(\sigma^2\mathbf{I})\mathbf{M}'
+= \sigma^2(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{M}\mathbf{X})' = 0 .
+$$
+
+Por la segunda parte del @lem-normal-afin, $\hat\beta$ y $e$ son independientes, y también lo
+son $\hat\beta$ y $s^2 = e'e/(n - p)$.
+:::
+
+La independencia tiene una lectura geométrica. $\hat\beta$ depende solo de la proyección de
+$\varepsilon$ sobre el espacio columna de $\mathbf{X}$, y $s^2$ solo de la proyección sobre su
+complemento ortogonal. Con errores normales y esféricos, lo que pasa en dos subespacios
+ortogonales es independiente. El divisor $n - p$ cuenta las dimensiones de ese complemento:
+el residual vive en un espacio de dimensión $n - p$, no $n$.
+
+## Pruebas $t$ e intervalos de confianza
+
+::: {#thm-t}
+## El estadístico $t$ de una combinación lineal
+Sea $c \in \mathbb{R}^p$ un vector fijo distinto de cero. En el modelo lineal normal,
+
+$$
+T = \frac{c'\hat\beta - c'\beta}{s\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}} \sim t_{n-p}.
+$$
+:::
+
+::: {.proof}
+Por el @thm-dist-beta y el @lem-normal-afin, $c'\hat\beta \sim N\big(c'\beta,\ \sigma^2 c'(\mathbf{X}'\mathbf{X})^{-1}c\big)$,
+y la cantidad $c'(\mathbf{X}'\mathbf{X})^{-1}c$ es positiva porque $(\mathbf{X}'\mathbf{X})^{-1}$
+es definida positiva. Entonces
+
+$$
+Z = \frac{c'\hat\beta - c'\beta}{\sigma\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}} \sim N(0, 1),
+\qquad
+U = \frac{(n - p)s^2}{\sigma^2} \sim \chi^2_{n-p},
+$$
+
+y $Z$ y $U$ son independientes por el @thm-s2. Al dividir,
+$T = Z/\sqrt{U/(n - p)}$, que por definición sigue una $t$ con $n - p$ grados de libertad.
+La $\sigma$ desconocida se cancela, y por eso $T$ se puede calcular.
+:::
+
+El **error estándar** de $c'\hat\beta$ es $\operatorname{ee}(c'\hat\beta) = s\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}$.
+Con $c$ igual al vector canónico $e_j$, $c'\beta = \beta_j$ y se obtiene el estadístico de un
+coeficiente, $T = (\hat\beta_j - \beta_j)/\operatorname{ee}(\hat\beta_j)$. Con $c$ general se
+obtiene el de una combinación, como el efecto de una parada con sus cuatro minutos en la
+lectura, cuya varianza estimada es
+
+$$
+s^2 c'(\mathbf{X}'\mathbf{X})^{-1}c = \widehat{\operatorname{Var}}(\hat\beta_1) + 16\,\widehat{\operatorname{Var}}(\hat\beta_2) + 8\,\widehat{\operatorname{Cov}}(\hat\beta_1, \hat\beta_2)
+$$
+
+para $c'\beta = \beta_1 + 4\beta_2$. La covarianza entra en la cuenta y puede reducir la varianza
+de la combinación muy por debajo de la de sus partes.
+
+::: {#def-ic}
+## Intervalo de confianza
+Un **intervalo de confianza de nivel $1 - \alpha$** para un parámetro $\theta$ es un par de
+estadísticos $L \le U$, funciones de los datos, tales que $P(L \le \theta \le U) = 1 - \alpha$
+para todo valor de los parámetros del modelo. Esa probabilidad se llama **cobertura**.
+:::
+
+::: {#prp-ic}
+## Intervalo para una combinación lineal
+Con $t_{n-p,\,1-\alpha/2}$ el cuantil $1 - \alpha/2$ de la $t_{n-p}$, el intervalo
+
+$$
+c'\hat\beta \pm t_{n-p,\,1-\alpha/2}\ \operatorname{ee}(c'\hat\beta)
+$$
+
+tiene cobertura $1 - \alpha$ para $c'\beta$.
+:::
+
+::: {.proof}
+Por el @thm-t y la simetría de la $t$, $P(-t_{n-p,\,1-\alpha/2} \le T \le t_{n-p,\,1-\alpha/2}) = 1 - \alpha$.
+Al multiplicar las desigualdades por $\operatorname{ee}(c'\hat\beta) > 0$ y despejar $c'\beta$,
+el evento es el mismo que $c'\hat\beta - t\,\operatorname{ee} \le c'\beta \le c'\hat\beta + t\,\operatorname{ee}$.
+:::
+
+En la probabilidad de la definición lo aleatorio son los extremos $L$ y $U$; el parámetro es
+fijo. Una vez calculado con los datos, un intervalo concreto contiene el parámetro o no lo
+contiene. El 95 % describe el procedimiento: de cada cien muestras, el intervalo construido
+así contiene el parámetro en noventa y cinco, en promedio.
+
+::: {#prp-dualidad}
+## Pruebas e intervalos
+La prueba bilateral de $H_0: c'\beta = r$ que rechaza cuando
+$\lvert c'\hat\beta - r\rvert / \operatorname{ee}(c'\hat\beta) > t_{n-p,\,1-\alpha/2}$
+tiene probabilidad $\alpha$ de rechazar cuando $H_0$ es cierta, y rechaza si y solo si $r$ queda
+fuera del intervalo de la @prp-ic.
+:::
+
+::: {.proof}
+Si $H_0$ es cierta, el estadístico de la prueba es el $T$ del @thm-t, y
+$P(\lvert T\rvert > t_{n-p,\,1-\alpha/2}) = \alpha$. La equivalencia sale de despejar $r$ en la
+desigualdad, como en la demostración anterior.
+:::
+
+## El valor $p$ {#sec-valor-p}
+
+::: {#def-valor-p}
+## Valor $p$
+Sea $T$ un estadístico cuya distribución bajo $H_0$ es conocida y continua, y sea $t_{\text{obs}}$
+su valor en los datos. Para una prueba que rechaza con valores grandes de $\lvert T\rvert$, el
+**valor $p$** es
+
+$$
+p = P_{H_0}\big(\lvert T\rvert \ge \lvert t_{\text{obs}}\rvert\big),
+$$
+
+la probabilidad, calculada suponiendo $H_0$, de un estadístico al menos tan extremo como el
+observado.
+:::
+
+::: {#prp-p-uniforme}
+## El valor $p$ es uniforme bajo la hipótesis nula
+Si $G$, la función de distribución de $\lvert T\rvert$ bajo $H_0$, es continua y estrictamente
+creciente en su soporte, entonces bajo $H_0$ el valor $p$ tiene distribución uniforme en
+$(0, 1)$. En particular, la regla «rechazar si $p \le \alpha$» rechaza una $H_0$ cierta con
+probabilidad $\alpha$.
+:::
+
+::: {.proof}
+El valor $p$ es $p = 1 - G(\lvert T\rvert)$. Para $u \in (0, 1)$, como $G$ es continua y
+estrictamente creciente,
+
+$$
+P_{H_0}\big(G(\lvert T\rvert) \le u\big) = P_{H_0}\big(\lvert T\rvert \le G^{-1}(u)\big) = G\big(G^{-1}(u)\big) = u ,
+$$
+
+así que $G(\lvert T\rvert)$ es uniforme, y $1 - G(\lvert T\rvert)$ también.
+:::
+
+La proposición dice qué es el valor $p$ y, por contraste, qué no es. No es
+$P(H_0 \mid \text{datos})$: esa probabilidad exige tratar a $H_0$ como un evento aleatorio con una
+probabilidad previa, y la prueba no usa ninguna. Tampoco mide el tamaño del efecto: el mismo
+$\hat\beta_j$ da valores $p$ muy distintos según su error estándar, que depende de $n$
+[@wasserstein2016].
+
+## Potencia y tamaño del efecto {#sec-potencia}
+
+::: {#def-potencia}
+## Potencia
+La **potencia** de una prueba en un valor $\beta$ de los parámetros es la probabilidad de
+rechazar $H_0$ cuando los parámetros valen $\beta$. Si $H_0$ es falsa en $\beta$, uno menos la
+potencia es la probabilidad del error de tipo II.
+:::
+
+Para $H_0: c'\beta = r$ se define el **parámetro de no centralidad**
+
+$$
+\delta = \frac{c'\beta - r}{\sigma\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}},
+$$
+
+el efecto verdadero medido en errores estándar.
+
+::: {#prp-potencia}
+## Potencia con varianza conocida
+Si $\sigma$ es conocida y la prueba rechaza cuando
+$\lvert c'\hat\beta - r\rvert / (\sigma\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}) > z_{1-\alpha/2}$,
+su potencia es $\Phi(\delta - z_{1-\alpha/2}) + \Phi(-\delta - z_{1-\alpha/2})$, donde $\Phi$ es la
+función de distribución normal estándar.
+:::
+
+::: {.proof}
+El estadístico es $Z_r = (c'\hat\beta - r)/(\sigma\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c})$. Por el
+@thm-dist-beta, $c'\hat\beta - r \sim N\big(c'\beta - r,\ \sigma^2 c'(\mathbf{X}'\mathbf{X})^{-1}c\big)$,
+así que $Z_r \sim N(\delta, 1)$ y $Z_r - \delta \sim N(0, 1)$. Entonces
+$P(Z_r > z) = P(Z_r - \delta > z - \delta) = 1 - \Phi(z - \delta) = \Phi(\delta - z)$ y
+$P(Z_r < -z) = \Phi(-z - \delta)$, con $z = z_{1-\alpha/2}$.
+:::
+
+Con $\sigma$ estimada, el estadístico $T$ sigue una distribución $t$ **no central** con $n - p$
+grados de libertad y parámetro $\delta$; ese resultado se enuncia sin demostración y no se
+evalúa (@kutner2005, sección 2.5). Es el que usa la lectura con `scipy.stats.nct`, y para $n$
+moderado da casi lo mismo que la @prp-potencia.
+
+::: {#cor-potencia-n}
+## Con suficientes datos se detecta cualquier efecto
+Si el diseño se repite $m$ veces (la matriz $\mathbf{X}_m$ apila $m$ copias de $\mathbf{X}$),
+el parámetro de no centralidad es $\delta_m = \sqrt{m}\,\delta$. Si $c'\beta \ne r$, la potencia
+de la @prp-potencia tiende a uno cuando $m \to \infty$.
+:::
+
+::: {.proof}
+$\mathbf{X}_m'\mathbf{X}_m = \sum_{k=1}^m \mathbf{X}'\mathbf{X} = m\,\mathbf{X}'\mathbf{X}$, así
+que $c'(\mathbf{X}_m'\mathbf{X}_m)^{-1}c = c'(\mathbf{X}'\mathbf{X})^{-1}c/m$ y el denominador de
+$\delta$ se divide por $\sqrt{m}$. Si $\delta > 0$, $\Phi(\sqrt{m}\,\delta - z) \to 1$; si
+$\delta < 0$, lo mismo pasa con el otro término.
+:::
+
+El corolario separa dos preguntas. La **significancia estadística** depende de $\delta$, que crece
+como $\sqrt{n}$ para un efecto fijo: con suficientes datos cualquier efecto distinto de cero
+produce un valor $p$ pequeño. La **relevancia práctica** depende de $c'\beta - r$ en unidades del
+problema, y la responde el intervalo de confianza, no el valor $p$.
+
+## La prueba $F$ para hipótesis lineales
+
+::: {#def-hipotesis-lineal}
+## Hipótesis lineal general
+Una **hipótesis lineal** es $H_0: \mathbf{R}\beta = r$, con $\mathbf{R}$ una matriz conocida de
+$q \times p$ y rango $q$, y $r \in \mathbb{R}^q$. Cada fila de $\mathbf{R}$ es una restricción.
+:::
+
+Que varios coeficientes valgan cero es el caso en que $\mathbf{R}$ selecciona esas
+columnas y $r = 0$. En las furgonetas, $H_0: \beta_{\text{paradas}} = \beta_{\text{minutos}} = 0$
+tiene $q = 2$ y $\mathbf{R} = \big(\begin{smallmatrix} 0 & 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 0 & 1 \end{smallmatrix}\big)$
+con el orden de columnas (constante, distancia, carga, paradas, minutos).
+
+::: {#thm-f}
+## La prueba $F$
+En el modelo lineal normal y bajo $H_0: \mathbf{R}\beta = r$,
+
+$$
+F = \frac{(\mathbf{R}\hat\beta - r)'\big[\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\big]^{-1}(\mathbf{R}\hat\beta - r)\,/\,q}{s^2}
+\sim F_{q,\,n-p}.
+$$
+:::
+
+::: {.proof}
+Por el @thm-dist-beta y el @lem-normal-afin, bajo $H_0$
+
+$$
+W = \mathbf{R}\hat\beta - r \sim N\big(0,\ \sigma^2\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\big).
+$$
+
+La matriz $\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'$ es definida positiva: para
+$a \ne 0$, $\mathbf{R}'a \ne 0$ porque $\mathbf{R}$ tiene rango $q$, y
+$a'\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'a > 0$ porque $(\mathbf{X}'\mathbf{X})^{-1}$
+es definida positiva. Por el @lem-chi-inversa,
+
+$$
+U_1 = \frac{W'\big[\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\big]^{-1}W}{\sigma^2} \sim \chi^2_q .
+$$
+
+Además $U_2 = (n - p)s^2/\sigma^2 \sim \chi^2_{n-p}$, y $U_1$ es función de $\hat\beta$, así que
+es independiente de $U_2$ por el @thm-s2. Por definición de la $F$,
+$(U_1/q)/(U_2/(n - p)) \sim F_{q,\,n-p}$, y ese cociente es el $F$ del enunciado porque
+$\sigma^2$ se cancela.
+:::
+
+::: {#cor-t-f}
+## Una sola restricción
+Si $q = 1$ y $\mathbf{R} = c'$, el estadístico $F$ es el cuadrado del $T$ del @thm-t con
+$c'\beta = r$.
+:::
+
+::: {.proof}
+Con $q = 1$ la matriz entre corchetes es el escalar $c'(\mathbf{X}'\mathbf{X})^{-1}c$, y
+$F = (c'\hat\beta - r)^2 / \big(s^2 c'(\mathbf{X}'\mathbf{X})^{-1}c\big) = T^2$.
+:::
+
+El numerador del @thm-f tiene una lectura en sumas de cuadrados, que es la forma en que se
+calcula casi siempre.
+
+::: {#prp-f-scr}
+## La $F$ como comparación de modelos
+Sea $\tilde\beta$ el estimador de mínimos cuadrados **restringido**, que minimiza
+$\lVert y - \mathbf{X}b\rVert^2$ sujeto a $\mathbf{R}b = r$, y sea
+$\text{SCR}_R = \lVert y - \mathbf{X}\tilde\beta\rVert^2$. Entonces
+
+$$
+\text{SCR}_R - \text{SCR} = (\mathbf{R}\hat\beta - r)'\big[\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\big]^{-1}(\mathbf{R}\hat\beta - r),
+\qquad
+F = \frac{(\text{SCR}_R - \text{SCR})/q}{\text{SCR}/(n - p)} .
+$$
+:::
+
+::: {.proof}
+**El estimador restringido.** Se escribe el lagrangiano
+$L(b, \lambda) = (y - \mathbf{X}b)'(y - \mathbf{X}b) + 2\lambda'(\mathbf{R}b - r)$. La condición
+de primer orden en $b$ es $-2\mathbf{X}'(y - \mathbf{X}b) + 2\mathbf{R}'\lambda = 0$, es decir,
+
+$$
+b = \hat\beta - (\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\lambda .
+$$
+
+Al imponer $\mathbf{R}b = r$ se obtiene
+$\mathbf{R}\hat\beta - \mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\lambda = r$, y como la
+matriz es invertible (demostración del @thm-f),
+$\lambda = \big[\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\big]^{-1}(\mathbf{R}\hat\beta - r)$.
+La función objetivo es convexa (su hessiana es $2\mathbf{X}'\mathbf{X}$, definida positiva) y la
+restricción es lineal, así que la condición de primer orden basta para el mínimo (nivelación
+N6). Ese punto es $\tilde\beta$.
+
+**La diferencia de sumas de cuadrados.** Con $d = \hat\beta - \tilde\beta$,
+$y - \mathbf{X}\tilde\beta = e + \mathbf{X}d$, y
+
+$$
+\text{SCR}_R = e'e + 2d'\mathbf{X}'e + d'\mathbf{X}'\mathbf{X}d = \text{SCR} + d'\mathbf{X}'\mathbf{X}d ,
+$$
+
+porque $\mathbf{X}'e = 0$ (ecuaciones normales). Como $d = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\lambda$,
+
+$$
+d'\mathbf{X}'\mathbf{X}d = \lambda'\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\lambda
+= (\mathbf{R}\hat\beta - r)'\big[\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\big]^{-1}(\mathbf{R}\hat\beta - r).
+$$
+
+Al dividir por $q\,s^2 = q\,\text{SCR}/(n - p)$ se obtiene la segunda igualdad.
+:::
+
+Cuando la hipótesis dice que $q$ coeficientes valen cero, el modelo restringido es el modelo
+sin esas $q$ columnas, y la $F$ compara dos modelos **anidados**: el aumento de la suma de
+cuadrados residual al quitar las columnas, por restricción, contra la varianza estimada del
+error en el modelo completo. Si el aumento es del tamaño del ruido, $F$ queda cerca de uno.
+
+## Regresores correlacionados: la $F$ contra las $t$
+
+La lectura muestra dos coeficientes que no se distinguen de cero uno por uno y que juntos son
+muy significativos. La siguiente proposición explica el fenómeno en el caso más simple.
+
+::: {#prp-correlacion}
+## Varianzas con dos regresores correlacionados
+Sea el modelo $y_i = \beta_0 + \beta_1 x_{i1} + \beta_2 x_{i2} + \varepsilon_i$ con
+$\operatorname{Var}(\varepsilon) = \sigma^2\mathbf{I}$. Suponga que los dos regresores tienen la
+misma dispersión, $\sum_i (x_{i1} - \bar x_1)^2 = \sum_i (x_{i2} - \bar x_2)^2 = S$, y
+correlación muestral $\rho$, con $\lvert\rho\rvert < 1$. Entonces
+
+$$
+\operatorname{Var}(\hat\beta_1) = \operatorname{Var}(\hat\beta_2) = \frac{\sigma^2}{S(1 - \rho^2)},
+\qquad
+\operatorname{Cov}(\hat\beta_1, \hat\beta_2) = \frac{-\rho\,\sigma^2}{S(1 - \rho^2)},
+\qquad
+\operatorname{Var}(\hat\beta_1 + \hat\beta_2) = \frac{2\sigma^2}{S(1 + \rho)} .
+$$
+:::
+
+::: {.proof}
+Se escribe $\mathbf{X} = [\mathbf{1}\ \ \mathbf{X}_2]$, con $\mathbf{X}_2$ las dos columnas de
+regresores. Entonces
+
+$$
+\mathbf{X}'\mathbf{X} =
+\begin{pmatrix} n & \mathbf{1}'\mathbf{X}_2 \\ \mathbf{X}_2'\mathbf{1} & \mathbf{X}_2'\mathbf{X}_2 \end{pmatrix}.
+$$
+
+Por la fórmula de la inversa por bloques (nivelación N3), el bloque inferior derecho de
+$(\mathbf{X}'\mathbf{X})^{-1}$ es la inversa del complemento de Schur
+$\mathbf{C} = \mathbf{X}_2'\mathbf{X}_2 - \mathbf{X}_2'\mathbf{1}\mathbf{1}'\mathbf{X}_2/n$. La entrada
+$(j, k)$ de $\mathbf{C}$ es $\sum_i x_{ij}x_{ik} - n\bar x_j \bar x_k = \sum_i (x_{ij} - \bar x_j)(x_{ik} - \bar x_k)$,
+así que
+
+$$
+\mathbf{C} = S\begin{pmatrix} 1 & \rho \\ \rho & 1 \end{pmatrix},
+\qquad
+\mathbf{C}^{-1} = \frac{1}{S(1 - \rho^2)}\begin{pmatrix} 1 & -\rho \\ -\rho & 1 \end{pmatrix}.
+$$
+
+Multiplicando por $\sigma^2$ se obtienen las dos primeras igualdades. Para la suma, con
+$c = (1, 1)'$, $\sigma^2 c'\mathbf{C}^{-1}c = \sigma^2 (2 - 2\rho)/\big(S(1 - \rho^2)\big) = 2\sigma^2/\big(S(1 + \rho)\big)$.
+:::
+
+Cuando $\rho$ se acerca a uno, la varianza de cada coeficiente crece sin límite por el factor
+$1/(1 - \rho^2)$, y la covarianza se vuelve muy negativa. La varianza de la suma, en cambio,
+baja hacia $\sigma^2/S$. Los datos determinan bien la combinación de los dos coeficientes que
+corresponde a la dirección en que los regresores se mueven juntos, y mal la que corresponde a la
+dirección en que se separan, porque esa casi no se observa. Las $t$ individuales preguntan por
+la segunda dirección; la $F$ conjunta, por las dos a la vez. La semana 5 retoma el factor
+$1/(1 - \rho^2)$ con más regresores.
+
+## Intervalos para la media y de predicción
+
+::: {#thm-prediccion}
+## Intervalo para la media e intervalo de predicción
+Sea $x_0 \in \mathbb{R}^p$ un vector de regresores, $\mu_0 = x_0'\beta$ la media de la respuesta
+en $x_0$ y $\hat y_0 = x_0'\hat\beta$. Sea $y_0 = x_0'\beta + \varepsilon_0$ una observación
+nueva, con $\varepsilon_0 \sim N(0, \sigma^2)$ independiente de $\varepsilon$. Con
+$h_0 = x_0'(\mathbf{X}'\mathbf{X})^{-1}x_0$,
+
+$$
+\frac{\hat y_0 - \mu_0}{s\sqrt{h_0}} \sim t_{n-p}
+\qquad \text{y} \qquad
+\frac{y_0 - \hat y_0}{s\sqrt{1 + h_0}} \sim t_{n-p}.
+$$
+
+Los intervalos $\hat y_0 \pm t_{n-p,\,1-\alpha/2}\,s\sqrt{h_0}$ y
+$\hat y_0 \pm t_{n-p,\,1-\alpha/2}\,s\sqrt{1 + h_0}$ tienen cobertura $1 - \alpha$ para $\mu_0$ y
+para $y_0$, respectivamente.
+:::
+
+::: {.proof}
+La primera afirmación es el @thm-t con $c = x_0$. Para la segunda,
+
+$$
+y_0 - \hat y_0 = \varepsilon_0 - x_0'(\hat\beta - \beta).
+$$
+
+Los dos términos son normales con media cero e independientes, porque $\varepsilon_0$ es
+independiente de $\varepsilon$ y $\hat\beta - \beta$ es función de $\varepsilon$. Su varianza
+es $\sigma^2 + \sigma^2 h_0$. Además, el vector $(\varepsilon_0, \hat\beta)$ es independiente de
+$e$: $\hat\beta$ lo es por el @thm-s2 y $\varepsilon_0$ porque no depende de $\varepsilon$.
+Así, $(y_0 - \hat y_0)/(\sigma\sqrt{1 + h_0}) \sim N(0, 1)$ es independiente de
+$(n - p)s^2/\sigma^2 \sim \chi^2_{n-p}$, y el cociente sigue una $t_{n-p}$ como en el @thm-t. Los
+intervalos salen de despejar, como en la @prp-ic.
+:::
+
+La diferencia entre los dos es el 1 dentro de la raíz, que es la varianza del error de la
+observación nueva. Cuando $n$ crece, $h_0$ tiende a cero (en un diseño repetido $m$ veces se
+divide por $m$, como en el @cor-potencia-n), y el intervalo para la media se cierra sobre
+$\mu_0$. El intervalo de predicción tiende a $\mu_0 \pm z_{1-\alpha/2}\,\sigma$: más datos
+mejoran la estimación de la media, pero no reducen la variación de una observación individual.
+El intervalo de predicción, a diferencia de los demás de esta página, depende de que el error
+sea normal aun con $n$ grande, porque describe una sola observación.
+
+## Comparaciones múltiples
+
+::: {#def-fwer}
+## Error por familia
+Sea una familia de $m$ hipótesis $H_1, \dots, H_m$, con valores $p$ $p_1, \dots, p_m$, y sea
+$I_0$ el conjunto de índices de las hipótesis ciertas, con $m_0$ elementos. La **tasa de error
+por familia** (FWER, *family-wise error rate*) de un procedimiento es la probabilidad de que
+rechace al menos una hipótesis de $I_0$.
+:::
+
+En lo que sigue se usa que, para cada $j \in I_0$, $P(p_j \le u) \le u$ para todo $u \in (0, 1)$,
+lo que vale con igualdad en las condiciones de la @prp-p-uniforme. No se supone nada sobre la
+dependencia entre los valores $p$.
+
+::: {#prp-bonferroni}
+## Bonferroni
+El procedimiento que rechaza $H_j$ si $p_j \le \alpha/m$ tiene FWER a lo sumo $\alpha$.
+:::
+
+::: {.proof}
+Por la desigualdad de la unión,
+$P\big(\bigcup_{j \in I_0}\{p_j \le \alpha/m\}\big) \le \sum_{j \in I_0} P(p_j \le \alpha/m) \le m_0\,\alpha/m \le \alpha$.
+:::
+
+::: {#def-holm}
+## Procedimiento de Holm
+Se ordenan los valores $p$ de menor a mayor, $p_{(1)} \le \dots \le p_{(m)}$, con hipótesis
+correspondientes $H_{(1)}, \dots, H_{(m)}$. Sea $k^*$ el primer $k$ tal que
+$p_{(k)} > \alpha/(m - k + 1)$. Se rechazan $H_{(1)}, \dots, H_{(k^*-1)}$ y ninguna otra; si
+no existe tal $k$, se rechazan todas [@holm1979].
+:::
+
+::: {#thm-holm}
+## Holm controla el error por familia y rechaza al menos lo que Bonferroni
+El procedimiento de Holm tiene FWER a lo sumo $\alpha$, y rechaza toda hipótesis que Bonferroni
+rechaza.
+:::
+
+::: {.proof}
+**Control del error.** Si $m_0 = 0$ no hay nada que demostrar. Si Holm rechaza alguna hipótesis
+cierta, sea $H_{(k)}$ la primera cierta en el orden. Las $k - 1$ anteriores son falsas, y hay a
+lo sumo $m - m_0$ falsas, así que $k - 1 \le m - m_0$, es decir, $m - k + 1 \ge m_0$. Como
+$H_{(k)}$ fue rechazada, $p_{(k)} \le \alpha/(m - k + 1) \le \alpha/m_0$. Entonces el evento
+«Holm rechaza alguna cierta» está contenido en $\{\min_{j \in I_0} p_j \le \alpha/m_0\}$, cuya
+probabilidad es a lo sumo $\sum_{j \in I_0} \alpha/m_0 = \alpha$ por la desigualdad de la unión.
+
+**Comparación con Bonferroni.** Si Bonferroni rechaza $H_{(k)}$, entonces
+$p_{(1)} \le \dots \le p_{(k)} \le \alpha/m \le \alpha/(m - i + 1)$ para todo $i \le k$. Ninguno
+de los primeros $k$ pasos de Holm se detiene, y Holm rechaza $H_{(k)}$.
+:::
+
+Holm usa umbrales que crecen a medida que se rechaza: una vez descartada la hipótesis más
+evidente, quedan $m - 1$ candidatas a ser falsas alarmas, y el umbral se reparte entre ellas.
+Por eso nunca rechaza menos que Bonferroni y controla el mismo error.
+
+## Heterocedasticidad y el estimador sándwich {#sec-heterocedasticidad}
+
+::: {#def-heterocedasticidad}
+## Heterocedasticidad
+Los errores son **heterocedásticos** si
+$\operatorname{E}[\varepsilon \mid \mathbf{X}] = 0$ y
+$\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \boldsymbol{\Omega} = \operatorname{diag}(\sigma_1^2, \dots, \sigma_n^2)$
+con varianzas $\sigma_i^2$ que no son todas iguales y que pueden depender de $x_i$. Si son todas
+iguales, los errores son **homocedásticos**.
+:::
+
+::: {#prp-sandwich}
+## Lo que la heterocedasticidad daña y lo que no
+Con errores heterocedásticos,
+
+$$
+\operatorname{E}[\hat\beta] = \beta,
+\qquad
+\operatorname{Var}(\hat\beta) = (\mathbf{X}'\mathbf{X})^{-1}\,\mathbf{X}'\boldsymbol{\Omega}\mathbf{X}\,(\mathbf{X}'\mathbf{X})^{-1},
+\qquad
+\operatorname{E}[s^2] = \frac{1}{n - p}\sum_{i=1}^n (1 - h_{ii})\,\sigma_i^2 ,
+$$
+
+donde $h_{ii}$ es el elemento diagonal $i$ de $\mathbf{P}$.
+:::
+
+::: {.proof}
+De $\hat\beta = \beta + (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon$ y
+$\operatorname{E}[\varepsilon] = 0$ sale el insesgamiento. La varianza es
+$(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\operatorname{Var}(\varepsilon)\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}$.
+Para $s^2$, $\text{SCR} = \varepsilon'\mathbf{M}\varepsilon$ es un escalar, igual a su traza, y
+por la propiedad cíclica de la traza
+
+$$
+\operatorname{E}[\varepsilon'\mathbf{M}\varepsilon] = \operatorname{E}[\operatorname{tr}(\mathbf{M}\varepsilon\varepsilon')]
+= \operatorname{tr}(\mathbf{M}\boldsymbol{\Omega}) = \sum_i M_{ii}\,\sigma_i^2 = \sum_i (1 - h_{ii})\,\sigma_i^2 .
+$$
+:::
+
+El estimador sigue siendo insesgado: la heterocedasticidad no mueve el centro de la
+distribución de $\hat\beta$. Lo que se daña es la fórmula de su varianza. La fórmula clásica
+$s^2(\mathbf{X}'\mathbf{X})^{-1}$ reemplaza la matriz del centro,
+$\mathbf{X}'\boldsymbol{\Omega}\mathbf{X}$, por un promedio de las $\sigma_i^2$ multiplicado por
+$\mathbf{X}'\mathbf{X}$. Como $\sum_i h_{ii} = p$, $\operatorname{E}[s^2]$ es un promedio ponderado
+de las $\sigma_i^2$ que se acerca a $\bar\sigma^2 = \frac{1}{n}\sum_i \sigma_i^2$ cuando $n$
+crece. En la regresión simple se ve en qué dirección se equivoca.
+
+::: {#cor-sesgo-simple}
+## La dirección del error en la regresión simple
+En el modelo $y_i = \beta_0 + \beta_1 x_i + \varepsilon_i$ con errores heterocedásticos y
+$S_{xx} = \sum_i (x_i - \bar x)^2$,
+
+$$
+\operatorname{Var}(\hat\beta_1) - \frac{\bar\sigma^2}{S_{xx}}
+= \frac{1}{S_{xx}^2}\sum_{i=1}^n \Big[(x_i - \bar x)^2 - \tfrac{S_{xx}}{n}\Big]\big(\sigma_i^2 - \bar\sigma^2\big).
+$$
+:::
+
+::: {.proof}
+En la regresión simple, $\hat\beta_1 - \beta_1 = \sum_i (x_i - \bar x)\varepsilon_i / S_{xx}$, y
+con errores independientes $\operatorname{Var}(\hat\beta_1) = \sum_i (x_i - \bar x)^2\sigma_i^2 / S_{xx}^2$.
+Al restar $\bar\sigma^2/S_{xx} = \sum_i (x_i - \bar x)^2\bar\sigma^2/S_{xx}^2$ se obtiene
+$\sum_i (x_i - \bar x)^2(\sigma_i^2 - \bar\sigma^2)/S_{xx}^2$. Como
+$\sum_i (\sigma_i^2 - \bar\sigma^2) = 0$, se puede restar $S_{xx}/n$ a cada $(x_i - \bar x)^2$
+sin cambiar la suma.
+:::
+
+El lado derecho es $n/S_{xx}^2$ por la covarianza muestral entre $(x_i - \bar x)^2$ y
+$\sigma_i^2$. Si las observaciones lejanas de $\bar x$ son las más ruidosas, como los trabajos
+grandes del clúster, la covarianza es positiva y la fórmula clásica **subestima** la varianza:
+los intervalos quedan demasiado angostos y las pruebas rechazan de más. Si las más ruidosas son
+las cercanas a $\bar x$, la fórmula clásica sobrestima, y los intervalos quedan demasiado
+anchos.
+
+::: {#def-hc}
+## Estimadores sándwich
+Sea $\mathbf{B} = (\mathbf{X}'\mathbf{X})^{-1}$ y $x_i'$ la fila $i$ de $\mathbf{X}$. Se definen
+
+$$
+\begin{aligned}
+\widehat{\mathbf{V}}_{\text{HC0}} &= \mathbf{B}\Big(\sum_{i=1}^n e_i^2\, x_i x_i'\Big)\mathbf{B}, \\
+\widehat{\mathbf{V}}_{\text{HC1}} &= \frac{n}{n - p}\,\widehat{\mathbf{V}}_{\text{HC0}}, \\
+\widehat{\mathbf{V}}_{\text{HC3}} &= \mathbf{B}\Big(\sum_{i=1}^n \frac{e_i^2}{(1 - h_{ii})^2}\, x_i x_i'\Big)\mathbf{B}.
+\end{aligned}
+$$
+
+El error estándar robusto de $c'\hat\beta$ es $\sqrt{c'\widehat{\mathbf{V}}c}$.
+:::
+
+El nombre viene de la forma: la matriz del centro, que lleva la información sobre las
+varianzas, queda entre dos rebanadas iguales de $(\mathbf{X}'\mathbf{X})^{-1}$. HC0 es la
+propuesta de @white1980. HC1 corrige con el mismo factor $n/(n - p)$ que separa $\text{SCR}/n$
+de $s^2$. HC3 corrige cada residual según su palanca, por la razón que da la proposición
+siguiente.
+
+::: {#prp-residual-palanca}
+## Los residuales subestiman la varianza del error
+Si los errores son homocedásticos, $\operatorname{E}[e_i^2] = \sigma^2(1 - h_{ii})$.
+:::
+
+::: {.proof}
+$e = \mathbf{M}\varepsilon$, así que $\operatorname{Var}(e) = \mathbf{M}(\sigma^2\mathbf{I})\mathbf{M}' = \sigma^2\mathbf{M}$,
+y $\operatorname{E}[e_i] = 0$. La entrada $i$ de la diagonal de $\mathbf{M}$ es $1 - h_{ii}$.
+:::
+
+El residual de una observación con palanca alta es pequeño porque la recta pasa cerca de ella:
+la observación jala la recta hacia sí. Por eso $e_i^2$ subestima $\sigma_i^2$ justo en las
+observaciones que más pesan en el sándwich. Dividir por $1 - h_{ii}$ deshace ese sesgo cuando
+la varianza es constante (es la variante HC2); dividir por $(1 - h_{ii})^2$, como HC3, corrige
+de más a propósito y en muestras pequeñas da coberturas más cercanas a la nominal
+[@mackinnon1985; @long2000]. La semana 5 estudia la palanca $h_{ii}$ en detalle.
+
+::: {#thm-white}
+## Consistencia del sándwich
+Suponga observaciones independientes $(x_i, y_i)$ con $\operatorname{E}[\varepsilon_i \mid x_i] = 0$,
+momentos de cuarto orden finitos, y $\mathbf{X}'\mathbf{X}/n$ convergente a una matriz definida
+positiva. Entonces $n\,\widehat{\mathbf{V}}_{\text{HC0}}$ converge en probabilidad al límite de
+$n\operatorname{Var}(\hat\beta)$, y para $c$ fijo
+
+$$
+\frac{c'\hat\beta - c'\beta}{\sqrt{c'\widehat{\mathbf{V}}_{\text{HC0}}c}} \xrightarrow{d} N(0, 1).
+$$
+
+Para $H_0: \mathbf{R}\beta = r$, el estadístico
+$W = (\mathbf{R}\hat\beta - r)'\big[\mathbf{R}\widehat{\mathbf{V}}\mathbf{R}'\big]^{-1}(\mathbf{R}\hat\beta - r)$
+converge en distribución a una $\chi^2_q$. Lo mismo vale con HC1 y HC3, que difieren de HC0 en
+factores que tienden a uno.
+:::
+
+El teorema se enuncia sin demostración y no se evalúa; la demostración está en @white1980 y,
+con más detalle didáctico, en @wooldridge2019, capítulo 8 y apéndice E. No pide normalidad ni
+varianza constante, y a cambio solo da distribuciones aproximadas para $n$ grande. Por eso
+`statsmodels` usa el cuantil de la normal en los intervalos robustos y, en `f_test`, compara
+$W/q$ con la $F_{q,\,n-p}$, que para $n$ grande es la misma aproximación. Con varianza constante,
+el sándwich también es consistente: los errores robustos son válidos con o sin
+heterocedasticidad, y los clásicos solo sin ella.
+
+## Referencias
+
+::: {#refs}
+:::

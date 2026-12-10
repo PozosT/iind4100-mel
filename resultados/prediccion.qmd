@@ -1,0 +1,885 @@
+---
+title: "Leer resultados · Predicción y regularización"
+subtitle: "Semanas 7 y 9: error fuera de muestra, validación cruzada, bootstrap, ridge y LASSO"
+jupyter: python3
+---
+
+Nueve ejercicios sobre salidas de modelos que se juzgan por su error fuera de muestra. Los
+datos se simulan con semilla fija en el bloque plegado de cada ejercicio, y como el
+mecanismo está a la vista, en varios se compara lo que dice la validación con el error en
+datos nuevos del mismo mecanismo. Lea la salida, escriba la respuesta en las unidades del
+problema y solo después abra el recuadro. Los ejercicios 1, 3, 4 y 7 incluyen una
+conclusión equivocada escrita por un analista o un gerente. Las referencias para repasar son @islp2023, capítulos 5
+y 6, y @wasserman2004, capítulo 8.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+pd.set_option("display.width", 110)
+from sklearn.linear_model import LinearRegression, Ridge, Lasso, LassoCV, RidgeCV, ElasticNetCV
+from sklearn.model_selection import KFold, cross_val_score
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.pipeline import make_pipeline
+from sklearn.metrics import mean_squared_error
+```
+
+## Ejercicio 1. La demanda de una estación de bicicletas compartidas
+
+Un sistema de bicicletas compartidas quiere pronosticar los viajes que salen de una estación
+en una hora a partir de la temperatura. Tiene 20 horas de registro. Un analista ajusta
+polinomios de grado 1 a 10 y calcula el error cuadrático medio (ECM) en esas mismas 20
+horas. Como el mecanismo es conocido, la última columna da el ECM en 5.000 horas nuevas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4201)
+
+# 1) Veinte horas de registro: temperatura en °C y viajes por hora.
+#    Los viajes suben con la temperatura hasta unos 24 °C y después bajan.
+temp = rng.uniform(5, 32, 20)
+viajes = 10 + 2.2 * temp - 0.045 * temp ** 2 + rng.normal(0, 4, 20)
+
+# 2) Cinco mil horas nuevas del mismo mecanismo, para medir el error fuera de muestra.
+temp_nueva = rng.uniform(5, 32, 5000)
+viajes_nuevos = 10 + 2.2 * temp_nueva - 0.045 * temp_nueva ** 2 + rng.normal(0, 4, 5000)
+```
+
+```{python}
+#| echo: false
+filas1 = []
+for grado in range(1, 11):
+    modelo = make_pipeline(PolynomialFeatures(grado, include_bias=False),
+                           StandardScaler(), LinearRegression())
+    modelo.fit(temp.reshape(-1, 1), viajes)
+    ecm_ent = mean_squared_error(viajes, modelo.predict(temp.reshape(-1, 1)))
+    ecm_nuevo = mean_squared_error(viajes_nuevos, modelo.predict(temp_nueva.reshape(-1, 1)))
+    filas1.append({"grado": grado, "ecm_entrenamiento": ecm_ent, "ecm_horas_nuevas": ecm_nuevo})
+tabla1 = pd.DataFrame(filas1)
+print(tabla1.round(2).to_string(index=False))
+```
+
+El analista escribió:
+
+> «El polinomio de grado 10 tiene el menor error, `{python} es(tabla1['ecm_entrenamiento'].iloc[-1], 2)`
+> viajes al cuadrado, así que es el mejor modelo para planear la reposición de bicicletas.»
+
+a. ¿Por qué el ECM de entrenamiento baja siempre al subir el grado?
+b. ¿Qué está mal en la conclusión? ¿Qué grado escogería con la última columna?
+c. El ruido del mecanismo tiene varianza 16. ¿Qué papel juega ese número en la tabla?
+d. En la práctica no hay 5.000 horas nuevas. ¿Con qué se reemplaza la última columna?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+mejor1 = tabla1.loc[tabla1["ecm_horas_nuevas"].idxmin()]
+assert tabla1["ecm_entrenamiento"].is_monotonic_decreasing
+assert mejor1["grado"] in (2, 3) and tabla1["ecm_horas_nuevas"].iloc[-1] > 2 * mejor1["ecm_horas_nuevas"]
+assert (tabla1["ecm_horas_nuevas"] > 16).all()
+```
+
+a. Cada polinomio de grado $d$ es un caso particular del de grado $d + 1$ (el coeficiente de
+   la potencia nueva vale cero), así que mínimos cuadrados nunca encuentra un ajuste peor al
+   agregar una potencia. El error de entrenamiento mide qué tan bien el modelo reproduce las
+   20 horas que ya vio, incluido su ruido.
+
+b. El ECM de entrenamiento no estima el error de pronóstico: con 10 coeficientes y 20 horas,
+   el polinomio sigue el ruido de la muestra. En horas nuevas el grado 10 tiene un ECM de
+   `{python} es(tabla1['ecm_horas_nuevas'].iloc[-1], 1)`, contra
+   `{python} es(mejor1['ecm_horas_nuevas'], 2)` del mejor, que es el polinomio de
+   grado `{python} es(mejor1['grado'], 0)`. El error típico de pronóstico del mejor es
+   $\sqrt{\text{ECM}}$ = `{python} es(np.sqrt(mejor1['ecm_horas_nuevas']), 1)` viajes por hora. Se
+   escoge el grado `{python} es(mejor1['grado'], 0)`.
+
+c. Es el error irreducible: ni el mecanismo verdadero, conocido sin error, pronostica mejor
+   que un ECM de 16 en horas nuevas, porque el ruido de cada hora es imposible de anticipar.
+   Todos los ECM de la última columna lo superan; la diferencia con 16 es el sesgo al cuadrado
+   más la varianza del estimador. Un ECM de entrenamiento por debajo de 16 es señal de que el
+   modelo aprendió ruido.
+
+d. Con validación cruzada: se parten las 20 horas en $K$ pliegues, se ajusta en $K - 1$ y se
+   mide el error en el que quedó afuera. Estima el error en datos nuevos sin usarlos.
+:::
+
+## Ejercicio 2. La latencia de una API
+
+Un equipo de plataforma pronostica la latencia de las solicitudes a una API (ms) con 300
+solicitudes de prueba de carga. Compara tres modelos con validación cruzada de 10 pliegues:
+M1 usa el tamaño de la solicitud, los usuarios concurrentes y si la respuesta estaba en
+caché; M2 agrega el cuadrado de los usuarios concurrentes; M3 agrega a M2 treinta métricas
+del servidor. La primera tabla da la raíz del ECM promedio de los pliegues y su error
+estándar; la segunda, las diferencias pareadas por pliegue contra M2.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4202)
+n = 300
+
+# 1) Tamaño de la solicitud (KB), usuarios concurrentes y acierto de caché.
+kb = rng.gamma(2, 20, n)
+concurrentes = rng.uniform(10, 200, n)
+cache = rng.binomial(1, 0.6, n)
+
+# 2) Treinta métricas del servidor que no afectan la latencia.
+metricas = rng.normal(0, 1, (n, 30))
+
+# 3) Latencia en ms: crece con el tamaño y de forma cuadrática con la concurrencia.
+latencia = (60 + 0.8 * kb + 0.004 * concurrentes ** 2 - 35 * cache
+            + rng.normal(0, 15, n))
+
+X1 = np.column_stack([kb, concurrentes, cache])
+X2 = np.column_stack([X1, concurrentes ** 2])
+X3 = np.column_stack([X2, metricas])
+```
+
+```{python}
+#| echo: false
+pliegues2 = KFold(n_splits=10, shuffle=True, random_state=4212)
+rmse2 = {}
+for nombre, X in [("M1", X1), ("M2", X2), ("M3", X3)]:
+    puntajes = cross_val_score(LinearRegression(), X, latencia, cv=pliegues2,
+                               scoring="neg_root_mean_squared_error")
+    rmse2[nombre] = -puntajes
+tabla2 = pd.DataFrame({"modelo": list(rmse2),
+                       "rmse_medio": [v.mean() for v in rmse2.values()],
+                       "ee": [v.std(ddof=1) / np.sqrt(10) for v in rmse2.values()]})
+print(tabla2.round(2).to_string(index=False))
+dif2 = pd.DataFrame({"comparacion": ["M1 - M2", "M3 - M2"],
+                     "dif_media": [(rmse2["M1"] - rmse2["M2"]).mean(), (rmse2["M3"] - rmse2["M2"]).mean()],
+                     "ee_dif": [(rmse2["M1"] - rmse2["M2"]).std(ddof=1) / np.sqrt(10),
+                                (rmse2["M3"] - rmse2["M2"]).std(ddof=1) / np.sqrt(10)]})
+print()
+print(dif2.round(2).to_string(index=False))
+```
+
+a. Lea la raíz del ECM de M2 en las unidades del problema.
+b. ¿Es M2 mejor que M1? ¿Y que M3? Use las diferencias pareadas.
+c. ¿Por qué la segunda tabla tiene errores estándar más pequeños que la primera?
+d. Aplique la regla de un error estándar para escoger el modelo.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+r2 = tabla2.set_index("modelo")
+d12, e12 = dif2["dif_media"].iloc[0], dif2["ee_dif"].iloc[0]
+d32, e32 = dif2["dif_media"].iloc[1], dif2["ee_dif"].iloc[1]
+mejor2 = r2["rmse_medio"].idxmin()
+assert d12 > 2 * e12 and d32 > 0 and e32 < r2.loc["M2", "ee"]
+assert mejor2 == "M2"
+```
+
+a. Con M2, el error típico de pronóstico de la latencia de una solicitud es de
+   `{python} es(r2.loc['M2', 'rmse_medio'], 1)` ms, con un error estándar de
+   `{python} es(r2.loc['M2', 'ee'], 2)` ms entre pliegues. Es la estimación del error con
+   solicitudes que el modelo no vio.
+
+b. M1 tiene en promedio `{python} es(d12, 1)` ms más de error que M2, con error estándar de
+   `{python} es(e12, 2)`: la diferencia es `{python} es(d12 / e12, 1)` errores estándar y M2 es
+   mejor. M3 tiene `{python} es(d32, 2)` ms más que M2, con error estándar de
+   `{python} es(e32, 2)`: las treinta métricas no mejoran el pronóstico y le agregan varianza.
+
+c. Los tres modelos se evalúan en los mismos pliegues. Un pliegue difícil sube el error de
+   todos, y esa variación común se cancela en la diferencia. Comparar las dos medias con los
+   errores estándar de la primera tabla ignora esa correlación y exagera la incertidumbre de
+   la comparación.
+
+d. La regla toma el modelo de menor error medio, M2, y escoge el más sencillo cuyo error medio
+   no supere el de M2 más un error estándar, `{python} es(r2.loc['M2', 'rmse_medio'] + r2.loc['M2', 'ee'], 2)`
+   ms. M1 tiene `{python} es(r2.loc['M1', 'rmse_medio'], 2)` y queda por fuera; M3 es más
+   complejo. Se escoge M2.
+:::
+
+## Ejercicio 3. El sensor que «explica» la deflexión de un puente
+
+Un equipo de monitoreo estructural tiene 30 acelerómetros en un puente y la deflexión
+máxima diaria del tablero (mm) durante 50 días. Un analista hace la regresión de la deflexión
+sobre cada sensor por separado, escoge el de menor valor $p$ y reporta ese modelo. Por
+construcción, ningún sensor tiene relación con la deflexión. La segunda salida repite el
+procedimiento 2.000 veces con datos nuevos del mismo mecanismo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4210)
+n, p = 50, 30
+
+# 1) Deflexión diaria en mm y lecturas de 30 sensores, todas independientes entre sí.
+deflexion = rng.normal(12, 2, n)
+lecturas = rng.normal(0, 1, (n, p))
+puente = pd.DataFrame(lecturas, columns=[f"a{j:02d}" for j in range(1, p + 1)])
+puente["deflexion"] = deflexion
+```
+
+```{python}
+#| echo: false
+# 1) El procedimiento del analista: 30 regresiones simples, se queda con el menor p.
+valores_p = {}
+for col in puente.columns[:-1]:
+    valores_p[col] = smf.ols(f"deflexion ~ {col}", data=puente).fit().pvalues[col]
+elegido = min(valores_p, key=valores_p.get)
+m8 = smf.ols(f"deflexion ~ {elegido}", data=puente).fit()
+print(m8.summary().tables[1])
+
+# 2) Repetición con datos nuevos: ¿con qué frecuencia el menor p queda por debajo de 0,05?
+rng_r = np.random.default_rng(4218)
+minimos = []
+for r in range(2000):
+    y_r = rng_r.normal(12, 2, n)
+    X_r = rng_r.normal(0, 1, (n, p))
+    corr = np.array([np.corrcoef(X_r[:, j], y_r)[0, 1] for j in range(p)])
+    t_r = corr * np.sqrt((n - 2) / (1 - corr ** 2))
+    minimos.append(2 * stats.t.sf(np.abs(t_r).max(), n - 2))
+minimos = np.array(minimos)
+print(f"\nFracción de repeticiones con menor p < 0,05: {np.mean(minimos < 0.05):.3f}")
+
+# 3) El sensor elegido, en 50 días nuevos.
+rng_n = np.random.default_rng(4228)
+nuevos8 = pd.DataFrame({elegido: rng_n.normal(0, 1, n), "deflexion": rng_n.normal(12, 2, n)})
+m8_nuevo = smf.ols(f"deflexion ~ {elegido}", data=nuevos8).fit()
+print(f"Valor p del sensor {elegido} en 50 días nuevos: {m8_nuevo.pvalues[elegido]:.3f}")
+```
+
+El analista escribió:
+
+> «El sensor `{python} elegido` explica la deflexión del puente (valor $p$ =
+> `{python} es(m8.pvalues[elegido], 3)`). La probabilidad de que no tenga relación es de
+> `{python} es(m8.pvalues[elegido], 3)`, así que hay que priorizar su mantenimiento.»
+
+a. Señale los dos errores de la conclusión.
+b. Si ningún sensor tiene relación, ¿qué probabilidad tiene el procedimiento del analista de
+   encontrar un valor $p$ menor que 0,05? Compare la simulación con el cálculo para 30
+   pruebas independientes.
+c. ¿Cómo se habría evitado el error?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p_elegido = m8.pvalues[elegido]
+frac8 = np.mean(minimos < 0.05)
+teorica8 = 1 - 0.95 ** 30
+assert 0.05 / 30 < p_elegido < 0.05 and m8_nuevo.pvalues[elegido] > 0.05 and abs(frac8 - teorica8) < 0.03
+```
+
+a. Primero, el valor $p$ no es la probabilidad de que la hipótesis nula sea cierta: es la
+   probabilidad, si la nula es cierta, de observar una asociación al menos tan fuerte como la
+   observada. Segundo, y más grave, ese valor $p$ se calcula como si el sensor se hubiera
+   escogido antes de mirar los datos. Se escogió el mejor de 30, y la distribución del menor
+   de 30 valores $p$ no es uniforme: el valor reportado, `{python} es(p_elegido, 3)`, no tiene la
+   lectura habitual.
+
+b. Si ningún sensor tiene relación, cada valor $p$ es uniforme y el menor de 30 independientes
+   queda por debajo de 0,05 con probabilidad $1 - 0{,}95^{30}$ =
+   `{python} es(teorica8, 3)`. En la simulación, la fracción es `{python} es(frac8, 3)`. El
+   procedimiento encuentra «un sensor que explica» en cuatro de cada cinco puentes sin ninguna
+   relación.
+
+c. Separando la selección de la evaluación. Con 50 días nuevos, el sensor
+   `{python} elegido` tiene un valor $p$ de `{python} es(m8_nuevo.pvalues[elegido], 3)`. Si no hay
+   datos nuevos, se parte la muestra antes de mirar (una parte para escoger, otra para
+   probar) o se corrige el nivel por el número de pruebas, por ejemplo con Bonferroni, que
+   exige $p < 0{,}05/30$ = `{python} es(0.05 / 30, 4)`. El valor del analista no pasa esa
+   corrección.
+:::
+
+## Ejercicio 4. El tiempo de resolución de una mesa de ayuda
+
+Una mesa de ayuda de tecnología tiene un acuerdo de servicio que fija en 8 horas la
+**mediana** del tiempo de resolución de los tiquetes. La muestra del último mes tiene 80
+tiquetes. La salida da la media y la mediana, el intervalo $t$ para la media y un intervalo
+bootstrap de percentiles para la mediana con 4.000 remuestras. La figura muestra la
+distribución bootstrap de la mediana.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4243)
+
+# 1) Tiempos de resolución en horas: muy asimétricos, con algunos tiquetes de varios días.
+#    La mediana verdadera es 6 horas.
+horas = np.exp(rng.normal(np.log(6), 1.0, 80))
+```
+
+```{python}
+#| echo: false
+# 1) Intervalo t para la media.
+media9, ee_media9 = horas.mean(), horas.std(ddof=1) / np.sqrt(80)
+t_crit = stats.t.ppf(0.975, 79)
+
+# 2) Bootstrap de la mediana: 4.000 remuestras de los 80 tiquetes, con reposición.
+rng_b = np.random.default_rng(4219)
+medianas_b = np.empty(4000)
+for b in range(4000):
+    remuestra = rng_b.choice(horas, size=80, replace=True)
+    medianas_b[b] = np.median(remuestra)
+li9, ls9 = np.percentile(medianas_b, [2.5, 97.5])
+
+print(f"media: {media9:.2f} h   intervalo t 95 %: [{media9 - t_crit * ee_media9:.2f}, "
+      f"{media9 + t_crit * ee_media9:.2f}]")
+print(f"mediana: {np.median(horas):.2f} h   ee bootstrap: {medianas_b.std(ddof=1):.2f}   "
+      f"intervalo percentil 95 %: [{li9:.2f}, {ls9:.2f}]")
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Distribución de la mediana en 4.000 remuestras bootstrap. Las líneas punteadas marcan el intervalo de percentiles del 95 %; la continua, el umbral del acuerdo."
+fig, ax = plt.subplots(figsize=(6.5, 3.0))
+ax.hist(medianas_b, bins=40, color="C0", alpha=0.7)
+ax.axvline(li9, color="C1", ls="--")
+ax.axvline(ls9, color="C1", ls="--")
+ax.axvline(8, color="black")
+ax.set_xlabel("Mediana del tiempo de resolución (h)")
+ax.set_ylabel("Remuestras")
+plt.show()
+```
+
+Un gerente lee la primera línea y escribe: «El tiempo medio es de
+`{python} es(media9, 1)` horas; estamos incumpliendo el acuerdo de 8 horas».
+
+a. ¿Qué está mal en la lectura del gerente?
+b. Lea el intervalo bootstrap. ¿Se cumple el acuerdo?
+c. ¿Qué supone el bootstrap sobre los tiquetes, y cuándo fallaría?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+mediana9 = np.median(horas)
+assert media9 > 8 and ls9 < 8 and li9 < 6 < ls9
+```
+
+a. El acuerdo es sobre la mediana, y el gerente lee la media. Con tiempos tan asimétricos, unos
+   pocos tiquetes de varios días suben la media a `{python} es(media9, 2)` horas, mientras que la
+   mitad de los tiquetes se resuelve en menos de `{python} es(mediana9, 2)` horas. Las dos cifras
+   describen cosas distintas, y el intervalo $t$ es para la media, no para la mediana.
+
+b. El intervalo de percentiles va de `{python} es(li9, 2)` a `{python} es(ls9, 2)` horas, todo por
+   debajo de 8: con estos datos, el acuerdo se cumple. El intervalo contiene la mediana
+   verdadera del mecanismo, 6 horas.
+
+c. Supone que los 80 tiquetes son observaciones independientes de la misma distribución, y por
+   eso remuestrea tiquetes uno por uno. Fallaría si los tiquetes llegan agrupados (por ejemplo,
+   decenas de tiquetes de una misma caída del servicio, que se resuelven juntos): entonces hay
+   que remuestrear los grupos completos, y el intervalo sale más ancho.
+:::
+
+## Ejercicio 5. La vida útil de celdas de batería
+
+Un laboratorio de baterías de ion-litio quiere pronosticar cuántos ciclos de carga dura una
+celda a partir de 40 mediciones tomadas en sus primeros 100 ciclos. Tiene 120 celdas. Ajusta
+una regresión ridge con las variables estandarizadas y escoge el castigo $\lambda$ con
+validación cruzada de 10 pliegues. La figura muestra la curva de validación con un error
+estándar a cada lado; la tabla, los dos valores de $\lambda$ que se discuten y el error en
+2.000 celdas nuevas del mismo mecanismo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4203)
+n, p = 120, 40
+
+# 1) Tres factores físicos no observados (pérdida de litio, resistencia interna,
+#    degradación del electrodo) generan las 40 mediciones, que quedan muy correlacionadas.
+cargas = rng.normal(0, 1, (3, p))
+
+# 2) Los ciclos de vida dependen de los tres factores; las mediciones los reflejan con ruido.
+#    Se generan juntas las 120 celdas de entrenamiento y 2.000 nuevas.
+factores = rng.normal(0, 1, (n + 2000, 3))
+mediciones = factores @ cargas + rng.normal(0, 1.0, (n + 2000, p))
+ciclos = 800 - 120 * factores[:, 0] - 70 * factores[:, 1] + 40 * factores[:, 2] \
+         + rng.normal(0, 60, n + 2000)
+
+X3, y3 = mediciones[:n], ciclos[:n]
+X3_nuevas, y3_nuevas = mediciones[n:], ciclos[n:]
+```
+
+```{python}
+#| echo: false
+lambdas3 = np.logspace(-2, 4, 40)
+pliegues3 = KFold(n_splits=10, shuffle=True, random_state=4213)
+rmse_med, rmse_ee = [], []
+for lam in lambdas3:
+    puntajes = cross_val_score(make_pipeline(StandardScaler(), Ridge(alpha=lam)), X3, y3,
+                               cv=pliegues3, scoring="neg_root_mean_squared_error")
+    rmse_med.append(-puntajes.mean())
+    rmse_ee.append(puntajes.std(ddof=1) / np.sqrt(10))
+rmse_med, rmse_ee = np.array(rmse_med), np.array(rmse_ee)
+
+# Mínimo y regla de un error estándar: el mayor castigo con error dentro de un ee del mínimo.
+i_min = rmse_med.argmin()
+umbral3 = rmse_med[i_min] + rmse_ee[i_min]
+i_1ee = np.max(np.where(rmse_med <= umbral3)[0])
+
+filas3 = []
+for etiqueta, i in [("mínimo", i_min), ("un ee", i_1ee)]:
+    modelo = make_pipeline(StandardScaler(), Ridge(alpha=lambdas3[i])).fit(X3, y3)
+    rmse_nuevas = np.sqrt(mean_squared_error(y3_nuevas, modelo.predict(X3_nuevas)))
+    filas3.append({"regla": etiqueta, "lambda": lambdas3[i], "rmse_validacion": rmse_med[i],
+                   "ee": rmse_ee[i], "rmse_celdas_nuevas": rmse_nuevas})
+mco3 = LinearRegression().fit(X3, y3)
+filas3.append({"regla": "MCO", "lambda": 0.0, "rmse_validacion": -cross_val_score(
+    LinearRegression(), X3, y3, cv=pliegues3, scoring="neg_root_mean_squared_error").mean(),
+    "ee": np.nan, "rmse_celdas_nuevas": np.sqrt(mean_squared_error(y3_nuevas, mco3.predict(X3_nuevas)))})
+tabla3 = pd.DataFrame(filas3)
+print(tabla3.round(1).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Raíz del ECM de validación cruzada contra el castigo de ridge, con una banda de un error estándar. Línea continua, el mínimo; punteada, la regla de un error estándar."
+fig, ax = plt.subplots(figsize=(6.5, 3.2))
+ax.plot(lambdas3, rmse_med, color="C0")
+ax.fill_between(lambdas3, rmse_med - rmse_ee, rmse_med + rmse_ee, alpha=0.2)
+ax.axvline(lambdas3[i_min], color="C1")
+ax.axvline(lambdas3[i_1ee], color="C1", ls="--")
+ax.axhline(umbral3, color="gray", lw=0.8, ls=":")
+ax.set_xscale("log")
+ax.set_xlabel("Castigo λ (escala logarítmica)")
+ax.set_ylabel("Raíz del ECM (ciclos)")
+plt.show()
+```
+
+a. ¿Qué pasa con el error a la izquierda y a la derecha de la curva? ¿Qué modelo hay en cada
+   extremo?
+b. Explique cómo se obtiene el $\lambda$ de la regla de un error estándar y por qué alguien lo
+   preferiría al del mínimo.
+c. Compare la raíz del ECM de validación con la de las celdas nuevas. ¿La validación
+   describió bien el error de pronóstico?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+t3 = tabla3.set_index("regla")
+assert i_1ee > i_min
+assert t3.loc["MCO", "rmse_celdas_nuevas"] > t3.loc["mínimo", "rmse_celdas_nuevas"]
+assert rmse_med[-1] > rmse_med[i_min] + 3 * rmse_ee[i_min]
+```
+
+a. A la izquierda, con $\lambda$ cerca de cero, ridge se acerca a mínimos cuadrados con 40
+   variables y 120 celdas: el estimador tiene mucha varianza y el error de validación sube. A
+   la derecha, el castigo lleva todos los coeficientes hacia cero y el pronóstico se acerca a
+   la media de los ciclos: el sesgo domina y el error sube a
+   `{python} es(rmse_med[-1], 0)` ciclos. El mínimo está en medio, donde se equilibran el
+   sesgo y la varianza.
+
+b. Se toma el error mínimo, `{python} es(rmse_med[i_min], 1)` ciclos, se le suma su error
+   estándar, `{python} es(rmse_ee[i_min], 1)`, y se escoge el mayor $\lambda$ cuyo error medio
+   queda por debajo de ese umbral, `{python} es(umbral3, 1)`. Resulta
+   $\lambda$ = `{python} es(lambdas3[i_1ee], 1)`, contra `{python} es(lambdas3[i_min], 1)` del
+   mínimo. Las diferencias de error dentro de un error estándar no se distinguen del ruido de
+   la partición, y entre modelos indistinguibles se prefiere el más castigado, que tiene
+   coeficientes más estables.
+
+c. En las celdas nuevas, el modelo del mínimo tiene una raíz del ECM de
+   `{python} es(t3.loc['mínimo', 'rmse_celdas_nuevas'], 1)` ciclos y el de la regla de un error
+   estándar `{python} es(t3.loc['un ee', 'rmse_celdas_nuevas'], 1)`, frente a
+   `{python} es(t3.loc['mínimo', 'rmse_validacion'], 1)` y
+   `{python} es(t3.loc['un ee', 'rmse_validacion'], 1)` de la validación. Mínimos cuadrados sin
+   castigo llega a `{python} es(t3.loc['MCO', 'rmse_celdas_nuevas'], 1)`. La validación ubicó bien
+   el orden de magnitud y la ventaja del castigo. El error de validación del $\lambda$
+   escogido tiende a ser algo optimista, porque se eligió ese $\lambda$ justamente por tener
+   el menor error en esa partición.
+:::
+
+## Ejercicio 6. Un espectrómetro para la humedad de pellets de biomasa
+
+Una planta de pellets de biomasa mide la humedad (%) de 50 muestras en laboratorio y, a la
+vez, su absorbancia en 40 bandas de un espectrómetro de infrarrojo cercano. Las bandas
+vecinas miden casi lo mismo. La tabla compara mínimos cuadrados con ridge; la figura muestra
+el camino de los coeficientes de ridge, con las bandas estandarizadas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4204)
+n, p = 50, 40
+bandas = np.arange(p)
+
+# 1) Humedad de cada muestra, entre 6 % y 14 %.
+humedad = rng.uniform(6, 14, n)
+
+# 2) El agua absorbe alrededor de la banda 25; el espectro tiene además una línea base
+#    que cambia de muestra a muestra y no depende de la humedad.
+pico_agua = np.exp(-0.5 * ((bandas - 25) / 4) ** 2)
+linea_base = rng.normal(0, 1, (n, 1)) * np.linspace(0.5, 1.5, p)
+espectro = 0.05 * humedad[:, None] * pico_agua + linea_base + rng.normal(0, 0.05, (n, p))
+```
+
+```{python}
+#| echo: false
+pliegues4 = KFold(n_splits=10, shuffle=True, random_state=4214)
+Z4 = StandardScaler().fit_transform(espectro)
+mco4 = LinearRegression().fit(Z4, humedad)
+ridge_cv4 = RidgeCV(alphas=np.logspace(-3, 3, 50), cv=pliegues4).fit(Z4, humedad)
+filas4 = []
+for nombre, est in [("MCO", LinearRegression()), ("ridge", Ridge(alpha=ridge_cv4.alpha_))]:
+    ajuste = est.fit(Z4, humedad)
+    rmse = -cross_val_score(est, Z4, humedad, cv=pliegues4,
+                            scoring="neg_root_mean_squared_error").mean()
+    filas4.append({"modelo": nombre, "coef_min": ajuste.coef_.min(), "coef_max": ajuste.coef_.max(),
+                   "norma_coef": np.linalg.norm(ajuste.coef_), "rmse_validacion": rmse})
+tabla4 = pd.DataFrame(filas4)
+print("lambda escogido por validación:", round(ridge_cv4.alpha_, 3))
+print(tabla4.round(3).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Camino de los coeficientes de ridge (bandas estandarizadas). Cada curva es una banda; la línea vertical marca el castigo escogido por validación."
+lambdas4 = np.logspace(-3, 4, 60)
+caminos4 = np.array([Ridge(alpha=lam).fit(Z4, humedad).coef_ for lam in lambdas4])
+fig, ax = plt.subplots(figsize=(6.5, 3.2))
+ax.plot(lambdas4, caminos4, lw=0.8)
+ax.axvline(ridge_cv4.alpha_, color="black", ls="--", lw=1)
+ax.set_xscale("log")
+ax.set_xlabel("Castigo λ (escala logarítmica)")
+ax.set_ylabel("Coeficiente (puntos de\nhumedad por desv. est.)")
+plt.show()
+```
+
+a. ¿Por qué los coeficientes de mínimos cuadrados son tan grandes y de signos alternados?
+b. Lea el camino de ridge: ¿qué les pasa a los coeficientes cuando sube $\lambda$? ¿Alguno
+   llega a ser exactamente cero?
+c. ¿Con cuál modelo calibra la planta el espectrómetro?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+r4 = tabla4.set_index("modelo")
+assert r4.loc["MCO", "norma_coef"] > 2 * r4.loc["ridge", "norma_coef"]
+assert r4.loc["MCO", "rmse_validacion"] > 2 * r4.loc["ridge", "rmse_validacion"]
+assert r4.loc["ridge", "rmse_validacion"] < r4.loc["MCO", "rmse_validacion"]
+assert np.all(caminos4[-1] != 0) and np.abs(caminos4[-1]).max() < 0.05
+```
+
+a. Las bandas vecinas son casi colineales, y mínimos cuadrados reparte el efecto entre ellas
+   de manera inestable: un coeficiente grande positivo en una banda se compensa con uno grande
+   negativo en la vecina, y la suma produce un ajuste razonable. Los coeficientes van de
+   `{python} es(r4.loc['MCO', 'coef_min'], 1)` a `{python} es(r4.loc['MCO', 'coef_max'], 1)`
+   puntos de humedad por desviación estándar de absorbancia, cifras sin sentido físico para
+   una humedad que varía entre 6 % y 14 %. Con 40 coeficientes y 50 muestras, la varianza del
+   estimador es enorme.
+
+b. Al subir $\lambda$, todos los coeficientes se encogen hacia cero y las bandas vecinas se
+   acercan entre sí: ridge reparte el peso entre variables correlacionadas en lugar de
+   escoger una. Ninguno llega a cero exacto; con el castigo más grande de la figura el mayor
+   coeficiente en valor absoluto es `{python} es(np.abs(caminos4[-1]).max(), 4)`. En el límite el
+   modelo pronostica la media de la humedad para toda muestra.
+
+c. Con ridge. Su raíz del ECM de validación es `{python} es(r4.loc['ridge', 'rmse_validacion'], 2)`
+   puntos de humedad, contra `{python} es(r4.loc['MCO', 'rmse_validacion'], 2)` de mínimos
+   cuadrados, cifra cercana a la desviación estándar de la humedad en la muestra,
+   `{python} es(humedad.std(ddof=1), 2)` puntos: mínimos cuadrados casi no mejora a pronosticar
+   siempre la media. La norma de sus coeficientes es `{python} es(r4.loc['ridge', 'norma_coef'], 2)`,
+   contra `{python} es(r4.loc['MCO', 'norma_coef'], 1)`.
+:::
+
+## Ejercicio 7. Los sensores de un edificio inteligente
+
+Un edificio de oficinas pronostica la potencia que consume su sistema de climatización (kW)
+con 30 sensores medidos cada hora durante 400 horas. Por construcción, solo los sensores
+`s01` a `s05` afectan el consumo; el `s12` está instalado junto al `s03` y lee casi lo
+mismo. Se ajusta un LASSO con las variables estandarizadas y validación cruzada de 10
+pliegues. La figura muestra el camino del LASSO; la tabla, los coeficientes distintos de cero
+con el castigo del mínimo y con la regla de un error estándar.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4205)
+n, p = 400, 30
+nombres5 = [f"s{j:02d}" for j in range(1, p + 1)]
+
+# 1) Treinta sensores con una correlación moderada entre todos.
+comun = rng.normal(0, 1, (n, 1))
+S = 0.4 * comun + rng.normal(0, 1, (n, p))
+
+# 2) El sensor 12 está junto al 3 y lee casi lo mismo (correlación cercana a 0,9).
+S[:, 11] = S[:, 2] + rng.normal(0, 0.5, n)
+
+# 3) Consumo en kW: solo los sensores 1 a 5 intervienen.
+consumo = 120 + 8 * S[:, 0] + 6 * S[:, 1] + 5 * S[:, 2] + 3 * S[:, 3] + 2 * S[:, 4] \
+          + rng.normal(0, 6, n)
+
+sensores = pd.DataFrame(S, columns=nombres5)
+```
+
+```{python}
+#| echo: false
+Z5 = StandardScaler().fit_transform(sensores)
+lasso5 = LassoCV(cv=KFold(n_splits=10, shuffle=True, random_state=4215), n_alphas=80,
+                 random_state=0).fit(Z5, consumo)
+mse5 = lasso5.mse_path_.mean(axis=1)
+ee5 = lasso5.mse_path_.std(axis=1, ddof=1) / np.sqrt(10)
+j_min = mse5.argmin()
+j_1ee = np.min(np.where(mse5 <= mse5[j_min] + ee5[j_min])[0])   # alphas_ va de mayor a menor
+alfa_min, alfa_1ee = lasso5.alphas_[j_min], lasso5.alphas_[j_1ee]
+coef_min = Lasso(alpha=alfa_min).fit(Z5, consumo).coef_
+coef_1ee = Lasso(alpha=alfa_1ee).fit(Z5, consumo).coef_
+tabla5 = pd.DataFrame({"sensor": nombres5, "coef_minimo": coef_min, "coef_un_ee": coef_1ee})
+tabla5 = tabla5[(tabla5["coef_minimo"] != 0) | (tabla5["coef_un_ee"] != 0)]
+print(f"lambda mínimo: {alfa_min:.4f}   lambda un ee: {alfa_1ee:.4f}")
+print(f"sensores con coeficiente distinto de cero: {np.sum(coef_min != 0)} (mínimo), "
+      f"{np.sum(coef_1ee != 0)} (un ee)")
+print(tabla5.round(3).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Camino del LASSO: coeficiente de cada sensor estandarizado contra el castigo. Curvas de colores continuas, los sensores s01 a s05; negra, el s12; punteadas, los demás. Líneas verticales, el mínimo de validación (continua) y la regla de un error estándar (punteada)."
+alfas_camino = np.logspace(-3, 1, 80)
+coefs_camino = np.array([Lasso(alpha=a).fit(Z5, consumo).coef_ for a in alfas_camino]).T
+fig, ax = plt.subplots(figsize=(6.5, 3.2))
+for j in range(p):
+    if j < 5:
+        ax.plot(alfas_camino, coefs_camino[j], lw=1.2)
+    elif j == 11:
+        ax.plot(alfas_camino, coefs_camino[j], lw=1.2, color="black")
+    else:
+        ax.plot(alfas_camino, coefs_camino[j], lw=0.8, ls=":", color="gray")
+ax.axvline(alfa_min, color="black", lw=1)
+ax.axvline(alfa_1ee, color="black", lw=1, ls="--")
+ax.set_xscale("log")
+ax.set_xlabel("Castigo λ (escala logarítmica)")
+ax.set_ylabel("Coeficiente (kW por desv. est.)")
+plt.show()
+```
+
+Un analista escribió:
+
+> «El LASSO conservó estos sensores, así que son los que determinan el consumo. Si
+> reducimos la lectura de cualquiera de ellos, el consumo bajará en la cantidad que indica su
+> coeficiente.»
+
+a. ¿Cuántos sensores conserva cada castigo? ¿Cuál de los dos conjuntos se parece más a los
+   cinco que intervienen por construcción?
+b. ¿Qué pasa con el `s12`? ¿Por qué el LASSO puede conservarlo aunque no intervenga?
+c. ¿Qué está mal en la conclusión del analista?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+verdaderos = set(nombres5[:5])
+sel_min = set(np.array(nombres5)[coef_min != 0])
+sel_1ee = set(np.array(nombres5)[coef_1ee != 0])
+falsos_min = sorted(sel_min - verdaderos)
+falsos_1ee = sorted(sel_1ee - verdaderos)
+assert alfa_1ee > alfa_min and len(sel_1ee) < len(sel_min)
+assert verdaderos <= sel_1ee and len(falsos_min) > len(falsos_1ee)
+c12_min = coef_min[11]
+```
+
+a. Con el castigo del mínimo se conservan `{python} es(len(sel_min), 0)` sensores, de los cuales
+   `{python} es(len(falsos_min), 0)` no intervienen. Con la regla de un error estándar, que castiga
+   más ($\lambda$ = `{python} es(alfa_1ee, 3)` contra `{python} es(alfa_min, 3)`), se conservan
+   `{python} es(len(sel_1ee), 0)`: los cinco verdaderos y
+   `{python} es(len(falsos_1ee), 0)` de más. El mínimo de validación escoge el castigo que mejor
+   pronostica, y con ese criterio entran también variables de efecto pequeño o nulo que bajan un
+   poco el error de validación;
+   la regla de un error estándar se acerca más al conjunto verdadero.
+
+b. Con el castigo del mínimo, el coeficiente del `s12` es `{python} es(c12_min, 3)`. El `s12`
+   lee casi lo mismo que el `s03`, que sí interviene: cualquiera de los dos sirve para
+   pronosticar, y el LASSO reparte o alterna el peso entre ellos según la muestra. Que un
+   sensor quede en el modelo dice que ayuda a pronosticar, no que intervenga.
+
+c. Dos errores. El LASSO es una herramienta de pronóstico: escoge variables que, juntas,
+   pronostican bien, y entre variables correlacionadas escoge de manera inestable; no
+   identifica causas. Y aun para los sensores verdaderos, el coeficiente está encogido hacia
+   cero por el castigo y se lee por desviación estándar del sensor, no por unidad. Reducir la
+   lectura del `s12` no cambiaría el consumo, porque el sensor solo refleja lo que pasa cerca
+   del `s03`. La pregunta de qué cambia el consumo es una pregunta de decidir, que exige otro
+   diseño.
+:::
+
+## Ejercicio 8. Estandarizar antes de castigar, en una red de telefonía móvil
+
+Un operador de telecomunicaciones pronostica el rendimiento de descarga de una celda (Mbps)
+con la distancia media de los usuarios a la antena (metros), la relación señal-ruido (SINR,
+dB), el número de usuarios conectados y la carga del procesador de la estación base (fracción
+entre 0 y 1). Tiene 500 registros. La tabla compara los coeficientes de mínimos cuadrados con
+los de un LASSO con el mismo castigo, $\lambda = 1{,}5$, ajustado sobre las variables en sus
+unidades y sobre las variables estandarizadas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4206)
+n = 500
+
+# 1) Variables de la celda, cada una en sus unidades.
+distancia = rng.uniform(200, 2200, n)          # metros
+sinr = rng.normal(12, 5, n)                    # dB
+usuarios = rng.poisson(40, n) + rng.normal(0, 14, n).round()
+cpu = rng.uniform(0.2, 0.9, n)                 # fracción
+
+# 2) Rendimiento en Mbps: las cuatro variables intervienen.
+mbps = 80 - 0.012 * distancia + 2.5 * sinr - 0.4 * usuarios - 25 * cpu + rng.normal(0, 8, n)
+
+celdas = pd.DataFrame({"distancia": distancia, "sinr": sinr, "usuarios": usuarios, "cpu": cpu})
+```
+
+```{python}
+#| echo: false
+X6 = celdas.to_numpy()
+desv6 = X6.std(axis=0)
+mco6 = LinearRegression().fit(X6, mbps)
+lasso_crudo = Lasso(alpha=1.5, max_iter=50_000).fit(X6, mbps)
+lasso_est = Lasso(alpha=1.5).fit(StandardScaler().fit_transform(X6), mbps)
+tabla6 = pd.DataFrame({"variable": celdas.columns,
+                       "desv_est": desv6,
+                       "mco": mco6.coef_,
+                       "lasso_unidades": lasso_crudo.coef_,
+                       "lasso_estandarizado": lasso_est.coef_,
+                       "lasso_est_en_unidades": lasso_est.coef_ / desv6})
+print(tabla6.round(4).to_string(index=False))
+```
+
+a. ¿Por qué el LASSO ajustado en las unidades originales elimina la carga del procesador y
+   conserva la distancia casi intacta?
+b. Lea el coeficiente estandarizado de la SINR. ¿Qué unidades tiene?
+c. Si la distancia se midiera en kilómetros, ¿qué le pasaría a su coeficiente en el LASSO sin
+   estandarizar?
+d. ¿Qué cifras le entrega al ingeniero de red?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+t6 = tabla6.set_index("variable")
+assert t6.loc["cpu", "lasso_unidades"] == 0 and (t6["lasso_estandarizado"] != 0).all()
+assert abs(t6.loc["distancia", "lasso_unidades"] / t6.loc["distancia", "mco"] - 1) < 0.05
+```
+
+a. El LASSO castiga la suma de los valores absolutos de los coeficientes, y el tamaño de un
+   coeficiente depende de las unidades. La carga del procesador va de 0,2 a 0,9, y para mover
+   el rendimiento necesita un coeficiente grande (`{python} es(t6.loc['cpu', 'mco'], 1)` Mbps por
+   unidad de carga en mínimos cuadrados), que aporta mucho al término de castigo; con
+   $\lambda = 1{,}5$ el LASSO lo lleva a cero. La
+   distancia se mide en metros, su coeficiente es diminuto
+   (`{python} es(t6.loc['distancia', 'mco'], 4)` Mbps por metro) y el castigo casi no la toca. El
+   resultado depende de una elección de unidades que nada tiene que ver con la importancia de
+   cada variable.
+
+b. Es `{python} es(t6.loc['sinr', 'lasso_estandarizado'], 2)` Mbps por desviación estándar de la
+   SINR, que es `{python} es(t6.loc['sinr', 'desv_est'], 2)` dB. Dividido por esa desviación,
+   `{python} es(t6.loc['sinr', 'lasso_est_en_unidades'], 3)` Mbps por dB, algo menos que los
+   `{python} es(t6.loc['sinr', 'mco'], 3)` de mínimos cuadrados, porque el LASSO encoge.
+
+c. Pasaría a ser mil veces mayor, `{python} es(1000 * t6.loc['distancia', 'mco'], 1)` Mbps por km
+   en mínimos cuadrados, y el castigo empezaría a pesar sobre él. Cambiar de unidad cambiaría
+   qué variables conserva el modelo. Al estandarizar todas las variables antes de castigar, el
+   resultado deja de depender de las unidades.
+
+d. Los coeficientes del LASSO estandarizado devueltos a las unidades originales (última
+   columna): `{python} es(t6.loc['cpu', 'lasso_est_en_unidades'], 1)` Mbps por unidad de carga,
+   `{python} es(t6.loc['usuarios', 'lasso_est_en_unidades'], 3)` Mbps por usuario, etcétera, con
+   la advertencia de que están encogidos hacia cero y sirven para pronosticar, no para medir
+   efectos.
+:::
+
+## Ejercicio 9. Ridge, LASSO o Elastic Net para el tiempo de compilación
+
+Un equipo de ingeniería de software pronostica el tiempo de compilación (minutos) de 200
+proyectos a partir de 30 métricas del código, que vienen en cinco grupos de seis métricas
+muy correlacionadas (tamaño, dependencias, plantillas, pruebas y recursos). Compara ridge,
+LASSO y Elastic Net con validación cruzada anidada: el castigo se escoge dentro de cada uno
+de los 10 pliegues externos. La primera tabla resume el error por método; la segunda, las
+diferencias pareadas por pliegue contra ridge.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(4207)
+n = 200
+
+# 1) Cinco rasgos del proyecto; cada uno se mide con seis métricas ruidosas.
+rasgos = rng.normal(0, 1, (n, 5))
+metricas7 = np.repeat(rasgos, 6, axis=1) + rng.normal(0, 0.4, (n, 30))
+
+# 2) Tiempo de compilación: intervienen tamaño, dependencias y pruebas.
+compila = 12 + 3 * rasgos[:, 0] + 2 * rasgos[:, 1] + 1.5 * rasgos[:, 3] + rng.normal(0, 2, n)
+```
+
+```{python}
+#| echo: false
+externos7 = KFold(n_splits=10, shuffle=True, random_state=4217)
+internos7 = KFold(n_splits=5, shuffle=True, random_state=4227)
+metodos7 = {
+    "ridge": make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-3, 3, 40))),
+    "lasso": make_pipeline(StandardScaler(), LassoCV(cv=internos7, n_alphas=40)),
+    "elastic_net": make_pipeline(StandardScaler(),
+                                 ElasticNetCV(l1_ratio=0.5, cv=internos7, n_alphas=40)),
+}
+rmse7 = {}
+for nombre, est in metodos7.items():
+    rmse7[nombre] = -cross_val_score(est, metricas7, compila, cv=externos7,
+                                     scoring="neg_root_mean_squared_error")
+tabla7 = pd.DataFrame({"metodo": list(rmse7),
+                       "rmse_medio": [v.mean() for v in rmse7.values()],
+                       "ee": [v.std(ddof=1) / np.sqrt(10) for v in rmse7.values()]})
+print(tabla7.round(3).to_string(index=False))
+filas7b = []
+for nombre in ["lasso", "elastic_net"]:
+    d = rmse7[nombre] - rmse7["ridge"]
+    filas7b.append({"comparacion": f"{nombre} - ridge", "dif_media": d.mean(),
+                    "ee_dif": d.std(ddof=1) / np.sqrt(10)})
+dif7 = pd.DataFrame(filas7b)
+print()
+print(dif7.round(3).to_string(index=False))
+lasso_final = metodos7["lasso"].fit(metricas7, compila)
+n_lasso = np.sum(lasso_final[-1].coef_ != 0)
+print("\nmétricas que conserva el LASSO ajustado con todos los proyectos:", n_lasso, "de 30")
+```
+
+a. ¿Por qué se escoge el castigo dentro de cada pliegue externo, y no una sola vez con todos
+   los datos?
+b. Con las diferencias pareadas, ¿se distingue algún método de ridge? ¿La diferencia importa?
+c. El equipo tiene que mantener el cálculo de cada métrica que use el modelo en producción.
+   ¿Qué método escoge?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+dd7 = dif7.set_index("comparacion")
+assert (dd7["dif_media"] > 2 * dd7["ee_dif"]).all()
+assert (dd7["dif_media"] < 0.05 * tabla7["rmse_medio"].iloc[0]).all()
+assert n_lasso < 30
+```
+
+a. Porque escoger el castigo es parte del procedimiento que se quiere evaluar. Si se escoge con
+   todos los datos y después se valida, los pliegues de validación ya influyeron en la elección
+   y el error estimado sale optimista. En la validación anidada, cada pliegue externo queda
+   completamente afuera: el castigo se escoge con los otros nueve y se evalúa en él.
+
+b. Sí, en sentido estadístico. LASSO tiene `{python} es(dd7.loc['lasso - ridge', 'dif_media'], 3)`
+   minutos más de error que ridge, con error estándar `{python} es(dd7.loc['lasso - ridge', 'ee_dif'], 3)`,
+   y Elastic Net `{python} es(dd7.loc['elastic_net - ridge', 'dif_media'], 3)`, con error estándar
+   `{python} es(dd7.loc['elastic_net - ridge', 'ee_dif'], 3)`: las dos diferencias superan dos
+   errores estándar, porque al comparar en los mismos pliegues la variación común se cancela.
+   Pero son diferencias de unos `{python} es(60 * dd7.loc['lasso - ridge', 'dif_media'], 0)` segundos
+   sobre un error típico de `{python} es(tabla7['rmse_medio'].iloc[0], 2)` minutos, un
+   `{python} es(dd7.loc['lasso - ridge', 'dif_media'] / tabla7['rmse_medio'].iloc[0], 1, pct=True)`.
+   Que una diferencia se distinga del ruido no dice que importe para la decisión.
+
+c. Ridge usa las 30 métricas; el LASSO ajustado con todos los proyectos conserva solo
+   `{python} es(n_lasso, 0)` métricas. Unos segundos más de error en el pronóstico no compensan mantener
+   `{python} es(30 - n_lasso, 0)` métricas más en producción, y el equipo escoge el LASSO. Elastic Net queda en medio:
+   tiende a dejar entrar juntas las métricas de un mismo grupo, y conserva más.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

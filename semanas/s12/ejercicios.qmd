@@ -1,0 +1,430 @@
+---
+title: "Ejercicios"
+subtitle: "S12 · Familia exponencial, verosimilitud y devianza"
+jupyter: python3
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2 a 5 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+```
+
+## Ejercicio 1. La exponencial y un paso de IRLS, a mano
+
+El tiempo entre dos fallas de un ventilador industrial sigue una distribución exponencial
+con media $\mu$, de densidad $f(y) = \frac{1}{\mu} e^{-y/\mu}$ para $y > 0$.
+
+a. Escriba la densidad en la forma de la familia exponencial e identifique $\theta$,
+   $b(\theta)$ y $a(\phi)$. ¿Qué miembro de la familia es? ¿Cuál es su función de varianza?
+b. Verifique con $b$ que $\operatorname{E}[Y] = \mu$ y $\operatorname{Var}(Y) = \mu^2$.
+c. Tres servidores reciben 2, 4 y 6 alertas en una hora. Se ajusta una Poisson con enlace
+   logarítmico y solo constante, $\log\mu = \beta_0$. Escriba la variable de trabajo y el
+   peso de IRLS de cada observación, y haga dos iteraciones desde $\beta_0^{(0)} = 0$.
+d. ¿A qué valor converge el algoritmo? Justifíquelo con la ecuación de puntaje.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+y1 = np.array([2.0, 4.0, 6.0])
+b = 0.0
+pasos = []
+for t in range(2):
+    mu = np.exp(b)
+    z = b + (y1 - mu) / mu          # variable de trabajo del enlace log
+    w = np.full(3, mu)              # pesos: mu
+    b = np.sum(w * z) / np.sum(w)   # regresión ponderada sobre una constante
+    pasos.append((mu, z.copy(), b))
+b_final = np.log(y1.mean())
+assert pasos[0][2] > pasos[1][2] > b_final
+```
+
+a. $\log f(y) = -y/\mu - \log\mu = \big[y(-1/\mu) - \log\mu\big]/1$. Con $\theta = -1/\mu$,
+   $b(\theta) = -\log(-\theta)$ y $a(\phi) = 1$. Es la gamma con forma $\nu = 1$, y su función
+   de varianza es $V(\mu) = \mu^2$.
+
+b. $b'(\theta) = -1/\theta = \mu$ y $b''(\theta) = 1/\theta^2 = \mu^2$. Con $a(\phi) = 1$,
+   $\operatorname{Var}(Y) = \mu^2$: la desviación estándar es igual a la media.
+
+c. Con el enlace logarítmico, $g'(\mu) = 1/\mu$ y $V(\mu) = \mu$, así que
+   $z_i = \beta_0 + (y_i - \mu)/\mu$ y $W_i = 1/(\mu \cdot \mu^{-2}) = \mu$. Como los pesos son
+   iguales entre observaciones, la regresión ponderada sobre una constante es el promedio de
+   las $z_i$.
+   - Iteración 1: $\mu = e^0 = 1$, $z$ = (`{python} ", ".join(es(v, 0) for v in pasos[0][1])`)
+     y $\beta_0^{(1)}$ = `{python} es(pasos[0][2], 3)`.
+   - Iteración 2: $\mu = e^{\beta_0^{(1)}}$ = `{python} es(pasos[1][0], 3)`,
+     $z_i = \beta_0^{(1)} + (y_i - \mu)/\mu$ = (`{python} ", ".join(es(v, 3) for v in pasos[1][1])`), y
+     $\beta_0^{(2)}$ = `{python} es(pasos[1][2], 3)`.
+
+   El primer paso se pasa del valor final y el segundo se acerca desde arriba.
+
+d. Con constante y enlace canónico, la ecuación de puntaje es $\sum_i (y_i - \mu) = 0$, así
+   que $\hat\mu = \bar y$ = `{python} es(y1.mean(), 0)` y $\hat\beta_0 = \log \bar y$ =
+   `{python} es(b_final, 3)`.
+:::
+
+## Ejercicio 2. Solicitudes fallidas en pruebas de carga
+
+Un equipo de plataforma corre 60 pruebas de carga de un servicio web. En cada prueba envía
+2.000 solicitudes con un número de usuarios concurrentes (en cientos) y cuenta las que
+fallan por tiempo de espera. La mitad de las pruebas, sorteadas, usa la versión nueva del
+servicio (`nueva` = 1). La regla del equipo es desplegar la versión nueva si el límite
+superior del intervalo del 95 % para el aumento en los momios de falla no pasa de 25 %.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261221)
+n = 60
+usuarios = rng.uniform(1, 10, n)                 # cientos de usuarios concurrentes
+nueva = np.repeat([0, 1], n // 2)
+rng.shuffle(nueva)                               # sorteo de la versión
+m = np.full(n, 2000)                             # solicitudes por prueba
+eta = -5.2 + 0.25 * usuarios + 0.15 * nueva
+fallidas = rng.binomial(m, 1 / (1 + np.exp(-eta)))
+cargas = pd.DataFrame({"fallidas": fallidas, "exitosas": m - fallidas,
+                       "usuarios": usuarios, "nueva": nueva})
+```
+
+```{python}
+#| echo: false
+g2 = smf.glm("fallidas + exitosas ~ usuarios + nueva", data=cargas,
+             family=sm.families.Binomial()).fit()
+print(g2.summary())
+```
+
+a. Lea el coeficiente de `usuarios` como un cambio en los momios de falla por cada cien
+   usuarios concurrentes más.
+b. Calcule la razón de momios de la versión nueva y su intervalo del 95 %. ¿Se despliega
+   según la regla del equipo?
+c. Calcule $X^2/(n - p)$ con la línea `Pearson chi2`. ¿Hay señales de sobredispersión?
+d. ¿Se puede comparar la devianza con una $\chi^2$ con 57 grados de libertad? ¿Qué dice esa
+   comparación?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+rm_u = np.exp(g2.params["usuarios"]) - 1
+rm_n = np.exp(g2.params["nueva"])
+ic_n = np.exp(g2.conf_int().loc["nueva"])
+phi2 = g2.pearson_chi2 / g2.df_resid
+p_dev2 = stats.chi2.sf(g2.deviance, g2.df_resid)
+assert ic_n[0] > 1 and ic_n[1] - 1 < 0.25 and p_dev2 > 0.05
+assert (g2.fittedvalues * 2000).min() > 5
+```
+
+a. Cada cien usuarios concurrentes más multiplican los momios de falla por la exponencial
+   de `{python} es(g2.params['usuarios'], 4)`, es decir, los aumentan en
+   `{python} es(rm_u, 1, pct=True)`.
+
+b. La razón de momios de la versión nueva es `{python} es(rm_n, 3)`, con un intervalo de
+   `{python} es(ic_n[0], 3)` a `{python} es(ic_n[1], 3)`. La versión nueva aumenta los momios de
+   falla (el intervalo excluye el 1), pero el límite superior del aumento,
+   `{python} es(ic_n[1] - 1, 1, pct=True)`, no pasa de 25 %. Según la regla, se despliega. Como
+   la proporción de fallas es pequeña, el aumento en los momios es casi igual al aumento
+   relativo en la proporción de solicitudes fallidas.
+
+c. $X^2/(n-p)$ = `{python} es(g2.pearson_chi2, 2)`/`{python} es(g2.df_resid, 0)` =
+   `{python} es(phi2, 3)`, cercano a 1: la variabilidad entre pruebas es la que permite la
+   binomial y los errores estándar de la salida son confiables.
+
+d. Sí, porque cada prueba tiene 2.000 solicitudes y las fallas esperadas por prueba son
+   muchas; la aproximación de la devianza a la $\chi^2$ exige medias ajustadas grandes, y aquí
+   las hay. La devianza, `{python} es(g2.deviance, 2)`, tiene un valor $p$ de
+   `{python} es(p_dev2, 2)` frente a una $\chi^2_{57}$: no hay evidencia de falta de ajuste.
+   Con datos de una fila por solicitud (0 o 1), esa comparación no sería válida.
+:::
+
+## Ejercicio 3. Duración de trabajos en un clúster de GPU
+
+Un equipo de ciencia de datos registra la duración, en minutos, de 120 trabajos de
+entrenamiento de modelos en un clúster con dos tipos de GPU (A y B). Las variables son el
+tamaño del conjunto de datos en GB y el tipo de GPU, que el planificador asignó al azar. El
+equipo migrará todos los trabajos a la GPU B si puede afirmar, con el límite menos favorable
+del intervalo del 95 %, que reduce la duración en al menos 10 %.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261223)
+n = 120
+gb = rng.uniform(2, 50, n)                       # tamaño del conjunto de datos, GB
+gpu = rng.choice(["A", "B"], n)                  # asignada al azar
+noche = rng.binomial(1, 0.4, n)                  # el trabajo corrió de noche; sin efecto
+media = np.exp(2.5 + 0.03 * gb - 0.25 * (gpu == "B"))
+minutos = rng.gamma(4.0, media / 4.0)            # gamma de forma 4
+trabajos = pd.DataFrame({"minutos": minutos, "gb": gb, "gpu": gpu, "noche": noche})
+```
+
+```{python}
+#| echo: false
+gam_log = sm.families.Gamma(link=sm.families.links.Log())
+g3 = smf.glm("minutos ~ gb + C(gpu)", data=trabajos, family=gam_log).fit()
+g3n = smf.glm("minutos ~ gb + C(gpu) + noche", data=trabajos, family=gam_log).fit()
+print(g3.summary())
+print(f"\nCon la columna noche: devianza {g3n.deviance:.4f}, Scale {g3n.scale:.5f}, "
+      f"gl residuales {g3n.df_resid:.0f}")
+```
+
+a. Lea el coeficiente de `gb` en unidades del problema.
+b. Calcule el cambio porcentual de la duración con la GPU B y su intervalo del 95 %. ¿Se
+   migra según la regla?
+c. ¿Qué es la línea `Scale`? Úsela para estimar el coeficiente de variación de la duración
+   de un trabajo.
+d. Con las dos devianzas, pruebe si la columna `noche` mejora el modelo. Use la prueba $F$
+   con devianzas.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+c_gb = np.exp(g3.params["gb"]) - 1
+c_b = np.exp(g3.params["C(gpu)[T.B]"]) - 1
+ic_b = np.exp(g3.conf_int().loc["C(gpu)[T.B]"]) - 1
+F3 = (g3.deviance - g3n.deviance) / 1 / g3n.scale
+p3 = stats.f.sf(F3, 1, g3n.df_resid)
+assert ic_b[1] < 0 and ic_b[1] > -0.10 and p3 > 0.05
+assert 0.4 < np.sqrt(g3.scale) < 0.6
+```
+
+a. Con el enlace logarítmico, cada GB adicional multiplica la duración esperada por la
+   exponencial de `{python} es(g3.params['gb'], 4)`: la aumenta en `{python} es(c_gb, 2, pct=True)`, con la
+   misma GPU.
+
+b. La GPU B cambia la duración en `{python} es(c_b, 1, signo=True, pct=True)`, con un intervalo de
+   `{python} es(ic_b[0], 1, pct=True)` a `{python} es(ic_b[1], 1, pct=True)`. La reducción es real
+   (el intervalo excluye el cero), pero su límite menos favorable es una reducción de
+   `{python} es(-ic_b[1], 1, pct=True)`, menor que el 10 % que exige la regla. No se migra todavía;
+   con más trabajos registrados el intervalo se angosta y la decisión puede cambiar.
+
+c. Es la dispersión estimada, $\hat\phi = X^2/(n - p)$ = `{python} es(g3.scale, 4)`. En la gamma,
+   $\operatorname{Var}(Y) = \phi\mu^2$, así que el coeficiente de variación es
+   $\sqrt{\hat\phi}$ = `{python} es(np.sqrt(g3.scale), 2)`: la duración de un trabajo varía en
+   torno a su media con una desviación estándar de cerca de la mitad de esa media.
+
+d. $F = (D_1 - D_2)/(1 \cdot \hat\phi_2)$ = (`{python} es(g3.deviance, 4)` −
+   `{python} es(g3n.deviance, 4)`)/`{python} es(g3n.scale, 5)` = `{python} es(F3, 2)`, que frente a
+   una $F$ con 1 y `{python} es(g3n.df_resid, 0)` grados de libertad tiene un valor $p$ de `{python} es(p3, 2)`. La
+   columna `noche` no mejora el modelo y se deja fuera.
+:::
+
+## Ejercicio 4. Solicitudes a una API y modelos anidados
+
+Una API registra el número de solicitudes en cada intervalo de cinco minutos de un día (288
+intervalos), en cuatro franjas horarias. En cada intervalo se sorteó si la aplicación móvil
+activaba la precarga de contenido (`precarga` = 1), una función que hace solicitudes
+anticipadas, y se registró la región del servidor que atendió (`region`). Se ajustan tres
+modelos de Poisson.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261225)
+n = 288
+franja = np.repeat(["madrugada", "manana", "tarde", "noche"], 72)
+precarga = np.r_[np.zeros(144), np.ones(144)].astype(int)
+rng.shuffle(precarga)
+region = rng.choice(["norte", "sur"], n)                       # sin efecto
+nivel = {"madrugada": 3.2, "manana": 4.4, "tarde": 4.6, "noche": 4.0}
+log_media = np.array([nivel[f] for f in franja]) + 0.06 * precarga
+api = pd.DataFrame({"solicitudes": rng.poisson(np.exp(log_media)),
+                    "franja": franja, "precarga": precarga, "region": region})
+```
+
+```{python}
+#| echo: false
+formulas4 = {
+    "M1": "solicitudes ~ C(franja)",
+    "M2": "solicitudes ~ C(franja) + precarga",
+    "M3": "solicitudes ~ C(franja) + precarga + C(region)",
+}
+mods4 = {}
+filas = []
+for k, f in formulas4.items():
+    mods4[k] = smf.glm(f, data=api, family=sm.families.Poisson()).fit()
+    filas.append({"modelo": k, "columnas": int(mods4[k].df_model + 1),
+                  "devianza": round(mods4[k].deviance, 2),
+                  "gl residuales": int(mods4[k].df_resid),
+                  "Pearson chi2": round(mods4[k].pearson_chi2, 2),
+                  "AIC": round(mods4[k].aic, 1)})
+print(pd.DataFrame(filas).set_index("modelo").to_string())
+print()
+print(mods4["M2"].summary().tables[1])
+```
+
+a. Haga la prueba de razón de verosimilitudes para la precarga (M1 contra M2) y para la
+   región (M2 contra M3).
+b. Compare el $z$ de Wald de la precarga en M2 con la prueba de razón de verosimilitudes.
+c. Lea el coeficiente de la precarga en unidades del problema.
+d. ¿Qué modelo escoge el AIC? Si el objetivo fuera pronosticar las solicitudes del día
+   siguiente para dimensionar los servidores, ¿qué criterio usaría además del AIC?
+e. ¿Hay sobredispersión?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+M1, M2, M3 = mods4["M1"], mods4["M2"], mods4["M3"]
+lr12 = M1.deviance - M2.deviance
+lr23 = M2.deviance - M3.deviance
+p12 = stats.chi2.sf(lr12, 1)
+p23 = stats.chi2.sf(lr23, 1)
+z2 = M2.tvalues["precarga"]
+c_dep = np.exp(M2.params["precarga"]) - 1
+ic_dep = np.exp(M2.conf_int().loc["precarga"]) - 1
+aics = {k: v.aic for k, v in mods4.items()}
+phi4 = M2.pearson_chi2 / M2.df_resid
+assert p12 < 0.0001 and p23 > 0.5 and min(aics, key=aics.get) == "M2" and phi4 < 1.1
+```
+
+a. Como en la Poisson $\phi = 1$, la diferencia de devianzas se compara con una $\chi^2_1$. La
+   precarga reduce la devianza en `{python} es(lr12, 2)`, con un valor $p$ menor que
+   0,0001: entra al modelo. La región la reduce en `{python} es(lr23, 2)`, con un
+   valor $p$ de `{python} es(p23, 2)`: no entra.
+
+b. El $z$ de Wald es `{python} es(z2, 2)` y su cuadrado, `{python} es(z2**2, 2)`, es cercano a la
+   diferencia de devianzas, `{python} es(lr12, 2)`. Las dos pruebas contrastan la misma hipótesis;
+   coinciden en muestras grandes y difieren un poco en muestras finitas.
+
+c. Con la precarga activa, las solicitudes por intervalo aumentan en
+   `{python} es(c_dep, 1, pct=True)` en la misma franja horaria (IC 95 %:
+   `{python} es(ic_dep[0], 1, pct=True)` a `{python} es(ic_dep[1], 1, pct=True)`). Como la precarga
+   se sorteó entre intervalos, la cifra se lee como el efecto de la función sobre la carga de
+   la API.
+
+d. El AIC escoge M2 (`{python} es(aics['M2'], 1)`, contra `{python} es(aics['M1'], 1)` de M1 y
+   `{python} es(aics['M3'], 1)` de M3). M3 baja la devianza, como cualquier modelo más grande, pero
+   no lo suficiente para compensar el parámetro adicional. Para pronosticar, además del AIC
+   hay que medir el error en datos que el modelo no vio, por ejemplo con el día siguiente o
+   con validación cruzada (semana 7), y la cobertura de los intervalos de predicción.
+
+e. $X^2/(n-p)$ en M2 es `{python} es(M2.pearson_chi2, 2)`/`{python} es(M2.df_resid, 0)` =
+   `{python} es(phi4, 3)`. No hay sobredispersión y los errores estándar de la Poisson son
+   confiables.
+:::
+
+## Ejercicio 5. Un software de rutas y las entregas tardías
+
+Una empresa de transporte asigna por sorteo un software de planeación de rutas a la mitad de
+sus 300 camiones y cuenta las entregas tardías de cada camión en un mes. Registra la zona de
+operación (urbana o rural), que es previa al sorteo, y los kilómetros recorridos en el mes,
+en cientos. El analista ajusta dos modelos de Poisson.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261227)
+n = 300
+zona = rng.choice(["urbana", "rural"], n, p=[0.6, 0.4])
+software = np.zeros(n, dtype=int)
+software[rng.choice(n, n // 2, replace=False)] = 1
+km = 2000 + 800 * (zona == "rural") - 300 * software + rng.normal(0, 250, n)
+tardias = rng.poisson(np.exp(-0.6 + 0.0009 * km + 0.3 * (zona == "rural")))
+camiones = pd.DataFrame({"tardias": tardias, "software": software,
+                         "zona": zona, "km": km / 100})
+```
+
+```{python}
+#| echo: false
+P = sm.families.Poisson()
+mA5 = smf.glm("tardias ~ software + C(zona)", data=camiones, family=P).fit()
+mB5 = smf.glm("tardias ~ software + C(zona) + km", data=camiones, family=P).fit()
+print("Modelo A: tardias ~ software + zona")
+print(mA5.summary().tables[1])
+print(f"Devianza {mA5.deviance:.2f}   AIC {mA5.aic:.1f}\n")
+print("Modelo B: tardias ~ software + zona + km")
+print(mB5.summary().tables[1])
+print(f"Devianza {mB5.deviance:.2f}   AIC {mB5.aic:.1f}")
+```
+
+a. ¿Qué modelo preferirían la devianza y el AIC? ¿Qué dice ese modelo del software?
+b. Dibuje el diagrama causal entre `software`, `km`, `zona` y `tardias`. ¿Qué papel tiene
+   `km`?
+c. ¿Qué modelo usaría para decidir si se compra el software para toda la flota? Lea su
+   coeficiente en unidades del problema.
+d. ¿Y para pronosticar las entregas tardías del mes siguiente de cada camión?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+cA = np.exp(mA5.params["software"]) - 1
+icA = np.exp(mA5.conf_int().loc["software"]) - 1
+cB = np.exp(mB5.params["software"]) - 1
+verdad5 = np.exp(0.0009 * -300) - 1
+assert mB5.aic < mA5.aic and mB5.pvalues["software"] > 0.05 and icA[1] < 0
+assert icA[0] < verdad5 < icA[1]
+```
+
+a. El modelo B tiene menor devianza (`{python} es(mB5.deviance, 2)` contra
+   `{python} es(mA5.deviance, 2)`) y menor AIC. En él, el software cambia las entregas tardías en
+   `{python} es(cB, 1, signo=True, pct=True)`, con un valor $p$ de
+   `{python} es(mB5.pvalues['software'], 2)`: leído así, el software no sirve.
+
+b. La zona afecta los kilómetros y las entregas tardías; el software afecta los kilómetros, y
+   los kilómetros afectan las entregas tardías: zona → km, zona → tardías,
+   software → km → tardías. Los kilómetros son un **mediador**: el software reduce las
+   entregas tardías porque planea rutas más cortas. Controlar por ellos compara camiones con
+   el mismo recorrido y le quita al software el efecto que produce (semana 6).
+
+c. El modelo A, que incluye solo la zona, previa al sorteo. El software cambia las entregas
+   tardías en `{python} es(cA, 1, signo=True, pct=True)` por camión y por mes (IC 95 %:
+   `{python} es(icA[0], 1, pct=True)` a `{python} es(icA[1], 1, pct=True)`), en camiones de la misma
+   zona. Con el sorteo, esa cifra es el efecto total del software; en el mecanismo vale
+   `{python} es(verdad5, 1, pct=True)`, dentro del intervalo. La compra se justifica si lo que se
+   ahorra en entregas tardías supera lo que cuesta el software.
+
+d. El modelo B, si los kilómetros del mes se conocen o se pronostican antes. Para
+   pronosticar importa la información que trae cada columna, y los kilómetros traen mucha. El
+   criterio para confirmarlo es el error de pronóstico en meses que el modelo no vio.
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Entre dos modelos de Poisson anidados, hay que usar el de menor devianza.
+2. En el modelo Normal con enlace identidad, la devianza es la suma de cuadrados residual y
+   el algoritmo IRLS termina en una iteración.
+3. Una logística ajustada con datos 0 y 1 cuya devianza es menor que $n - p$ se ajusta bien
+   a los datos.
+4. Para modelar tiempos de reparación con una gamma hay que usar el enlace canónico $-1/\mu$.
+5. Si los conteos tienen sobredispersión, los coeficientes de la Poisson son sesgados.
+6. Si `statsmodels` informa que el ajuste convergió, el estimador de máxima verosimilitud
+   existe.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** El modelo más grande siempre tiene menor o igual devianza, porque puede
+   reproducir al pequeño. Se compara la reducción de devianza con una $\chi^2$, o se usa el
+   AIC para predecir; y para decidir, el diseño dice qué columnas van.
+2. **Verdadera.** Con $V(\mu) = 1$ y $\theta = \mu$ la devianza es $\sum_i (y_i - \hat\mu_i)^2$.
+   Con $g'(\mu) = 1$ la variable de trabajo es $y_i$ y los pesos son constantes, así que la
+   primera regresión ponderada ya es la de mínimos cuadrados.
+3. **Falsa.** Con datos binarios la devianza depende solo de las probabilidades ajustadas, no
+   de cómo caen los unos y los ceros, y no mide el ajuste. Para eso se agrupan los datos o se
+   revisa la calibración (semana 10).
+4. **Falsa.** El enlace canónico simplifica la teoría, pero cualquier enlace monótono sirve. El
+   logarítmico es el usual con la gamma: mantiene la media positiva y da coeficientes que se
+   leen como cambios porcentuales.
+5. **Falsa.** Si la media está bien especificada, los coeficientes son consistentes, porque las
+   ecuaciones de puntaje solo usan la media. Lo que falla son los errores estándar, que quedan
+   cortos; se corrigen con la dispersión estimada, con errores robustos o con la binomial
+   negativa.
+6. **Falsa.** Con separación o con un grupo cuyas respuestas están todas en el borde del
+   soporte, el algoritmo se detiene porque la devianza deja de cambiar mientras un
+   coeficiente crece sin límite. La señal es un coeficiente enorme con un error estándar
+   enorme.
+:::

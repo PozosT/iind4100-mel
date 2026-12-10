@@ -1,0 +1,533 @@
+---
+title: "Forma funcional: indicadoras, interacciones, logaritmos y polinomios"
+subtitle: "S04 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con sus
+demostraciones. Se trabaja con el modelo $\mathbf{y} = \mathbf{X}\beta + \varepsilon$ de la
+semana 2, con $\mathbf{X}$ de dimensión $n \times p$ y rango $p$, el estimador
+$\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$, la matriz de proyección
+$\mathbf{P} = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$, los valores ajustados
+$\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$ y los residuales $\mathbf{e} = \mathbf{y} - \hat{\mathbf{y}}$,
+que no son los errores $\varepsilon$: los residuales se observan y los errores no. Se usan la
+prueba $t$, la prueba $F$ de modelos anidados y los errores estándar robustos de la semana 3.
+Las referencias son @wooldridge2019, capítulos 6 y 7, y @kutner2005, capítulo 8.
+
+## Reparametrización
+
+Casi todo lo que la semana hace con la forma funcional (cambiar la categoría de referencia,
+centrar una variable, separar una interacción en dos rectas) consiste en escribir las mismas
+columnas de otra manera. Un solo resultado dice qué cambia y qué no.
+
+::: {#thm-reparametrizacion}
+## Invarianza ante reparametrizaciones
+Sea $\mathbf{A}$ una matriz $p \times p$ invertible y $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$.
+Sean $\hat\beta$ y $\hat\gamma$ los estimadores de mínimos cuadrados de $\mathbf{y}$ sobre
+$\mathbf{X}$ y sobre $\tilde{\mathbf{X}}$. Entonces
+
+1. $\tilde{\mathbf{X}}$ tiene rango $p$ y el mismo espacio columna que $\mathbf{X}$;
+2. las dos regresiones tienen la misma matriz de proyección, los mismos valores ajustados, los
+   mismos residuales y la misma suma de cuadrados residual;
+3. $\hat\gamma = \mathbf{A}^{-1}\hat\beta$;
+4. la matriz de covarianzas estimada de $\hat\gamma$ es
+   $\mathbf{A}^{-1}\,\widehat{\operatorname{Var}}(\hat\beta)\,(\mathbf{A}^{-1})'$, tanto la
+   clásica como la robusta.
+:::
+
+::: {.proof}
+**1.** Cada columna de $\mathbf{X}\mathbf{A}$ es una combinación lineal de las columnas de
+$\mathbf{X}$, así que el espacio columna de $\tilde{\mathbf{X}}$ está contenido en el de
+$\mathbf{X}$. Como $\mathbf{X} = \tilde{\mathbf{X}}\mathbf{A}^{-1}$, vale la otra inclusión, y
+los dos espacios tienen dimensión $p$.
+
+**2.** $\tilde{\mathbf{X}}'\tilde{\mathbf{X}} = \mathbf{A}'\mathbf{X}'\mathbf{X}\mathbf{A}$ es
+producto de matrices invertibles, con inversa
+$\mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}')^{-1}$. Por lo tanto
+
+$$
+\tilde{\mathbf{P}} = \mathbf{X}\mathbf{A}\,\mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}')^{-1}\mathbf{A}'\mathbf{X}'
+= \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}' = \mathbf{P}.
+$$
+
+Los ajustados son $\mathbf{P}\mathbf{y}$ en los dos casos; los residuales y su suma de cuadrados
+también coinciden.
+
+**3.** $\hat\gamma = \mathbf{A}^{-1}(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}')^{-1}\mathbf{A}'\mathbf{X}'\mathbf{y}
+= \mathbf{A}^{-1}\hat\beta$.
+
+**4.** La estimación clásica es $s^2(\tilde{\mathbf{X}}'\tilde{\mathbf{X}})^{-1}$, con el mismo
+$s^2$ porque los residuales son los mismos, y por el punto 2 es
+$\mathbf{A}^{-1}\,s^2(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{A}^{-1})'$. La robusta es
+$(\tilde{\mathbf{X}}'\tilde{\mathbf{X}})^{-1}\tilde{\mathbf{X}}'\hat{\boldsymbol\Omega}\tilde{\mathbf{X}}(\tilde{\mathbf{X}}'\tilde{\mathbf{X}})^{-1}$,
+donde $\hat{\boldsymbol\Omega}$ es diagonal con los residuales al cuadrado (multiplicados por
+$n/(n-p)$ en HC1) y por lo tanto es la misma en las dos regresiones. Al reemplazar
+$\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$, las matrices $\mathbf{A}$ y $\mathbf{A}'$ interiores
+se cancelan con sus inversas y queda
+$\mathbf{A}^{-1}\big[(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\hat{\boldsymbol\Omega}\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\big](\mathbf{A}^{-1})'$.
+:::
+
+Una reparametrización no cambia el modelo, solo los nombres de sus coeficientes. Lo que
+dependa del ajuste (residuales, $R^2$, predicciones, pruebas entre modelos) es igual en las dos
+versiones; lo que dependa de la manera de escribir las columnas (cada coeficiente por
+separado, su error estándar y su estadístico $t$) puede cambiar.
+
+::: {#cor-pruebas-invariantes}
+## Las pruebas sobre el ajuste no cambian
+Sea $\mathbf{c}$ un vector de $\mathbb{R}^p$. La estimación de $\mathbf{c}'\beta$ con su error
+estándar y su estadístico $t$ coincide con la de $(\mathbf{A}'\mathbf{c})'\gamma$. Además, el
+estadístico $F$ que compara dos modelos anidados depende solo de sus sumas de cuadrados
+residuales y de sus números de columnas, y no cambia si cualquiera de los dos se reparametriza.
+:::
+
+::: {.proof}
+$(\mathbf{A}'\mathbf{c})'\hat\gamma = \mathbf{c}'\mathbf{A}\mathbf{A}^{-1}\hat\beta = \mathbf{c}'\hat\beta$,
+y por el punto 4 del @thm-reparametrizacion su varianza estimada es
+$\mathbf{c}'\mathbf{A}\mathbf{A}^{-1}\widehat{\operatorname{Var}}(\hat\beta)(\mathbf{A}^{-1})'\mathbf{A}'\mathbf{c}
+= \mathbf{c}'\widehat{\operatorname{Var}}(\hat\beta)\mathbf{c}$. Para la prueba $F$, el
+estadístico de la semana 3 es
+$F = \big[(\text{SCR}_R - \text{SCR})/q\big] \big/ \big[\text{SCR}/(n - p)\big]$, y por el punto
+2 ninguna de las dos sumas de cuadrados cambia.
+:::
+
+## Variables indicadoras
+
+::: {#def-indicadoras}
+## Factor e indicadoras
+Un **factor** es una variable categórica con $K$ niveles. Su **indicadora** del nivel $k$ es
+$D_{ik} = 1$ si la observación $i$ pertenece al nivel $k$ y $D_{ik} = 0$ si no. La
+**codificación con referencia** en el nivel 1 incluye en $\mathbf{X}$ la constante y las
+indicadoras $D_2, \dots, D_K$; el nivel 1 es la **categoría de referencia**.
+:::
+
+::: {#prp-trampa}
+## La trampa de las indicadoras
+Si $\mathbf{X}$ contiene la constante y las $K$ indicadoras de un factor, sus columnas son
+linealmente dependientes y $\mathbf{X}'\mathbf{X}$ no tiene inversa.
+:::
+
+::: {.proof}
+Cada observación pertenece a exactamente un nivel, así que $\sum_{k=1}^K D_{ik} = 1$ para todo
+$i$. Con $\mathbf{c} = (1, -1, \dots, -1)'$ en las posiciones de la constante y de las $K$
+indicadoras (y ceros en las demás columnas), $\mathbf{X}\mathbf{c} = \mathbf{0}$ con
+$\mathbf{c} \neq \mathbf{0}$. Entonces $\mathbf{X}'\mathbf{X}\mathbf{c} = \mathbf{0}$ y
+$\mathbf{X}'\mathbf{X}$ es singular.
+:::
+
+Las ecuaciones normales tienen entonces infinitas soluciones, todas con los mismos valores
+ajustados. Un programa que usa la seudoinversa devuelve una de ellas, y ninguna tiene una
+lectura propia.
+
+::: {#prp-medias}
+## Los coeficientes de las indicadoras son diferencias de medias
+En la regresión de $y$ sobre la constante y $D_2, \dots, D_K$, sin otros regresores, con
+$n_k > 0$ observaciones en cada nivel y medias $\bar y_k$,
+
+$$
+\hat\beta_0 = \bar y_1, \qquad \hat\beta_k = \bar y_k - \bar y_1 \quad (k = 2, \dots, K).
+$$
+:::
+
+::: {.proof}
+La regresión sobre las $K$ indicadoras sin constante tiene
+$\mathbf{X}'\mathbf{X} = \operatorname{diag}(n_1, \dots, n_K)$, porque dos indicadoras distintas
+no valen 1 en la misma fila, y $\mathbf{X}'\mathbf{y} = (n_1\bar y_1, \dots, n_K \bar y_K)'$.
+Su estimador es $(\bar y_1, \dots, \bar y_K)'$, y el valor ajustado de cada observación es la
+media de su nivel. La codificación con referencia se obtiene de esas columnas con una matriz
+invertible: la constante es $D_1 + \dots + D_K$ y las demás columnas no cambian. Por el
+@thm-reparametrizacion los valores ajustados son los mismos, de modo que para una observación
+del nivel 1 se tiene $\hat\beta_0 = \bar y_1$ y para una del nivel $k$,
+$\hat\beta_0 + \hat\beta_k = \bar y_k$.
+:::
+
+::: {#cor-referencia}
+## La prueba del factor no depende de la referencia
+La prueba $F$ de $H_0\colon \beta_2 = \dots = \beta_K = 0$ da el mismo estadístico con
+cualquier categoría de referencia, y también si el modelo tiene otros regresores.
+:::
+
+::: {.proof}
+Pasar de la referencia 1 a la referencia $r$ es una reparametrización: las nuevas columnas
+son la constante, que no cambia, y las indicadoras $D_k$ con $k \neq r$, que se obtienen de las
+anteriores porque $D_1 = \mathbf{1} - D_2 - \dots - D_K$. El modelo restringido es el mismo en
+los dos casos (el que no tiene ninguna indicadora del factor). El @cor-pruebas-invariantes
+concluye.
+:::
+
+**Lectura.** Cada coeficiente de una indicadora es una diferencia contra la referencia; la
+pregunta de si el factor importa se contesta con la $F$ conjunta, que es la misma para
+cualquier referencia. Las pruebas $t$ individuales sí cambian, porque comparan contra otra
+categoría.
+
+## Una indicadora por una variable continua
+
+Sea $D_i$ una indicadora y $x_i$ una variable continua. El modelo con interacción es
+
+$$
+y_i = \beta_0 + \beta_1 x_i + \beta_2 D_i + \beta_3 x_i D_i + \varepsilon_i .
+$$ {#eq-interaccion}
+
+En el grupo $D = 0$, $\operatorname{E}[y \mid x] = \beta_0 + \beta_1 x$; en el grupo $D = 1$,
+$\operatorname{E}[y \mid x] = (\beta_0 + \beta_2) + (\beta_1 + \beta_3)x$.
+
+::: {#prp-dos-rectas}
+## El modelo con interacción ajusta dos rectas por separado
+Sean $(\hat a_0, \hat a_1)$ y $(\hat c_0, \hat c_1)$ los estimadores de mínimos cuadrados de la
+recta de $y$ sobre $x$ ajustada solo con el grupo $D = 0$ y solo con el grupo $D = 1$. Si cada
+grupo tiene al menos dos valores distintos de $x$, los estimadores del modelo ([-@eq-interaccion]) son
+
+$$
+\hat\beta_0 = \hat a_0, \quad \hat\beta_1 = \hat a_1, \quad
+\hat\beta_2 = \hat c_0 - \hat a_0, \quad \hat\beta_3 = \hat c_1 - \hat a_1 .
+$$
+:::
+
+::: {.proof}
+Sea $\mathbf{X}$ la matriz con columnas $\mathbf{1}, x, D, xD$ y $\tilde{\mathbf{X}}$ la matriz
+con columnas $\mathbf{1} - D$, $x(1 - D)$, $D$, $xD$. Como $\mathbf{1} - D$ y $x - xD$ son
+combinaciones lineales de las columnas de $\mathbf{X}$, y la transformación se invierte
+($\mathbf{1} = (\mathbf{1} - D) + D$, $x = x(1-D) + xD$), se tiene
+$\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$ con $\mathbf{A}$ invertible.
+
+En $\tilde{\mathbf{X}}$, cada fila tiene ceros en las dos primeras columnas o en las dos últimas,
+así que el producto interno de una columna del primer par con una del segundo es cero, y
+$\tilde{\mathbf{X}}'\tilde{\mathbf{X}}$ es diagonal por bloques. Las ecuaciones normales se
+separan en dos sistemas de $2 \times 2$: el primero solo usa las filas con $D = 0$ y es el de
+la recta ajustada en ese grupo, y el segundo es el de la recta del grupo $D = 1$. Por lo tanto,
+los coeficientes de $\tilde{\mathbf{X}}$ son $(\hat a_0, \hat a_1, \hat c_0, \hat c_1)$. El
+@thm-reparametrizacion da los mismos valores ajustados con $\mathbf{X}$, y la igualdad de los
+ajustados en cada grupo da $\hat\beta_0 + \hat\beta_1 x = \hat a_0 + \hat a_1 x$ y
+$(\hat\beta_0 + \hat\beta_2) + (\hat\beta_1 + \hat\beta_3)x = \hat c_0 + \hat c_1 x$ para al
+menos dos valores distintos de $x$, de donde se despejan los coeficientes.
+:::
+
+Los coeficientes coinciden con los de las dos regresiones separadas; los errores estándar
+clásicos no, porque el modelo conjunto estima una sola varianza del error para los dos grupos.
+Si los grupos tienen varianzas distintas, el error estándar robusto corrige esa diferencia.
+
+::: {#def-paralelas}
+## Pruebas de pendientes paralelas y de rectas iguales
+En el modelo ([-@eq-interaccion]), la **prueba de pendientes paralelas** contrasta $H_0\colon \beta_3 = 0$,
+cuyo modelo restringido es el aditivo $y = \beta_0 + \beta_1 x + \beta_2 D + \varepsilon$. La
+**prueba de rectas iguales** contrasta $H_0\colon \beta_2 = \beta_3 = 0$, cuyo modelo
+restringido es una sola recta $y = \beta_0 + \beta_1 x + \varepsilon$. Las dos se hacen con el
+estadístico $F$ de modelos anidados, con $q = 1$ y $q = 2$ restricciones, y $n - 4$ grados de
+libertad en el denominador.
+:::
+
+Con una sola restricción, $F = t^2$ para el estadístico $t$ de $\hat\beta_3$, como se vio en la
+semana 3. Con errores normales y de varianza constante, los dos estadísticos tienen
+distribución $F$ exacta bajo $H_0$; con heterocedasticidad se usa la versión de Wald con la
+covarianza robusta.
+
+## Efectos marginales
+
+::: {#def-efecto-marginal}
+## Efecto marginal
+En un modelo $\operatorname{E}[y \mid \mathbf{x}] = m(\mathbf{x})$, el **efecto marginal** de la
+variable $x_j$ en el punto $\mathbf{x}$ es la derivada parcial $\partial m(\mathbf{x})/\partial x_j$.
+:::
+
+Cuando $x_j$ entra con un solo término lineal, el efecto marginal es su coeficiente. En los
+modelos de esta semana depende del punto:
+
+| Modelo | Efecto marginal de $x$ |
+|---|---|
+| $\beta_0 + \beta_1 x + \beta_2 z + \beta_3 xz$ | $\beta_1 + \beta_3 z$ |
+| $\beta_0 + \beta_1 x + \beta_2 x^2$ | $\beta_1 + 2\beta_2 x$ |
+| Modelo ([-@eq-interaccion]), grupo $D = 1$ | $\beta_1 + \beta_3$ |
+
+En los tres casos es una combinación lineal $\mathbf{c}'\beta$ con $\mathbf{c}$ conocido una vez
+fijado el punto.
+
+::: {#prp-combinacion}
+## Error estándar de una combinación lineal
+Para un vector fijo $\mathbf{c}$,
+$\operatorname{Var}(\mathbf{c}'\hat\beta \mid \mathbf{X}) = \mathbf{c}'\operatorname{Var}(\hat\beta \mid \mathbf{X})\,\mathbf{c}$,
+y su error estándar es $\operatorname{ee}(\mathbf{c}'\hat\beta) = \sqrt{\mathbf{c}'\widehat{\operatorname{Var}}(\hat\beta)\,\mathbf{c}}$.
+Si los errores son normales, independientes y de varianza constante, y se usa la estimación
+clásica,
+
+$$
+\frac{\mathbf{c}'\hat\beta - \mathbf{c}'\beta}{\operatorname{ee}(\mathbf{c}'\hat\beta)} \sim t_{n-p}.
+$$
+:::
+
+::: {.proof}
+Para un vector aleatorio $\mathbf{z}$ y un vector fijo $\mathbf{c}$,
+$\operatorname{Var}(\mathbf{c}'\mathbf{z}) = \operatorname{E}[\mathbf{c}'(\mathbf{z} - \operatorname{E}\mathbf{z})(\mathbf{z} - \operatorname{E}\mathbf{z})'\mathbf{c}]
+= \mathbf{c}'\operatorname{Var}(\mathbf{z})\mathbf{c}$ (nivelación N4). Con errores normales,
+$\mathbf{c}'\hat\beta$ es normal con media $\mathbf{c}'\beta$ y varianza
+$\sigma^2\mathbf{c}'(\mathbf{X}'\mathbf{X})^{-1}\mathbf{c}$, y es independiente de
+$(n-p)s^2/\sigma^2 \sim \chi^2_{n-p}$ (semana 3). El cociente entre la normal estandarizada y
+la raíz de esa ji cuadrado dividida por sus grados de libertad es el estadístico del enunciado,
+que por definición tiene distribución $t_{n-p}$.
+:::
+
+Para dos coeficientes, la fórmula da
+$\operatorname{Var}(\hat\beta_1 + z\hat\beta_3) = \operatorname{Var}(\hat\beta_1)
++ z^2\operatorname{Var}(\hat\beta_3) + 2z\operatorname{Cov}(\hat\beta_1, \hat\beta_3)$. Sumar los
+errores estándar, o ignorar la covarianza, da una cifra equivocada. Cuando la otra variable
+toma valores positivos, la covarianza entre un término principal y su interacción suele ser
+negativa y grande; en el modelo ([-@eq-interaccion]), por la @prp-dos-rectas, la estimación clásica de
+$\operatorname{Cov}(\hat\beta_1, \hat\beta_3)$ es exactamente $-\widehat{\operatorname{Var}}(\hat\beta_1)$.
+
+::: {#prp-centrado}
+## Centrar cambia el coeficiente principal, no el ajuste
+En el modelo $y = \beta_0 + \beta_1 x + \beta_2 z + \beta_3 xz + \varepsilon$, sea
+$\tilde x = x - a$ para una constante $a$, y sea
+$y = \gamma_0 + \gamma_1 \tilde x + \gamma_2 z + \gamma_3 \tilde x z + \varepsilon$ el modelo
+reescrito. Entonces
+
+$$
+\gamma_0 = \beta_0 + \beta_1 a, \quad \gamma_1 = \beta_1, \quad
+\gamma_2 = \beta_2 + \beta_3 a, \quad \gamma_3 = \beta_3,
+$$
+
+y las estimaciones de mínimos cuadrados cumplen las mismas relaciones, con los mismos valores
+ajustados.
+:::
+
+::: {.proof}
+Al reemplazar $x = \tilde x + a$,
+$\beta_0 + \beta_1(\tilde x + a) + \beta_2 z + \beta_3(\tilde x + a)z
+= (\beta_0 + \beta_1 a) + \beta_1 \tilde x + (\beta_2 + \beta_3 a) z + \beta_3 \tilde x z$.
+Las columnas $\mathbf{1}, \tilde x, z, \tilde x z$ se obtienen de $\mathbf{1}, x, z, xz$ con
+una matriz triangular de unos en la diagonal, que es invertible, y el @thm-reparametrizacion
+da los mismos ajustados y las mismas relaciones entre los estimadores.
+:::
+
+**Lectura.** En un modelo con interacción, el coeficiente de $z$ es el efecto marginal de $z$
+cuando $x = 0$. Centrar $x$ en $a$ convierte ese coeficiente en el efecto marginal de $z$ en
+$x = a$, que es $\gamma_2 = \beta_2 + \beta_3 a$. Si $a$ es la media de $x$, el coeficiente
+contesta la pregunta de un caso típico; la interacción y el ajuste no cambian. El mismo
+argumento aplica a un polinomio: centrar $x$ cambia el coeficiente lineal, que pasa a ser la
+pendiente en la media, y deja intacto el cuadrático.
+
+::: {#prp-jerarquia}
+## Sin el término principal, el modelo depende del origen
+Sea $y = \beta_0 + \beta_1 x + \beta_3 xz + \varepsilon$ el modelo que incluye la interacción y
+omite el término principal $z$. Si $z$ no está en el espacio generado por $\mathbf{1}, x, xz$,
+el modelo que resulta al medir $x$ desde $a \neq 0$ tiene un espacio columna distinto y, en
+general, otros valores ajustados. Con el término principal incluido, el espacio columna no
+depende de $a$.
+:::
+
+::: {.proof}
+Con $\tilde x = x - a$, las columnas del modelo sin término principal pasan a ser
+$\mathbf{1}, x - a, (x - a)z = xz - az$, que generan el espacio de $\mathbf{1}, x, xz - az$.
+Si ese espacio fuera igual al original, $xz - az$ y $xz$ estarían en él, y también su
+diferencia $az$; como $a \neq 0$, también $z$, contra la hipótesis. Cuando $z$ está en el
+modelo, $\mathbf{1}, x - a, z, xz - az$ y $\mathbf{1}, x, z, xz$ generan el mismo espacio,
+porque cada conjunto se obtiene del otro sumando múltiplos de $\mathbf{1}$ y de $z$.
+:::
+
+**Lectura.** Omitir $z$ impone que el efecto de $z$ sea cero exactamente cuando $x = 0$, un
+punto que fija la unidad de medida de $x$. Una restricción que cambia con la escala no tiene
+contenido sustantivo, y por eso se sigue el **principio de jerarquía**: si un producto o una
+potencia está en el modelo, sus factores y las potencias menores también. La prueba que se
+use para decidir si la interacción importa es la de $\beta_3$ o la $F$ conjunta de
+$\beta_2$ y $\beta_3$, nunca la $t$ de $\beta_2$ sola.
+
+## Logaritmos
+
+::: {#def-logaritmos}
+## Modelos con logaritmos
+Con $\log$ el logaritmo natural, se llaman **log-lin** al modelo
+$\log y = \beta_0 + \beta_1 x + u$, **lin-log** a $y = \beta_0 + \beta_1 \log x + u$ y
+**log-log** a $\log y = \beta_0 + \beta_1 \log x + u$, con $y > 0$ o $x > 0$ según el caso.
+:::
+
+::: {#prp-loglin}
+## Lectura exacta del coeficiente en un modelo log-lin
+Sea $\log y = \mathbf{x}'\beta + u$ con $u$ independiente de $\mathbf{x}$. Si $x_j$ aumenta en
+$\Delta$ y los demás regresores quedan fijos, la mediana condicional de $y$ y, cuando existe,
+su media condicional se multiplican por $e^{\beta_j \Delta}$. El cambio porcentual es
+
+$$
+100\,\big(e^{\beta_j \Delta} - 1\big)\ \%,
+$$
+
+y para todo $b$ la aproximación $e^b - 1 \approx b$ tiene error
+$\big|e^b - 1 - b\big| \le \tfrac{1}{2} b^2 e^{|b|}$.
+:::
+
+::: {.proof}
+Como $y = e^{\mathbf{x}'\beta}e^u$ y $u$ no depende de $\mathbf{x}$,
+$\operatorname{E}[y \mid \mathbf{x}] = e^{\mathbf{x}'\beta}\operatorname{E}[e^u]$, y el cociente
+entre el valor en $\mathbf{x} + \Delta\mathbf{e}_j$ y el valor en $\mathbf{x}$ es
+$e^{\beta_j\Delta}$, porque $\operatorname{E}[e^u]$ se cancela. La exponencial es creciente, así
+que la mediana de $y$ dado $\mathbf{x}$ es $e^{\mathbf{x}'\beta + \operatorname{med}(u)}$ y el
+mismo cociente vale. Para la cota, el teorema de Taylor con residuo de Lagrange da
+$e^b = 1 + b + \tfrac{1}{2}b^2 e^{\xi}$ para algún $\xi$ entre $0$ y $b$, y
+$e^{\xi} \le e^{|b|}$.
+:::
+
+**Lectura.** $100\beta_j$ % es una buena lectura cuando $|\beta_j|$ es pequeño: con
+$|\beta_j| \le 0{,}1$ el error relativo de la aproximación es cercano a $|\beta_j|/2$, es decir,
+de un 5 % de la cifra o menos. Para una indicadora, $\Delta = 1$ y el cambio exacto es
+$100(e^{\beta_j} - 1)$ % [@halvorsen1980]. Con coeficientes grandes la aproximación falla: un
+coeficiente negativo menor que $-1$ leído como $100\beta_j$ % da una caída de más del 100 %,
+que es imposible.
+
+::: {#prp-elasticidad}
+## Lectura de los modelos log-log y lin-log
+En el modelo log-log, si $x$ se multiplica por $1 + r$, la media y la mediana condicionales
+de $y$ se multiplican por $(1 + r)^{\beta_1}$, que para $r$ pequeño es un cambio cercano a
+$100\,\beta_1 r$ %. En el modelo lin-log, el mismo cambio en $x$ suma
+$\beta_1\log(1 + r) \approx \beta_1 r$ unidades a la media de $y$; con $r = 0{,}01$, cerca de
+$\beta_1/100$.
+:::
+
+::: {.proof}
+En el log-log, $\beta_1\log\big(x(1 + r)\big) - \beta_1\log x = \beta_1\log(1 + r)$, y al
+exponenciar queda el factor $(1 + r)^{\beta_1}$, con el mismo argumento de cancelación de la
+@prp-loglin. Como $\log(1 + r) = r - r^2/2 + \dots$, el exponente es cercano a $\beta_1 r$ y
+$e^{\beta_1 r} - 1 \approx \beta_1 r$. En el lin-log, la diferencia de medias es
+$\beta_1\log(1 + r)$ y se aplica la misma aproximación.
+:::
+
+El coeficiente de un log-log es una **elasticidad**: el cambio porcentual de $y$ por cada 1 %
+de cambio en $x$, sin unidades.
+
+### Retransformación a niveles
+
+El modelo log-lin estima $\operatorname{E}[\log y \mid \mathbf{x}]$, y lo que suele interesar es
+$\operatorname{E}[y \mid \mathbf{x}]$. Exponenciar la predicción no basta.
+
+::: {#prp-retransformacion}
+## Media en niveles de un modelo en logaritmos
+Sea $\log y = \mathbf{x}'\beta + u$ con $u$ independiente de $\mathbf{x}$,
+$\operatorname{E}[u] = 0$ y $\varphi = \operatorname{E}[e^u] < \infty$. Entonces
+
+$$
+\operatorname{E}[y \mid \mathbf{x}] = \varphi\, e^{\mathbf{x}'\beta}, \qquad \varphi \ge 1 .
+$$
+
+Si además $u \sim N(0, \sigma^2)$, entonces $\varphi = e^{\sigma^2/2}$.
+:::
+
+::: {.proof}
+La primera igualdad está en la demostración de la @prp-loglin. La exponencial es convexa, así
+que la desigualdad de Jensen da $\operatorname{E}[e^u] \ge e^{\operatorname{E}[u]} = 1$. Con
+$u \sim N(0, \sigma^2)$,
+
+$$
+\operatorname{E}[e^u] = \int_{-\infty}^{\infty} \frac{1}{\sqrt{2\pi}\sigma}\, e^{u - u^2/(2\sigma^2)}\,du
+= e^{\sigma^2/2}\int_{-\infty}^{\infty} \frac{1}{\sqrt{2\pi}\sigma}\, e^{-(u - \sigma^2)^2/(2\sigma^2)}\,du
+= e^{\sigma^2/2},
+$$
+
+porque $u - u^2/(2\sigma^2) = \sigma^2/2 - (u - \sigma^2)^2/(2\sigma^2)$ y la última integral es la
+de una densidad normal con media $\sigma^2$.
+:::
+
+$e^{\mathbf{x}'\hat\beta}$ estima la mediana de $y$, y la media se obtiene multiplicándola por
+una estimación de $\varphi$. Con errores normales se usa $e^{s^2/2}$. Sin suponer normalidad,
+@duan1983 propuso el **factor de Duan**
+
+$$
+\hat\varphi = \frac{1}{n}\sum_{i=1}^n e^{e_i},
+$$
+
+el promedio de los residuales exponenciados. Su consistencia cuando $u$ es independiente de
+$\mathbf{x}$ se enuncia sin demostración y no se evalúa; el argumento está en @duan1983. Si la
+varianza de $u$ depende de $\mathbf{x}$, ninguno de los dos factores es correcto, porque
+$\varphi$ cambia con $\mathbf{x}$.
+
+## Polinomios
+
+::: {#def-polinomio}
+## Regresión polinomial
+Una **regresión polinomial** de grado $d$ en $x$ incluye las columnas $x, x^2, \dots, x^d$. Es
+lineal en los parámetros, y se estima e infiere como cualquier regresión múltiple.
+:::
+
+::: {#prp-vertice}
+## Pendiente y vértice de un polinomio de grado dos
+Si $\operatorname{E}[y \mid x] = \beta_0 + \beta_1 x + \beta_2 x^2$, el efecto marginal de $x$
+es $\beta_1 + 2\beta_2 x$. Si $\beta_2 \neq 0$, la función tiene un único punto crítico en
+
+$$
+x^* = -\frac{\beta_1}{2\beta_2},
+$$
+
+que es un máximo si $\beta_2 < 0$ y un mínimo si $\beta_2 > 0$.
+:::
+
+::: {.proof}
+La derivada es $\beta_1 + 2\beta_2 x$, que se anula solo en $x^*$. La segunda derivada es
+$2\beta_2$, negativa en el primer caso y positiva en el segundo.
+:::
+
+**Lectura.** En un polinomio no hay «el efecto de $x$»: la pendiente cambia en $2\beta_2$ por
+cada unidad de $x$, y se reporta en puntos escogidos, con su error estándar de la
+@prp-combinacion. El vértice solo tiene interés si cae dentro del rango de los datos.
+
+**Por qué un polinomio aproxima y por qué no extrapola.** Si la media condicional $m(x)$ tiene
+tercera derivada acotada por $M$ en un intervalo que contiene a $c$ y a $x$, el teorema de
+Taylor da
+
+$$
+m(x) = m(c) + m'(c)(x - c) + \tfrac{1}{2}m''(c)(x - c)^2 + R(x), \qquad
+|R(x)| \le \frac{M}{6}|x - c|^3 .
+$$
+
+Cerca de $c$, la parábola sigue a $m$ con un error que crece con el cubo de la distancia. Los
+datos fijan los coeficientes dentro de su rango y no dicen nada de $M$ fuera de él. Lejos del
+rango, la forma de la curva la decide el grado escogido.
+
+### El error estándar de una función no lineal: el método delta
+
+El vértice $x^* = -\beta_1/(2\beta_2)$ es un cociente de coeficientes, no una combinación lineal,
+y la @prp-combinacion no se aplica.
+
+::: {#thm-delta}
+## Método delta
+Si $\sqrt{n}\,(\hat\beta - \beta) \xrightarrow{d} N(\mathbf{0}, \boldsymbol\Sigma)$ y
+$g\colon \mathbb{R}^p \to \mathbb{R}$ es diferenciable en $\beta$ con gradiente
+$\nabla g(\beta) \neq \mathbf{0}$, entonces
+
+$$
+\sqrt{n}\,\big(g(\hat\beta) - g(\beta)\big) \xrightarrow{d}
+N\big(0,\ \nabla g(\beta)'\,\boldsymbol\Sigma\,\nabla g(\beta)\big).
+$$
+:::
+
+El teorema se enuncia sin demostración y no se evalúa; está en @wasserman2004, capítulo 9. En
+la práctica, el error estándar de $g(\hat\beta)$ se aproxima con
+$\sqrt{\nabla g(\hat\beta)'\,\widehat{\operatorname{Var}}(\hat\beta)\,\nabla g(\hat\beta)}$. Para el
+vértice,
+
+$$
+\nabla g = \left(-\frac{1}{2\beta_2},\ \frac{\beta_1}{2\beta_2^2}\right)'
+$$
+
+respecto a $(\beta_1, \beta_2)$. Si $g$ es lineal, el método delta coincide con la
+@prp-combinacion. La aproximación es mala cuando $\hat\beta_2$ está cerca de cero, porque el
+cociente cambia mucho con pequeños cambios del denominador.
+
+### Centrado y polinomios ortogonales
+
+Si $x$ toma solo valores positivos, $x$ y $x^2$ están muy correlacionadas, y los coeficientes
+individuales tienen errores estándar grandes aunque el ajuste sea preciso. Centrar $x$ reduce
+esa correlación sin cambiar el ajuste (@prp-centrado). Los **polinomios ortogonales** llevan la
+idea hasta el final: reemplazan $\mathbf{1}, x, \dots, x^d$ por columnas ortogonales que
+generan el mismo espacio, obtenidas por el proceso de Gram–Schmidt. Por el
+@thm-reparametrizacion dan los mismos valores ajustados; sus coeficientes no cambian al
+agregar un grado más, lo que facilita escoger el grado. Se mencionan aquí y no se evalúan.
+
+## Splines
+
+Un **spline** de grado $d$ con nudos $\kappa_1 < \dots < \kappa_K$ es un polinomio de grado $d$
+en cada tramo entre nudos, con derivadas continuas hasta el orden $d - 1$ en los nudos. Se
+escribe como una regresión lineal con columnas $x, \dots, x^d$ y
+$(x - \kappa_k)_+^d = \max(0, x - \kappa_k)^d$, así que todo lo de esta semana se aplica a él.
+Sirve cuando la pendiente cambia en un umbral que un polinomio de grado bajo no sigue. Se
+desarrolla en @islp2023, capítulo 7, y en este curso se menciona sin evaluarse.
+
+## Referencias
+
+::: {#refs}
+:::

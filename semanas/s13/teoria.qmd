@@ -1,0 +1,689 @@
+---
+title: "Datos de panel y efectos fijos"
+subtitle: "S13 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con sus
+demostraciones. La notación sigue a @wooldridge2010, capítulo 10, y a @baltagi2021. Se usa el
+modelo lineal en forma matricial de la semana 2, la esperanza de una forma cuadrática de la
+semana 3 y el [teorema de Frisch–Waugh–Lovell](../s06/teoria.qmd#thm-fwl) (FWL) de la
+semana 6, que se cita sin volver a demostrarlo.
+
+## Estructura de un panel
+
+::: {#def-panel}
+## Panel
+Un **panel** es un conjunto de observaciones $\{(y_{it}, \mathbf{x}_{it})\}$ con unidades
+$i = 1, \dots, N$ y periodos $t = 1, \dots, T_i$ para la unidad $i$, donde $y_{it}$ es la
+respuesta y $\mathbf{x}_{it} \in \mathbb{R}^K$ el vector de regresores, sin la constante. El
+número total de filas es $n = \sum_i T_i$. El panel es **balanceado** si $T_i = T$ para toda
+$i$, y en ese caso $n = NT$.
+:::
+
+Las filas se ordenan por unidad y, dentro de cada unidad, por periodo. Se escriben
+$\bar x_i = \frac{1}{T_i}\sum_t x_{it}$ para la media de la unidad $i$ y
+$\bar x = \frac{1}{n}\sum_i \sum_t x_{it}$ para la media global.
+
+## Dónde vive la variación
+
+::: {#thm-descomposicion}
+## Descomposición de la variación en dentro y entre
+Para cualquier par de variables $x$ y $y$ del panel,
+
+$$
+\underbrace{\sum_{i}\sum_{t} (x_{it} - \bar x)(y_{it} - \bar y)}_{T_{xy}}
+= \underbrace{\sum_{i}\sum_{t} (x_{it} - \bar x_i)(y_{it} - \bar y_i)}_{W_{xy}}
++ \underbrace{\sum_{i} T_i\,(\bar x_i - \bar x)(\bar y_i - \bar y)}_{B_{xy}} .
+$$
+
+Con $y = x$ se obtiene $T_{xx} = W_{xx} + B_{xx}$.
+:::
+
+::: {.proof}
+Se suma y se resta la media de la unidad en cada factor:
+$x_{it} - \bar x = (x_{it} - \bar x_i) + (\bar x_i - \bar x)$ y lo mismo con $y$. Al
+multiplicar y sumar sobre $i$ y $t$ aparecen cuatro términos. El primero es $W_{xy}$. El
+último, $\sum_i \sum_t (\bar x_i - \bar x)(\bar y_i - \bar y)$, no depende de $t$, así que vale
+$\sum_i T_i (\bar x_i - \bar x)(\bar y_i - \bar y) = B_{xy}$. Los dos términos cruzados se
+anulan; por ejemplo,
+
+$$
+\sum_i (\bar y_i - \bar y) \sum_t (x_{it} - \bar x_i) = 0,
+$$
+
+porque las desviaciones de cada unidad respecto a su propia media suman cero. El otro término
+cruzado se anula por la misma razón.
+:::
+
+$W_{xx}$ mide cuánto cambia cada unidad a lo largo del tiempo y $B_{xx}$ cuánto difieren las
+unidades en promedio. Una variable constante en el tiempo, como el tipo de bus o el fabricante,
+tiene $W_{xx} = 0$: toda su variación es entre unidades. La fracción $W_{xx}/T_{xx}$ dice qué
+parte de la variación de $x$ podrá usar un estimador que compare a cada unidad consigo misma.
+
+La descomposición tiene una forma matricial que simplifica las demostraciones siguientes.
+
+::: {#def-matrices-panel}
+## Indicadoras de unidad, promedio y centrado
+Sea $\mathbf{D}$ la matriz $n \times N$ cuya columna $i$ es la indicadora de las filas de la
+unidad $i$. Se definen
+
+$$
+\mathbf{P}_D = \mathbf{D}(\mathbf{D}'\mathbf{D})^{-1}\mathbf{D}', \qquad
+\mathbf{M}_D = \mathbf{I}_n - \mathbf{P}_D, \qquad
+\mathbf{J} = \tfrac{1}{n}\,\boldsymbol{\iota}\boldsymbol{\iota}',
+$$
+
+donde $\boldsymbol{\iota}$ es el vector de $n$ unos.
+:::
+
+::: {#prp-matrices}
+## Propiedades de $\mathbf{P}_D$ y $\mathbf{M}_D$
+1. $(\mathbf{P}_D \mathbf{y})_{it} = \bar y_i$ y $(\mathbf{M}_D \mathbf{y})_{it} = y_{it} - \bar y_i$.
+2. $\mathbf{P}_D$ y $\mathbf{M}_D$ son simétricas e idempotentes, y $\mathbf{P}_D \mathbf{M}_D = \mathbf{0}$.
+3. $\operatorname{rango}(\mathbf{M}_D) = n - N$.
+4. $\mathbf{M}_D \mathbf{D} = \mathbf{0}$: $\mathbf{M}_D$ anula toda variable constante dentro de cada unidad.
+5. $\mathbf{P}_D \mathbf{J} = \mathbf{J}$, y por lo tanto $\mathbf{I} - \mathbf{J} = \mathbf{M}_D + (\mathbf{P}_D - \mathbf{J})$
+   con $\mathbf{M}_D(\mathbf{P}_D - \mathbf{J}) = \mathbf{0}$.
+:::
+
+::: {.proof}
+(1) Las columnas de $\mathbf{D}$ no comparten filas, así que $\mathbf{D}'\mathbf{D}$ es diagonal
+con entradas $T_1, \dots, T_N$, y $\mathbf{D}'\mathbf{y}$ tiene en la entrada $i$ la suma
+$\sum_t y_{it}$. Entonces $(\mathbf{D}'\mathbf{D})^{-1}\mathbf{D}'\mathbf{y}$ es el vector de las
+medias $\bar y_i$, y $\mathbf{D}$ las repite en las filas de cada unidad.
+(2) $\mathbf{P}_D$ es la matriz de proyección sobre las columnas de $\mathbf{D}$ (semana 2), y
+toda proyección es simétrica e idempotente. Entonces
+$\mathbf{M}_D^2 = \mathbf{I} - 2\mathbf{P}_D + \mathbf{P}_D^2 = \mathbf{M}_D$ y
+$\mathbf{P}_D\mathbf{M}_D = \mathbf{P}_D - \mathbf{P}_D^2 = \mathbf{0}$.
+(3) El rango de una matriz idempotente es su traza:
+$\operatorname{tr}(\mathbf{P}_D) = \operatorname{tr}\big((\mathbf{D}'\mathbf{D})^{-1}\mathbf{D}'\mathbf{D}\big) = N$,
+así que $\operatorname{tr}(\mathbf{M}_D) = n - N$.
+(4) $\mathbf{M}_D\mathbf{D} = \mathbf{D} - \mathbf{D}(\mathbf{D}'\mathbf{D})^{-1}\mathbf{D}'\mathbf{D} = \mathbf{0}$.
+(5) $\boldsymbol{\iota} = \mathbf{D}\boldsymbol{\iota}_N$ está en el espacio columna de
+$\mathbf{D}$, así que $\mathbf{P}_D\boldsymbol{\iota} = \boldsymbol{\iota}$ y
+$\mathbf{P}_D\mathbf{J} = \mathbf{J}$; por simetría, también $\mathbf{J}\mathbf{P}_D = \mathbf{J}$.
+La suma es inmediata, y
+$\mathbf{M}_D(\mathbf{P}_D - \mathbf{J}) = \mathbf{P}_D - \mathbf{J} - \mathbf{P}_D^2 + \mathbf{P}_D\mathbf{J} = \mathbf{0}$.
+:::
+
+Con estas matrices, $T_{xy} = \mathbf{x}'(\mathbf{I} - \mathbf{J})\mathbf{y}$,
+$W_{xy} = \mathbf{x}'\mathbf{M}_D\mathbf{y}$ y $B_{xy} = \mathbf{x}'(\mathbf{P}_D - \mathbf{J})\mathbf{y}$,
+y el punto 5 es otra demostración del @thm-descomposicion. Para varios regresores apilados en la
+matriz $\mathbf{X}$ ($n \times K$, sin la constante) se escribe
+$\mathbf{W}_{XX} = \mathbf{X}'\mathbf{M}_D\mathbf{X}$, $\mathbf{B}_{XX} = \mathbf{X}'(\mathbf{P}_D - \mathbf{J})\mathbf{X}$,
+$\mathbf{W}_{Xy} = \mathbf{X}'\mathbf{M}_D\mathbf{y}$ y $\mathbf{B}_{Xy} = \mathbf{X}'(\mathbf{P}_D - \mathbf{J})\mathbf{y}$.
+
+## El modelo con efecto inobservado
+
+::: {#def-modelo-efecto}
+## Modelo con efecto inobservado
+El modelo es
+
+$$
+y_{it} = \mathbf{x}_{it}'\beta + a_i + \varepsilon_{it},
+$$
+
+donde $a_i$ es el **efecto propio** de la unidad (*unobserved effect*), que no se observa y no
+cambia en el tiempo, y $\varepsilon_{it}$ es el **error idiosincrático**, que cambia con la unidad
+y con el periodo. En forma matricial, con $\mathbf{a} = (a_1, \dots, a_N)'$,
+
+$$
+\mathbf{y} = \mathbf{X}\beta + \mathbf{D}\mathbf{a} + \boldsymbol{\varepsilon}.
+$$
+:::
+
+El modelo es una regresión con un intercepto propio para cada unidad. Si $\mathbf{a}$ se
+observara, mínimos cuadrados sobre $[\mathbf{X}, \mathbf{D}]$ resolvería el problema; todo lo que
+sigue trata de qué hacer sin observarlo. La constante del modelo queda dentro de los $a_i$.
+
+::: {#def-exogeneidad}
+## Exogeneidad estricta
+Los regresores son **estrictamente exógenos** si, para todo $t$,
+
+$$
+\operatorname{E}[\varepsilon_{it} \mid \mathbf{x}_{i1}, \dots, \mathbf{x}_{iT_i}, a_i] = 0 .
+$$
+:::
+
+El supuesto pide que el error de un periodo no tenga relación con los regresores de **ningún**
+periodo de la misma unidad, pasados o futuros. Es más fuerte que la exogeneidad contemporánea,
+$\operatorname{E}[\varepsilon_{it} \mid \mathbf{x}_{it}, a_i] = 0$. Excluye la
+retroalimentación: si un error alto en $t$ cambia el regresor en $t + 1$, el supuesto falla aunque
+$\varepsilon_{it}$ no tenga relación con $\mathbf{x}_{it}$. El supuesto **no** dice nada sobre la
+relación entre $a_i$ y los regresores, que puede ser cualquiera.
+
+## La regresión agrupada
+
+La **regresión agrupada** (*pooled OLS*) apila las $n$ filas y ajusta mínimos cuadrados de
+$y_{it}$ sobre una constante y $\mathbf{x}_{it}$. Su error es $a_i + \varepsilon_{it}$.
+
+::: {#prp-sesgo-agrupado}
+## El sesgo de la regresión agrupada
+Con un regresor, sea $\hat\beta_{\text{agr}}$ la pendiente de la regresión agrupada. Bajo la
+@def-exogeneidad,
+
+$$
+\operatorname{E}[\hat\beta_{\text{agr}} \mid \mathbf{x}, \mathbf{a}]
+= \beta + \frac{B_{xa}}{T_{xx}}
+= \beta + \frac{B_{xx}}{T_{xx}} \cdot \frac{B_{xa}}{B_{xx}},
+\qquad B_{xa} = \sum_i T_i (\bar x_i - \bar x)(a_i - \bar a),
+$$
+
+donde $\bar a$ es cualquier constante. El sesgo es la fracción de la variación de $x$ que ocurre
+entre unidades multiplicada por la pendiente de $a_i$ sobre $\bar x_i$.
+:::
+
+::: {.proof}
+La pendiente con constante es $\hat\beta_{\text{agr}} = \sum_i\sum_t (x_{it} - \bar x) y_{it} / T_{xx}$.
+Al reemplazar $y_{it} = \beta x_{it} + a_i + \varepsilon_{it}$ y usar
+$\sum_i\sum_t (x_{it} - \bar x)x_{it} = T_{xx}$,
+
+$$
+\hat\beta_{\text{agr}} = \beta + \frac{\sum_i a_i \sum_t (x_{it} - \bar x)}{T_{xx}}
++ \frac{\sum_i\sum_t (x_{it} - \bar x)\varepsilon_{it}}{T_{xx}} .
+$$
+
+Como $\sum_t (x_{it} - \bar x) = T_i(\bar x_i - \bar x)$, el numerador del segundo término es
+$\sum_i T_i(\bar x_i - \bar x)a_i$, y se puede restar cualquier constante $\bar a$ de $a_i$
+porque $\sum_i T_i(\bar x_i - \bar x) = 0$. Esto da $B_{xa}$. El tercer término tiene esperanza
+cero condicional en $\mathbf{x}$ y $\mathbf{a}$ por la exogeneidad estricta.
+:::
+
+Es la fórmula del sesgo por variable omitida de la semana 6 con $a_i$ en el papel de la variable
+omitida, salvo que aquí solo actúa a través de la comparación entre unidades. Si el efecto propio
+no está relacionado con $\bar x_i$, el sesgo es cero; si lo está, el sesgo no se reduce al
+agregar periodos ni unidades.
+
+::: {#thm-agrupado-promedio}
+## La regresión agrupada como promedio de dentro y entre
+Suponga $\mathbf{W}_{XX}$ y $\mathbf{B}_{XX}$ invertibles, y sean
+$\hat\beta_W = \mathbf{W}_{XX}^{-1}\mathbf{W}_{Xy}$ y $\hat\beta_B = \mathbf{B}_{XX}^{-1}\mathbf{B}_{Xy}$.
+El vector de pendientes de la regresión agrupada con constante es
+
+$$
+\hat\beta_{\text{agr}} = (\mathbf{W}_{XX} + \mathbf{B}_{XX})^{-1}\mathbf{W}_{XX}\,\hat\beta_W
++ (\mathbf{W}_{XX} + \mathbf{B}_{XX})^{-1}\mathbf{B}_{XX}\,\hat\beta_B .
+$$
+
+Con un regresor, $\hat\beta_{\text{agr}} = w\,\hat\beta_W + (1 - w)\,\hat\beta_B$ con
+$w = W_{xx}/T_{xx}$. En un panel balanceado, $\hat\beta_B$ es la pendiente de la regresión de las
+medias $\bar y_i$ sobre las medias $\bar{\mathbf{x}}_i$ con constante.
+:::
+
+::: {.proof}
+Por FWL, las pendientes de la regresión de $\mathbf{y}$ sobre $[\boldsymbol{\iota}, \mathbf{X}]$
+son las de la regresión de $(\mathbf{I} - \mathbf{J})\mathbf{y}$ sobre $(\mathbf{I} - \mathbf{J})\mathbf{X}$,
+porque $\mathbf{I} - \mathbf{J}$ es la matriz que quita la parte explicada por la constante:
+
+$$
+\hat\beta_{\text{agr}} = \big[\mathbf{X}'(\mathbf{I} - \mathbf{J})\mathbf{X}\big]^{-1}\mathbf{X}'(\mathbf{I} - \mathbf{J})\mathbf{y}.
+$$
+
+Por la @prp-matrices, punto 5, $\mathbf{X}'(\mathbf{I} - \mathbf{J})\mathbf{X} = \mathbf{W}_{XX} + \mathbf{B}_{XX}$
+y $\mathbf{X}'(\mathbf{I} - \mathbf{J})\mathbf{y} = \mathbf{W}_{Xy} + \mathbf{B}_{Xy}$. Se reemplaza
+$\mathbf{W}_{Xy} = \mathbf{W}_{XX}\hat\beta_W$ y $\mathbf{B}_{Xy} = \mathbf{B}_{XX}\hat\beta_B$. Con un
+regresor, las matrices son números y $W_{xx} + B_{xx} = T_{xx}$. En un panel balanceado,
+$B_{xy} = T\sum_i (\bar x_i - \bar x)(\bar y_i - \bar y)$ y $\bar x$ es también el promedio de
+las $\bar x_i$; el factor $T$ se cancela en $B_{xy}/B_{xx}$, que queda igual a la pendiente de
+$\bar y_i$ sobre $\bar x_i$.
+:::
+
+La regresión agrupada no escoge entre comparar unidades distintas y comparar cada unidad consigo
+misma: las mezcla, con pesos que dependen de dónde vive la variación del regresor. Cuando la
+mayor parte es entre unidades y el efecto propio está relacionado con el regresor, la mezcla puede
+tener incluso el signo contrario al efecto, como en los tres buses de la lectura.
+
+## El estimador dentro, o de efectos fijos
+
+::: {#def-dentro}
+## Estimador dentro (efectos fijos)
+El **estimador dentro** (*within*), o de **efectos fijos** (*fixed effects*), es mínimos
+cuadrados de los datos centrados por unidad,
+$\ddot y_{it} = y_{it} - \bar y_i$ sobre $\ddot{\mathbf{x}}_{it} = \mathbf{x}_{it} - \bar{\mathbf{x}}_i$, sin constante:
+
+$$
+\hat\beta_W = \Big(\sum_i\sum_t \ddot{\mathbf{x}}_{it}\ddot{\mathbf{x}}_{it}'\Big)^{-1}\sum_i\sum_t \ddot{\mathbf{x}}_{it}\ddot y_{it}
+= (\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}\mathbf{X}'\mathbf{M}_D\mathbf{y}.
+$$
+:::
+
+Al promediar el modelo sobre $t$ se obtiene $\bar y_i = \bar{\mathbf{x}}_i'\beta + a_i + \bar\varepsilon_i$,
+y al restar esa ecuación de la original desaparece $a_i$:
+$\ddot y_{it} = \ddot{\mathbf{x}}_{it}'\beta + \ddot\varepsilon_{it}$. En forma matricial,
+$\mathbf{M}_D\mathbf{y} = \mathbf{M}_D\mathbf{X}\beta + \mathbf{M}_D\boldsymbol{\varepsilon}$, porque
+$\mathbf{M}_D\mathbf{D}\mathbf{a} = \mathbf{0}$.
+
+::: {#thm-dentro-insesgado}
+## Insesgamiento y varianza del estimador dentro
+Suponga la exogeneidad estricta y $\operatorname{rango}(\mathbf{X}'\mathbf{M}_D\mathbf{X}) = K$.
+Entonces $\operatorname{E}[\hat\beta_W \mid \mathbf{X}, \mathbf{a}] = \beta$, sin ningún supuesto
+sobre la relación entre $\mathbf{a}$ y $\mathbf{X}$. Si además
+$\operatorname{Var}(\boldsymbol{\varepsilon} \mid \mathbf{X}, \mathbf{a}) = \sigma^2\mathbf{I}_n$,
+
+$$
+\operatorname{Var}(\hat\beta_W \mid \mathbf{X}, \mathbf{a}) = \sigma^2(\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}
+\qquad\text{y}\qquad
+\hat\sigma^2 = \frac{\text{SCR}_W}{n - N - K}
+$$
+
+es insesgado para $\sigma^2$, donde $\text{SCR}_W$ es la suma de cuadrados de los residuales de la
+regresión centrada.
+:::
+
+::: {.proof}
+Al reemplazar $\mathbf{y} = \mathbf{X}\beta + \mathbf{D}\mathbf{a} + \boldsymbol{\varepsilon}$ y usar
+$\mathbf{M}_D\mathbf{D} = \mathbf{0}$,
+
+$$
+\hat\beta_W = \beta + (\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}\mathbf{X}'\mathbf{M}_D\boldsymbol{\varepsilon}.
+$$
+
+El efecto propio desapareció. Por la exogeneidad estricta,
+$\operatorname{E}[\boldsymbol{\varepsilon} \mid \mathbf{X}, \mathbf{a}] = \mathbf{0}$, y el segundo término
+tiene esperanza condicional cero. Con varianza $\sigma^2\mathbf{I}$, y como $\mathbf{M}_D$ es
+simétrica e idempotente,
+
+$$
+\operatorname{Var}(\hat\beta_W \mid \mathbf{X}, \mathbf{a})
+= (\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}\mathbf{X}'\mathbf{M}_D\,\sigma^2\mathbf{I}\,\mathbf{M}_D\mathbf{X}(\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}
+= \sigma^2(\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}.
+$$
+
+Para la varianza del error, el vector de residuales es
+$\mathbf{e} = \mathbf{M}_D\mathbf{y} - \mathbf{M}_D\mathbf{X}\hat\beta_W = \mathbf{R}\boldsymbol{\varepsilon}$, con
+$\mathbf{R} = \mathbf{M}_D - \mathbf{M}_D\mathbf{X}(\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}\mathbf{X}'\mathbf{M}_D$.
+Se comprueba que $\mathbf{R}$ es simétrica e idempotente, y su traza es
+$\operatorname{tr}(\mathbf{M}_D) - \operatorname{tr}\big((\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}\mathbf{X}'\mathbf{M}_D\mathbf{X}\big) = n - N - K$.
+Por la esperanza de una forma cuadrática (semana 3),
+$\operatorname{E}[\mathbf{e}'\mathbf{e} \mid \mathbf{X}, \mathbf{a}] = \operatorname{E}[\boldsymbol{\varepsilon}'\mathbf{R}\boldsymbol{\varepsilon} \mid \mathbf{X}, \mathbf{a}]
+= \sigma^2\operatorname{tr}(\mathbf{R}) = \sigma^2(n - N - K)$.
+:::
+
+El resultado dice que comparar cada unidad consigo misma elimina el efecto propio, sea cual sea
+su relación con los regresores. A cambio, solo se usa $\mathbf{W}_{XX}$:
+la varianza es $\sigma^2\mathbf{W}_{XX}^{-1}$, mayor cuanto menos varíe el regresor dentro de las
+unidades.
+
+::: {#cor-grados-libertad}
+## Los grados de libertad del centrado a mano
+Si se centran los datos por unidad y se corre mínimos cuadrados sin constante con un programa de
+regresión común, el programa divide $\text{SCR}_W$ entre $n - K$ y no entre $n - N - K$. El error
+estándar clásico que reporta queda multiplicado por $\sqrt{(n - N - K)/(n - K)} < 1$ respecto al
+correcto.
+:::
+
+::: {.proof}
+El coeficiente y los residuales son los mismos; solo cambia el divisor de $\hat\sigma^2$, y el
+error estándar es proporcional a $\hat\sigma$.
+:::
+
+::: {#thm-indicadoras}
+## Efectos fijos e indicadoras de unidad
+La regresión de $\mathbf{y}$ sobre $[\mathbf{X}, \mathbf{D}]$, con una indicadora por unidad,
+entrega $\hat\beta = \hat\beta_W$, los interceptos $\hat a_i = \bar y_i - \bar{\mathbf{x}}_i'\hat\beta_W$
+y los mismos residuales que la regresión centrada.
+:::
+
+::: {.proof}
+Por FWL, el coeficiente de $\mathbf{X}$ en la regresión sobre $[\mathbf{X}, \mathbf{D}]$ es el de
+la regresión de $\mathbf{M}_D\mathbf{y}$ sobre $\mathbf{M}_D\mathbf{X}$, donde
+$\mathbf{M}_D = \mathbf{I} - \mathbf{D}(\mathbf{D}'\mathbf{D})^{-1}\mathbf{D}'$ quita la parte que
+explican las indicadoras. Ese coeficiente es
+$(\mathbf{X}'\mathbf{M}_D\mathbf{X})^{-1}\mathbf{X}'\mathbf{M}_D\mathbf{y} = \hat\beta_W$. Dado
+$\hat\beta$, los coeficientes de $\mathbf{D}$ resuelven mínimos cuadrados de
+$\mathbf{y} - \mathbf{X}\hat\beta$ sobre $\mathbf{D}$, que son
+$(\mathbf{D}'\mathbf{D})^{-1}\mathbf{D}'(\mathbf{y} - \mathbf{X}\hat\beta)$, el vector de medias
+$\bar y_i - \bar{\mathbf{x}}_i'\hat\beta$ (@prp-matrices, punto 1). Los residuales son
+$(\mathbf{I} - \mathbf{P}_D)(\mathbf{y} - \mathbf{X}\hat\beta) = \mathbf{M}_D\mathbf{y} - \mathbf{M}_D\mathbf{X}\hat\beta$.
+:::
+
+El teorema explica el nombre: el estimador trata cada $a_i$ como un parámetro que se estima. La
+regresión con indicadoras estima $N + K$ parámetros con $n$ filas y deja $n - N - K$ grados de
+libertad, los correctos, así que su error estándar clásico no necesita la corrección del
+@cor-grados-libertad. Cada $\hat a_i$ usa solo los $T_i$ periodos de su unidad y no mejora al
+agregar unidades; la pendiente $\hat\beta_W$ sí.
+
+## Primeras diferencias
+
+::: {#def-primeras-diferencias}
+## Estimador de primeras diferencias
+Restar al modelo de cada periodo el del periodo anterior de la misma unidad da
+
+$$
+\Delta y_{it} = \Delta\mathbf{x}_{it}'\beta + \Delta\varepsilon_{it}, \qquad t = 2, \dots, T_i,
+$$
+
+con $\Delta y_{it} = y_{it} - y_{i,t-1}$. El **estimador de primeras diferencias** $\hat\beta_{PD}$
+es mínimos cuadrados sin constante sobre estas $n - N$ filas.
+:::
+
+El efecto propio desaparece porque es el mismo en los dos periodos. Bajo la exogeneidad
+estricta, $\operatorname{E}[\Delta\varepsilon_{it} \mid \mathbf{X}, \mathbf{a}] = 0$ y el estimador es
+insesgado, con el mismo argumento del @thm-dentro-insesgado.
+
+::: {#prp-dos-periodos}
+## Con dos periodos, primeras diferencias y efectos fijos coinciden
+Si $T_i = 2$ para toda $i$, entonces $\hat\beta_{PD} = \hat\beta_W$.
+:::
+
+::: {.proof}
+Con dos periodos, $\bar{\mathbf{x}}_i = (\mathbf{x}_{i1} + \mathbf{x}_{i2})/2$, así que
+$\ddot{\mathbf{x}}_{i1} = -\Delta\mathbf{x}_{i2}/2$ y $\ddot{\mathbf{x}}_{i2} = \Delta\mathbf{x}_{i2}/2$, y lo
+mismo con $y$. Entonces
+
+$$
+\sum_{t=1}^{2}\ddot{\mathbf{x}}_{it}\ddot{\mathbf{x}}_{it}' = \tfrac{1}{2}\Delta\mathbf{x}_{i2}\Delta\mathbf{x}_{i2}',
+\qquad
+\sum_{t=1}^{2}\ddot{\mathbf{x}}_{it}\ddot y_{it} = \tfrac{1}{2}\Delta\mathbf{x}_{i2}\Delta y_{i2}.
+$$
+
+El factor $\tfrac{1}{2}$ se cancela al formar $\hat\beta_W$, que queda igual a mínimos cuadrados
+de $\Delta y_{i2}$ sobre $\Delta\mathbf{x}_{i2}$.
+:::
+
+Con más de dos periodos los dos estimadores difieren en general, y los dos son insesgados bajo
+la exogeneidad estricta. Cuál es más preciso depende de la correlación de los errores en el
+tiempo.
+
+::: {#prp-pd-correlacion}
+## Las primeras diferencias correlacionan los errores
+Si $\varepsilon_{it}$ no está correlacionado en el tiempo y tiene varianza constante
+$\sigma^2$, entonces $\operatorname{Corr}(\Delta\varepsilon_{it}, \Delta\varepsilon_{i,t-1}) = -\tfrac{1}{2}$.
+:::
+
+::: {.proof}
+$\operatorname{Var}(\Delta\varepsilon_{it}) = 2\sigma^2$. Además,
+$\operatorname{Cov}(\varepsilon_{it} - \varepsilon_{i,t-1}, \varepsilon_{i,t-1} - \varepsilon_{i,t-2}) = -\operatorname{Var}(\varepsilon_{i,t-1}) = -\sigma^2$,
+porque $\varepsilon_{i,t-1}$ es el único término común. El cociente es $-\sigma^2/(2\sigma^2)$.
+:::
+
+Si los errores no se arrastran en el tiempo, los efectos fijos usan mejor la información y son
+más precisos. Si los errores se arrastran como una caminata aleatoria, sus diferencias no están
+correlacionadas y las primeras diferencias son más precisas [@wooldridge2010, sección 10.7].
+
+## Efectos fijos de dos vías
+
+Cuando hay choques comunes a todas las unidades en un periodo, como la temporada de lluvias para
+toda la flota, el modelo agrega un efecto de periodo $\lambda_t$:
+
+$$
+y_{it} = \mathbf{x}_{it}'\beta + a_i + \lambda_t + \varepsilon_{it}.
+$$
+
+El estimador de **dos vías** (*two-way fixed effects*) es la regresión con una indicadora por
+unidad y una por periodo (menos una, para que la matriz tenga rango completo).
+
+::: {#prp-doble-centrado}
+## El doble centrado
+En un panel balanceado, la transformación
+$\tilde y_{it} = y_{it} - \bar y_{i\cdot} - \bar y_{\cdot t} + \bar y_{\cdot\cdot}$, donde el punto
+indica el promedio sobre ese índice, elimina $a_i$ y $\lambda_t$ del modelo:
+$\tilde y_{it} = \tilde{\mathbf{x}}_{it}'\beta + \tilde\varepsilon_{it}$.
+:::
+
+::: {.proof}
+Al promediar el modelo sobre $t$, sobre $i$ y sobre ambos,
+
+$$
+\begin{aligned}
+\bar y_{i\cdot} &= \bar{\mathbf{x}}_{i\cdot}'\beta + a_i + \bar\lambda + \bar\varepsilon_{i\cdot},\\
+\bar y_{\cdot t} &= \bar{\mathbf{x}}_{\cdot t}'\beta + \bar a + \lambda_t + \bar\varepsilon_{\cdot t},\\
+\bar y_{\cdot\cdot} &= \bar{\mathbf{x}}_{\cdot\cdot}'\beta + \bar a + \bar\lambda + \bar\varepsilon_{\cdot\cdot}.
+\end{aligned}
+$$
+
+En $y_{it} - \bar y_{i\cdot} - \bar y_{\cdot t} + \bar y_{\cdot\cdot}$ los efectos propios suman
+$a_i - a_i - \bar a + \bar a = 0$ y los de periodo
+$\lambda_t - \bar\lambda - \lambda_t + \bar\lambda = 0$. La parte de los regresores y la del
+error quedan con la misma transformación.
+:::
+
+Que la regresión con indicadoras de unidad y de periodo dé exactamente la pendiente de los datos
+doblemente centrados es la extensión del @thm-indicadoras a dos conjuntos de indicadoras; en un
+panel balanceado se cumple, y en uno no balanceado el doble centrado deja de ser exacto. Se
+enuncia sin demostración y no se evalúa [@baltagi2021, capítulo 3].
+
+El doble centrado anula también toda variable que suba lo mismo cada periodo para todas las
+unidades, como la antigüedad de un bus medida en meses ($x_{it} = c_i + t$ da
+$\tilde x_{it} = 0$). Con efectos de dos vías, el coeficiente de esa variable no se estima.
+
+## Lo que el modelo no identifica
+
+::: {#prp-constante}
+## Una variable constante en el tiempo no se identifica
+Sea $\mathbf{z}$ una columna con $z_{it} = z_i$ para todo $t$. En la regresión de $\mathbf{y}$
+sobre $[\mathbf{X}, \mathbf{z}, \mathbf{D}]$:
+
+1. la matriz $[\mathbf{X}, \mathbf{z}, \mathbf{D}]$ no tiene rango completo, y las ecuaciones
+   normales tienen infinitas soluciones;
+2. para cualquier número $c$, si $(\hat\beta, \hat\gamma, \hat{\mathbf{a}})$ es una solución,
+   $(\hat\beta, \hat\gamma + c, \hat{\mathbf{a}} - c\,\bar{\mathbf{z}})$ también lo es, con
+   $\bar{\mathbf{z}} = (z_1, \dots, z_N)'$; el coeficiente de $\mathbf{z}$ puede tomar cualquier valor;
+3. si $\mathbf{X}'\mathbf{M}_D\mathbf{X}$ es invertible, todas las soluciones tienen el mismo
+   $\hat\beta = \hat\beta_W$.
+:::
+
+::: {.proof}
+(1) $\mathbf{z} = \mathbf{D}\bar{\mathbf{z}}$ es una combinación de las columnas de $\mathbf{D}$.
+(2) Los valores ajustados de la segunda solución son
+$\mathbf{X}\hat\beta + \mathbf{z}(\hat\gamma + c) + \mathbf{D}(\hat{\mathbf{a}} - c\bar{\mathbf{z}})
+= \mathbf{X}\hat\beta + \mathbf{z}\hat\gamma + \mathbf{D}\hat{\mathbf{a}} + c(\mathbf{z} - \mathbf{D}\bar{\mathbf{z}})$,
+y el último término es cero. Tienen los mismos ajustados y los mismos residuales, así que las dos
+minimizan la suma de cuadrados.
+(3) Dos soluciones de las ecuaciones normales dan los mismos ajustados, la proyección de
+$\mathbf{y}$ sobre el espacio columna, así que su diferencia $(\mathbf{v}_x, v_z, \mathbf{v}_a)$
+cumple $\mathbf{X}\mathbf{v}_x + \mathbf{z}v_z + \mathbf{D}\mathbf{v}_a = \mathbf{0}$. Al multiplicar por
+$\mathbf{X}'\mathbf{M}_D$ y usar $\mathbf{M}_D\mathbf{z} = \mathbf{M}_D\mathbf{D} = \mathbf{0}$ queda
+$\mathbf{X}'\mathbf{M}_D\mathbf{X}\mathbf{v}_x = \mathbf{0}$, y por lo tanto $\mathbf{v}_x = \mathbf{0}$.
+:::
+
+`statsmodels` no lanza un error ante una matriz de rango incompleto: escoge, entre las infinitas
+soluciones del punto 2, la de menor norma, que calcula con la seudoinversa. El número que reporta
+para $\mathbf{z}$ depende de decisiones arbitrarias, como la codificación de $\mathbf{z}$ o cuál
+unidad queda como referencia, y su error estándar y su estadístico $t$ no tienen interpretación.
+El coeficiente de $\mathbf{X}$ sí es el de efectos fijos, por el punto 3.
+
+## Cuando falla la exogeneidad estricta
+
+Con un regresor, $\sum_t \ddot x_{it}\bar\varepsilon_i = 0$, así que el estimador dentro cumple
+
+$$
+\hat\beta_W - \beta = \frac{\sum_i\sum_t \ddot x_{it}\,\varepsilon_{it}}{\sum_i\sum_t \ddot x_{it}^2},
+\qquad
+\ddot x_{it}\varepsilon_{it} = x_{it}\varepsilon_{it} - \frac{1}{T}\sum_{s} x_{is}\varepsilon_{it}.
+$$
+
+El centrado mezcla el regresor de cada periodo con los de todos los demás periodos de la unidad.
+Por eso basta que el error de un periodo esté relacionado con el regresor de **otro** periodo para
+que el numerador tenga esperanza distinta de cero. Cuando $N$ crece con $T$ fijo, el cociente de
+promedios sobre las unidades converge al cociente de las esperanzas por la ley de los grandes
+números, y esa diferencia es el sesgo que queda.
+
+::: {#prp-retroalimentacion}
+## Retroalimentación
+En un panel balanceado, suponga que $\varepsilon_{it}$ es independiente entre unidades y en el
+tiempo, con media cero y varianza $\sigma^2$, y que el regresor responde al error del periodo
+anterior,
+
+$$
+x_{i1} = c_i + u_{i1}, \qquad x_{it} = c_i + \gamma\,\varepsilon_{i,t-1} + u_{it} \quad (t \geq 2),
+$$
+
+con $c_i$ y $u_{it}$ independientes de todos los errores. Entonces
+
+$$
+\sum_{t=1}^{T}\operatorname{E}[\ddot x_{it}\varepsilon_{it}] = -\gamma\sigma^2\,\frac{T - 1}{T}
+\qquad\text{y}\qquad
+\operatorname{E}[\Delta x_{it}\,\Delta\varepsilon_{it}] = -\gamma\sigma^2 \quad (t \geq 2).
+$$
+:::
+
+::: {.proof}
+$x_{is}$ depende del error solo a través de $\varepsilon_{i,s-1}$, así que
+$\operatorname{E}[x_{is}\varepsilon_{it}] = \gamma\sigma^2$ si $s = t + 1$ y cero en otro caso. En
+particular $\operatorname{E}[x_{it}\varepsilon_{it}] = 0$: el regresor es exógeno en el mismo
+periodo. Para el centrado,
+
+$$
+\sum_t \operatorname{E}[\ddot x_{it}\varepsilon_{it}]
+= \sum_t \operatorname{E}[x_{it}\varepsilon_{it}] - \frac{1}{T}\sum_t\sum_s \operatorname{E}[x_{is}\varepsilon_{it}]
+= 0 - \frac{1}{T}\sum_{t=1}^{T-1}\gamma\sigma^2,
+$$
+
+porque solo los pares con $s = t + 1 \leq T$ aportan. Para las diferencias,
+
+$$
+\operatorname{E}[(x_{it} - x_{i,t-1})(\varepsilon_{it} - \varepsilon_{i,t-1})]
+= \operatorname{E}[x_{it}\varepsilon_{it}] - \operatorname{E}[x_{it}\varepsilon_{i,t-1}]
+- \operatorname{E}[x_{i,t-1}\varepsilon_{it}] + \operatorname{E}[x_{i,t-1}\varepsilon_{i,t-1}]
+= -\gamma\sigma^2 .
+$$
+:::
+
+En el estimador dentro, el numerador del sesgo es de tamaño fijo mientras el denominador
+$\sum_t \operatorname{E}[\ddot x_{it}^2]$ crece como $T - 1$: el sesgo es de orden $1/T$ y se
+achica al alargar el registro. En primeras diferencias, cada fila aporta $-\gamma\sigma^2$ al
+numerador y una cantidad fija al denominador, y el sesgo no se achica. Con $\gamma > 0$ y
+$\beta < 0$, los dos estimadores exageran el efecto. El mismo fenómeno, con la respuesta rezagada
+como regresor, es el sesgo de @nickell1981.
+
+Si se cumple la exogeneidad estricta, $\operatorname{E}[y_{it} \mid \mathbf{x}_{i1}, \dots, \mathbf{x}_{iT}, a_i] = \mathbf{x}_{it}'\beta + a_i$,
+que no depende de $\mathbf{x}_{i,t+1}$. Al agregar el regresor del periodo siguiente a la regresión
+de efectos fijos, su coeficiente poblacional es cero. Un coeficiente estimado claramente distinto
+de cero es evidencia contra el supuesto; uno que no se distingue de cero no lo confirma, porque la
+prueba solo revisa la relación con el periodo siguiente.
+
+::: {#prp-confusor}
+## Un confusor que cambia en el tiempo
+Si $y_{it} = \beta x_{it} + \delta z_{it} + a_i + \varepsilon_{it}$ con $z_{it}$ omitido y la
+exogeneidad estricta para $(x, z)$, entonces
+
+$$
+\operatorname{E}[\hat\beta_W \mid \mathbf{x}, \mathbf{z}, \mathbf{a}] = \beta + \delta\,\frac{\sum_i\sum_t \ddot x_{it}\ddot z_{it}}{\sum_i\sum_t \ddot x_{it}^2}.
+$$
+:::
+
+::: {.proof}
+El centrado da $\ddot y_{it} = \beta\ddot x_{it} + \delta\ddot z_{it} + \ddot\varepsilon_{it}$. Al
+reemplazar en $\hat\beta_W = \sum\ddot x\ddot y / \sum\ddot x^2$ aparecen $\beta$, el término con
+$\delta$ y $\sum\ddot x\ddot\varepsilon / \sum\ddot x^2$, que tiene esperanza condicional cero.
+:::
+
+Es la fórmula del sesgo por variable omitida de la semana 6 aplicada a los datos centrados. Si
+$z$ es constante en el tiempo, $\ddot z_{it} = 0$ y el sesgo desaparece: esa es la parte que los
+efectos fijos resuelven. Si $z$ cambia y se mueve con $x$ dentro de las unidades, el sesgo queda,
+y la única corrección es medir $z$ e incluirlo.
+
+## Errores estándar agrupados
+
+::: {#prp-error-compuesto}
+## Correlación del error compuesto
+Sea $v_{it} = a_i + \varepsilon_{it}$ con $\operatorname{Var}(a_i) = \sigma_a^2$,
+$\operatorname{Var}(\varepsilon_{it}) = \sigma_\varepsilon^2$, $a_i$ no correlacionado con los
+$\varepsilon_{it}$ y $\varepsilon_{it}$ no correlacionado en el tiempo. Entonces, para $t \neq s$,
+
+$$
+\operatorname{Corr}(v_{it}, v_{is}) = \frac{\sigma_a^2}{\sigma_a^2 + \sigma_\varepsilon^2}.
+$$
+:::
+
+::: {.proof}
+$\operatorname{Var}(v_{it}) = \sigma_a^2 + \sigma_\varepsilon^2$ y
+$\operatorname{Cov}(a_i + \varepsilon_{it}, a_i + \varepsilon_{is}) = \operatorname{Var}(a_i) = \sigma_a^2$,
+porque las demás covarianzas son cero.
+:::
+
+En la regresión agrupada, aun si $a_i$ no está relacionado con el regresor, los errores de una
+misma unidad están correlacionados, y el error estándar clásico, que los supone independientes,
+no sirve. Con efectos fijos $a_i$ sale del error, pero $\varepsilon_{it}$ puede seguir
+correlacionado en el tiempo, como en la segunda flota de la lectura.
+
+::: {#prp-varianza-agrupada}
+## Varianza de mínimos cuadrados con errores agrupados
+Sea $\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$ en $\mathbf{y} = \mathbf{X}\beta + \mathbf{u}$,
+donde $\mathbf{X}$ y $\mathbf{u}$ pueden ser los datos centrados. Separe las filas por unidad,
+$\mathbf{X}_i$ y $\mathbf{u}_i$. Si $\operatorname{E}[\mathbf{u}_i \mid \mathbf{X}] = \mathbf{0}$, las unidades
+son independientes y $\boldsymbol{\Omega}_i = \operatorname{E}[\mathbf{u}_i\mathbf{u}_i' \mid \mathbf{X}]$, entonces
+
+$$
+\operatorname{Var}(\hat\beta \mid \mathbf{X}) = (\mathbf{X}'\mathbf{X})^{-1}\Big(\sum_{i=1}^{N}\mathbf{X}_i'\boldsymbol{\Omega}_i\mathbf{X}_i\Big)(\mathbf{X}'\mathbf{X})^{-1}.
+$$
+:::
+
+::: {.proof}
+$\hat\beta - \beta = (\mathbf{X}'\mathbf{X})^{-1}\sum_i \mathbf{X}_i'\mathbf{u}_i$. La varianza de la
+suma es la suma de las varianzas más las covarianzas entre unidades distintas, y estas son cero
+por la independencia: $\operatorname{E}[\mathbf{X}_i'\mathbf{u}_i\mathbf{u}_j'\mathbf{X}_j \mid \mathbf{X}] = \mathbf{0}$
+para $i \neq j$. Queda
+$\operatorname{Var}\big(\sum_i\mathbf{X}_i'\mathbf{u}_i \mid \mathbf{X}\big) = \sum_i\mathbf{X}_i'\boldsymbol{\Omega}_i\mathbf{X}_i$.
+:::
+
+La forma es la del sándwich de la semana 3, con bloques por unidad en lugar de filas. Las
+matrices $\boldsymbol{\Omega}_i$ pueden tener cualquier forma: varianzas distintas por periodo y
+cualquier correlación entre los periodos de una misma unidad.
+
+::: {#def-ee-agrupado}
+## Error estándar agrupado por unidad
+El estimador **agrupado** (*cluster-robust*) de la varianza reemplaza cada $\boldsymbol{\Omega}_i$
+por $\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'$, el producto de los residuales de la unidad:
+
+$$
+\widehat{\operatorname{Var}}_{\text{agr}}(\hat\beta) = c\,(\mathbf{X}'\mathbf{X})^{-1}\Big(\sum_{i=1}^{N}\mathbf{X}_i'\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'\mathbf{X}_i\Big)(\mathbf{X}'\mathbf{X})^{-1},
+$$
+
+con la corrección de muestra pequeña $c = \frac{N}{N-1}\cdot\frac{n-1}{n-p}$ que usa
+`statsmodels`, donde $p$ es el número de columnas de la regresión.
+:::
+
+Un $\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'$ solo no estima bien $\boldsymbol{\Omega}_i$, pero el promedio
+de los $N$ términos $\mathbf{X}_i'\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'\mathbf{X}_i$ sí estima el promedio
+de los $\mathbf{X}_i'\boldsymbol{\Omega}_i\mathbf{X}_i$ cuando el número de unidades crece. Que el
+estimador sea consistente cuando $N \to \infty$ con $T$ fijo se enuncia sin demostración y no se
+evalúa [@arellano1987; @cameron2015]. Con pocas unidades, del orden de unas decenas o menos, el
+error agrupado se queda corto y hacen falta otras correcciones [@cameron2015]. El estimador
+robusto de la semana 3, que trata cada fila como independiente, no sirve en un panel con efectos
+fijos: ignora la correlación entre los periodos de una unidad.
+
+::: {#thm-moulton}
+## Factor de Moulton
+Considere $y_{it} = \beta_0 + \beta_1 x_{it} + v_{it}$ en un panel balanceado con $T$ periodos por
+unidad, errores con varianza constante y correlación $\rho_v$ entre dos periodos cualesquiera de
+una misma unidad, y sea $\rho_x$ la correlación correspondiente del regresor,
+
+$$
+\rho_x = \frac{\sum_i\sum_{t \neq s}(x_{it} - \bar x)(x_{is} - \bar x)}{(T-1)\sum_i\sum_t (x_{it} - \bar x)^2}.
+$$
+
+Entonces la varianza verdadera de $\hat\beta_1$ y la que calcula la fórmula clásica cumplen
+
+$$
+\frac{\operatorname{Var}(\hat\beta_1)}{\operatorname{Var}_{\text{clásica}}(\hat\beta_1)} \approx 1 + (T - 1)\,\rho_x\,\rho_v .
+$$
+
+Se enuncia sin demostración y no se evalúa [@moulton1990; @angrist2009, sección 8.2].
+:::
+
+El factor crece con el número de periodos por unidad y con el producto de las dos correlaciones.
+Si el regresor no tiene correlación dentro de la unidad ($\rho_x = 0$), como un tratamiento
+sorteado en cada fila, el error clásico no se equivoca aunque los errores estén correlacionados.
+Si el regresor es casi constante dentro de la unidad ($\rho_x$ cercano a 1), el factor se acerca
+a $1 + (T - 1)\rho_v$ y con 24 periodos puede multiplicar la varianza varias veces.
+
+## Efectos aleatorios
+
+Si el efecto propio no está relacionado con los regresores,
+$\operatorname{E}[a_i \mid \mathbf{x}_{i1}, \dots, \mathbf{x}_{iT}] = \operatorname{E}[a_i]$, la regresión
+agrupada no tiene sesgo, pero desperdicia información porque ignora que el error compuesto tiene
+la correlación de la @prp-error-compuesto. El estimador de **efectos aleatorios** (*random
+effects*) aplica mínimos cuadrados generalizados con esa estructura y usa a la vez la variación
+dentro y entre unidades. Si el supuesto falla, hereda el sesgo de la comparación entre unidades.
+@mundlak1978 mostró que agregar las medias $\bar{\mathbf{x}}_i$ como regresores al modelo de efectos
+aleatorios devuelve la pendiente de efectos fijos. El curso no desarrolla el estimador; está en
+@wooldridge2019, capítulo 14, y en @wooldridge2010, capítulo 10.
+
+## Referencias
+
+::: {#refs}
+:::

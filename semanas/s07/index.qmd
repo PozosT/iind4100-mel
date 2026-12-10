@@ -1,0 +1,51 @@
+---
+title: "S07 · Sesgo, varianza y validación"
+subtitle: "Pregunta de la semana: predecir"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Un sistema de bicicletas compartidas tiene dos modelos para pronosticar los viajes del mes
+siguiente. El más grande reproduce los datos históricos con un $R^2$ más alto y, en el mes
+siguiente, se equivoca mucho más que el pequeño. Un equipo de mantenimiento escoge 20 variables
+de vibración entre mil y reporta un error de validación casi igual al ruido del proceso, que
+en equipos nuevos no se repite. Las dos cifras miden qué tan bien un modelo reproduce los
+datos que ya vio. Esta semana cambia de pregunta, de explicar a **predecir**, y construye las
+herramientas para medir el error de un modelo en datos que no usó: la descomposición del error
+en **sesgo, varianza y ruido**, la **validación cruzada**, el **bootstrap**, y los cuidados que
+exige escoger variables con los mismos datos con que se evalúa o se prueba.
+
+## Al terminar la semana
+
+- Distinguir el error de entrenamiento del riesgo de predicción, y explicar por qué el primero
+  es optimista y en cuánto lo es en mínimos cuadrados.
+- Deducir la descomposición del error de pronóstico en ruido, sesgo al cuadrado y varianza, y
+  verificarla con una simulación de verdad conocida.
+- Separar los datos en entrenamiento, validación y prueba, y justificar por qué la prueba se
+  usa una sola vez.
+- Calcular el error de validación cruzada de $K$ pliegues y el de dejar uno fuera, este último
+  con la fórmula cerrada $e_i/(1 - h_{ii})$, y escoger el esquema de partición que reproduce la
+  situación de pronóstico (ventanas que avanzan, validación por grupos).
+- Reconocer la fuga de información y medir su efecto en un experimento con ruido puro.
+- Estimar errores estándar e intervalos percentiles por bootstrap, por filas y por grupos.
+- Comparar modelos con $R^2$ ajustado, $C_p$, AIC y BIC, y explicar por qué los valores $p$
+  de un modelo escogido con los mismos datos son demasiado optimistas.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Las bicicletas, el consumo de un edificio, cinco rutas de bus, la fuga y los valores $p$ después de escoger, con código |
+| [Teoría formal](teoria.qmd) | El optimismo de mínimos cuadrados, sesgo y varianza, la validación cruzada, la fórmula cerrada de dejar uno fuera, el bootstrap y los criterios de selección, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Dejar uno fuera a mano, lectura de validaciones, bootstrap por grupos, fuga y selección, con respuesta |
+
+## Lecturas de referencia
+
+- @islp2023, capítulos 2.2, 5 y 6.1.
+- @hastie2009, capítulo 7.
+- @efron1993, capítulos 6 y 13.
+- @wasserman2004, capítulo 8.
+
+::: {#refs}
+:::

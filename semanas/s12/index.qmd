@@ -1,0 +1,54 @@
+---
+title: "S12 · Familia exponencial, verosimilitud y devianza"
+subtitle: "Pregunta de la semana: las tres"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Un centro de datos sortea un sistema de refrigeración nuevo entre la mitad de sus racks y
+compara tres modelos de las fallas de disco. El de mejor ajuste, el de menor devianza y
+menor AIC, dice que el sistema no reduce las fallas, y el informe recomienda no extenderlo.
+Ese modelo es el mejor para pronosticar las fallas del trimestre siguiente y el peor para
+decidir sobre el sistema. Esta semana reúne la regresión lineal, la logística y la Poisson en
+un solo marco, el **modelo lineal generalizado**, con un mismo algoritmo de ajuste y una misma
+medida de ajuste, la **devianza**, y cierra el curso con la lección que ese marco común hace
+necesaria: cada una de las tres preguntas se juzga con su propio criterio, y ninguna medida
+de ajuste reemplaza a ninguno de los tres.
+
+## Al terminar la semana
+
+- Escribir la Normal, la Bernoulli, la binomial, la Poisson y la gamma en la forma de la
+  familia exponencial, y demostrar que $\operatorname{E}[Y] = b'(\theta)$ y
+  $\operatorname{Var}(Y) = a(\phi)\,b''(\theta)$.
+- Definir un modelo lineal generalizado por sus tres componentes, distinguir el enlace
+  canónico de otros enlaces y escoger la familia con la función de varianza.
+- Deducir las ecuaciones de puntaje y el algoritmo de puntaje de Fisher como mínimos
+  cuadrados ponderados iterados, programarlo con `smf.wls` y compararlo con `smf.glm`.
+- Definir la devianza desde el modelo saturado, calcularla en cada familia y usar la
+  diferencia de devianzas para comparar modelos anidados, con la prueba $F$ de la semana 3
+  como caso particular.
+- Leer residuales de Pearson y de devianza, estimar la dispersión y usar el AIC para escoger
+  entre familias.
+- Reconocer cuándo el estimador de máxima verosimilitud no existe (separación) y qué
+  reportar en ese caso.
+- Juzgar un modelo con el criterio de la pregunta que responde, y reconocer cuándo el modelo
+  de menor devianza lleva a una decisión equivocada.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Lotes de piezas defectuosas, reparaciones de inversores solares y la refrigeración de un centro de datos, con código |
+| [Teoría formal](teoria.qmd) | La familia exponencial, las ecuaciones de puntaje, IRLS, la devianza, la dispersión, el AIC y la separación, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | IRLS a mano y lectura de salidas binomiales, gamma y de Poisson, con respuesta |
+
+## Lecturas de referencia
+
+- @dunn2018, capítulos 5 a 8.
+- @agresti2015, capítulo 4.
+- @mccullagh1989, capítulo 2.
+- @nelder1972.
+
+::: {#refs}
+:::

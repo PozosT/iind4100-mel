@@ -1,0 +1,50 @@
+---
+title: "S10 · GLM I: regresión logística"
+subtitle: "Pregunta de la semana: explicar"
+toc: false
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Una aplicación encuentra que los usuarios que sufrieron un cierre inesperado tienen una razón
+de momios de abandono alta, y su jefe de producto presupuesta como si abandonaran ese número de
+veces más. Un banco celebra un modelo de fraude que acierta en casi todas las transacciones,
+igual que una regla que no marcara ninguna. Las dos lecturas parten de una regresión logística
+bien estimada y mal leída. Esta semana construye el modelo para respuestas binarias desde la
+probabilidad de Bernoulli: por qué la recta de mínimos cuadrados no sirve, cómo se estima por
+máxima verosimilitud con el método de Newton, cómo se traducen sus coeficientes a
+probabilidades que alguien pueda usar y cómo se convierte en una regla de decisión con costos.
+
+## Al terminar la semana
+
+- Explicar por qué el modelo lineal de probabilidad produce predicciones fuera de $[0, 1]$ y
+  es heterocedástico por construcción, y mostrarlo con datos.
+- Escribir el modelo logístico como una Bernoulli con enlace logit, deducir su
+  log-verosimilitud, su gradiente $\mathbf{X}'(\mathbf{y} - \mathbf{p})$ y su Hessiana
+  $-\mathbf{X}'\mathbf{W}\mathbf{X}$, y programar el método de Newton.
+- Leer un coeficiente como razón de momios, distinguirla de la razón de probabilidades y
+  calcular efectos marginales en un punto y promedio, con su intervalo.
+- Probar hipótesis con la prueba $z$ de Wald y con la razón de verosimilitudes entre modelos
+  anidados, y construir intervalos para la razón de momios.
+- Reconocer la separación en una salida y decir qué se puede reportar.
+- Revisar la calibración con una tabla por deciles y evaluar una regla de clasificación con la
+  matriz de confusión, la curva ROC y el AUC, sin confundir exactitud con utilidad.
+- Deducir el umbral que minimiza el costo esperado y aplicarlo.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | El abandono de una aplicación de idiomas, la inspección visual de carcasas y el fraude con tarjeta, con código |
+| [Teoría formal](teoria.qmd) | El modelo, la verosimilitud y su concavidad, Newton, separación, propiedades asintóticas, razón de momios, efectos marginales, calibración y el umbral de costos, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Tablas de 2 × 2, lectura de salidas, razón de verosimilitudes, matrices de confusión, separación y calibración, con respuesta |
+
+## Lecturas de referencia
+
+- @wooldridge2019, sección 17.1.
+- @islp2023, capítulo 4, secciones 4.1 a 4.3.
+- @hosmer2013, capítulos 1 a 3 y 5.
+- @agresti2013, capítulos 4 y 5, para la verosimilitud y la inferencia.
+
+::: {#refs}
+:::

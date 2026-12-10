@@ -1,0 +1,486 @@
+---
+title: "Ejercicios"
+subtitle: "S10 · Regresión logística"
+jupyter: python3
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2 a 6 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def miles(x):
+    """Entero con punto de miles, para conteos en el texto."""
+    return f"{int(round(x)):,}".replace(",", ".")
+import statsmodels.formula.api as smf
+from scipy import stats
+from sklearn.metrics import roc_auc_score
+```
+
+## Ejercicio 1. Dos alambres para un robot de soldadura
+
+Una línea de ensamble de chasises prueba un alambre de aporte nuevo en su robot de soldadura.
+De 250 cordones hechos con el alambre actual, la inspección por ultrasonido encuentra 25
+defectuosos; de 250 hechos con el alambre nuevo, encuentra 10.
+
+a. Calcule la probabilidad y los momios de defecto con cada alambre.
+b. Calcule la razón de momios y la razón de probabilidades del alambre actual frente al
+   nuevo. ¿Por qué se parecen?
+c. Si se ajusta una regresión logística del defecto sobre una indicadora del alambre actual,
+   ¿cuánto valen el intercepto, la pendiente y el error estándar de la pendiente?
+d. Construya un intervalo del 95 % para la razón de momios. ¿Hay evidencia de que el alambre
+   nuevo reduce los defectos?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+a1, b1, c1, e1 = 25, 225, 10, 240            # actual: defectos, buenos; nuevo: defectos, buenos
+p_act, p_nue = a1 / 250, c1 / 250
+o_act, o_nue = a1 / b1, c1 / e1
+rm1 = o_act / o_nue
+rp1 = p_act / p_nue
+b0_1, b1_1 = np.log(o_nue), np.log(rm1)
+ee1 = np.sqrt(1 / a1 + 1 / b1 + 1 / c1 + 1 / e1)
+li1, ls1 = np.exp(b1_1 - 1.96 * ee1), np.exp(b1_1 + 1.96 * ee1)
+# Verificación con statsmodels.
+sold = pd.DataFrame({"actual": [1] * 250 + [0] * 250,
+                     "defecto": [1] * a1 + [0] * b1 + [1] * c1 + [0] * e1})
+m1 = smf.logit("defecto ~ actual", data=sold).fit(disp=0)
+assert abs(m1.params["actual"] - b1_1) < 1e-6 and abs(m1.bse["actual"] - ee1) < 1e-4
+assert li1 > 1
+```
+
+a. Con el alambre actual, $p = 25/250 =$ `{python} es(p_act, 2)` y los momios son
+   $25/225 =$ `{python} es(o_act, 4)`, uno a nueve. Con el nuevo, $p = 10/250 =$
+   `{python} es(p_nue, 2)` y los momios son $10/240 =$ `{python} es(o_nue, 4)`, uno a
+   veinticuatro.
+
+b. La razón de momios es `{python} es(o_act, 4)` / `{python} es(o_nue, 4)` =
+   `{python} es(rm1, 3)` y la razón de probabilidades es `{python} es(p_act, 2)` /
+   `{python} es(p_nue, 2)` = `{python} es(rp1, 2)`. Se parecen porque las dos probabilidades
+   son pequeñas: con $p$ cerca de cero, $p/(1-p) \approx p$ y los momios casi coinciden con
+   las probabilidades.
+
+c. El modelo reproduce la tabla. El intercepto es el logit del alambre nuevo,
+   $\log(10/240) =$ `{python} es(b0_1, 3)`; la pendiente es el logaritmo de la razón de
+   momios, $\log$ `{python} es(rm1, 3)` = `{python} es(b1_1, 3)`; y el error estándar es
+   $\sqrt{1/25 + 1/225 + 1/10 + 1/240} =$ `{python} es(ee1, 3)`.
+
+d. El intervalo del coeficiente es `{python} es(b1_1, 3)` ± 1,96 × `{python} es(ee1, 3)`, y al
+   exponenciar sus extremos el de la razón de momios va de `{python} es(li1, 2)` a
+   `{python} es(ls1, 2)`. Excluye el 1: con el alambre actual los momios de defecto son
+   mayores, y la diferencia no se explica por el azar de 500 cordones. El intervalo es ancho
+   porque solo hubo 35 defectos; antes de cambiar el proveedor de alambre para toda la planta,
+   una corrida más larga lo angostaría.
+:::
+
+## Ejercicio 2. Fallas de discos duros en un centro de datos
+
+Un centro de datos registra, para 8.000 discos, si fallaron en los doce meses siguientes a
+una medición. Los regresores son la temperatura media de operación (°C), las horas de uso
+acumuladas (en miles) y una indicadora de la marca B (la referencia es la marca A).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261011)
+n = 8000
+temperatura = rng.normal(38, 4, n)                    # °C
+horas = rng.uniform(5, 45, n)                         # miles de horas de uso
+marca_b = rng.binomial(1, 0.4, n)
+sectores = rng.poisson(0.8, n)                        # sectores reasignados (SMART)
+errores = rng.poisson(1.5, n)                         # errores de lectura corregidos (SMART)
+eta = (-3.6 + 0.10 * (temperatura - 38) + 0.03 * (horas - 25)
+       + 0.4 * marca_b + 0.35 * sectores)            # los errores no entran
+falla = rng.binomial(1, 1 / (1 + np.exp(-eta)))
+discos = pd.DataFrame({"falla": falla, "temperatura": temperatura, "horas": horas,
+                       "marca_b": marca_b, "sectores": sectores, "errores": errores})
+```
+
+```{python}
+#| echo: false
+m2 = smf.logit("falla ~ temperatura + horas + marca_b", data=discos).fit(disp=0)
+print(m2.summary())
+efe2 = m2.get_margeff(at="overall")
+print(efe2.summary())
+```
+
+a. Calcule la razón de momios de un aumento de 5 °C en la temperatura y su intervalo del 95 %.
+b. Para un disco de la marca A con 30.000 horas, calcule la probabilidad de falla a 35 °C y a
+   40 °C. ¿Cuántas veces más probable es la falla a 40 °C? Compárelo con la razón de momios
+   del inciso anterior y explique por qué aquí casi coinciden.
+c. Interprete el efecto marginal promedio de la temperatura en unidades del problema.
+d. Un ajuste del aire acondicionado baja 1 °C la temperatura de los 2.000 discos de una sala y
+   cuesta 10 millones de pesos al año. Cada falla cuesta 1,5 millones (reemplazo y
+   restauración). Con el efecto marginal promedio y su intervalo, ¿se justifica el ajuste?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+bt = m2.params["temperatura"]
+ci_t = m2.conf_int().loc["temperatura"]
+rm5, rm5_li, rm5_ls = np.exp(5 * bt), np.exp(5 * ci_t[0]), np.exp(5 * ci_t[1])
+perfiles = pd.DataFrame({"temperatura": [35.0, 40.0], "horas": [30.0, 30.0], "marca_b": [0, 0]})
+p35, p40 = m2.predict(perfiles)
+f2 = efe2.summary_frame()
+ame_t, ame_li, ame_ls = f2.loc["temperatura", ["dy/dx", "Conf. Int. Low", "Cont. Int. Hi."]]
+evit, evit_li, evit_ls = 2000 * ame_t, 2000 * ame_li, 2000 * ame_ls
+ben, ben_li, ben_ls = 1.5 * evit, 1.5 * evit_li, 1.5 * evit_ls
+assert ben_li > 10
+assert abs(p40 / p35 - rm5) / rm5 < 0.05
+```
+
+a. Con $\hat\beta =$ `{python} es(bt, 4)`, la razón de momios de 5 °C es $e^{5\hat\beta} =$
+   `{python} es(rm5, 2)`. El intervalo se obtiene exponenciando cinco veces los extremos del
+   intervalo del coeficiente: de `{python} es(rm5_li, 2)` a `{python} es(rm5_ls, 2)`.
+
+b. La probabilidad de falla es `{python} es(p35, 4)` a 35 °C y `{python} es(p40, 4)` a 40 °C:
+   la falla es `{python} es(p40 / p35, 2)` veces más probable, muy cerca de la razón de momios
+   (`{python} es(rm5, 2)`). Coinciden porque la falla es rara: con probabilidades de pocos
+   puntos porcentuales, $1 - p_0 + \text{RM}\,p_0 \approx 1$ y la razón de probabilidades es
+   casi la razón de momios. En la aplicación de idiomas de la lectura, con abandono cercano a
+   la mitad, la diferencia era grande.
+
+c. En promedio sobre los 8.000 discos, un grado más de temperatura sube la probabilidad de
+   falla anual en `{python} es(100 * ame_t, 2)` puntos porcentuales, con un intervalo de
+   `{python} es(100 * ame_li, 2)` a `{python} es(100 * ame_ls, 2)` puntos.
+
+d. Bajar 1 °C en 2.000 discos evitaría en promedio `{python} es(evit, 1)` fallas al año
+   (entre `{python} es(evit_li, 1)` y `{python} es(evit_ls, 1)`), que valen
+   `{python} es(ben, 1)` millones (entre `{python} es(ben_li, 1)` y `{python} es(ben_ls, 1)`).
+   Aun el extremo inferior supera los 10 millones del ajuste, así que se justifica. La lectura
+   causal supone que la temperatura no está asociada con otra causa de falla omitida, como la
+   carga de trabajo de los discos de esa sala; si los discos más calientes son también los más
+   exigidos, el efecto está sobrestimado.
+:::
+
+## Ejercicio 3. ¿Sirven los contadores SMART?
+
+Con los mismos discos, el equipo agrega dos contadores del sistema de autodiagnóstico de los
+discos (SMART): sectores reasignados y errores de lectura corregidos.
+
+```{python}
+#| echo: false
+m3 = smf.logit("falla ~ temperatura + horas + marca_b + sectores + errores",
+               data=discos).fit(disp=0)
+print(m3.summary().tables[1])
+print(f"\nLog-verosimilitud sin contadores: {m2.llf:.3f}")
+print(f"Log-verosimilitud con contadores: {m3.llf:.3f}")
+```
+
+a. Plantee la hipótesis nula de que ninguno de los dos contadores tiene relación con la falla,
+   a igual temperatura, horas y marca, y pruébela con la razón de verosimilitudes.
+b. Lea las pruebas $z$ de cada contador. ¿Qué contador aporta información?
+c. ¿Cambian los coeficientes de la temperatura entre los dos modelos? ¿Por qué podría pasar,
+   aunque los contadores no estuvieran relacionados con la temperatura?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+rv3 = 2 * (m3.llf - m2.llf)
+p_rv3 = stats.chi2.sf(rv3, 2)
+crit3 = stats.chi2.ppf(0.95, 2)
+z_sec, z_err = m3.tvalues["sectores"], m3.tvalues["errores"]
+p_err = m3.pvalues["errores"]
+rm_sec = np.exp(m3.params["sectores"])
+assert p_rv3 < 0.001 and p_err > 0.5 and abs(z_sec) > 3
+```
+
+a. $H_0: \beta_{\text{sectores}} = \beta_{\text{errores}} = 0$. El estadístico es dos veces
+   la diferencia de log-verosimilitudes, 2 × [(`{python} es(m3.llf, 3)`) −
+   (`{python} es(m2.llf, 3)`)] = `{python} es(rv3, 2)`, que se compara con una $\chi^2_2$ (dos restricciones). El valor
+   crítico al 5 % es `{python} es(crit3, 2)` y el valor $p$ es menor que 0,001: se rechaza que
+   los dos contadores sean irrelevantes.
+
+b. Los sectores reasignados tienen $z =$ `{python} es(z_sec, 2)`: cada sector reasignado más
+   multiplica los momios de falla por `{python} es(rm_sec, 2)`. Los errores de lectura tienen
+   $z =$ `{python} es(z_err, 2)` y valor $p$ de `{python} es(p_err, 2)`; no se distinguen de
+   cero. La prueba conjunta rechaza por los sectores. En un tablero de alertas entraría el
+   contador de sectores; el de errores no aporta, con estos datos.
+
+c. El coeficiente de la temperatura pasa de `{python} es(m2.params['temperatura'], 4)` a
+   `{python} es(m3.params['temperatura'], 4)`. En la logística, agregar un regresor
+   relacionado con la respuesta cambia los coeficientes de los demás aunque no esté
+   correlacionado con ellos, porque cambia la variación no explicada en la escala del logit.
+   Aquí el cambio es pequeño, pero en general existe, y por eso las razones de momios de
+   modelos con regresores distintos no se comparan directamente.
+:::
+
+## Ejercicio 4. Inspección de transformadores
+
+Una empresa de distribución eléctrica ajusta, con 8.000 transformadores, un modelo logístico
+de falla en el trimestre siguiente (edad, carga como porcentaje de la nominal y descargas
+atmosféricas en la zona). Lo evalúa en otros 4.000. Marcar un transformador que no iba a fallar
+cuesta 1,2 millones de pesos (una inspección que no hacía falta); no marcar uno que falla cuesta
+15 millones (la falla, descontada la inspección que la habría evitado).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos y ajusta el modelo"
+rng = np.random.default_rng(20261014)
+n = 12000
+edad = rng.uniform(1, 35, n)                          # años
+carga = rng.normal(70, 15, n)                         # % de la capacidad nominal
+descargas = rng.poisson(2, n)                         # descargas en la zona en el trimestre
+eta = -4.0 + 0.08 * (edad - 15) + 0.04 * (carga - 70) + 0.3 * (descargas - 2)
+falla = rng.binomial(1, 1 / (1 + np.exp(-eta)))
+trafos = pd.DataFrame({"falla": falla, "edad": edad, "carga": carga, "descargas": descargas})
+entrena, prueba = trafos.iloc[:8000], trafos.iloc[8000:].copy()
+m4 = smf.logit("falla ~ edad + carga + descargas", data=entrena).fit(disp=0)
+prueba["p_hat"] = m4.predict(prueba)
+```
+
+```{python}
+#| echo: false
+y4 = prueba["falla"].to_numpy()
+conteos = {}
+for u in [0.5, 0.1]:
+    marca = (prueba["p_hat"] >= u).to_numpy()
+    conteos[u] = {"VP": int(np.sum(marca & (y4 == 1))), "FN": int(np.sum(~marca & (y4 == 1))),
+                  "FP": int(np.sum(marca & (y4 == 0))), "VN": int(np.sum(~marca & (y4 == 0)))}
+    print(f"Umbral {es(u, 1)}:")
+    print(pd.DataFrame([[conteos[u]["VP"], conteos[u]["FN"]], [conteos[u]["FP"], conteos[u]["VN"]]],
+                       index=["falla real", "sin falla real"],
+                       columns=["marcado", "no marcado"]), "\n")
+auc4 = roc_auc_score(y4, prueba["p_hat"])
+print(f"AUC en los 4.000 de prueba: {auc4:.3f}")
+```
+
+a. Para cada umbral, calcule la sensibilidad, la especificidad, el valor predictivo positivo y
+   la exactitud. Compare la exactitud con la de no marcar nunca.
+b. Calcule el costo total de cada regla en los 4.000 transformadores.
+c. ¿Qué umbral minimiza el costo esperado según la teoría? ¿Cuál de los dos de la tabla está
+   más cerca?
+d. Un colega propone subir el AUC escogiendo mejor el umbral. ¿Tiene sentido?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+c05, c01 = conteos[0.5], conteos[0.1]
+tb4 = 1 - y4.mean()
+def medidas(c):
+    sens = c["VP"] / (c["VP"] + c["FN"])
+    espe = c["VN"] / (c["VN"] + c["FP"])
+    marcados = c["VP"] + c["FP"]
+    vpp = c["VP"] / marcados if marcados > 0 else float("nan")
+    exac = (c["VP"] + c["VN"]) / len(y4)
+    costo = 1.2 * c["FP"] + 15 * c["FN"]
+    return sens, espe, vpp, exac, costo
+s05, e05, v05, x05, k05 = medidas(c05)
+s01, e01, v01, x01, k01 = medidas(c01)
+umbral4 = 1.2 / (1.2 + 15)
+assert c05["VP"] + c05["FP"] == 0 and k01 < k05
+```
+
+a. Con el umbral de 0,5 el modelo no marca ningún transformador: sensibilidad 0, especificidad
+   1, VPP sin definir, y exactitud `{python} es(x05, 4)`, idéntica a la de no marcar nunca
+   (`{python} es(tb4, 4)`), porque es exactamente esa regla. Con 0,1, la sensibilidad es
+   `{python} es(s01, 3)` (`{python} c01['VP']` de `{python} c01['VP'] + c01['FN']` fallas), la
+   especificidad `{python} es(e01, 3)`, el VPP `{python} es(v01, 3)` y la exactitud
+   `{python} es(x01, 4)`, menor que la de no hacer nada.
+
+b. Con 0,5 el costo es 15 × `{python} c05['FN']` = `{python} miles(k05)` millones. Con 0,1 es
+   1,2 × `{python} c01['FP']` + 15 × `{python} c01['FN']` = `{python} miles(k01)` millones. La
+   regla con menor exactitud es la de menor costo.
+
+c. Por el teorema del umbral de costos, $c^* = 1{,}2/(1{,}2 + 15) =$ `{python} es(umbral4, 3)`.
+   El umbral de 0,1 está mucho más cerca; si las probabilidades están calibradas, bajarlo
+   hasta `{python} es(umbral4, 3)` reduciría el costo esperado un poco más.
+
+d. No. El AUC resume la curva ROC sobre todos los umbrales y no depende de cuál se escoja; mide
+   qué tan bien ordena el modelo (`{python} es(auc4, 3)` aquí). El umbral se escoge con los
+   costos, y el AUC solo cambia si cambia el modelo.
+:::
+
+## Ejercicio 5. Sensores que pierden la señal
+
+Una empresa de agricultura de precisión tiene 120 sensores de humedad de suelo conectados por
+radio a una pasarela. Registra si cada sensor perdió la señal al menos una vez en un mes, la
+distancia a la pasarela (m) y si tiene la versión 2 del firmware, que reintenta la transmisión.
+El primer ajuste falla y el segundo, con otro optimizador, «converge».
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261015)
+n = 120
+v2 = np.r_[np.zeros(80), np.ones(40)].astype(int)     # 40 sensores con firmware v2
+distancia = rng.uniform(50, 400, n)                   # metros a la pasarela
+eta = -3 + 0.012 * distancia - 4 * v2
+pierde = rng.binomial(1, 1 / (1 + np.exp(-eta)))
+sensores = pd.DataFrame({"pierde": pierde, "distancia": distancia, "v2": v2})
+```
+
+```{python}
+#| echo: false
+import warnings
+print(pd.crosstab(sensores["v2"], sensores["pierde"]), "\n")
+try:
+    smf.logit("pierde ~ distancia + v2", data=sensores).fit(disp=0)
+except Exception as error:
+    print("Primer ajuste (Newton):", type(error).__name__, "-", error, "\n")
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    m5 = smf.logit("pierde ~ distancia + v2", data=sensores).fit(disp=0, method="bfgs", maxiter=1000)
+print("Segundo ajuste (BFGS):")
+print(m5.summary().tables[1])
+```
+
+a. ¿Qué tiene de raro la salida del segundo ajuste? Relaciónelo con la tabla cruzada.
+b. ¿Por qué el primer ajuste se detiene con una matriz singular?
+c. ¿Qué se puede afirmar sobre el firmware v2 con estos datos, y cómo se reporta?
+d. ¿Es confiable el coeficiente de la distancia?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b_v2, ee_v2 = m5.params["v2"], m5.bse["v2"]
+n_v2 = int((sensores["v2"] == 1).sum())
+assert sensores.loc[sensores["v2"] == 1, "pierde"].sum() == 0
+assert b_v2 < -15 and ee_v2 > 1e3
+m5b = smf.logit("pierde ~ distancia", data=sensores[sensores["v2"] == 0]).fit(disp=0)
+assert abs(m5b.params["distancia"] - m5.params["distancia"]) < 1e-3
+```
+
+a. El coeficiente de `v2` es `{python} es(b_v2, 1)`, con un error estándar mayor que mil y
+   un intervalo que cubre casi toda la recta. La tabla muestra por qué: ninguno de los
+   `{python} n_v2` sensores con v2 perdió la señal. Hay separación cuasicompleta, y la
+   log-verosimilitud sigue subiendo a medida que el coeficiente baja, sin alcanzar un máximo.
+
+b. En los sensores con v2, a medida que el coeficiente baja, $\hat p_i$ se acerca a cero y su
+   peso $\hat p_i(1 - \hat p_i)$ también. La matriz $\mathbf{X}'\mathbf{W}\mathbf{X}$ pierde
+   información en la dirección de `v2` y queda numéricamente singular, así que el paso de
+   Newton no se puede calcular. El segundo optimizador no necesita invertirla en cada paso y
+   se detiene cuando la mejora es menor que su tolerancia: el número que reporta depende de
+   dónde paró, no de los datos.
+
+c. Lo que los datos dicen es que 0 de `{python} n_v2` sensores con v2 perdieron la señal, contra
+   `{python} int(sensores.loc[sensores['v2'] == 0, 'pierde'].sum())` de
+   `{python} int((sensores['v2'] == 0).sum())` con la versión 1. Se reporta así, con la tabla,
+   y no con un coeficiente ni un valor $p$. Si hace falta un coeficiente finito, una
+   penalización (la de la semana 9) o una corrección del sesgo como la de Firth lo dan.
+
+d. Sí, en este caso. Los sensores con v2 no aportan información sobre la distancia, porque
+   todos tienen probabilidad ajustada cero; el coeficiente de la distancia,
+   `{python} es(m5.params['distancia'], 4)`, es el mismo que se obtiene ajustando el modelo
+   solo con los `{python} int((sensores['v2'] == 0).sum())` sensores de la versión 1. Hay que
+   leerlo como el efecto de la distancia en los sensores con la versión 1.
+:::
+
+## Ejercicio 6. Un modelo que dejó de estar calibrado
+
+Una aplicación de transporte ajustó en marzo un modelo logístico de la probabilidad de que un
+pasajero cancele el viaje (distancia del conductor, minutos de espera estimados y lluvia). En
+abril lo aplica a 6.000 solicitudes nuevas. La tabla agrupa las solicitudes de abril en
+deciles de probabilidad predicha.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261016)
+def generar(n, cambio):
+    distancia = rng.gamma(2, 4, n)                    # km del conductor al pasajero
+    espera = rng.exponential(6, n)                    # minutos de espera estimados
+    lluvia = rng.binomial(1, 0.25, n)
+    eta = -2.2 + cambio + 0.05 * distancia + 0.12 * espera + 0.6 * lluvia
+    cancela = rng.binomial(1, 1 / (1 + np.exp(-eta)))
+    return pd.DataFrame({"cancela": cancela, "distancia": distancia,
+                         "espera": espera, "lluvia": lluvia})
+marzo = generar(6000, 0.0)
+abril = generar(6000, 0.6)                            # en abril cambió algo que el modelo no ve
+m6 = smf.logit("cancela ~ distancia + espera + lluvia", data=marzo).fit(disp=0)
+```
+
+```{python}
+#| echo: false
+abril["p_hat"] = m6.predict(abril)
+abril["decil"] = pd.qcut(abril["p_hat"], 10, labels=False) + 1
+tabla6 = abril.groupby("decil").agg(solicitudes=("cancela", "size"),
+                                    observadas=("cancela", "sum"),
+                                    esperadas=("p_hat", "sum"))
+print(tabla6.round(1))
+auc_mar = roc_auc_score(marzo["cancela"], m6.predict(marzo))
+auc_abr = roc_auc_score(abril["cancela"], abril["p_hat"])
+print(f"\nAUC en marzo: {auc_mar:.3f}   AUC en abril: {auc_abr:.3f}")
+```
+
+a. ¿Está calibrado el modelo en abril? ¿En qué dirección se equivoca?
+b. ¿Ordena peor en abril que en marzo?
+c. La empresa llama a los pasajeros con probabilidad predicha mayor que el umbral de costos
+   para ofrecerles un descuento. ¿Qué le pasa a esa regla en abril?
+d. Proponga una corrección que no exija volver a recoger todos los datos.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+obs6, esp6 = tabla6["observadas"].sum(), tabla6["esperadas"].sum()
+todos_arriba = bool((tabla6["observadas"] > tabla6["esperadas"]).all())
+assert todos_arriba and abs(auc_abr - auc_mar) < 0.05
+```
+
+a. No. En los diez deciles se observan más cancelaciones que las esperadas: en total,
+   `{python} miles(obs6)` observadas contra `{python} miles(esp6)` esperadas. El modelo
+   subestima la probabilidad de cancelar en todos los niveles: algo cambió entre marzo y abril
+   (más demanda, una política de tarifas, un competidor) que el modelo no incluye.
+
+b. Poco. El AUC pasa de `{python} es(auc_mar, 3)` a `{python} es(auc_abr, 3)`. El modelo sigue
+   poniendo arriba a las solicitudes más riesgosas; lo que se perdió es el nivel de las
+   probabilidades, no el orden. El AUC no detecta este problema porque solo mira el orden.
+
+c. Como las probabilidades predichas son más bajas que las reales, menos pasajeros superan el
+   umbral y la empresa llama a menos de los que debería: la regla ya no minimiza el costo,
+   porque el teorema del umbral supone probabilidades calibradas.
+
+d. Volver a estimar solo el intercepto con una muestra reciente de abril, dejando fijas las
+   pendientes (que siguen ordenando bien). Con la condición de primer orden del intercepto,
+   eso obliga a que las probabilidades predichas de abril sumen las cancelaciones de abril.
+   Después hay que revisar la tabla por deciles otra vez.
+:::
+
+## Ejercicio 7. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. En una regresión logística, el coeficiente de un regresor es el cambio en la probabilidad
+   del evento por cada unidad del regresor.
+2. Si la razón de momios de un tratamiento es 2, el tratamiento duplica la probabilidad del
+   evento.
+3. Una razón de momios es la misma en todos los perfiles, pero el efecto marginal en
+   probabilidad no lo es.
+4. Si el modelo tiene intercepto, la suma de las probabilidades ajustadas es igual al número
+   de eventos observados.
+5. Un clasificador con exactitud del 99 % es útil para detectar fallas que ocurren en el 1 %
+   de los casos.
+6. Si el optimizador reporta «convergencia», el estimador de máxima verosimilitud existe.
+7. Con costos iguales para los dos errores, el umbral que minimiza el costo esperado es 0,5.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** El coeficiente es el cambio en el logit. El cambio en la probabilidad es
+   $\beta_j\,p(1 - p)$, que depende del perfil y nunca supera $|\beta_j|/4$.
+2. **Falsa,** salvo que el evento sea raro. La razón de probabilidades es
+   $\text{RM}/(1 - p_0 + \text{RM}\,p_0)$: con $p_0 = 0{,}5$ y RM = 2 da $2/1{,}5$, es decir,
+   la probabilidad sube un tercio.
+3. **Verdadera,** si el regresor no entra en interacciones ni términos no lineales. La razón de
+   momios es $e^{\beta_j}$ en cualquier perfil; el efecto en probabilidad es mayor cerca de
+   $p = 0{,}5$ y casi nulo en los extremos.
+4. **Verdadera.** Es la componente de la condición de primer orden que corresponde a la
+   columna de unos: $\sum_i (y_i - \hat p_i) = 0$.
+5. **Falsa,** por sí sola. No marcar nunca nada tiene exactitud del 99 %. Hay que mirar la
+   sensibilidad, el valor predictivo positivo y los costos.
+6. **Falsa.** Con separación, el optimizador se detiene cuando la mejora es menor que su
+   tolerancia y puede declarar convergencia con un coeficiente enorme, como en el proveedor
+   sin rechazos de la lectura. Hay que revisar los coeficientes, los errores estándar y las
+   tablas cruzadas.
+7. **Verdadera.** Con $c_{FP} = c_{FN}$, el umbral $c_{FP}/(c_{FP} + c_{FN})$ es $1/2$.
+:::

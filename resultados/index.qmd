@@ -3,11 +3,45 @@ title: "Leer resultados"
 subtitle: "Ejercicios de comprensión sobre salidas impresas"
 ---
 
-Un modelo estimado entrega una tabla de números. Esta sección entrena la lectura de esas
-tablas: qué afirma cada coeficiente en las unidades del problema, qué dice y qué no dice un
-error estándar, cuándo una prueba responde la pregunta que se hizo y qué decisión permite
-tomar la salida completa. Cada ejercicio muestra una salida de `statsmodels`, hace entre
-tres y cinco preguntas y trae la respuesta explicada en un recuadro desplegable.
+Un modelo estimado entrega una tabla de números, y casi todos los errores de un informe
+ocurren al leerla: un coeficiente leído sin «con lo demás constante», un valor $p$ leído
+como la probabilidad de que la hipótesis sea cierta, una razón de momios leída como una
+razón de probabilidades, un $R^2$ alto usado para defender una conclusión causal. Este
+banco entrena esa lectura. Cada ejercicio presenta un problema concreto de ingeniería o de
+ciencia de datos, una salida impresa tal como la entrega `statsmodels` o `scikit-learn` (o
+una figura) y entre dos y cuatro preguntas que piden leerla en las unidades del problema,
+encontrar un error de interpretación o tomar una decisión contra un umbral.
 
-Los ejercicios se agrupan por semana. Los de la semana 1 están en
-[S01 · Ejercicios](../semanas/s01/ejercicios.qmd); los demás están en preparación.
+## Cómo usar el banco
+
+1. **Lea la salida antes de leer las preguntas.** Identifique qué se estimó, en qué unidades
+   está cada columna y qué hipótesis contrasta cada prueba.
+2. **Escriba la respuesta completa**, con la cifra, su unidad y la decisión que permite
+   tomar. «El coeficiente es significativo» no responde nada; «el intervalo del tiempo que
+   agrega cada línea del pedido incluye el umbral de 0,35 minutos, y con estos datos no se
+   puede afirmar que lo supere» sí responde.
+3. **Solo entonces abra el recuadro de la respuesta** y compare. Si la suya difiere, busque
+   en qué paso de la lectura se separó.
+
+Los datos de cada ejercicio son simulados con semilla fija. El código que los genera está
+plegado junto a la salida y se puede abrir para ver el mecanismo y reproducir la salida en
+Colab. Como el mecanismo es conocido, varias respuestas comparan la estimación con el valor
+verdadero, algo que con datos reales nunca se puede hacer.
+
+Varios ejercicios parten de una conclusión escrita por un analista o un gerente, que suena
+razonable y está equivocada. Son los más útiles para preparar el parcial y las
+sustentaciones: la tarea es nombrar el error con precisión y escribir la frase correcta.
+
+## Las tres páginas
+
+| Página | Semanas | Qué se lee |
+|---|---|---|
+| [El modelo lineal](modelo-lineal.qmd) | S02 a S06 | Coeficientes «con lo demás constante»; $R^2$ y $R^2$ ajustado; pruebas $t$, $F$ de modelos anidados y $F$ general; intervalos para la media y de predicción; errores robustos HC1 frente a los clásicos; indicadoras e interacciones; logaritmos; polinomios y efecto marginal; residuales, palanca y distancia de Cook; VIF; sesgo por variable omitida con su identidad numérica; un mediador mal incluido. |
+| [Predicción y regularización](prediccion.qmd) | S07 y S09 | Error dentro y fuera de muestra; validación cruzada con su error estándar y diferencias pareadas; curva de validación y regla de un error estándar; validación anidada; caminos de ridge y del LASSO; coeficientes estandarizados; inferencia después de seleccionar; bootstrap. |
+| [Modelos lineales generalizados, panel y DiD](glm-panel-did.qmd) | S10 a S14 | Regresión logística con razones de momios y efectos marginales; matriz de confusión y corte por costos; Poisson con exposición y razón de tasas; sobredispersión y binomial negativa; devianza y razón de verosimilitudes; efectos fijos frente a la regresión agrupada; errores agrupados; diferencias en diferencias 2×2 y en regresión; estudio de eventos; primera etapa y mínimos cuadrados en dos etapas. |
+
+Los ejercicios de cada página siguen el orden del calendario, de modo que se pueden resolver
+a medida que avanza el semestre. Los ejercicios de la semana 1, sobre resultados potenciales
+y el modelo de Rubin, están en [S01 · Ejercicios](../semanas/s01/ejercicios.qmd). Las
+páginas de ejercicios de cada semana siguen de cerca su lectura; este banco mezcla los temas
+y cambia de contexto en cada ejercicio, como ocurre en el parcial y en el proyecto.

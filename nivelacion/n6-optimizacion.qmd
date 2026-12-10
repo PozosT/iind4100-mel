@@ -1,0 +1,858 @@
+---
+title: "N6. Optimización"
+subtitle: "Nivelación"
+jupyter: python3
+number-sections: true
+bibliography: [../referencias.bib, refs-n4-n6.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
+
+Casi todos los estimadores del curso son la solución de un problema de optimización.
+Mínimos cuadrados minimiza la suma de cuadrados residual; ridge y LASSO la minimizan con una
+restricción sobre el tamaño de los coeficientes; la regresión logística y la de Poisson
+maximizan una verosimilitud. Saber cuándo un problema tiene una única solución, cómo se
+reconoce y cómo la encuentra un algoritmo explica buena parte de lo que hace el software y de
+cuándo falla. Este módulo repasa las condiciones de optimalidad, la convexidad, dos
+algoritmos (descenso por gradiente y Newton) y los multiplicadores de Lagrange. Usa las
+derivadas de funciones de vectores y las matrices definidas positivas del módulo N3, y el
+teorema espectral del módulo N5. Las referencias son @boyd2004, capítulos 3, 5 y 9, y
+@nocedal2006, capítulos 2, 3 y 12.
+
+## Condiciones de optimalidad sin restricciones
+
+Sea $f: \mathbb{R}^k \to \mathbb{R}$ dos veces diferenciable. Su **gradiente**
+$\nabla f(\mathbf{x})$ es el vector de derivadas parciales y su **matriz hessiana**
+$\nabla^2 f(\mathbf{x})$ es la matriz simétrica de segundas derivadas (módulo N3). Un punto
+$\mathbf{x}^*$ es un **mínimo local** si $f(\mathbf{x}^*) \le f(\mathbf{x})$ para todo
+$\mathbf{x}$ en una vecindad de $\mathbf{x}^*$, y un **mínimo global** si la desigualdad vale
+para todo $\mathbf{x}$.
+
+::: {#thm-primer-orden}
+## Condición de primer orden
+Si $\mathbf{x}^*$ es un mínimo local de $f$ diferenciable, entonces $\nabla f(\mathbf{x}^*) = \mathbf{0}$.
+:::
+
+::: {.proof}
+Para una dirección $\mathbf{d}$, la función de una variable $g(t) = f(\mathbf{x}^* + t\mathbf{d})$
+tiene un mínimo local en $t = 0$, así que $g'(0) = \nabla f(\mathbf{x}^*)'\mathbf{d} = 0$ por el
+resultado de una variable. Con $\mathbf{d}$ igual a cada vector canónico, cada derivada
+parcial es cero.
+:::
+
+Un punto con gradiente cero se llama **punto estacionario**. Puede ser un mínimo, un máximo o
+un punto de silla; la segunda derivada los distingue.
+
+::: {#thm-segundo-orden}
+## Condiciones de segundo orden
+Sea $f$ dos veces continuamente diferenciable.
+
+1. Si $\mathbf{x}^*$ es un mínimo local, $\nabla^2 f(\mathbf{x}^*)$ es semidefinida positiva.
+2. Si $\nabla f(\mathbf{x}^*) = \mathbf{0}$ y $\nabla^2 f(\mathbf{x}^*)$ es definida positiva,
+   $\mathbf{x}^*$ es un mínimo local estricto.
+:::
+
+::: {.proof}
+Se usa el teorema de Taylor de segundo orden, que se da por conocido:
+$f(\mathbf{x}^* + \mathbf{h}) = f(\mathbf{x}^*) + \nabla f(\mathbf{x}^*)'\mathbf{h} + \tfrac{1}{2}\mathbf{h}'\nabla^2 f(\mathbf{x}^*)\mathbf{h} + r(\mathbf{h})$,
+con $r(\mathbf{h})/\|\mathbf{h}\|^2 \to 0$ cuando $\mathbf{h} \to \mathbf{0}$. (1) Si existiera
+$\mathbf{d}$ con $\mathbf{d}'\nabla^2 f(\mathbf{x}^*)\mathbf{d} = -c < 0$, con $\mathbf{h} = t\mathbf{d}$
+y gradiente cero quedaría
+$f(\mathbf{x}^* + t\mathbf{d}) - f(\mathbf{x}^*) = t^2\big(-\tfrac{c}{2} + r(t\mathbf{d})/t^2\big)$,
+negativo para $t$ pequeño, lo que contradice el mínimo local. (2) Sea $\lambda_{\min} > 0$ el
+menor valor propio de la hessiana; por la parte 4 de la proposición de consecuencias del
+teorema espectral (módulo N5),
+$\mathbf{h}'\nabla^2 f(\mathbf{x}^*)\mathbf{h} \ge \lambda_{\min}\|\mathbf{h}\|^2$. Para
+$\|\mathbf{h}\|$ pequeño, $|r(\mathbf{h})| < \tfrac{1}{4}\lambda_{\min}\|\mathbf{h}\|^2$, y entonces
+$f(\mathbf{x}^* + \mathbf{h}) - f(\mathbf{x}^*) > \tfrac{1}{4}\lambda_{\min}\|\mathbf{h}\|^2 > 0$
+para $\mathbf{h} \ne \mathbf{0}$.
+:::
+
+**Ejemplo.** La función $f(x, y) = x^4 - 2x^2 + y^2$ tiene gradiente
+$(4x^3 - 4x,\ 2y)$, que se anula en $(-1, 0)$, $(0, 0)$ y $(1, 0)$. La hessiana es
+$\operatorname{diag}(12x^2 - 4,\ 2)$.
+
+```{python}
+# Para cada punto estacionario: hessiana diag(12x² − 4, 2) y signos de sus valores propios.
+for punto in [(-1.0, 0.0), (0.0, 0.0), (1.0, 0.0)]:
+    x0 = punto[0]
+    hessiana = np.array([[12 * x0 ** 2 - 4, 0.0], [0.0, 2.0]])
+    lam = np.linalg.eigvalsh(hessiana)
+    if np.all(lam > 0):
+        tipo = "mínimo local estricto"
+    elif np.all(lam < 0):
+        tipo = "máximo local estricto"
+    else:
+        tipo = "punto de silla"
+    print(f"{str(punto):12s} valores propios {lam} -> {tipo}")
+```
+
+Los dos mínimos tienen el mismo valor, $f =$ `{python} es(1.0 ** 4 - 2 * 1.0 ** 2, 0)`, y un algoritmo que parte cerca de uno no ve
+el otro. Las condiciones de primer y segundo orden son **locales**. La propiedad que convierte
+un mínimo local en global es la convexidad.
+
+## Convexidad
+
+::: {#def-convexidad}
+## Conjunto y función convexos
+Un conjunto $C \subseteq \mathbb{R}^k$ es **convexo** si contiene el segmento entre dos
+cualesquiera de sus puntos. Una función $f$ definida en un conjunto convexo es **convexa** si
+
+$$
+f\big(\theta\mathbf{x} + (1 - \theta)\mathbf{y}\big) \le \theta f(\mathbf{x}) + (1 - \theta) f(\mathbf{y})
+\qquad \text{para todo } \mathbf{x}, \mathbf{y} \text{ y } \theta \in [0, 1],
+$$
+
+y **estrictamente convexa** si la desigualdad es estricta cuando $\mathbf{x} \ne \mathbf{y}$ y
+$\theta \in (0, 1)$. Una función $f$ es **cóncava** si $-f$ es convexa.
+:::
+
+Geométricamente, la cuerda entre dos puntos de la gráfica queda por encima de la gráfica. El
+criterio práctico para reconocerla usa la hessiana.
+
+::: {#thm-convexidad-hessiana}
+## Hessiana semidefinida positiva y mínimo global
+Sea $f: \mathbb{R}^k \to \mathbb{R}$ dos veces continuamente diferenciable.
+
+1. Si $\nabla^2 f(\mathbf{x})$ es semidefinida positiva para todo $\mathbf{x}$, entonces
+   $f(\mathbf{y}) \ge f(\mathbf{x}) + \nabla f(\mathbf{x})'(\mathbf{y} - \mathbf{x})$ para todo
+   $\mathbf{x}, \mathbf{y}$, y $f$ es convexa.
+2. En ese caso, todo punto estacionario es un mínimo global.
+3. Si además $\nabla^2 f(\mathbf{x})$ es definida positiva para todo $\mathbf{x}$, el mínimo
+   global, si existe, es único.
+:::
+
+::: {.proof}
+(1) Sea $g(t) = f(\mathbf{x} + t(\mathbf{y} - \mathbf{x}))$ para $t \in [0, 1]$. Por la regla de
+la cadena, $g'(t) = \nabla f(\cdot)'(\mathbf{y} - \mathbf{x})$ y
+$g''(t) = (\mathbf{y} - \mathbf{x})'\nabla^2 f(\cdot)(\mathbf{y} - \mathbf{x}) \ge 0$, así que $g'$
+es no decreciente y
+
+$$
+f(\mathbf{y}) - f(\mathbf{x}) = g(1) - g(0) = \int_0^1 g'(t)\,dt \ge g'(0) = \nabla f(\mathbf{x})'(\mathbf{y} - \mathbf{x}).
+$$
+
+Para la convexidad, sea $\mathbf{z} = \theta\mathbf{x} + (1 - \theta)\mathbf{y}$. La desigualdad
+anterior aplicada en $\mathbf{z}$ da
+$f(\mathbf{x}) \ge f(\mathbf{z}) + \nabla f(\mathbf{z})'(\mathbf{x} - \mathbf{z})$ y
+$f(\mathbf{y}) \ge f(\mathbf{z}) + \nabla f(\mathbf{z})'(\mathbf{y} - \mathbf{z})$. Al multiplicar
+la primera por $\theta$, la segunda por $1 - \theta$ y sumar, el término del gradiente se
+anula porque $\theta(\mathbf{x} - \mathbf{z}) + (1 - \theta)(\mathbf{y} - \mathbf{z}) = \mathbf{0}$,
+y queda $\theta f(\mathbf{x}) + (1 - \theta) f(\mathbf{y}) \ge f(\mathbf{z})$.
+(2) Si $\nabla f(\mathbf{x}^*) = \mathbf{0}$, la desigualdad de la parte 1 da
+$f(\mathbf{y}) \ge f(\mathbf{x}^*)$ para todo $\mathbf{y}$.
+(3) Si $\mathbf{x}^*$ y $\mathbf{y} \ne \mathbf{x}^*$ fueran dos mínimos globales, con hessiana
+definida positiva $g'' > 0$, $g'$ sería estrictamente creciente y la desigualdad de la parte 1
+sería estricta: $f(\mathbf{y}) > f(\mathbf{x}^*) + 0$, una contradicción.
+:::
+
+El recíproco de la parte 1 también es cierto (una función convexa dos veces diferenciable
+tiene hessiana semidefinida positiva); se enuncia sin demostración y no se evalúa
+[@boyd2004, sección 3.1.4]. Para el curso basta la dirección demostrada: **si la hessiana es
+semidefinida positiva en todas partes, igualar el gradiente a cero da el mínimo global**, y no
+hay que preocuparse por mínimos locales que no lo sean. La función del ejemplo anterior no es
+convexa, porque su hessiana tiene un valor propio negativo en $(0, 0)$.
+
+## Mínimos cuadrados como problema convexo
+
+La suma de cuadrados residual como función de los coeficientes es
+
+$$
+S(\mathbf{b}) = (\mathbf{y} - \mathbf{X}\mathbf{b})'(\mathbf{y} - \mathbf{X}\mathbf{b})
+= \mathbf{y}'\mathbf{y} - 2\mathbf{b}'\mathbf{X}'\mathbf{y} + \mathbf{b}'\mathbf{X}'\mathbf{X}\mathbf{b}.
+$$
+
+::: {#prp-mco-convexo}
+## Mínimos cuadrados: ecuaciones normales y unicidad
+El gradiente y la hessiana de $S$ son
+$\nabla S(\mathbf{b}) = -2\mathbf{X}'(\mathbf{y} - \mathbf{X}\mathbf{b})$ y
+$\nabla^2 S(\mathbf{b}) = 2\mathbf{X}'\mathbf{X}$. En consecuencia:
+
+1. $S$ es convexa, y todo $\hat\beta$ que cumpla las **ecuaciones normales**
+   $\mathbf{X}'\mathbf{X}\hat\beta = \mathbf{X}'\mathbf{y}$ es un mínimo global;
+2. si $\mathbf{X}$ tiene rango $p$, el mínimo es único y
+   $\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$;
+3. para todo $\mathbf{b}$,
+   $S(\mathbf{b}) = S(\hat\beta) + (\mathbf{b} - \hat\beta)'\mathbf{X}'\mathbf{X}(\mathbf{b} - \hat\beta)$.
+:::
+
+::: {.proof}
+Las reglas de derivación de N3, $\nabla(\mathbf{a}'\mathbf{b}) = \mathbf{a}$ y
+$\nabla(\mathbf{b}'\mathbf{A}\mathbf{b}) = 2\mathbf{A}\mathbf{b}$ para $\mathbf{A}$ simétrica, dan el
+gradiente; al derivar otra vez queda $2\mathbf{X}'\mathbf{X}$, que es semidefinida positiva
+porque $\mathbf{v}'\mathbf{X}'\mathbf{X}\mathbf{v} = \|\mathbf{X}\mathbf{v}\|^2 \ge 0$. Igualar el
+gradiente a cero son las ecuaciones normales, y el @thm-convexidad-hessiana da (1). Si
+$\mathbf{X}$ tiene rango $p$, $\|\mathbf{X}\mathbf{v}\|^2 > 0$ para $\mathbf{v} \ne \mathbf{0}$, la
+hessiana es definida positiva, $\mathbf{X}'\mathbf{X}$ es invertible y la parte 3 del teorema da
+la unicidad. Para (3), se escribe
+$\mathbf{y} - \mathbf{X}\mathbf{b} = (\mathbf{y} - \mathbf{X}\hat\beta) + \mathbf{X}(\hat\beta - \mathbf{b})$
+y se expande el cuadrado; el término cruzado es
+$2(\hat\beta - \mathbf{b})'\mathbf{X}'(\mathbf{y} - \mathbf{X}\hat\beta) = 0$ por las ecuaciones
+normales.
+:::
+
+La parte 3 dice que las curvas de nivel de $S$ son elipses centradas en $\hat\beta$, con la
+forma de $\mathbf{X}'\mathbf{X}$: alargadas en la dirección de su menor valor propio, que es la
+dirección mal determinada de la multicolinealidad del módulo N5.
+
+**Ejemplo.** Una instalación solar pequeña registra durante 80 intervalos la potencia
+entregada (kW), la irradiancia (W/m²) y la temperatura del módulo (°C). La potencia crece con
+la irradiancia y cae con la temperatura. Se resuelven las ecuaciones normales y se comprueban
+las condiciones de primer y segundo orden.
+
+```{python}
+rng = np.random.default_rng(63)
+n = 80
+
+# 1) Mecanismo: el módulo se calienta con la irradiancia; la temperatura reduce la potencia.
+irradiancia = rng.uniform(100, 1000, n)                       # W/m²
+temp_modulo = 15 + 0.03 * irradiancia + rng.normal(0, 5, n)   # °C
+potencia = 0.2 + 0.0045 * irradiancia - 0.012 * temp_modulo + rng.normal(0, 0.15, n)
+solar = pd.DataFrame({"potencia": potencia, "irradiancia": irradiancia, "temp": temp_modulo})
+
+# 2) Ecuaciones normales: X'X b = X'y.
+X = np.column_stack([np.ones(n), irradiancia, temp_modulo])
+beta_hat = np.linalg.solve(X.T @ X, X.T @ potencia)
+
+# 3) Gradiente en la solución y valores propios de la hessiana 2 X'X.
+gradiente = -2 * X.T @ (potencia - X @ beta_hat)
+print("Coeficientes:", beta_hat)
+print("Gradiente en la solución:", gradiente)
+print("Valores propios de la hessiana:", np.linalg.eigvalsh(2 * X.T @ X))
+```
+
+```{python}
+import statsmodels.formula.api as smf
+modelo_solar = smf.ols("potencia ~ irradiancia + temp", data=solar).fit()
+print(modelo_solar.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+lam_h = np.linalg.eigvalsh(2 * X.T @ X)
+assert np.all(lam_h > 0) and np.abs(gradiente).max() < 1e-6
+assert np.allclose(modelo_solar.params.to_numpy(), beta_hat)
+superindice = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+orden_lam = "10" + str(int(np.floor(np.log10(lam_h[-1])))).translate(superindice)
+```
+
+**Lectura.** El gradiente es cero salvo por el redondeo y la hessiana tiene sus tres valores
+propios positivos: la solución de las ecuaciones normales es el único mínimo global, y
+coincide con la que entrega `statsmodels`. Cada 100 W/m² adicionales de irradiancia, a igual
+temperatura del módulo, la potencia sube `{python} es(100 * beta_hat[1], 2)` kW; cada grado
+adicional de temperatura, a igual irradiancia, la reduce en `{python} es(-beta_hat[2], 3)` kW.
+Los valores propios de la hessiana van de `{python} es(lam_h[0], 2)` a cifras del orden de
+`{python} orden_lam`: el problema está muy mal condicionado en las unidades
+originales, y eso se nota en la sección siguiente.
+
+## Descenso por gradiente y método de Newton
+
+Cuando las ecuaciones de primer orden no tienen solución cerrada, como en la regresión
+logística, se resuelven por iteración. Dos algoritmos sostienen casi todo el software
+estadístico.
+
+::: {#def-algoritmos}
+## Descenso por gradiente y método de Newton
+Desde un punto inicial $\mathbf{x}_0$, el **descenso por gradiente** con paso $\alpha > 0$
+itera $\mathbf{x}_{t+1} = \mathbf{x}_t - \alpha\nabla f(\mathbf{x}_t)$. El **método de Newton**
+itera $\mathbf{x}_{t+1} = \mathbf{x}_t - [\nabla^2 f(\mathbf{x}_t)]^{-1}\nabla f(\mathbf{x}_t)$.
+:::
+
+El gradiente apunta en la dirección de máximo aumento, así que el descenso por gradiente da
+un paso en la dirección contraria. Newton minimiza en cada paso la aproximación cuadrática de
+Taylor,
+$m(\mathbf{x}) = f(\mathbf{x}_t) + \nabla f(\mathbf{x}_t)'(\mathbf{x} - \mathbf{x}_t) + \tfrac{1}{2}(\mathbf{x} - \mathbf{x}_t)'\nabla^2 f(\mathbf{x}_t)(\mathbf{x} - \mathbf{x}_t)$,
+cuyo gradiente se anula exactamente en el punto de la iteración. En una función cuadrática
+el resultado es preciso.
+
+::: {#thm-convergencia-cuadratica}
+## Los dos algoritmos sobre una función cuadrática
+Sea $f(\mathbf{x}) = \tfrac{1}{2}(\mathbf{x} - \mathbf{x}^*)'\mathbf{H}(\mathbf{x} - \mathbf{x}^*) + c$
+con $\mathbf{H}$ simétrica definida positiva, de valores propios
+$\lambda_{\max} \ge \dots \ge \lambda_{\min} > 0$ y número de condición
+$\kappa = \lambda_{\max}/\lambda_{\min}$.
+
+1. Newton llega a $\mathbf{x}^*$ en un paso, desde cualquier punto inicial.
+2. El descenso por gradiente con $\alpha = 1/\lambda_{\max}$ cumple
+   $\|\mathbf{x}_t - \mathbf{x}^*\| \le (1 - 1/\kappa)^t\,\|\mathbf{x}_0 - \mathbf{x}^*\|$.
+:::
+
+::: {.proof}
+El gradiente es $\nabla f(\mathbf{x}) = \mathbf{H}(\mathbf{x} - \mathbf{x}^*)$ y la hessiana es
+$\mathbf{H}$. (1) $\mathbf{x}_1 = \mathbf{x}_0 - \mathbf{H}^{-1}\mathbf{H}(\mathbf{x}_0 - \mathbf{x}^*) = \mathbf{x}^*$.
+(2) El error $\mathbf{e}_t = \mathbf{x}_t - \mathbf{x}^*$ cumple
+$\mathbf{e}_{t+1} = \mathbf{e}_t - \alpha\mathbf{H}\mathbf{e}_t = (\mathbf{I} - \alpha\mathbf{H})\mathbf{e}_t$.
+Con $\mathbf{H} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'$ (teorema espectral, módulo N5), la
+componente del error en la dirección del vector propio $j$ se multiplica en cada paso por
+$1 - \alpha\lambda_j = 1 - \lambda_j/\lambda_{\max}$, que está entre $0$ y
+$1 - \lambda_{\min}/\lambda_{\max} = 1 - 1/\kappa$. Como $\mathbf{Q}$ conserva las normas,
+$\|\mathbf{e}_{t+1}\| \le (1 - 1/\kappa)\|\mathbf{e}_t\|$, y se itera.
+:::
+
+El descenso por gradiente avanza rápido en las direcciones de curvatura grande y despacio en
+las de curvatura pequeña. Con $\kappa$ grande, reducir el error en un factor de $10^{-6}$ toma
+del orden de $\kappa\ln(10^6)$ iteraciones. Newton corrige la escala de cada dirección con la
+inversa de la hessiana y no depende de $\kappa$. Para funciones no cuadráticas, Newton
+converge **cuadráticamente** cerca de un mínimo con hessiana definida positiva: el número de
+cifras correctas se duplica en cada iteración. El resultado se enuncia sin demostración y no
+se evalúa [@nocedal2006, teorema 3.5]. El costo de cada iteración de Newton es resolver un
+sistema con la hessiana.
+
+**Ejemplo.** Se minimiza $f(\mathbf{b}) = S(\mathbf{b})/(2n)$ para los datos solares con
+descenso por gradiente, una vez con las variables en sus unidades originales y otra con las
+dos variables estandarizadas (media cero y desviación uno). En los dos casos el paso es
+$1/\lambda_{\max}$.
+
+```{python}
+#| fig-cap: "Exceso de la función objetivo sobre su mínimo en cada iteración del descenso por gradiente, con las variables en unidades originales y estandarizadas. Newton llega al mínimo en una iteración en los dos casos."
+# 1) Matrices de diseño: unidades originales y variables estandarizadas.
+Z = np.column_stack([np.ones(n),
+                     (irradiancia - irradiancia.mean()) / irradiancia.std(),
+                     (temp_modulo - temp_modulo.mean()) / temp_modulo.std()])
+disenos = {"unidades originales": X, "estandarizadas": Z}
+
+iteraciones = 300
+historia = {}
+condicion = {}
+for nombre, D in disenos.items():
+    # 2) Hessiana de f = S/(2n), su número de condición y el óptimo exacto.
+    H = D.T @ D / n
+    lam = np.linalg.eigvalsh(H)
+    condicion[nombre] = lam[-1] / lam[0]
+    b_opt = np.linalg.solve(D.T @ D, D.T @ potencia)
+    f_opt = np.sum((potencia - D @ b_opt) ** 2) / (2 * n)
+
+    # 3) Descenso por gradiente desde cero con paso 1 / lambda_max.
+    b = np.zeros(3)
+    exceso = []
+    for t in range(iteraciones):
+        exceso.append(np.sum((potencia - D @ b) ** 2) / (2 * n) - f_opt)
+        grad = -D.T @ (potencia - D @ b) / n
+        b = b - grad / lam[-1]
+    historia[nombre] = np.maximum(np.array(exceso), 1e-17)
+
+    # 4) Newton desde cero: un paso.
+    b_newton = np.zeros(3) - np.linalg.solve(H, -D.T @ potencia / n)
+    print(f"{nombre:20s} κ = {condicion[nombre]:12.1f}   "
+          f"exceso tras {iteraciones} pasos de gradiente: {historia[nombre][-1]:.2e}   "
+          f"distancia de Newton al óptimo: {np.abs(b_newton - b_opt).max():.1e}")
+
+fig, ax = plt.subplots(figsize=(6.5, 3.3))
+for nombre, exceso in historia.items():
+    ax.semilogy(exceso, label=nombre)
+ax.set_xlabel("iteración")
+ax.set_ylabel("f(b) − f(b*)")
+ax.legend(frameon=False)
+plt.show()
+```
+
+```{python}
+#| echo: false
+iter_necesarias = condicion["unidades originales"] * np.log(1e6)
+assert historia["estandarizadas"][-1] < 1e-12 < historia["unidades originales"][-1]
+primera_bajo = int(np.argmax(historia["estandarizadas"] < 1e-12))
+```
+
+**Lectura.** Con las variables estandarizadas, el número de condición es
+`{python} es(condicion["estandarizadas"], 1)` y el descenso por gradiente deja el exceso por
+debajo de $10^{-12}$ en `{python} primera_bajo` iteraciones. En unidades originales, donde la
+irradiancia se mide en cientos y la constante en unidades, el número de condición es de unos
+`{python} es(condicion["unidades originales"] / 1e6, 1)` millones y la función objetivo casi no baja después de las primeras iteraciones: reducir el
+error en un factor de un millón tomaría del orden de
+`{python} es(iter_necesarias / 1e6, 0)` millones de iteraciones. Estandarizar los regresores no
+cambia el modelo, pero cambia la geometría del problema, y por eso los métodos de la semana 9
+lo hacen antes de optimizar.
+
+## Optimización con restricciones
+
+### Restricciones de igualdad y multiplicadores de Lagrange
+
+Se busca minimizar $f(\mathbf{x})$ sujeto a $h(\mathbf{x}) = 0$. El **lagrangiano** es
+$\mathcal{L}(\mathbf{x}, \nu) = f(\mathbf{x}) + \nu\,h(\mathbf{x})$, con un **multiplicador** $\nu$
+por restricción.
+
+::: {#thm-lagrange}
+## Multiplicadores de Lagrange
+Si $\mathbf{x}^*$ es un mínimo local de $f$ sujeto a $h(\mathbf{x}) = 0$, con $f$ y $h$
+continuamente diferenciables y $\nabla h(\mathbf{x}^*) \ne \mathbf{0}$, existe $\nu^*$ tal que
+
+$$
+\nabla f(\mathbf{x}^*) + \nu^*\nabla h(\mathbf{x}^*) = \mathbf{0}, \qquad h(\mathbf{x}^*) = 0 .
+$$
+
+Si además $f$ es convexa y $h$ es afín ($h(\mathbf{x}) = \mathbf{a}'\mathbf{x} - c$), todo par
+$(\mathbf{x}^*, \nu^*)$ que cumpla estas dos ecuaciones da un mínimo global.
+:::
+
+::: {.proof}
+La necesidad se enuncia sin demostración y no se evalúa [@nocedal2006, sección 12.2]; su
+lectura geométrica es que, en el óptimo, el gradiente de $f$ es perpendicular a la superficie
+$h = 0$, porque si tuviera una componente a lo largo de ella se podría bajar $f$ sin salir
+de la restricción. La suficiencia sí se demuestra. Sea $\mathbf{x}$ con
+$\mathbf{a}'\mathbf{x} = c$. Por la parte 1 del @thm-convexidad-hessiana (demostrada con
+hessiana semidefinida positiva, que es el caso de los ejemplos del curso; para una función
+convexa que solo es diferenciable la desigualdad también vale, y se enuncia sin demostración
+[@boyd2004, sección 3.1.3]),
+
+$$
+f(\mathbf{x}) \ge f(\mathbf{x}^*) + \nabla f(\mathbf{x}^*)'(\mathbf{x} - \mathbf{x}^*)
+= f(\mathbf{x}^*) - \nu^*\mathbf{a}'(\mathbf{x} - \mathbf{x}^*) = f(\mathbf{x}^*),
+$$
+
+porque $\nabla f(\mathbf{x}^*) = -\nu^*\mathbf{a}$ y $\mathbf{a}'\mathbf{x} = \mathbf{a}'\mathbf{x}^* = c$.
+:::
+
+**Ejemplo.** En el módulo N4, tres termopares de un horno tienen covarianza
+$\boldsymbol{\Sigma} = 4\,\mathbf{1}\mathbf{1}' + \operatorname{diag}(1, 1, 4)$ °C². Se busca la
+combinación $\mathbf{w}'\mathbf{Y}$ de varianza mínima con pesos que suman uno: minimizar
+$\mathbf{w}'\boldsymbol{\Sigma}\mathbf{w}$ sujeto a $\mathbf{1}'\mathbf{w} = 1$. La función es
+convexa (su hessiana, $2\boldsymbol{\Sigma}$, es definida positiva) y la restricción es afín.
+El lagrangiano es $\mathbf{w}'\boldsymbol{\Sigma}\mathbf{w} + \nu(\mathbf{1}'\mathbf{w} - 1)$; igualar
+su gradiente a cero da $2\boldsymbol{\Sigma}\mathbf{w} + \nu\mathbf{1} = \mathbf{0}$, es decir,
+$\mathbf{w} = -\tfrac{\nu}{2}\boldsymbol{\Sigma}^{-1}\mathbf{1}$, y la restricción fija la
+constante:
+
+$$
+\mathbf{w}^* = \frac{\boldsymbol{\Sigma}^{-1}\mathbf{1}}{\mathbf{1}'\boldsymbol{\Sigma}^{-1}\mathbf{1}},
+\qquad
+\operatorname{Var}(\mathbf{w}^{*\prime}\mathbf{Y}) = \frac{1}{\mathbf{1}'\boldsymbol{\Sigma}^{-1}\mathbf{1}} .
+$$
+
+```{python}
+Sigma_t = 4 * np.ones((3, 3)) + np.diag([1.0, 1.0, 4.0])
+uno = np.ones(3)
+
+# 1) Pesos óptimos por la fórmula de Lagrange.
+s_inv_uno = np.linalg.solve(Sigma_t, uno)
+w_opt = s_inv_uno / (uno @ s_inv_uno)
+var_opt = 1 / (uno @ s_inv_uno)
+
+# 2) Comparación con el promedio simple.
+w_simple = uno / 3
+print("Pesos óptimos:", w_opt.round(4), "  suman", w_opt.sum())
+print(f"Varianza óptima: {var_opt:.4f} °C²   promedio simple: {w_simple @ Sigma_t @ w_simple:.4f} °C²")
+```
+
+```{python}
+#| echo: false
+assert abs(w_opt[0] / w_opt[2] - 4) < 1e-10 and abs(w_opt[0] - w_opt[1]) < 1e-12
+```
+
+**Lectura.** Los pesos óptimos son proporcionales al inverso de la varianza del error propio
+de cada termopar: el tercero, cuatro veces más ruidoso, recibe un peso cuatro veces menor. La
+varianza de la combinación es `{python} es(var_opt, 3)` °C², frente a
+`{python} es(w_simple @ Sigma_t @ w_simple, 3)` del promedio simple; ninguna combinación baja de
+4 °C², la varianza de la fluctuación común a los tres.
+
+### Restricciones de desigualdad y condiciones KKT
+
+Con una restricción de desigualdad $g(\mathbf{x}) \le 0$ el lagrangiano es el mismo,
+$\mathcal{L} = f + \mu g$, pero el multiplicador debe ser no negativo y solo actúa si la
+restricción está activa.
+
+::: {#thm-kkt}
+## Condiciones de Karush-Kuhn-Tucker
+Considere minimizar $f(\mathbf{x})$ sujeto a $g(\mathbf{x}) \le 0$, con $f$ y $g$ convexas y
+diferenciables. Si $\mathbf{x}^*$ y $\mu^*$ cumplen
+
+1. estacionariedad: $\nabla f(\mathbf{x}^*) + \mu^*\nabla g(\mathbf{x}^*) = \mathbf{0}$;
+2. factibilidad: $g(\mathbf{x}^*) \le 0$;
+3. multiplicador no negativo: $\mu^* \ge 0$;
+4. holgura complementaria: $\mu^* g(\mathbf{x}^*) = 0$;
+
+entonces $\mathbf{x}^*$ es un mínimo global del problema con restricción. Si existe un punto
+con $g(\mathbf{x}) < 0$ (condición de Slater), las cuatro condiciones también son necesarias.
+:::
+
+::: {.proof}
+La necesidad bajo la condición de Slater se enuncia sin demostración y no se evalúa
+[@boyd2004, sección 5.5.3]. Para la suficiencia, sea $\mathbf{x}$ factible. Por la convexidad
+de $f$ y de $g$ (parte 1 del @thm-convexidad-hessiana, con la misma salvedad que en el
+@thm-lagrange),
+
+$$
+f(\mathbf{x}) \ge f(\mathbf{x}^*) + \nabla f(\mathbf{x}^*)'(\mathbf{x} - \mathbf{x}^*)
+= f(\mathbf{x}^*) - \mu^*\nabla g(\mathbf{x}^*)'(\mathbf{x} - \mathbf{x}^*)
+\ge f(\mathbf{x}^*) - \mu^*\big(g(\mathbf{x}) - g(\mathbf{x}^*)\big).
+$$
+
+Por la holgura complementaria, $\mu^* g(\mathbf{x}^*) = 0$, y como $\mu^* \ge 0$ y
+$g(\mathbf{x}) \le 0$, el último término $-\mu^* g(\mathbf{x})$ es no negativo. Queda
+$f(\mathbf{x}) \ge f(\mathbf{x}^*)$.
+:::
+
+La holgura complementaria separa dos casos. Si el óptimo sin restricción ya cumple
+$g < 0$, la restricción no actúa, $\mu^* = 0$ y la solución es la de siempre. Si no, la
+restricción queda activa, $g(\mathbf{x}^*) = 0$, y el multiplicador mide cuánto empuja el borde.
+
+**La forma restringida de ridge.** Ridge resuelve mínimos cuadrados con un límite al tamaño
+de los coeficientes: minimizar $S(\mathbf{b}) = \|\mathbf{y} - \mathbf{X}\mathbf{b}\|^2$ sujeto a
+$g(\mathbf{b}) = \|\mathbf{b}\|^2 - t \le 0$, con los regresores estandarizados y la respuesta
+centrada. Las dos funciones son convexas y $\mathbf{b} = \mathbf{0}$ cumple la condición de
+Slater. La estacionariedad es
+
+$$
+-2\mathbf{X}'(\mathbf{y} - \mathbf{X}\mathbf{b}) + 2\mu\mathbf{b} = \mathbf{0}
+\quad\Longleftrightarrow\quad
+\mathbf{b}(\mu) = (\mathbf{X}'\mathbf{X} + \mu\mathbf{I})^{-1}\mathbf{X}'\mathbf{y}.
+$$
+
+Si $\|\hat\beta\|^2 \le t$, la solución es $\hat\beta$ con $\mu = 0$. Si no, $\mu > 0$ se escoge
+para que $\|\mathbf{b}(\mu)\|^2 = t$. En los dos casos, la solución del problema con
+restricción es la del problema **penalizado** que minimiza
+$\|\mathbf{y} - \mathbf{X}\mathbf{b}\|^2 + \mu\|\mathbf{b}\|^2$: el multiplicador de la forma
+restringida es el parámetro de penalización de la semana 9. La matriz
+$\mathbf{X}'\mathbf{X} + \mu\mathbf{I}$ es la del módulo N5, cuyos valores propios se alejan de
+cero.
+
+**Ejemplo.** El tiempo de respuesta de un servicio web se explica con las solicitudes por
+segundo y los usuarios concurrentes, dos variables con correlación cercana a 0,85. Con las
+dos estandarizadas, se resuelve ridge con el límite $t = 4$ y se verifican las cuatro
+condiciones.
+
+```{python}
+#| fig-cap: "Curvas de nivel de la suma de cuadrados residual (elipses) y la región ‖b‖² ≤ 4 (círculo). La solución de ridge es el punto del círculo donde una curva de nivel lo toca."
+from scipy.optimize import brentq
+rng = np.random.default_rng(65)
+n_w = 100
+
+# 1) Mecanismo: usuarios concurrentes correlacionados con las solicitudes; respuesta centrada.
+solicitudes = rng.normal(size=n_w)
+usuarios = 0.85 * solicitudes + np.sqrt(1 - 0.85 ** 2) * rng.normal(size=n_w)
+Xw = np.column_stack([solicitudes, usuarios])
+Xw = (Xw - Xw.mean(axis=0)) / Xw.std(axis=0)
+yw = 3 * Xw[:, 0] + 1 * Xw[:, 1] + rng.normal(0, 3, n_w)
+yw = yw - yw.mean()
+
+# 2) Mínimos cuadrados sin restricción y su norma al cuadrado.
+b_mco = np.linalg.solve(Xw.T @ Xw, Xw.T @ yw)
+t_lim = 4.0
+print("MCO:", b_mco.round(3), f"  ‖b‖² = {b_mco @ b_mco:.3f}  (límite t = {t_lim})")
+
+# 3) Multiplicador: el mu > 0 con ‖b(mu)‖² = t.
+def exceso_norma(mu):
+    b_mu = np.linalg.solve(Xw.T @ Xw + mu * np.eye(2), Xw.T @ yw)
+    return b_mu @ b_mu - t_lim
+mu_opt = brentq(exceso_norma, 0, 1e4)
+b_ridge = np.linalg.solve(Xw.T @ Xw + mu_opt * np.eye(2), Xw.T @ yw)
+
+# 4) Las cuatro condiciones KKT.
+estacionariedad = -2 * Xw.T @ (yw - Xw @ b_ridge) + 2 * mu_opt * b_ridge
+print(f"Ridge: {b_ridge.round(3)}   μ = {mu_opt:.2f}")
+print("Estacionariedad:", estacionariedad.round(8))
+print(f"g(b) = ‖b‖² − t = {b_ridge @ b_ridge - t_lim:.2e}   μ·g(b) = {mu_opt * (b_ridge @ b_ridge - t_lim):.2e}")
+
+# 5) Figura: curvas de nivel de S y el círculo de radio raíz de t.
+malla = np.linspace(-1, 4.5, 200)
+B1, B2 = np.meshgrid(malla, malla)
+S_malla = np.zeros_like(B1)
+for i in range(B1.shape[0]):
+    for j in range(B1.shape[1]):
+        r = yw - Xw @ np.array([B1[i, j], B2[i, j]])
+        S_malla[i, j] = r @ r
+S_min = np.sum((yw - Xw @ b_mco) ** 2)
+S_ridge = np.sum((yw - Xw @ b_ridge) ** 2)
+fig, ax = plt.subplots(figsize=(5, 4.3))
+ax.contour(B1, B2, S_malla, levels=S_min + (S_ridge - S_min) * np.array([0.25, 1, 2.5, 5]), colors="0.6")
+ax.add_patch(plt.Circle((0, 0), np.sqrt(t_lim), fill=False, color="#1f4e79"))
+ax.plot(*b_mco, "ko")
+ax.annotate("MCO", b_mco, textcoords="offset points", xytext=(6, 4))
+ax.plot(*b_ridge, "o", color="#1f4e79")
+ax.annotate("ridge", b_ridge, textcoords="offset points", xytext=(-36, 6))
+ax.set_aspect("equal")
+ax.set_xlabel("coeficiente de las solicitudes")
+ax.set_ylabel("coeficiente de los usuarios")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert b_mco @ b_mco > t_lim and mu_opt > 0
+assert np.abs(estacionariedad).max() < 1e-6 and abs(b_ridge @ b_ridge - t_lim) < 1e-8
+reduccion = 1 - b_ridge / b_mco
+assert reduccion[0] > reduccion[1] and abs(reduccion[1]) < 0.05
+```
+
+**Lectura.** Mínimos cuadrados da una norma al cuadrado de `{python} es(b_mco @ b_mco, 2)`,
+por encima del límite, así que la restricción queda activa y el multiplicador es
+$\mu =$ `{python} es(mu_opt, 1)`. Las cuatro condiciones se cumplen hasta el redondeo. El
+coeficiente de las solicitudes baja de `{python} es(b_mco[0], 2)` a `{python} es(b_ridge[0], 2)`
+y el de los usuarios apenas cambia, de `{python} es(b_mco[1], 2)` a `{python} es(b_ridge[1], 2)`:
+ridge no encoge los coeficientes en la misma proporción, sino según la forma de las elipses,
+y encoge más en la dirección que los datos determinan peor.
+
+**LASSO.** Si la restricción es $\|\mathbf{b}\|_1 = \sum_j |b_j| \le t$, la región es un rombo
+con vértices sobre los ejes, y la curva de nivel suele tocarlo en un vértice, donde algún
+coeficiente vale exactamente cero. La función $|b_j|$ no es diferenciable en cero, así que la
+condición de estacionariedad se escribe con subgradientes. Es la regresión LASSO
+[@tibshirani1996], que la semana 9 desarrolla.
+
+## Máxima verosimilitud como optimización
+
+El estimador de máxima verosimilitud (módulo N2) maximiza la log-verosimilitud
+$\ell(\beta)$, o, lo que es lo mismo, minimiza $-\ell(\beta)$. Las condiciones de primer
+orden, $\nabla\ell(\beta) = \mathbf{0}$, se llaman **ecuaciones de verosimilitud**, y el
+gradiente $\nabla\ell$ se llama **función score**.
+
+**Regresión de Poisson.** Si $Y_i \sim \text{Poisson}(\mu_i)$ con
+$\log\mu_i = \mathbf{x}_i'\beta$, independientes, la log-verosimilitud es
+
+$$
+\ell(\beta) = \sum_{i=1}^n \big[y_i\,\mathbf{x}_i'\beta - e^{\mathbf{x}_i'\beta} - \log(y_i!)\big],
+$$
+
+con score y hessiana
+
+$$
+\nabla\ell(\beta) = \sum_i (y_i - \mu_i)\,\mathbf{x}_i = \mathbf{X}'(\mathbf{y} - \boldsymbol{\mu}),
+\qquad
+\nabla^2\ell(\beta) = -\sum_i \mu_i\,\mathbf{x}_i\mathbf{x}_i' = -\mathbf{X}'\mathbf{W}\mathbf{X},
+$$
+
+donde $\mathbf{W} = \operatorname{diag}(\mu_1, \dots, \mu_n)$. Como $\mu_i > 0$,
+$\mathbf{v}'\mathbf{X}'\mathbf{W}\mathbf{X}\mathbf{v} = \sum_i \mu_i(\mathbf{x}_i'\mathbf{v})^2 \ge 0$:
+$-\ell$ tiene hessiana semidefinida positiva, y por el @thm-convexidad-hessiana todo punto
+donde el score se anula es el máximo global de la verosimilitud. Las ecuaciones
+$\mathbf{X}'(\mathbf{y} - \boldsymbol{\mu}) = \mathbf{0}$ no tienen solución cerrada porque
+$\boldsymbol{\mu}$ depende de $\beta$ a través de la exponencial, y se resuelven con Newton:
+
+$$
+\beta_{t+1} = \beta_t + (\mathbf{X}'\mathbf{W}_t\mathbf{X})^{-1}\mathbf{X}'(\mathbf{y} - \boldsymbol{\mu}_t).
+$$
+
+El método de ***Fisher scoring*** reemplaza la hessiana por su valor esperado, la matriz de
+información $\mathcal{I}(\beta) = -\operatorname{E}[\nabla^2\ell(\beta)]$. En la regresión de
+Poisson con logaritmo la hessiana no depende de $\mathbf{y}$, así que coincide con su
+esperanza y los dos métodos son el mismo; en otros modelos difieren. Cada iteración se puede
+escribir como una regresión de mínimos cuadrados ponderados, y esa forma, que la semana 12
+desarrolla, es la que usan los programas [@mccullagh1989, capítulo 2].
+
+**Ejemplo.** Una celda de una red celular registra durante 200 horas el número de llamadas
+caídas y el tráfico cursado, en erlangs. El tráfico se centra en 15 erlangs y se divide por
+5. Se ajusta la regresión de Poisson con Newton desde $\beta_0 = \mathbf{0}$.
+
+```{python}
+rng = np.random.default_rng(67)
+horas = 200
+
+# 1) Mecanismo: log de la tasa de llamadas caídas lineal en el tráfico escalado.
+trafico = rng.uniform(5, 25, horas)                     # erlangs
+x_traf = (trafico - 15) / 5
+caidas = rng.poisson(np.exp(0.5 + 0.8 * x_traf))
+Xp = np.column_stack([np.ones(horas), x_traf])
+
+# 2) Newton: beta <- beta + (X'WX)^{-1} X'(y - mu), desde cero.
+b = np.zeros(2)
+filas = []
+for it in range(8):
+    mu_it = np.exp(Xp @ b)
+    score = Xp.T @ (caidas - mu_it)
+    log_ver = np.sum(caidas * (Xp @ b) - mu_it)          # sin la constante log(y!)
+    filas.append({"iteración": it, "b0": b[0], "b1": b[1],
+                  "log-verosimilitud": log_ver, "‖score‖": np.linalg.norm(score)})
+    informacion = Xp.T @ (mu_it[:, None] * Xp)           # X'WX
+    b = b + np.linalg.solve(informacion, score)
+iteraciones_newton = pd.DataFrame(filas).set_index("iteración")
+print(iteraciones_newton.to_string(float_format=lambda v: f"{v:.6g}"))
+```
+
+```{python}
+import statsmodels.api as sm
+llamadas = pd.DataFrame({"caidas": caidas, "x_traf": x_traf})
+modelo_poisson = smf.glm("caidas ~ x_traf", data=llamadas, family=sm.families.Poisson()).fit()
+print(modelo_poisson.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b_final = iteraciones_newton.iloc[-1][["b0", "b1"]].to_numpy()
+assert np.allclose(b_final, modelo_poisson.params.to_numpy(), atol=1e-6)
+assert np.all(np.diff(iteraciones_newton["log-verosimilitud"].to_numpy()[1:]) > 0)
+score_norma = iteraciones_newton["‖score‖"].to_numpy()
+assert score_norma[-1] < 1e-4 and score_norma[1] > score_norma[0]
+superindice = str.maketrans("-0123456789", "⁻⁰¹²³⁴⁵⁶⁷⁸⁹")
+def cientifico(x):
+    """Número en notación científica con coma decimal: 7,9 × 10⁻⁷."""
+    exponente = int(np.floor(np.log10(abs(x))))
+    mantisa = x / 10 ** exponente
+    return es(mantisa, 1) + " × 10" + str(exponente).translate(superindice)
+```
+
+**Lectura.** Newton llega en `{python} len(iteraciones_newton) - 1` iteraciones a los mismos
+coeficientes que `statsmodels`, con la norma del score cerca de cero. En las últimas
+iteraciones la norma del score pasa de `{python} cientifico(score_norma[-3])` a
+`{python} cientifico(score_norma[-2])` y a `{python} cientifico(score_norma[-1])`: cada paso
+aproximadamente eleva al cuadrado el error anterior, que es la convergencia cuadrática. El
+primer paso, en cambio, se pasa del óptimo y empeora el score, porque desde $\beta = \mathbf{0}$
+la aproximación cuadrática todavía es mala; los programas protegen ese tramo acortando el
+paso. En unidades del problema, cada 5 erlangs adicionales multiplican la tasa esperada de
+llamadas caídas por $e^{\hat\beta_1} =$ `{python} es(np.exp(modelo_poisson.params["x_traf"]), 2)`.
+
+## Dónde se usa en el curso
+
+| Resultado | Dónde aparece |
+|---|---|
+| Condiciones de primer orden y convexidad | Ecuaciones normales y unicidad de $\hat\beta$ (S02) |
+| $S(\mathbf{b}) = S(\hat\beta) + (\mathbf{b} - \hat\beta)'\mathbf{X}'\mathbf{X}(\mathbf{b} - \hat\beta)$ | Regiones de confianza y prueba $F$ (S03); multicolinealidad (S05) |
+| Descenso por gradiente y escala | Estandarización antes de regularizar (S09) |
+| Lagrange y KKT | Forma restringida de ridge y LASSO (S09) |
+| Newton y *Fisher scoring* | Regresión logística (S10), Poisson y binomial negativa (S11), mínimos cuadrados ponderados iterados (S12) |
+| Concavidad de la log-verosimilitud | Existencia y unicidad del estimador; separación perfecta en la logística (S10, S12) |
+
+## Ejercicios
+
+**1.** Encuentre y clasifique los puntos estacionarios de $f(x, y) = x^3 - 3x + y^2$. ¿Tiene
+$f$ un mínimo global?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+h1_pos = np.linalg.eigvalsh(np.array([[6.0, 0.0], [0.0, 2.0]]))
+h1_neg = np.linalg.eigvalsh(np.array([[-6.0, 0.0], [0.0, 2.0]]))
+```
+El gradiente es $(3x^2 - 3,\ 2y)$, que se anula en $(1, 0)$ y $(-1, 0)$. La hessiana es
+$\operatorname{diag}(6x,\ 2)$. En $(1, 0)$ sus valores propios son `{python} es(h1_pos[1], 0)` y
+`{python} es(h1_pos[0], 0)`, positivos, y el punto es un mínimo local estricto. En $(-1, 0)$ son
+`{python} es(h1_neg[0], 0)` y `{python} es(h1_neg[1], 0)`, de signos opuestos, y es un punto de
+silla. No hay mínimo global: con $y = 0$, $f(x, 0) = x^3 - 3x \to -\infty$ cuando
+$x \to -\infty$. La función no es convexa y el mínimo local no es global.
+:::
+
+**2.** Muestre que $f(\mathbf{b}) = \|\mathbf{y} - \mathbf{X}\mathbf{b}\|^2 + \lambda\|\mathbf{b}\|^2$
+con $\lambda > 0$ tiene un único mínimo global aunque $\mathbf{X}$ no tenga rango completo, y
+encuéntrelo.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+La hessiana es $2(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})$, y para $\mathbf{v} \ne \mathbf{0}$,
+$\mathbf{v}'(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\mathbf{v} = \|\mathbf{X}\mathbf{v}\|^2 + \lambda\|\mathbf{v}\|^2 > 0$
+aunque $\mathbf{X}\mathbf{v} = \mathbf{0}$. Es definida positiva en todas partes, así que por el
+@thm-convexidad-hessiana el punto estacionario es el único mínimo global. El gradiente es
+$-2\mathbf{X}'(\mathbf{y} - \mathbf{X}\mathbf{b}) + 2\lambda\mathbf{b}$, que se anula en
+$\mathbf{b} = (\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})^{-1}\mathbf{X}'\mathbf{y}$. Con
+colinealidad perfecta, mínimos cuadrados tiene infinitas soluciones; ridge tiene una.
+:::
+
+**3.** Se minimiza una función cuadrática cuya hessiana tiene valores propios 1 y 100 con
+descenso por gradiente y paso $\alpha = 1/100$. ¿Cuántas iteraciones garantizan, por el
+@thm-convergencia-cuadratica, reducir la distancia al óptimo en un factor de $10^{-6}$? ¿Y si
+se estandarizan las variables de modo que los dos valores propios sean iguales?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+k3 = 100.0
+it3 = int(np.ceil(np.log(1e-6) / np.log(1 - 1 / k3)))
+```
+Con $\kappa = 100$, la cota es $(1 - 1/100)^t \le 10^{-6}$, es decir,
+$t \ge \ln(10^{-6})/\ln(0{,}99)$: hacen falta `{python} it3` iteraciones. Si los dos valores
+propios son iguales, $\kappa = 1$ y el factor $1 - 1/\kappa$ es cero: con el paso
+$1/\lambda_{\max}$, el descenso por gradiente llega al óptimo en una iteración, igual que
+Newton.
+:::
+
+**4.** Una línea de inspección revisó 50 piezas y encontró 7 defectuosas. Con
+$Y_i \sim \text{Bernoulli}(\pi)$, escriba la log-verosimilitud, encuentre el estimador de
+máxima verosimilitud por la condición de primer orden y compruebe que es un máximo. Luego
+haga tres iteraciones de Newton desde $\pi_0 = 0{,}3$.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+n4, k4 = 50, 7
+def score4(p): return k4 / p - (n4 - k4) / (1 - p)
+def hess4(p): return -k4 / p ** 2 - (n4 - k4) / (1 - p) ** 2
+p_it = [0.3]
+for _ in range(3):
+    p_it.append(p_it[-1] - score4(p_it[-1]) / hess4(p_it[-1]))
+```
+Con $k = 7$ defectuosas, $\ell(\pi) = k\log\pi + (n - k)\log(1 - \pi)$, con derivada
+$\ell'(\pi) = k/\pi - (n - k)/(1 - \pi)$. Igualarla a cero da $\hat\pi = k/n =$
+`{python} es(k4 / n4, 2)`. La segunda derivada,
+$\ell''(\pi) = -k/\pi^2 - (n - k)/(1 - \pi)^2$, es negativa para todo $\pi$: la
+log-verosimilitud es cóncava y el punto es el máximo global. Newton itera
+$\pi_{t+1} = \pi_t - \ell'(\pi_t)/\ell''(\pi_t)$ y da `{python} es(p_it[1], 4)`,
+`{python} es(p_it[2], 4)` y `{python} es(p_it[3], 4)`, que se acercan a
+`{python} es(k4 / n4, 2)`. Desde $\pi_0 = 0{,}5$ la cuenta es exacta en un paso: ahí
+$\ell'(1/2) = 2(2k - n)$ y $\ell''(1/2) = -4n$, así que
+$\pi_1 = 1/2 + (2k - n)/(2n) = k/n$.
+:::
+
+**5.** Dos sensores miden la misma temperatura con errores independientes de varianzas 4 y
+9 °C². Use multiplicadores de Lagrange para encontrar los pesos $w_1 + w_2 = 1$ que
+minimizan la varianza de $w_1Y_1 + w_2Y_2$, y calcule esa varianza.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+v5 = np.array([4.0, 9.0])
+w5 = (1 / v5) / np.sum(1 / v5)
+var5 = 1 / np.sum(1 / v5)
+assert var5 < v5.min()
+```
+El lagrangiano es $4w_1^2 + 9w_2^2 + \nu(w_1 + w_2 - 1)$. Las derivadas dan $8w_1 + \nu = 0$
+y $18w_2 + \nu = 0$, así que $8w_1 = 18w_2$, y con la restricción
+$w_1 = 9/13 =$ `{python} es(w5[0], 4)` y $w_2 = 4/13 =$ `{python} es(w5[1], 4)`. La varianza es
+$4w_1^2 + 9w_2^2 = 36/13 =$ `{python} es(var5, 3)` °C², menor que la del mejor sensor solo.
+El problema es convexo y la restricción es afín, así que por el @thm-lagrange es el mínimo
+global. Cada peso es proporcional al inverso de la varianza del sensor.
+:::
+
+**6.** En un problema de ridge con regresores ortogonales,
+$\mathbf{X}'\mathbf{X} = \operatorname{diag}(10, 1)$ y $\mathbf{X}'\mathbf{y} = (20, 3)'$. Calcule
+la solución de mínimos cuadrados, verifique que viola el límite $\|\mathbf{b}\|^2 \le 4$ y
+encuentre el multiplicador y la solución con restricción. ¿Cuál coeficiente se encoge más en
+proporción?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+d6 = np.array([10.0, 1.0]); c6 = np.array([20.0, 3.0])
+b6_mco = c6 / d6
+mu6 = brentq(lambda m: np.sum((c6 / (d6 + m)) ** 2) - 4.0, 0, 1e4)
+b6 = c6 / (d6 + mu6)
+```
+Mínimos cuadrados da $\hat\beta = (20/10,\ 3/1)$, es decir,
+(`{python} es(b6_mco[0], 0)`, `{python} es(b6_mco[1], 0)`), con $\|\hat\beta\|^2 =$ `{python} es(b6_mco @ b6_mco, 0)`, por
+encima de 4. Con $\mathbf{X}'\mathbf{X}$ diagonal,
+$\mathbf{b}(\mu) = \big(20/(10 + \mu),\ 3/(1 + \mu)\big)$, y el multiplicador resuelve
+$\|\mathbf{b}(\mu)\|^2 = 4$: $\mu =$ `{python} es(mu6, 3)`, con solución
+(`{python} es(b6[0], 3)`, `{python} es(b6[1], 3)`). El primer coeficiente conserva
+`{python} es(b6[0] / b6_mco[0], 1, pct=True)` de su valor y el segundo
+`{python} es(b6[1] / b6_mco[1], 1, pct=True)`. Ridge encoge más el coeficiente de la dirección
+con menos información, la del valor propio 1.
+:::
+
+**7.** Verdadero o falso, con justificación: «si el gradiente de la log-verosimilitud de un
+modelo de Poisson se anula en un punto, ese punto es el estimador de máxima verosimilitud».
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+Verdadero. La hessiana de $\ell$ es $-\mathbf{X}'\mathbf{W}\mathbf{X}$ con pesos $\mu_i > 0$, así
+que $-\ell$ tiene hessiana semidefinida positiva en todo punto y, por la parte 2 del
+@thm-convexidad-hessiana, todo punto estacionario es un máximo global de $\ell$. Si además
+$\mathbf{X}$ tiene rango completo, la hessiana es definida y el máximo es único. Lo que la
+convexidad no garantiza es que el punto estacionario exista: si en los datos algún
+coeficiente puede crecer sin cota mejorando siempre la verosimilitud, el algoritmo no
+converge. En la regresión logística ese fenómeno se llama separación perfecta y aparece en
+la semana 10.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

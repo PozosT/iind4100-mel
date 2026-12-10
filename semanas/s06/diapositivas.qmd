@@ -1,0 +1,611 @@
+---
+title: "Sesgo por variable omitida y buenos y malos controles"
+subtitle: "IIND-4100 Modelos Estadísticos Lineales · Semana 6"
+author: "Alejandra Tabares Pozos"
+format:
+  revealjs:
+    theme: [default, ../../estilos/diapositivas.scss]
+    slide-number: c/t
+    width: 1280
+    height: 720
+    margin: 0.06
+    transition: none
+    code-overflow: wrap
+    include-in-header: ../../estilos/fuentes.html
+    footer: "IIND-4100 · S06 · Sesgo por variable omitida y controles"
+jupyter: python3
+execute:
+  echo: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
+                     "font.size": 12})
+```
+
+```{python}
+#| echo: false
+# Modelo estructural de los técnicos (el mismo de la lectura).
+def generar_tecnicos(rng, n=600):
+    exper = rng.uniform(0, 15, n)
+    km_ordenes = rng.uniform(2, 12, n)
+    dist_sede = rng.uniform(1, 50, n)
+    prob = 1 / (1 + np.exp(-(-0.6 + 0.30 * exper - 0.10 * dist_sede)))
+    curso = rng.binomial(1, prob)
+    reprocesos = 3 - 0.8 * curso + rng.normal(0, 0.6, n)
+    instalaciones = (14 + 0.5 * exper + 0.6 * curso - 0.5 * reprocesos
+                     - 0.3 * km_ordenes + rng.normal(0, 1.8, n))
+    puntaje = 30 + 2.5 * instalaciones + 4 * curso + rng.normal(0, 5, n)
+    return pd.DataFrame({"exper": exper, "km_ordenes": km_ordenes, "dist_sede": dist_sede,
+                         "curso": curso, "reprocesos": reprocesos,
+                         "instalaciones": instalaciones, "puntaje": puntaje})
+
+EFECTO_TOTAL = 0.6 + (-0.8) * (-0.5)
+UMBRAL = 2.0
+tec = generar_tecnicos(np.random.default_rng(20260602))
+```
+
+## Plan de la sesión
+
+:::: {.columns}
+::: {.column width="50%"}
+**Martes**
+
+1. Un curso para técnicos y una cifra equivocada
+2. El sesgo por variable omitida y su signo
+3. Seis técnicos a mano
+4. El teorema de Frisch–Waugh–Lovell, con dos demostraciones
+5. Voto
+:::
+::: {.column width="50%"}
+**Jueves**
+
+1. Los 600 técnicos: los dos caminos, variación propia, gráfico parcial
+2. Cinco papeles de una variable candidata a control
+3. 500 repeticiones y resolución del voto
+4. Un confusor que no está en la base: el caché
+5. Independencia condicional
+:::
+::::
+
+::: {.chico}
+**Lecturas:** Wooldridge (2019), secs. 3.3, 5.1 y 9.2 · Angrist y Pischke (2015), cap. 2 ·
+Huntington-Klein (2022), caps. 6 a 8 · Cinelli, Forney y Pearl (2024).
+:::
+
+## Una cifra para decidir
+
+Una empresa de fibra óptica tiene 600 técnicos de campo. Un curso voluntario de empalme lo
+tomó una parte de ellos. Volverlo obligatorio es rentable si sube la productividad en al
+menos **2 instalaciones por semana**.
+
+```{python}
+corto = smf.ols("instalaciones ~ curso", data=tec).fit()
+print(corto.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b_corto = corto.params["curso"]
+assert b_corto > UMBRAL
+```
+
+Con curso: **`{python} es(b_corto, 2, signo=True)` instalaciones por semana**, con
+$t$ = `{python} es(corto.tvalues['curso'], 1)`.
+
+## Voto: ¿qué hace con esta salida?
+
+La gerencia quiere decidir si vuelve el curso obligatorio.
+
+::: {.voto}
+A. Volverlo obligatorio: el efecto supera el umbral con un $t$ enorme.
+
+B. Agregar como controles todas las columnas de la base y decidir con el modelo de mayor $R^2$.
+
+C. Agregar la experiencia, que explica a la vez la inscripción y la productividad, y decidir
+con ese coeficiente.
+
+D. No decidir: sin un sorteo no hay manera de medir el efecto del curso.
+:::
+
+Voto individual, discusión con el vecino, segundo voto.
+
+## Quién tomó el curso
+
+```{python}
+cols = ["exper", "km_ordenes", "dist_sede"]
+print(tec.groupby("curso")[cols].mean().round(2))
+```
+
+```{python}
+#| echo: false
+dif_exper = tec.groupby("curso")["exper"].mean().diff().iloc[-1]
+```
+
+- Los inscritos tienen **`{python} es(dif_exper, 1)` años más** de experiencia.
+- La experiencia sube la productividad con o sin curso.
+- Es el sesgo de selección de la semana 1, ahora dentro de una regresión: ¿basta con agregar
+  la experiencia como control?
+
+## El sesgo por variable omitida
+
+Modelo **largo**: $y_i = \beta_0 + \beta_1 d_i + \beta_2 x_i + \varepsilon_i$, con
+$\operatorname{E}[\varepsilon \mid \mathbf{X}] = 0$. Modelo **corto**: se omite $x$ y se
+estima $\tilde\beta_1$.
+
+::: {.teorema}
+**Teorema.** Sea $\hat\delta$ la pendiente de la **regresión auxiliar** de la omitida sobre la
+incluida, $x_i = \hat\delta_0 + \hat\delta\, d_i + r_i$. Entonces
+$$\operatorname{E}[\tilde\beta_1 \mid \mathbf{X}] = \beta_1 + \beta_2\,\hat\delta .$$
+En la muestra vale además la identidad exacta $\tilde\beta_1 = \hat\beta_1 + \hat\beta_2\hat\delta$.
+:::
+
+- El sesgo es un **producto**: cuánto mueve la omitida a $y$ por cuánto acompaña al tratamiento.
+- Con una indicadora, $\hat\delta$ = diferencia de medias de la omitida entre grupos.
+- Un sorteo hace $\hat\delta \approx 0$ para **cualquier** omitida: por eso la semana 1 no
+  necesitó controles.
+
+## Demostración
+
+Con $\mathbf{X}_1 = [\mathbf{1}\;\mathbf{d}]$, $\mathbf{X}_2 = \mathbf{x}$ y
+$\hat\Delta = (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\mathbf{X}_2$ (la auxiliar):
+
+$$
+\tilde\beta = (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'
+(\mathbf{X}_1\beta_1 + \mathbf{X}_2\beta_2 + \varepsilon)
+= \beta_1 + \hat\Delta\beta_2 + (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\varepsilon .
+$$
+
+$\hat\Delta$ depende solo de $\mathbf{X}$ y
+$\operatorname{E}[\varepsilon \mid \mathbf{X}] = 0$, así que
+$\operatorname{E}[\tilde\beta \mid \mathbf{X}] = \beta_1 + \hat\Delta\beta_2$. $\blacksquare$
+
+**Identidad en la muestra.** Se reemplaza el modelo largo *estimado*,
+$\mathbf{y} = \mathbf{X}_1\hat\beta_1 + \mathbf{X}_2\hat\beta_2 + \mathbf{e}$, y se usa
+$\mathbf{X}_1'\mathbf{e} = 0$:
+$\tilde\beta = \hat\beta_1 + \hat\Delta\hat\beta_2$. Es álgebra: vale en cualquier muestra.
+
+## La dirección del sesgo
+
+| | $\hat\delta > 0$ (acompaña al tratamiento) | $\hat\delta < 0$ (va en contra) |
+|---|---|---|
+| $\beta_2 > 0$ (sube $y$) | sesgo positivo | sesgo negativo |
+| $\beta_2 < 0$ (baja $y$) | sesgo negativo | sesgo positivo |
+
+- **Técnicos:** la experiencia sube la productividad y acompaña al curso: el corto **exagera**.
+- Si el sesgo va contra el efecto, lo **atenúa**; si es más grande, **invierte el signo**.
+- Con más datos el sesgo no se va: $\tilde\beta_1 \xrightarrow{p} \beta_1 +
+  \beta_2\operatorname{Cov}(d, x)/\operatorname{Var}(d)$, y el intervalo se angosta alrededor
+  del valor equivocado.
+
+## Seis técnicos, a mano
+
+```{python}
+seis = pd.DataFrame({"exper": [1, 3, 5, 5, 7, 9],
+                     "curso": [0, 0, 0, 1, 1, 1],
+                     "inst": [11, 11, 12.5, 13.5, 14, 16]})
+corto6 = smf.ols("inst ~ curso", data=seis).fit()
+aux6 = smf.ols("exper ~ curso", data=seis).fit()
+largo6 = smf.ols("inst ~ curso + exper", data=seis).fit()
+for nombre, m in [("Corto", corto6), ("Auxiliar", aux6),
+                  ("Largo", largo6)]:
+    print(f"{nombre:9s}", m.params.round(3).to_dict())
+```
+
+```{python}
+#| echo: false
+b1_6, b2_6, d_6 = largo6.params["curso"], largo6.params["exper"], aux6.params["curso"]
+assert np.isclose(corto6.params["curso"], b1_6 + b2_6 * d_6)
+```
+
+Corto `{python} es(corto6.params['curso'], 1)` = largo `{python} es(b1_6, 1)` +
+$\hat\beta_2$ `{python} es(b2_6, 1)` × $\hat\delta$ `{python} es(d_6, 0)`.
+De las `{python} es(corto6.params['curso'], 1)` instalaciones, **`{python} es(b2_6 * d_6, 1)` son
+experiencia**.
+
+## El teorema de Frisch–Waugh–Lovell
+
+Modelo particionado $\mathbf{y} = \mathbf{X}_1\beta_1 + \mathbf{X}_2\beta_2 + \varepsilon$, con
+$\mathbf{P}_2 = \mathbf{X}_2(\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'$ y
+$\mathbf{M}_2 = \mathbf{I} - \mathbf{P}_2$ (residuales de regresar sobre los controles).
+
+::: {.teorema}
+**Teorema** [@frisch1933; @lovell1963]. El bloque $\hat\beta_1$ de la regresión completa es
+$$\hat\beta_1 = (\mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1)^{-1}\mathbf{X}_1'\mathbf{M}_2\mathbf{y},$$
+el estimador de la regresión de $\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{M}_2\mathbf{X}_1$, y los
+residuales de esa regresión son los de la regresión completa.
+:::
+
+**Lectura.** Controlar por $\mathbf{X}_2$ es **residualizar**: comparar $y$ con la parte de
+$\mathbf{X}_1$ que los controles no explican. Con una variable,
+$\hat\beta_1 = \sum_i r_i y_i / \sum_i r_i^2$, con $r = \mathbf{M}_2\mathbf{x}_1$.
+
+## Primera demostración: bloques
+
+Ecuaciones normales partidas:
+
+$$
+\mathbf{X}_1'\mathbf{X}_1\hat\beta_1 + \mathbf{X}_1'\mathbf{X}_2\hat\beta_2 = \mathbf{X}_1'\mathbf{y},
+\qquad
+\mathbf{X}_2'\mathbf{X}_1\hat\beta_1 + \mathbf{X}_2'\mathbf{X}_2\hat\beta_2 = \mathbf{X}_2'\mathbf{y}.
+$$
+
+1. De la segunda, $\hat\beta_2 = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'(\mathbf{y} - \mathbf{X}_1\hat\beta_1)$.
+2. En la primera:
+   $\mathbf{X}_1'\mathbf{X}_1\hat\beta_1 + \mathbf{X}_1'\mathbf{P}_2(\mathbf{y} - \mathbf{X}_1\hat\beta_1) = \mathbf{X}_1'\mathbf{y}$,
+   es decir, $\mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1\hat\beta_1 = \mathbf{X}_1'\mathbf{M}_2\mathbf{y}$.
+3. $\mathbf{M}_2$ es simétrica e idempotente: $\mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1 = \mathbf{Z}'\mathbf{Z}$
+   con $\mathbf{Z} = \mathbf{M}_2\mathbf{X}_1$, invertible si $\mathbf{X}$ tiene rango completo.
+4. Residuales: $\mathbf{M}_2\mathbf{e} = \mathbf{M}_2\mathbf{y} - \mathbf{Z}\hat\beta_1$
+   (pues $\mathbf{M}_2\mathbf{X}_2 = 0$), y $\mathbf{M}_2\mathbf{e} = \mathbf{e}$ porque
+   $\mathbf{X}_2'\mathbf{e} = 0$. $\blacksquare$
+
+## Segunda demostración: geometría
+
+Sea $\mathbf{Z} = \mathbf{M}_2\mathbf{X}_1 = \mathbf{X}_1 - \mathbf{X}_2\hat\Gamma$, con
+$\hat\Gamma = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{X}_1$.
+
+1. $[\mathbf{Z}\;\mathbf{X}_2] = \mathbf{X}\mathbf{T}$ con $\mathbf{T}$ invertible: mismo espacio
+   columna que $\mathbf{X}$, y $\mathbf{X}_2'\mathbf{Z} = 0$.
+2. La proyección depende solo del espacio, y sobre bloques perpendiculares se suma:
+   $\mathbf{P}_{\mathbf{X}} = \mathbf{P}_{\mathbf{Z}} + \mathbf{P}_2$.
+3. Dos escrituras del mismo $\hat{\mathbf{y}}$:
+   $$\mathbf{Z}\hat\beta_1 + \mathbf{X}_2(\hat\beta_2 + \hat\Gamma\hat\beta_1)
+   = \mathbf{Z}(\mathbf{Z}'\mathbf{Z})^{-1}\mathbf{Z}'\mathbf{y} + \mathbf{P}_2\mathbf{y}.$$
+4. Las columnas de $[\mathbf{Z}\;\mathbf{X}_2]$ son independientes: coordenadas únicas, y
+   $\hat\beta_1 = (\mathbf{Z}'\mathbf{Z})^{-1}\mathbf{Z}'\mathbf{y}$. $\blacksquare$
+
+El coeficiente de $\mathbf{X}_2$, $\hat\beta_2 + \hat\Gamma\hat\beta_1$, es el de la regresión
+corta sobre $\mathbf{X}_2$: **FWL y el sesgo por variable omitida son el mismo hecho**.
+
+## Frisch–Waugh–Lovell con los seis técnicos
+
+```{python}
+seis["r"] = smf.ols("curso ~ exper", data=seis).fit().resid
+print(seis[["exper", "curso", "r", "inst"]].round(2).T.to_string())
+s_ry = (seis["r"] * seis["inst"]).sum()
+s_rr = (seis["r"] ** 2).sum()
+print(f"\nsum(r*y) = {s_ry:.2f}   sum(r^2) = {s_rr:.2f}   "
+      f"cociente = {s_ry / s_rr:.2f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(s_ry / s_rr, b1_6)
+```
+
+- $r$ es cuánto más (o menos) curso tiene cada técnico del que su experiencia haría esperar.
+- Los técnicos con 5 años y distinto curso son los que más pesan.
+- El cociente, `{python} es(s_ry / s_rr, 1)`, es el coeficiente del modelo largo.
+
+## Los 600 técnicos: el modelo largo
+
+```{python}
+largo = smf.ols("instalaciones ~ curso + exper", data=tec).fit()
+print(largo.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+b1, b2 = largo.params["curso"], largo.params["exper"]
+li, ls = largo.conf_int().loc["curso"]
+assert ls < UMBRAL and li > 0
+delta = smf.ols("exper ~ curso", data=tec).fit().params["curso"]
+assert np.isclose(b_corto, b1 + b2 * delta)
+```
+
+**Lectura.** A igual experiencia, el curso agrega `{python} es(b1, 2)` instalaciones por
+semana (IC 95 %: `{python} es(li, 2)` a `{python} es(ls, 2)`). Todo el intervalo queda por
+debajo de 2: **el curso obligatorio no es rentable**. La identidad:
+`{python} es(b_corto, 2)` = `{python} es(b1, 2)` + `{python} es(b2, 2)` ×
+`{python} es(delta, 2)`; el sesgo, `{python} es(b2 * delta, 2)`, era experiencia.
+
+## Los dos caminos
+
+```{python}
+tec["d_res"] = smf.ols("curso ~ exper", data=tec).fit().resid
+tec["y_res"] = smf.ols("instalaciones ~ exper", data=tec).fit().resid
+fwl = smf.ols("y_res ~ d_res - 1", data=tec).fit()
+n = len(tec)
+print(f"Coef.:  largo {b1:.8f}   FWL {fwl.params['d_res']:.8f}")
+dif = np.abs(largo.resid - fwl.resid).max()
+print(f"Máx. diferencia de residuales: {dif:.1e}")
+print(f"ee:     largo {largo.bse['curso']:.5f}   "
+      f"FWL {fwl.bse['d_res']:.5f}")
+corr = np.sqrt((n - 1) / (n - 3))
+print(f"ee FWL x raíz((n-1)/(n-3)): {fwl.bse['d_res'] * corr:.5f}")
+```
+
+Mismos residuales; la regresión de residuales divide entre $n - 1$ y la completa entre
+$n - p$. Los errores robustos HC0 coinciden exactamente.
+
+## Variación propia y factor de inflación
+
+::: {.resultado}
+**Corolario.** Con $\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \sigma^2\mathbf{I}$,
+$$\operatorname{Var}(\hat\beta_1 \mid \mathbf{X}) = \frac{\sigma^2}{\lVert\mathbf{M}_2\mathbf{x}_1\rVert^2}
+= \frac{\sigma^2}{S_{11}(1 - R_1^2)} = \text{VIF}_1\,\frac{\sigma^2}{S_{11}} .$$
+:::
+
+```{python}
+r2 = smf.ols("curso ~ exper", data=tec).fit().rsquared
+total = ((tec["curso"] - tec["curso"].mean()) ** 2).sum()
+propia = (tec["d_res"] ** 2).sum()
+print(f"Propia / total = {propia / total:.4f}   1 - R2 = {1 - r2:.4f}"
+      f"   VIF = {1 / (1 - r2):.3f}")
+```
+
+El coeficiente se estima solo con la **variación propia**: el
+`{python} es(1 - r2, 1, pct=True)` del curso que la experiencia no explica.
+
+## El gráfico de regresión parcial
+
+```{python}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 3.2
+fig, axs = plt.subplots(1, 2)
+jit = np.random.default_rng(20260614).uniform(-0.08, 0.08, n)
+axs[0].scatter(tec["curso"] + jit, tec["instalaciones"], s=6, alpha=.4, color="0.4")
+axs[0].plot([0, 1], [corto.params["Intercept"], corto.params["Intercept"] + b_corto],
+            color="#c0392b", lw=2)
+axs[0].set_xlabel("Curso"); axs[0].set_ylabel("Instalaciones")
+axs[0].set_title(f"Corto: pendiente {es(b_corto, 2)}", fontsize=11)
+axs[1].scatter(tec["d_res"], tec["y_res"], s=6, alpha=.4, color="0.4")
+xs = np.linspace(tec["d_res"].min(), tec["d_res"].max(), 2)
+axs[1].plot(xs, b1 * xs, color="#1f4e79", lw=2)
+axs[1].set_xlabel("Curso limpio de experiencia"); axs[1].set_ylabel("Instalaciones limpias")
+axs[1].set_title(f"Parcial: pendiente {es(b1, 2)}", fontsize=11)
+plt.tight_layout(); plt.show()
+```
+
+- La pendiente de la derecha es el coeficiente múltiple; la dispersión vertical, los
+  residuales del modelo largo.
+- El ancho horizontal es la variación propia: un novato con curso o un veterano sin curso
+  pesan más.
+
+## El mecanismo de la simulación
+
+Lo que el analista no ve, con efecto total del curso $0{,}6 + (-0{,}8)(-0{,}5)$ =
+`{python} es(EFECTO_TOTAL, 1)`:
+
+$$
+\begin{aligned}
+P(\text{curso}) &= \operatorname{logit}^{-1}(-0{,}6 + 0{,}30\,\text{exper} - 0{,}10\,\text{dist\_sede}) \\
+\text{reprocesos} &= 3 - 0{,}8\,\text{curso} + u \\
+\text{instalaciones} &= 14 + 0{,}5\,\text{exper} + 0{,}6\,\text{curso} - 0{,}5\,\text{reprocesos}
+- 0{,}3\,\text{km\_ordenes} + \varepsilon \\
+\text{puntaje} &= 30 + 2{,}5\,\text{instalaciones} + 4\,\text{curso} + w
+\end{aligned}
+$$
+
+La base trae las cinco columnas. ¿Cuáles se agregan como control?
+
+## Cinco papeles de un control
+
+```{python}
+#| echo: false
+#| fig-width: 12
+#| fig-height: 2.8
+fig, axs = plt.subplots(1, 5)
+pos = {"D": (0, 0), "Y": (2, 0), "V": (1, 1.1)}
+casos = [("Confusor", "Experiencia", [("V", "D"), ("V", "Y"), ("D", "Y")]),
+         ("Solo de Y", "Km entre órdenes", [("V", "Y"), ("D", "Y")]),
+         ("Solo de D", "Dist. a la sede", [("V", "D"), ("D", "Y")]),
+         ("Mediador", "Reprocesos", [("D", "V"), ("V", "Y"), ("D", "Y")]),
+         ("Colisionador", "Puntaje", [("D", "V"), ("Y", "V"), ("D", "Y")])]
+for ax, (titulo, nombre, flechas) in zip(axs, casos):
+    etq = {"D": "Curso", "Y": "Instal.", "V": nombre}
+    for k, (x, y) in pos.items():
+        ax.text(x, y, etq[k], ha="center", va="center", fontsize=10,
+                bbox=dict(boxstyle="round,pad=0.4", ec="0.3",
+                          fc="#fdebd0" if k == "V" else "#d6e4f0"))
+    for a, b in flechas:
+        ax.annotate("", xy=pos[b], xytext=pos[a], arrowprops=dict(
+            arrowstyle="-|>", color="0.2", lw=1.3, shrinkA=18, shrinkB=18))
+    ax.set_title(titulo, fontsize=12); ax.set_xlim(-0.7, 2.7); ax.set_ylim(-0.5, 1.6)
+    ax.axis("off")
+plt.tight_layout(); plt.show()
+```
+
+::: {.definicion}
+**Definición.** Con tratamiento $D$ y resultado $Y$, una variable $V$ es **confusor** si causa a
+$D$ y a $Y$; **mediador** si $D$ la causa y ella causa a $Y$; **colisionador** si $D$ y $Y$ la
+causan; **predictor solo de $D$** o **solo de $Y$** si causa solo a uno de los dos.
+:::
+
+## Seis especificaciones, una muestra
+
+```{python}
+esp = {"sin controles": "", "+ experiencia": " + exper",
+       "+ km entre órdenes": " + exper + km_ordenes",
+       "+ distancia a la sede": " + exper + dist_sede",
+       "+ reprocesos": " + exper + reprocesos",
+       "+ puntaje": " + exper + puntaje"}
+filas = []
+for nombre, extra in esp.items():
+    m = smf.ols("instalaciones ~ curso" + extra, data=tec).fit()
+    b, ee = m.params["curso"], m.bse["curso"]
+    filas.append([nombre, b, ee, m.rsquared])
+tabla = pd.DataFrame(filas, columns=["modelo", "coef", "ee", "R2"])
+print(tabla.set_index("modelo").round(3))
+```
+
+```{python}
+#| echo: false
+assert tabla["R2"].idxmax() == 5 and tabla.loc[5, "coef"] < 0
+```
+
+El modelo con el puntaje tiene el $R^2$ más alto (`{python} es(tabla['R2'].max(), 3)`) y dice
+que el curso **baja** la productividad.
+
+## 500 repeticiones del mecanismo
+
+```{python}
+#| echo: false
+rng_mc = np.random.default_rng(20260613)
+coefs = {k: [] for k in esp}
+cubre = {k: 0 for k in esp}
+for r in range(500):
+    datos = generar_tecnicos(rng_mc)
+    for nombre, extra in esp.items():
+        m = smf.ols("instalaciones ~ curso" + extra, data=datos).fit()
+        coefs[nombre].append(m.params["curso"])
+        lo, hi = m.conf_int().loc["curso"]
+        cubre[nombre] += (lo <= EFECTO_TOTAL <= hi)
+mc = pd.DataFrame({"media": {k: np.mean(v) for k, v in coefs.items()},
+                   "desv. est.": {k: np.std(v) for k, v in coefs.items()},
+                   "cobertura IC 95 %": {k: cubre[k] / 500 for k in esp}})
+print(mc.round(3))
+```
+
+Efecto total verdadero: `{python} es(EFECTO_TOTAL, 1)` instalación por semana. Cada fila
+resume 500 muestras nuevas de 600 técnicos.
+
+- **Buenos:** experiencia (centra en `{python} es(mc.loc['+ experiencia', 'media'], 2)`); km entre
+  órdenes (baja la desv. est. a `{python} es(mc.loc['+ km entre órdenes', 'desv. est.'], 3)`).
+- **Neutro:** distancia a la sede (sube la desv. est. a
+  `{python} es(mc.loc['+ distancia a la sede', 'desv. est.'], 3)`).
+- **Malos:** reprocesos (`{python} es(mc.loc['+ reprocesos', 'media'], 2)`, el efecto directo) y
+  puntaje (`{python} es(mc.loc['+ puntaje', 'media'], 2)`).
+
+## Por qué: los cinco papeles en el modelo lineal
+
+::: {.resultado}
+**Proposiciones** (regresión poblacional, términos exógenos no correlacionados):
+
+- **Confusor** $C$: sin $C$, $\tau + \beta\gamma\operatorname{Var}(C)/\operatorname{Var}(D)$; con $C$, $\tau$.
+- **Mediador** $M = \pi D + u$: sin $M$, el efecto total $\theta + \lambda\pi$; con $M$, el directo $\theta$.
+- **Colisionador** $K = aD + bY + w$: con $K$,
+  $\tau - (a + b\tau)\dfrac{b\sigma_\varepsilon^2}{b^2\sigma_\varepsilon^2 + \sigma_w^2}$.
+- **Solo de $D$**: sin sesgo; la varianza se multiplica por $1/(1 - R_D^2)$.
+- **Solo de $Y$**: sin sesgo; la varianza del error baja de $\lambda^2\operatorname{Var}(W) + \sigma_\varepsilon^2$ a $\sigma_\varepsilon^2$.
+:::
+
+**Regla.** Controlar lo que causa el tratamiento o el resultado y ocurre **antes** de la
+decisión; nada que el tratamiento haya podido cambiar [@cinelli2024]. El $R^2$ no los
+distingue.
+
+## Resolución del voto
+
+- **A. Volverlo obligatorio.** Confunde precisión con ausencia de sesgo. El $t$ alto dice que
+  `{python} es(b_corto, 2)` está lejos de cero, no que sea el efecto: `{python} es(b2 * delta, 2)`
+  son experiencia.
+- **B. Todos los controles y el mayor $R^2$.** Mete el mediador y el colisionador. El modelo de
+  mayor $R^2$ es el del puntaje, y su coeficiente,
+  `{python} es(tabla.loc[5, 'coef'], 2)`, tiene el signo equivocado.
+- **C. Controlar la experiencia.** ✔ Es el confusor; el coeficiente,
+  `{python} es(b1, 2)`, tiene un intervalo que excluye el umbral de 2. Vale porque la inscripción
+  depende solo de la experiencia y de la distancia, que no mueve la productividad.
+- **D. Sin sorteo no hay nada que hacer.** Demasiado pesimista: si se conocen y se miden las
+  causas de la inscripción, la regresión con controles mide el efecto. Tiene razón cuando hay
+  un confusor que no está en la base.
+
+## Un confusor que no está en la base
+
+Un caché se activó sobre todo en los servidores con **poca carga**. La carga real no se
+registró; hay una medición de CPU de una hora, con ruido. Es rentable si baja la latencia
+**10 ms** o más.
+
+```{python}
+rng = np.random.default_rng(20260611)
+carga = rng.uniform(1, 9, 500)                  # no observada
+cache = rng.binomial(1, 1 / (1 + np.exp(-(2.5 - 0.6 * carga))))
+lat = 30 + 6 * carga - 8 * cache + rng.normal(0, 6, 500)
+cpu = carga + rng.normal(0, 1.5, 500)           # el sustituto
+srv = pd.DataFrame({"lat": lat, "cache": cache, "cpu": cpu,
+                    "carga": carga})
+for extra in ["", " + cpu", " + carga"]:
+    m = smf.ols("lat ~ cache" + extra, data=srv).fit()
+    lo, hi = m.conf_int().loc["cache"]
+    b = m.params["cache"]
+    print(f"{extra:9s} {b:7.2f}  [{lo:6.2f}, {hi:6.2f}]")
+```
+
+## El sustituto ruidoso
+
+::: {.resultado}
+**Proposición** (enunciada sin demostración, no se evalúa). Si $Y = \tau D + \beta U +
+\varepsilon$ y se controla por $Z = U + w$, el coeficiente de $D$ es $\tau + \beta\lambda$, con
+$\lambda$ entre $0$ (sin ruido) y el factor de la regresión sin controles,
+$\operatorname{Cov}(D, U)/\operatorname{Var}(D)$ (ruido muy grande) [@wooldridge2019, sec. 9.2].
+:::
+
+```{python}
+#| echo: false
+c_sin = smf.ols("lat ~ cache", data=srv).fit()
+c_cpu = smf.ols("lat ~ cache + cpu", data=srv).fit()
+c_real = smf.ols("lat ~ cache + carga", data=srv).fit()
+assert c_cpu.conf_int().loc["cache", 1] < -10 < c_real.conf_int().loc["cache", 0]
+```
+
+- Sin controles, `{python} es(c_sin.params['cache'], 1)` ms; con la CPU,
+  `{python} es(c_cpu.params['cache'], 1)`; con la carga real, `{python} es(c_real.params['cache'], 1)`.
+- El sustituto quita parte del sesgo y deja suficiente para **cambiar la decisión**: con la CPU
+  el caché parece rentable; con la carga real, el intervalo queda por encima de −10 ms.
+
+## Cuándo los controles bastan
+
+::: {.definicion}
+**Independencia condicional.** $\big(Y(0), Y(1)\big) \perp D \mid \mathbf{x}$: entre unidades
+con los mismos controles, el tratamiento se asigna como en un sorteo.
+:::
+
+::: {.teorema}
+**Proposición.** Con independencia condicional, efecto constante $\tau$ y
+$\operatorname{E}[Y(0) \mid \mathbf{x}] = \alpha + \mathbf{x}'\gamma$, se tiene
+$\operatorname{E}[Y \mid D, \mathbf{x}] = \alpha + \tau D + \mathbf{x}'\gamma$, y la regresión
+con controles estima $\tau$.
+:::
+
+*Demostración.* $Y = Y(0) + \tau D$, y
+$\operatorname{E}[Y(0) \mid D, \mathbf{x}] = \operatorname{E}[Y(0) \mid \mathbf{x}]$ por la
+independencia condicional. $\blacksquare$
+
+- **Técnicos:** se cumple dada la experiencia. **Servidores:** no se cumple dada la CPU.
+- La independencia condicional no se verifica con los datos: se argumenta con el proceso que
+  asignó el tratamiento.
+
+## Lo que viene
+
+- **S07:** escoger variables para **predecir**, donde los malos controles de hoy pueden ser
+  buenos predictores.
+- **S13:** si el confusor es fijo en cada unidad y se observa a las mismas unidades en el
+  tiempo, se puede eliminar sin medirlo.
+- **S14:** una variable que mueve el tratamiento y no el resultado, como la distancia a la
+  sede, reaparece con otro papel.
+
+## Para quien decide
+
+La diferencia de `{python} es(b_corto, 1)` instalaciones por semana entre quienes tomaron el
+curso y quienes no no mide el curso, porque los inscritos eran más experimentados. Al comparar
+técnicos con la misma experiencia, el curso agrega cerca de una instalación por semana, y ni
+en el escenario más favorable llega a las dos que harían rentable volverlo obligatorio. La
+comparación es válida porque la experiencia es lo único que, además de la distancia a la sede,
+explica quién se inscribe. Las variables que el curso mismo cambia, como los reprocesos o la
+evaluación de desempeño, no se deben usar para corregir la comparación. Antes de usar una
+cifra como esta, hay que preguntar quién recibió el tratamiento y por qué.
+
+```{python}
+#| echo: false
+assert round(b1) == 1 and ls < 2
+```
+
+## Referencias
+
+::: {#refs}
+:::

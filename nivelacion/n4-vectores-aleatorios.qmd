@@ -1,0 +1,840 @@
+---
+title: "N4. Vectores y matrices aleatorios"
+subtitle: "Nivelación"
+jupyter: python3
+number-sections: true
+bibliography: [../referencias.bib, refs-n4-n6.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
+
+En el modelo lineal, las $n$ respuestas forman un **vector aleatorio** $\mathbf{Y}$. El
+estimador de mínimos cuadrados, $\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{Y}$,
+es una matriz fija multiplicada por ese vector, y la suma de cuadrados residual,
+$\text{SCR} = \mathbf{e}'\mathbf{e} = \mathbf{Y}'\mathbf{M}\mathbf{Y}$, es una forma cuadrática en
+él. Tres preguntas sostienen la inferencia de las semanas 2 y 3: qué media y qué covarianza
+tiene $\mathbf{A}\mathbf{Y}$, cuándo es normal, y qué distribución tiene una forma cuadrática
+$\mathbf{Y}'\mathbf{A}\mathbf{Y}$. Este módulo las responde. Usa la esperanza, la varianza y la
+covarianza del módulo N1, y la traza, el rango y las matrices idempotentes del módulo N3. La
+referencia es @seber2003, capítulos 1 y 2; @casella2002, capítulo 4, trae el caso de dos
+variables con más detalle.
+
+## Vector de medias y matriz de covarianzas
+
+::: {#def-vector-aleatorio}
+## Vector aleatorio, vector de medias y matriz de covarianzas
+Un **vector aleatorio** $\mathbf{Y} = (Y_1, \dots, Y_k)'$ es un vector cuyas componentes son
+variables aleatorias. Su **vector de medias** es
+$\boldsymbol{\mu} = \operatorname{E}[\mathbf{Y}] = (\operatorname{E}[Y_1], \dots, \operatorname{E}[Y_k])'$ y su
+**matriz de covarianzas** es
+
+$$
+\boldsymbol{\Sigma} = \operatorname{Var}(\mathbf{Y}) = \operatorname{E}\big[(\mathbf{Y} - \boldsymbol{\mu})(\mathbf{Y} - \boldsymbol{\mu})'\big],
+$$
+
+cuya entrada $(i, j)$ es $\sigma_{ij} = \operatorname{Cov}(Y_i, Y_j)$. La esperanza de una matriz
+aleatoria se toma entrada por entrada.
+:::
+
+La diagonal de $\boldsymbol{\Sigma}$ trae las varianzas y fuera de ella están las
+covarianzas; como $\operatorname{Cov}(Y_i, Y_j) = \operatorname{Cov}(Y_j, Y_i)$, la matriz es
+simétrica. Al expandir el producto se obtiene la versión matricial de la fórmula de N1,
+$\boldsymbol{\Sigma} = \operatorname{E}[\mathbf{Y}\mathbf{Y}'] - \boldsymbol{\mu}\boldsymbol{\mu}'$. La
+**matriz de correlaciones** divide cada $\sigma_{ij}$ por $\sqrt{\sigma_{ii}\sigma_{jj}}$.
+
+**Ejemplo.** Un horno de tratamiento térmico tiene tres termopares en la misma zona, con
+consigna de 850 °C. Las tres lecturas comparten la fluctuación de la temperatura de la zona,
+$C \sim N(0, 4)$, y cada termopar suma su propio error de medición, independiente de los
+demás, con varianzas 1, 1 y 4 °C². El tercer termopar, además, lee 1,5 °C por encima. Con
+$Y_j = 850 + C + u_j$ (más 1,5 en el tercero), cada varianza es $4 + \operatorname{Var}(u_j)$ y
+cada covarianza es $\operatorname{Var}(C) = 4$.
+
+```{python}
+rng = np.random.default_rng(41)
+n_lect = 200_000
+
+# 1) Mecanismo: fluctuación común de la zona más el error propio de cada termopar.
+comun = rng.normal(0, 2, n_lect)                          # varianza 4 °C²
+errores = rng.normal(0, [1, 1, 2], size=(n_lect, 3))      # varianzas 1, 1 y 4 °C²
+sesgo = np.array([0, 0, 1.5])
+lecturas = 850 + sesgo + comun[:, None] + errores         # una fila por instante
+
+# 2) Vector de medias y matriz de covarianzas teóricos.
+mu = 850 + sesgo
+Sigma = 4 * np.ones((3, 3)) + np.diag([1, 1, 4])
+
+print("Medias simuladas: ", lecturas.mean(axis=0).round(3))
+print("Medias teóricas:  ", mu)
+print("Covarianzas simuladas:\n", np.cov(lecturas, rowvar=False).round(3))
+print("Covarianzas teóricas:\n", Sigma)
+```
+
+```{python}
+#| echo: false
+assert np.allclose(np.cov(lecturas, rowvar=False), Sigma, atol=0.1)
+```
+
+La matriz simulada reproduce la teórica en las dos primeras cifras. La covarianza de 4 °C²
+entre cada par de termopares es la varianza de la fluctuación común: cuando la zona se
+calienta, las tres lecturas suben juntas.
+
+## Transformaciones lineales
+
+Casi todos los estimadores del curso son de la forma $\mathbf{A}\mathbf{Y} + \mathbf{b}$, con
+$\mathbf{A}$ y $\mathbf{b}$ fijos. Su media y su covarianza se obtienen sin conocer la
+distribución de $\mathbf{Y}$.
+
+::: {#prp-transformacion-lineal}
+## Media y covarianza de una transformación lineal
+Sea $\mathbf{Y}$ un vector aleatorio de dimensión $k$ con media $\boldsymbol{\mu}$ y covarianza
+$\boldsymbol{\Sigma}$, y sean $\mathbf{A}$ ($m \times k$), $\mathbf{B}$ ($q \times k$) y
+$\mathbf{b}$ ($m \times 1$) fijos. Entonces
+
+1. $\operatorname{E}[\mathbf{A}\mathbf{Y} + \mathbf{b}] = \mathbf{A}\boldsymbol{\mu} + \mathbf{b}$;
+2. $\operatorname{Var}(\mathbf{A}\mathbf{Y} + \mathbf{b}) = \mathbf{A}\boldsymbol{\Sigma}\mathbf{A}'$;
+3. $\operatorname{Cov}(\mathbf{A}\mathbf{Y}, \mathbf{B}\mathbf{Y}) = \operatorname{E}\big[(\mathbf{A}\mathbf{Y} - \mathbf{A}\boldsymbol{\mu})(\mathbf{B}\mathbf{Y} - \mathbf{B}\boldsymbol{\mu})'\big] = \mathbf{A}\boldsymbol{\Sigma}\mathbf{B}'$.
+:::
+
+::: {.proof}
+La componente $i$ de $\mathbf{A}\mathbf{Y} + \mathbf{b}$ es $\sum_j a_{ij}Y_j + b_i$; por la
+linealidad de la esperanza (N1), su media es $\sum_j a_{ij}\mu_j + b_i$, que es la componente
+$i$ de $\mathbf{A}\boldsymbol{\mu} + \mathbf{b}$. Esto prueba la parte 1, y la misma cuenta
+muestra que $\operatorname{E}[\mathbf{A}\mathbf{W}\mathbf{B}'] = \mathbf{A}\operatorname{E}[\mathbf{W}]\mathbf{B}'$
+para una matriz aleatoria $\mathbf{W}$. Para la parte 3, el vector centrado de
+$\mathbf{A}\mathbf{Y}$ es $\mathbf{A}(\mathbf{Y} - \boldsymbol{\mu})$ y el de $\mathbf{B}\mathbf{Y}$
+es $\mathbf{B}(\mathbf{Y} - \boldsymbol{\mu})$, así que
+
+$$
+\operatorname{Cov}(\mathbf{A}\mathbf{Y}, \mathbf{B}\mathbf{Y})
+= \operatorname{E}\big[\mathbf{A}(\mathbf{Y} - \boldsymbol{\mu})(\mathbf{Y} - \boldsymbol{\mu})'\mathbf{B}'\big]
+= \mathbf{A}\,\operatorname{E}\big[(\mathbf{Y} - \boldsymbol{\mu})(\mathbf{Y} - \boldsymbol{\mu})'\big]\,\mathbf{B}'
+= \mathbf{A}\boldsymbol{\Sigma}\mathbf{B}'.
+$$
+
+La parte 2 es la parte 3 con $\mathbf{B} = \mathbf{A}$, porque sumar el vector fijo $\mathbf{b}$
+no cambia el vector centrado.
+:::
+
+Con $\mathbf{A} = \mathbf{a}'$, un vector fila, la parte 2 da la varianza de cualquier
+combinación lineal, $\operatorname{Var}(\mathbf{a}'\mathbf{Y}) = \mathbf{a}'\boldsymbol{\Sigma}\mathbf{a}$,
+que es la proposición de N1 sobre la varianza de una suma, escrita para $k$ variables.
+
+La aplicación central del curso es la covarianza del estimador de mínimos cuadrados. Si
+$\operatorname{E}[\mathbf{Y}] = \mathbf{X}\beta$ y $\operatorname{Var}(\mathbf{Y}) = \sigma^2\mathbf{I}$,
+con $\mathbf{A} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$ la proposición da
+$\operatorname{E}[\hat\beta] = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}\beta = \beta$ y
+
+$$
+\operatorname{Var}(\hat\beta) = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'(\sigma^2\mathbf{I})\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1} = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}.
+$$
+
+La semana 2 parte de esta fórmula, y la semana 3 la corrige cuando
+$\operatorname{Var}(\mathbf{Y})$ no es $\sigma^2\mathbf{I}$.
+
+**Ejemplo.** Con los tres termopares se forman tres combinaciones: el promedio, la diferencia
+entre el primero y el segundo, y la diferencia entre el primero y el tercero. Las filas de
+$\mathbf{A}$ son los coeficientes de cada combinación.
+
+```{python}
+# 1) Cada fila de A define una combinación lineal de las tres lecturas.
+A = np.array([[1/3, 1/3, 1/3],     # promedio
+              [1, -1, 0],          # termopar 1 menos termopar 2
+              [1, 0, -1]])         # termopar 1 menos termopar 3
+combinaciones = lecturas @ A.T
+
+# 2) Teoría: media A mu y covarianza A Sigma A'.
+media_teo = A @ mu
+cov_teo = A @ Sigma @ A.T
+
+print("Medias simuladas:", combinaciones.mean(axis=0).round(3), "  teóricas:", media_teo.round(3))
+print("Covarianza simulada:\n", np.cov(combinaciones, rowvar=False).round(3))
+print("Covarianza teórica A Σ A':\n", cov_teo.round(3))
+```
+
+**Lectura.** El promedio de los tres termopares tiene varianza
+`{python} es(cov_teo[0, 0], 2)` °C², apenas por debajo de los `{python} es(Sigma[0, 0], 0)` °C²
+del primer termopar solo. Promediar reduce el error propio de cada instrumento, pero la
+fluctuación de la zona, con varianza 4 °C², la comparten las tres lecturas y ningún promedio
+la quita. La diferencia entre los termopares 1 y 2 hace lo contrario: la fluctuación común se
+cancela, su varianza es `{python} es(cov_teo[1, 1], 0)` °C² y su media es
+`{python} es(media_teo[1], 0)` °C. Por eso la diferencia entre dos termopares es la señal que
+sirve para detectar uno descalibrado, y la de los termopares 1 y 3 tiene media
+`{python} es(media_teo[2], 1, signo=True)` °C, el sesgo del tercero con el signo cambiado.
+
+## La matriz de covarianzas es semidefinida positiva
+
+::: {#thm-covarianza-sdp}
+## La matriz de covarianzas es semidefinida positiva
+Toda matriz de covarianzas $\boldsymbol{\Sigma}$ es simétrica y cumple
+$\mathbf{a}'\boldsymbol{\Sigma}\mathbf{a} \ge 0$ para todo vector $\mathbf{a}$. Además,
+$\mathbf{a}'\boldsymbol{\Sigma}\mathbf{a} = 0$ para algún $\mathbf{a} \ne \mathbf{0}$ si y solo si
+la combinación $\mathbf{a}'\mathbf{Y}$ es constante con probabilidad uno; en ese caso
+$\boldsymbol{\Sigma}$ es singular.
+:::
+
+::: {.proof}
+La simetría ya se observó. Por la @prp-transformacion-lineal,
+$\mathbf{a}'\boldsymbol{\Sigma}\mathbf{a} = \operatorname{Var}(\mathbf{a}'\mathbf{Y})$, y una
+varianza no es negativa. Una variable aleatoria tiene varianza cero si y solo si es igual a
+su media con probabilidad uno, lo que da la equivalencia. Si
+$\mathbf{a}'\boldsymbol{\Sigma}\mathbf{a} = 0$ con $\mathbf{a} \ne \mathbf{0}$ y $\boldsymbol{\Sigma}$
+semidefinida positiva, para todo vector $\mathbf{b}$ y todo número $t$,
+$0 \le (\mathbf{a} + t\mathbf{b})'\boldsymbol{\Sigma}(\mathbf{a} + t\mathbf{b}) = 2t\,\mathbf{b}'\boldsymbol{\Sigma}\mathbf{a} + t^2\,\mathbf{b}'\boldsymbol{\Sigma}\mathbf{b}$.
+Si $\mathbf{b}'\boldsymbol{\Sigma}\mathbf{a} \ne 0$, un $t$ pequeño con el signo contrario haría
+negativo el lado derecho; luego $\mathbf{b}'\boldsymbol{\Sigma}\mathbf{a} = 0$ para todo
+$\mathbf{b}$, es decir, $\boldsymbol{\Sigma}\mathbf{a} = \mathbf{0}$, y $\boldsymbol{\Sigma}$ tiene
+un vector no nulo en su núcleo.
+:::
+
+En palabras, una matriz de covarianzas singular delata una **relación lineal exacta** entre
+las variables. En los regresores de un modelo, esa relación es la colinealidad perfecta que
+la semana 5 diagnostica y que el módulo N5 lee con los valores propios. Una matriz simétrica
+con correlaciones entre −1 y 1 en cada par puede no ser semidefinida positiva; el ejercicio 3
+muestra una.
+
+**Ejemplo.** Una bodega registra durante un año la demanda diaria de dos referencias de
+producto, A y B, y además la demanda total de la familia, que es la suma de las dos. La
+matriz de covarianzas de las tres columnas es singular, y el vector
+$\mathbf{a} = (1, 1, -1)'$ es la relación exacta.
+
+```{python}
+rng = np.random.default_rng(42)
+dias = 365
+
+# 1) Demandas diarias (unidades): B depende en parte de A; el total es la suma.
+dem_a = rng.normal(120, 15, dias)
+dem_b = 0.5 * dem_a + rng.normal(80, 10, dias)
+demanda = pd.DataFrame({"A": dem_a, "B": dem_b, "total": dem_a + dem_b})
+
+# 2) Matriz de covarianzas muestral y sus valores propios (de menor a mayor).
+S_dem = demanda.cov().to_numpy()
+valores_propios = np.linalg.eigvalsh(S_dem)
+a_rel = np.array([1, 1, -1])
+
+print("Valores propios de la covarianza:", valores_propios)
+print("a' S a con a = (1, 1, −1):", a_rel @ S_dem @ a_rel)
+```
+
+```{python}
+#| echo: false
+assert abs(valores_propios[0]) < 1e-9 * valores_propios[-1]
+```
+
+**Lectura.** El menor valor propio es cero salvo por el redondeo de la aritmética de punto
+flotante, y la varianza de $\text{A} + \text{B} - \text{total}$ es cero. Si las tres columnas
+entraran como regresores de un modelo, la matriz $\mathbf{X}'\mathbf{X}$ no tendría inversa y
+los coeficientes de A, B y total no estarían determinados.
+
+## La distribución normal multivariada
+
+::: {#def-normal-multivariada}
+## Normal multivariada
+El vector $\mathbf{Y}$ de dimensión $k$ tiene **distribución normal multivariada** si toda
+combinación lineal $\mathbf{a}'\mathbf{Y}$ tiene distribución normal univariada (se admite la
+varianza cero, una constante, como caso degenerado). Si su media es $\boldsymbol{\mu}$ y su
+covarianza es $\boldsymbol{\Sigma}$, se escribe $\mathbf{Y} \sim N_k(\boldsymbol{\mu}, \boldsymbol{\Sigma})$.
+:::
+
+La notación supone dos hechos que se enuncian sin demostración y no se evalúan; los dos se
+prueban con la función característica en @seber2003, capítulo 2. El primero es que la media
+y la covarianza determinan por completo la distribución. El segundo es que, si
+$\boldsymbol{\Sigma}$ es definida positiva, $\mathbf{Y}$ tiene densidad
+
+$$
+f(\mathbf{y}) = (2\pi)^{-k/2}\,|\boldsymbol{\Sigma}|^{-1/2}
+\exp\Big(-\tfrac{1}{2}(\mathbf{y} - \boldsymbol{\mu})'\boldsymbol{\Sigma}^{-1}(\mathbf{y} - \boldsymbol{\mu})\Big).
+$$
+
+Un vector de normales estándar independientes, $\mathbf{Z} \sim N_k(\mathbf{0}, \mathbf{I})$,
+cumple la definición: una combinación lineal de normales independientes es normal (N1).
+
+::: {#thm-normal-lineal}
+## Las transformaciones lineales de una normal son normales
+Si $\mathbf{Y} \sim N_k(\boldsymbol{\mu}, \boldsymbol{\Sigma})$, $\mathbf{A}$ es $m \times k$ y
+$\mathbf{b}$ es $m \times 1$, entonces
+$\mathbf{A}\mathbf{Y} + \mathbf{b} \sim N_m(\mathbf{A}\boldsymbol{\mu} + \mathbf{b}, \mathbf{A}\boldsymbol{\Sigma}\mathbf{A}')$.
+:::
+
+::: {.proof}
+Para todo $\mathbf{c}$ de dimensión $m$,
+$\mathbf{c}'(\mathbf{A}\mathbf{Y} + \mathbf{b}) = (\mathbf{A}'\mathbf{c})'\mathbf{Y} + \mathbf{c}'\mathbf{b}$
+es una combinación lineal de $\mathbf{Y}$ más una constante, y por la definición es normal.
+Entonces $\mathbf{A}\mathbf{Y} + \mathbf{b}$ es normal multivariado, y su media y su covarianza
+son las de la @prp-transformacion-lineal.
+:::
+
+El teorema da la receta para simular cualquier normal multivariada. Si
+$\boldsymbol{\Sigma} = \mathbf{L}\mathbf{L}'$ (la factorización de Cholesky del módulo N5) y
+$\mathbf{Z} \sim N_k(\mathbf{0}, \mathbf{I})$, entonces
+$\boldsymbol{\mu} + \mathbf{L}\mathbf{Z} \sim N_k(\boldsymbol{\mu}, \mathbf{L}\mathbf{I}\mathbf{L}') = N_k(\boldsymbol{\mu}, \boldsymbol{\Sigma})$.
+En el modelo lineal con errores normales, $\mathbf{Y} \sim N_n(\mathbf{X}\beta, \sigma^2\mathbf{I})$ y
+el teorema da $\hat\beta \sim N_p\big(\beta, \sigma^2(\mathbf{X}'\mathbf{X})^{-1}\big)$.
+
+```{python}
+rng = np.random.default_rng(43)
+
+# 1) Factorización de Cholesky de la covarianza de los termopares: Sigma = L L'.
+L = np.linalg.cholesky(Sigma)
+
+# 2) Normales estándar independientes, transformadas con mu + L z.
+z = rng.normal(size=(n_lect, 3))
+lecturas_chol = mu + z @ L.T
+
+print("L =\n", L.round(4))
+print("Covarianza simulada con mu + L z:\n", np.cov(lecturas_chol, rowvar=False).round(3))
+```
+
+### Independencia y covarianza cero
+
+En N1 se vio que la covarianza cero no implica independencia. Para un vector normal
+multivariado, sí.
+
+::: {#thm-independencia-normal}
+## En la normal multivariada, covarianza cero equivale a independencia
+Sea $\mathbf{Y} = (\mathbf{Y}_1', \mathbf{Y}_2')' \sim N_k(\boldsymbol{\mu}, \boldsymbol{\Sigma})$,
+particionado en dos bloques, con
+$\boldsymbol{\Sigma} = \begin{pmatrix} \boldsymbol{\Sigma}_{11} & \boldsymbol{\Sigma}_{12} \\ \boldsymbol{\Sigma}_{21} & \boldsymbol{\Sigma}_{22}\end{pmatrix}$.
+Entonces $\mathbf{Y}_1$ y $\mathbf{Y}_2$ son independientes si y solo si
+$\boldsymbol{\Sigma}_{12} = \operatorname{Cov}(\mathbf{Y}_1, \mathbf{Y}_2) = \mathbf{0}$.
+:::
+
+::: {.proof}
+Si son independientes, cada covarianza entre una componente de $\mathbf{Y}_1$ y una de
+$\mathbf{Y}_2$ es cero (N1). Para el recíproco se da la demostración cuando
+$\boldsymbol{\Sigma}$ es definida positiva; el caso singular se enuncia sin demostración y no
+se evalúa [@seber2003, capítulo 2]. Si $\boldsymbol{\Sigma}_{12} = \mathbf{0}$, la matriz es
+diagonal por bloques, de modo que
+$\boldsymbol{\Sigma}^{-1} = \operatorname{diag}(\boldsymbol{\Sigma}_{11}^{-1}, \boldsymbol{\Sigma}_{22}^{-1})$ y
+$|\boldsymbol{\Sigma}| = |\boldsymbol{\Sigma}_{11}|\,|\boldsymbol{\Sigma}_{22}|$. La forma cuadrática
+de la densidad se separa,
+
+$$
+(\mathbf{y} - \boldsymbol{\mu})'\boldsymbol{\Sigma}^{-1}(\mathbf{y} - \boldsymbol{\mu})
+= (\mathbf{y}_1 - \boldsymbol{\mu}_1)'\boldsymbol{\Sigma}_{11}^{-1}(\mathbf{y}_1 - \boldsymbol{\mu}_1)
++ (\mathbf{y}_2 - \boldsymbol{\mu}_2)'\boldsymbol{\Sigma}_{22}^{-1}(\mathbf{y}_2 - \boldsymbol{\mu}_2),
+$$
+
+y la densidad conjunta es el producto de la densidad $N(\boldsymbol{\mu}_1, \boldsymbol{\Sigma}_{11})$
+de $\mathbf{y}_1$ por la densidad $N(\boldsymbol{\mu}_2, \boldsymbol{\Sigma}_{22})$ de
+$\mathbf{y}_2$. Una densidad conjunta que se factoriza así corresponde a vectores
+independientes.
+:::
+
+La hipótesis es que el vector **conjunto** sea normal; no basta con que cada componente lo
+sea. Si $X \sim N(0, 1)$ y $S$ vale $1$ o $-1$ con probabilidad un medio, independiente de $X$,
+entonces $W = SX$ también es $N(0, 1)$ y $\operatorname{Cov}(X, W) = \operatorname{E}[S]\operatorname{E}[X^2] = 0$,
+pero $|W| = |X|$: conocer $X$ fija el valor absoluto de $W$. El par $(X, W)$ no es normal
+bivariado, porque $X + W$ vale cero con probabilidad un medio.
+
+**Ejemplo.** En los termopares, la covarianza entre el promedio y la diferencia
+$Y_1 - Y_2$ es cero, y como las dos son combinaciones lineales del mismo vector normal, son
+independientes. La covarianza entre el promedio y $Y_1 - Y_3$ no es cero. Una prueba sencilla
+de independencia es mirar si la magnitud de una variable se asocia con la otra.
+
+```{python}
+rng = np.random.default_rng(44)
+
+# 1) Promedio y diferencias calculados antes con la matriz A.
+promedio, dif_12, dif_13 = combinaciones[:, 0], combinaciones[:, 1], combinaciones[:, 2]
+
+# 2) Contraejemplo: W = S X con signo S aleatorio independiente de X.
+x_ce = rng.normal(size=n_lect)
+w_ce = rng.choice([-1, 1], size=n_lect) * x_ce
+
+tabla = pd.DataFrame({
+    "Cov(U, V)": [np.cov(promedio, dif_12)[0, 1], np.cov(promedio, dif_13)[0, 1], np.cov(x_ce, w_ce)[0, 1]],
+    "Corr(U², V²)": [np.corrcoef((promedio - promedio.mean()) ** 2, dif_12 ** 2)[0, 1],
+                     np.corrcoef((promedio - promedio.mean()) ** 2, (dif_13 - dif_13.mean()) ** 2)[0, 1],
+                     np.corrcoef(x_ce ** 2, w_ce ** 2)[0, 1]],
+}, index=["promedio y Y1 − Y2", "promedio y Y1 − Y3", "X y W = S X"])
+print(tabla.round(4))
+```
+
+```{python}
+#| echo: false
+assert abs(cov_teo[0, 1]) < 1e-12 and abs(tabla.iloc[0, 1]) < 0.02 and tabla.iloc[2, 1] > 0.999
+```
+
+**Lectura.** El promedio y la diferencia $Y_1 - Y_2$ no tienen covarianza ni asociación entre
+sus magnitudes: son independientes, como dice el @thm-independencia-normal, porque
+$\operatorname{Cov} = \tfrac{1}{3}(\sigma_{11} - \sigma_{22}) = 0$ cuando los dos primeros
+termopares tienen el mismo error. El promedio y $Y_1 - Y_3$ tienen covarianza
+`{python} es(cov_teo[0, 2], 1)` °C² y no son independientes. En el contraejemplo, la covarianza
+es cero y, sin embargo, los cuadrados tienen correlación uno. En la semana 3 este teorema
+garantiza que, con errores normales, $\hat\beta$ y los residuales son independientes.
+
+## Esperanza de una forma cuadrática
+
+::: {#thm-esperanza-forma-cuadratica}
+## Esperanza de una forma cuadrática
+Si $\mathbf{Y}$ tiene media $\boldsymbol{\mu}$ y covarianza $\boldsymbol{\Sigma}$, y $\mathbf{A}$ es
+una matriz fija $k \times k$, entonces
+
+$$
+\operatorname{E}[\mathbf{Y}'\mathbf{A}\mathbf{Y}] = \operatorname{tr}(\mathbf{A}\boldsymbol{\Sigma}) + \boldsymbol{\mu}'\mathbf{A}\boldsymbol{\mu}.
+$$
+:::
+
+::: {.proof}
+$\mathbf{Y}'\mathbf{A}\mathbf{Y}$ es un número, igual a su propia traza. Por la propiedad cíclica
+de la traza (N3), $\operatorname{tr}(\mathbf{Y}'\mathbf{A}\mathbf{Y}) = \operatorname{tr}(\mathbf{A}\mathbf{Y}\mathbf{Y}')$.
+La traza es una suma de entradas y la esperanza es lineal, así que la esperanza entra en la
+traza:
+
+$$
+\operatorname{E}[\mathbf{Y}'\mathbf{A}\mathbf{Y}] = \operatorname{tr}\big(\mathbf{A}\operatorname{E}[\mathbf{Y}\mathbf{Y}']\big)
+= \operatorname{tr}\big(\mathbf{A}(\boldsymbol{\Sigma} + \boldsymbol{\mu}\boldsymbol{\mu}')\big)
+= \operatorname{tr}(\mathbf{A}\boldsymbol{\Sigma}) + \operatorname{tr}(\mathbf{A}\boldsymbol{\mu}\boldsymbol{\mu}')
+= \operatorname{tr}(\mathbf{A}\boldsymbol{\Sigma}) + \boldsymbol{\mu}'\mathbf{A}\boldsymbol{\mu},
+$$
+
+donde se usó $\operatorname{E}[\mathbf{Y}\mathbf{Y}'] = \boldsymbol{\Sigma} + \boldsymbol{\mu}\boldsymbol{\mu}'$
+y, otra vez, la propiedad cíclica en el último término.
+:::
+
+El resultado no pide normalidad. Su aplicación central es el estimador de la varianza del
+error. Con $\operatorname{E}[\mathbf{Y}] = \mathbf{X}\beta$, $\operatorname{Var}(\mathbf{Y}) = \sigma^2\mathbf{I}$
+y $\mathbf{M} = \mathbf{I} - \mathbf{P}$, el vector de residuales es $\mathbf{e} = \mathbf{M}\mathbf{Y}$
+y, como $\mathbf{M}$ es simétrica e idempotente,
+$\text{SCR} = \mathbf{e}'\mathbf{e} = \mathbf{Y}'\mathbf{M}\mathbf{Y}$. El teorema da
+
+$$
+\operatorname{E}[\text{SCR}] = \sigma^2\operatorname{tr}(\mathbf{M}) + \beta'\mathbf{X}'\mathbf{M}\mathbf{X}\beta = \sigma^2(n - p),
+$$
+
+porque $\mathbf{M}\mathbf{X} = \mathbf{0}$ y la traza de una matriz idempotente es su rango,
+$n - p$ (módulo N3). Por eso la semana 3 divide la SCR por $n - p$ y no por $n$: el
+estimador $s^2 = \text{SCR}/(n - p)$ es insesgado para $\sigma^2$. Los residuales $e_i$ son
+más pequeños, en promedio, que los errores $\varepsilon_i$, porque la recta se ajusta a los
+mismos datos que la evalúan.
+
+**Ejemplo.** El tiempo de respuesta de un servidor se modela como cuadrático en la carga, con
+$n = 12$ mediciones a cargas fijas y $p = 3$ columnas. Los errores son exponenciales
+centrados, muy asimétricos, con desviación estándar de 5 ms. Se repite el experimento
+100.000 veces con la misma matriz de diseño.
+
+```{python}
+rng = np.random.default_rng(45)
+reps = 100_000
+
+# 1) Diseño fijo: 12 cargas entre 10 % y 95 %, columnas 1, carga y carga².
+carga = np.linspace(0.10, 0.95, 12)
+X = np.column_stack([np.ones(12), carga, carga ** 2])
+n, p = X.shape
+beta = np.array([20.0, 15.0, 60.0])                    # ms
+sigma = 5.0
+
+# 2) Errores exponenciales centrados (media 0, desviación 5 ms), no normales.
+errores = rng.exponential(sigma, size=(reps, n)) - sigma
+Y = X @ beta + errores                                 # una fila por repetición
+
+# 3) Residuales e = M Y y suma de cuadrados residual de cada repetición.
+P = X @ np.linalg.inv(X.T @ X) @ X.T
+M = np.eye(n) - P
+residuales = Y @ M.T
+scr = (residuales ** 2).sum(axis=1)
+
+print(f"Promedio de SCR:      {scr.mean():8.2f}   teórico σ²(n − p): {sigma**2 * (n - p):8.2f}")
+print(f"Promedio de SCR/(n−p): {scr.mean() / (n - p):7.3f}   σ² = {sigma**2:.3f}")
+print(f"Promedio de SCR/n:    {scr.mean() / n:8.3f}")
+print(f"Traza de M:           {np.trace(M):8.4f}")
+```
+
+```{python}
+#| echo: false
+assert abs(scr.mean() - sigma**2 * (n - p)) < 2
+```
+
+**Lectura.** Aunque los errores están lejos de ser normales, el promedio de la SCR coincide
+con $\sigma^2(n - p) =$ `{python} es(sigma**2 * (n - p), 0)` ms², como predice el
+@thm-esperanza-forma-cuadratica. Dividir por $n$ daría, en promedio,
+`{python} es(scr.mean() / n, 2)` ms² en lugar de `{python} es(sigma**2, 0)`: subestimaría la
+varianza del error en una fracción $p/n$, que con 12 datos y 3 columnas es
+`{python} es(p / n, 0, pct=True)`.
+
+## Formas cuadráticas de normales y la ji cuadrado
+
+El @thm-esperanza-forma-cuadratica da la media de la SCR. Para construir intervalos y pruebas
+hace falta su distribución, y para eso sí se necesita normalidad.
+
+::: {#thm-chi-idempotente}
+## Forma cuadrática idempotente de normales estándar
+Si $\mathbf{Z} \sim N_k(\mathbf{0}, \mathbf{I})$ y $\mathbf{A}$ es simétrica e idempotente de rango
+$r$, entonces $\mathbf{Z}'\mathbf{A}\mathbf{Z} \sim \chi^2_r$.
+:::
+
+::: {.proof}
+Por el teorema espectral (módulo N5), $\mathbf{A} = \mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'$ con
+$\mathbf{Q}$ ortogonal y $\boldsymbol{\Lambda}$ diagonal con los valores propios de $\mathbf{A}$.
+Si $\mathbf{A}\mathbf{v} = \lambda\mathbf{v}$ con $\mathbf{v} \ne \mathbf{0}$, la idempotencia da
+$\lambda\mathbf{v} = \mathbf{A}\mathbf{v} = \mathbf{A}^2\mathbf{v} = \lambda^2\mathbf{v}$, así que
+$\lambda \in \{0, 1\}$. El rango de $\mathbf{A}$ es el número de valores propios iguales a uno;
+se ordenan para que sean los $r$ primeros. Sea $\mathbf{W} = \mathbf{Q}'\mathbf{Z}$. Por el
+@thm-normal-lineal, $\mathbf{W} \sim N_k(\mathbf{0}, \mathbf{Q}'\mathbf{I}\mathbf{Q}) = N_k(\mathbf{0}, \mathbf{I})$,
+y por el @thm-independencia-normal sus componentes son normales estándar independientes.
+Entonces
+
+$$
+\mathbf{Z}'\mathbf{A}\mathbf{Z} = \mathbf{Z}'\mathbf{Q}\boldsymbol{\Lambda}\mathbf{Q}'\mathbf{Z} = \mathbf{W}'\boldsymbol{\Lambda}\mathbf{W} = \sum_{j=1}^r W_j^2,
+$$
+
+que por la definición de N1 tiene distribución $\chi^2_r$.
+:::
+
+::: {#cor-scr-chi}
+## La suma de cuadrados residual
+Si $\mathbf{Y} \sim N_n(\mathbf{X}\beta, \sigma^2\mathbf{I})$ y $\mathbf{X}$ tiene rango $p$,
+entonces $\text{SCR}/\sigma^2 \sim \chi^2_{n-p}$.
+:::
+
+::: {.proof}
+Se escribe $\mathbf{Y} = \mathbf{X}\beta + \sigma\mathbf{Z}$ con $\mathbf{Z} \sim N_n(\mathbf{0}, \mathbf{I})$.
+Como $\mathbf{M}\mathbf{X} = \mathbf{0}$, $\mathbf{e} = \mathbf{M}\mathbf{Y} = \sigma\mathbf{M}\mathbf{Z}$ y
+$\text{SCR}/\sigma^2 = \mathbf{Z}'\mathbf{M}'\mathbf{M}\mathbf{Z} = \mathbf{Z}'\mathbf{M}\mathbf{Z}$. La
+matriz $\mathbf{M}$ es simétrica, idempotente y de rango $n - p$, y se aplica el
+@thm-chi-idempotente.
+:::
+
+La misma idea funciona con una covarianza cualquiera, si se estandariza primero.
+
+::: {#prp-mahalanobis}
+## Distancia de Mahalanobis
+Si $\mathbf{Y} \sim N_k(\boldsymbol{\mu}, \boldsymbol{\Sigma})$ con $\boldsymbol{\Sigma}$ definida
+positiva, entonces
+$D^2 = (\mathbf{Y} - \boldsymbol{\mu})'\boldsymbol{\Sigma}^{-1}(\mathbf{Y} - \boldsymbol{\mu}) \sim \chi^2_k$.
+:::
+
+::: {.proof}
+Sea $\boldsymbol{\Sigma} = \mathbf{L}\mathbf{L}'$ la factorización de Cholesky, con $\mathbf{L}$
+invertible, y sea $\mathbf{Z} = \mathbf{L}^{-1}(\mathbf{Y} - \boldsymbol{\mu})$. Por el
+@thm-normal-lineal, $\mathbf{Z}$ es normal con media cero y covarianza
+$\mathbf{L}^{-1}\mathbf{L}\mathbf{L}'(\mathbf{L}^{-1})' = \mathbf{I}$. Como
+$\boldsymbol{\Sigma}^{-1} = (\mathbf{L}')^{-1}\mathbf{L}^{-1}$, se tiene $D^2 = \mathbf{Z}'\mathbf{Z}$,
+la suma de $k$ normales estándar independientes al cuadrado.
+:::
+
+La forma $(\hat\beta - \beta)'[\operatorname{Var}(\hat\beta)]^{-1}(\hat\beta - \beta)$ es una
+distancia de Mahalanobis: es la base de la prueba $F$ de la semana 3 y del estadístico de
+Wald de las semanas 10 a 12. Dos resultados más generales se enuncian sin demostración y no
+se evalúan; están en @seber2003, capítulo 2. Si $\mathbf{Y} \sim N_k(\boldsymbol{\mu}, \boldsymbol{\Sigma})$
+con $\boldsymbol{\Sigma}$ definida positiva y $\mathbf{A}$ es simétrica con
+$\mathbf{A}\boldsymbol{\Sigma}$ idempotente de rango $r$, entonces $\mathbf{Y}'\mathbf{A}\mathbf{Y}$
+tiene distribución **ji cuadrado no central** con $r$ grados de libertad y parámetro de no
+centralidad $\lambda = \boldsymbol{\mu}'\mathbf{A}\boldsymbol{\mu}$, que es la distribución de
+$\sum_{j=1}^r W_j^2$ con $W_j \sim N(\delta_j, 1)$ independientes y $\lambda = \sum_j \delta_j^2$.
+Si $\lambda = 0$, es la $\chi^2_r$ de siempre. La no central describe el estadístico $F$
+cuando la hipótesis nula es falsa, y con ella se calcula la potencia de una prueba (módulo
+N2).
+
+**Ejemplo.** Con errores normales de desviación 5 ms en el diseño del servidor, la
+distribución de $\text{SCR}/\sigma^2$ en 100.000 repeticiones se compara con la $\chi^2_9$.
+
+```{python}
+#| fig-cap: "SCR/σ² en 100.000 repeticiones del experimento del servidor con errores normales y la densidad ji cuadrado con n − p = 9 grados de libertad."
+rng = np.random.default_rng(46)
+
+# 1) Mismo diseño, errores normales con sigma = 5 ms.
+Y_norm = X @ beta + rng.normal(0, sigma, size=(reps, n))
+scr_norm = ((Y_norm @ M.T) ** 2).sum(axis=1)
+cociente = scr_norm / sigma ** 2
+
+# 2) Histograma contra la densidad chi cuadrado con n − p grados.
+malla = np.linspace(0, 35, 400)
+fig, ax = plt.subplots(figsize=(6.5, 3.3))
+ax.hist(cociente, bins=np.linspace(0, 35, 71), density=True, color="0.8", label="simulado")
+ax.plot(malla, stats.chi2.pdf(malla, df=n - p), color="#1f4e79", label=r"$\chi^2_9$")
+ax.set_xlabel("SCR / σ²")
+ax.set_ylabel("densidad")
+ax.legend(frameon=False)
+plt.show()
+
+cuantil = stats.chi2.ppf(0.95, df=n - p)
+print(f"P(SCR/σ² > {cuantil:.3f}): simulada {np.mean(cociente > cuantil):.4f}, teórica 0.0500")
+```
+
+**Ejemplo.** La distancia de Mahalanobis sirve para vigilar los tres termopares a la vez. Una
+lectura se marca cuando $D^2$ supera el cuantil 0,99 de la $\chi^2_3$, de modo que en
+operación normal se marca el 1 % de las lecturas. Se compara con la regla de marcar un
+termopar cuando su lectura se aleja más de tres desviaciones estándar de su media.
+
+```{python}
+# 1) Umbral: cuantil 0,99 de la ji cuadrado con 3 grados de libertad.
+umbral = stats.chi2.ppf(0.99, df=3)
+Sigma_inv = np.linalg.inv(Sigma)
+
+# 2) Distancia de cada lectura simulada en operación normal.
+centradas = lecturas - mu
+d2 = np.sum((centradas @ Sigma_inv) * centradas, axis=1)
+print(f"Umbral χ²(3; 0,99) = {umbral:.3f}; fracción de lecturas normales marcadas: {np.mean(d2 > umbral):.4f}")
+
+# 3) Una lectura en la que los termopares 1 y 2 se contradicen.
+nueva = np.array([853.0, 847.0, 851.5])
+z_individual = (nueva - mu) / np.sqrt(np.diag(Sigma))
+d2_nueva = (nueva - mu) @ Sigma_inv @ (nueva - mu)
+print("Desviaciones estándar de cada termopar respecto a su media:", z_individual.round(2))
+print(f"D² de la lectura nueva: {d2_nueva:.2f}")
+```
+
+```{python}
+#| echo: false
+assert np.all(np.abs(z_individual) < 3) and d2_nueva > umbral
+```
+
+**Lectura.** Ningún termopar de la lectura nueva se aleja más de
+`{python} es(np.abs(z_individual).max(), 2)` desviaciones estándar de su media, y la regla
+individual no la marca. Su distancia de Mahalanobis es `{python} es(d2_nueva, 1)`, muy por
+encima del umbral de `{python} es(umbral, 2)`: lo anómalo es que los termopares 1 y 2, que
+suelen moverse juntos, se separen `{python} es(nueva[0] - nueva[1], 0)` °C. La distancia de Mahalanobis mide cada desviación con
+la covarianza de las lecturas y detecta lo que las reglas de un sensor a la vez no ven.
+
+## Independencia de formas lineales y cuadráticas
+
+La $t$ de N1 exige que el numerador normal y la ji cuadrado del denominador sean
+independientes. En el modelo lineal, el numerador depende de $\hat\beta$ y el denominador de
+la SCR. El resultado que las separa es el siguiente.
+
+::: {#thm-independencia-formas}
+## Independencia de formas lineales y cuadráticas
+Sea $\mathbf{Y} \sim N_n(\boldsymbol{\mu}, \sigma^2\mathbf{I})$, $\mathbf{A}$ y $\mathbf{C}$
+simétricas y $\mathbf{B}$ una matriz $q \times n$.
+
+1. Si $\mathbf{B}\mathbf{A} = \mathbf{0}$, entonces $\mathbf{B}\mathbf{Y}$ y $\mathbf{Y}'\mathbf{A}\mathbf{Y}$ son independientes.
+2. Si $\mathbf{A}\mathbf{C} = \mathbf{0}$, entonces $\mathbf{Y}'\mathbf{A}\mathbf{Y}$ y $\mathbf{Y}'\mathbf{C}\mathbf{Y}$ son independientes.
+:::
+
+::: {.proof}
+Se demuestra el caso en que $\mathbf{A}$ y $\mathbf{C}$ son además idempotentes, que es el que
+usa el curso; el caso general se enuncia sin demostración y no se evalúa [@seber2003,
+capítulo 2]. Con $\mathbf{A}$ simétrica e idempotente,
+$\mathbf{Y}'\mathbf{A}\mathbf{Y} = \mathbf{Y}'\mathbf{A}'\mathbf{A}\mathbf{Y} = (\mathbf{A}\mathbf{Y})'(\mathbf{A}\mathbf{Y})$
+es función solo del vector $\mathbf{A}\mathbf{Y}$. El vector apilado
+$(\mathbf{B}\mathbf{Y}, \mathbf{A}\mathbf{Y})$ es normal por el @thm-normal-lineal, y por la
+@prp-transformacion-lineal la covarianza entre sus bloques es
+$\mathbf{B}(\sigma^2\mathbf{I})\mathbf{A}' = \sigma^2\mathbf{B}\mathbf{A} = \mathbf{0}$. Por el
+@thm-independencia-normal, $\mathbf{B}\mathbf{Y}$ y $\mathbf{A}\mathbf{Y}$ son independientes, y
+también lo son cualquier función del primero y cualquier función del segundo. La parte 2 es
+igual, con $\mathbf{Y}'\mathbf{C}\mathbf{Y} = (\mathbf{C}\mathbf{Y})'(\mathbf{C}\mathbf{Y})$ y
+$\operatorname{Cov}(\mathbf{A}\mathbf{Y}, \mathbf{C}\mathbf{Y}) = \sigma^2\mathbf{A}\mathbf{C} = \mathbf{0}$.
+:::
+
+En el modelo lineal, $\hat\beta = \mathbf{B}\mathbf{Y}$ con $\mathbf{B} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$
+y $\text{SCR} = \mathbf{Y}'\mathbf{M}\mathbf{Y}$. Como $\mathbf{X}'\mathbf{M} = (\mathbf{M}\mathbf{X})' = \mathbf{0}$,
+se cumple $\mathbf{B}\mathbf{M} = \mathbf{0}$, y $\hat\beta$ es independiente de la SCR. Junto
+con el @cor-scr-chi, eso hace que el cociente
+
+$$
+T = \frac{\hat\beta_j - \beta_j}{s\sqrt{[(\mathbf{X}'\mathbf{X})^{-1}]_{jj}}}
+= \frac{(\hat\beta_j - \beta_j)\big/\sigma\sqrt{[(\mathbf{X}'\mathbf{X})^{-1}]_{jj}}}{\sqrt{\text{SCR}/\sigma^2\,\big/\,(n - p)}}
+$$
+
+tenga distribución $t_{n-p}$ exacta: una normal estándar dividida por la raíz de una ji
+cuadrado independiente sobre sus grados de libertad. La parte 2 del teorema hace lo mismo
+con la prueba $F$ de la semana 3.
+
+**Ejemplo.** En las 100.000 repeticiones del servidor con errores normales, se calcula el
+estadístico $T$ del coeficiente de la carga con su valor verdadero y se cuenta cuántas veces
+supera el cuantil 0,975 de la $t_9$.
+
+```{python}
+# 1) Estimadores de cada repetición: beta_hat = (X'X)^{-1} X' Y.
+B = np.linalg.inv(X.T @ X) @ X.T
+beta_hat = Y_norm @ B.T
+s = np.sqrt(scr_norm / (n - p))
+
+# 2) Estadístico T del coeficiente de la carga (columna 1) con su valor verdadero.
+ee = s * np.sqrt(np.linalg.inv(X.T @ X)[1, 1])
+T = (beta_hat[:, 1] - beta[1]) / ee
+corte = stats.t.ppf(0.975, df=n - p)
+
+print(f"Máximo |B M|: {np.abs(B @ M).max():.2e}")
+print(f"Correlación entre el coeficiente estimado y la SCR: {np.corrcoef(beta_hat[:, 1], scr_norm)[0, 1]:.4f}")
+print(f"P(|T| > {corte:.3f}): simulada {np.mean(np.abs(T) > corte):.4f}, nominal 0.0500")
+```
+
+```{python}
+#| echo: false
+assert np.abs(B @ M).max() < 1e-10
+assert abs(np.corrcoef(beta_hat[:, 1], scr_norm)[0, 1]) < 0.01
+assert abs(np.mean(np.abs(T) > corte) - 0.05) < 0.003
+```
+
+**Lectura.** El producto $\mathbf{B}\mathbf{M}$ es cero salvo por el redondeo, el coeficiente
+estimado y la SCR no están correlacionados, y el estadístico $T$ supera el cuantil de la
+$t_9$ en `{python} es(np.mean(np.abs(T) > corte), 1, pct=True)` de las repeticiones, como debe
+ocurrir con un nivel nominal del 5 %. Un intervalo de confianza construido con este $T$ tiene
+la cobertura que anuncia, aun con 12 datos, porque los errores son normales.
+
+## Dónde se usa en el curso
+
+| Resultado | Dónde aparece |
+|---|---|
+| $\operatorname{Var}(\mathbf{A}\mathbf{Y}) = \mathbf{A}\boldsymbol{\Sigma}\mathbf{A}'$ | $\operatorname{Var}(\hat\beta) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ (S02); errores robustos con $\operatorname{Var}(\mathbf{Y})$ general (S03); errores agrupados (S13) |
+| Covarianza semidefinida positiva | Colinealidad perfecta (S05); módulo N5 |
+| Normal multivariada y transformaciones lineales | $\hat\beta$ normal con errores normales (S03); normalidad asintótica de los estimadores de máxima verosimilitud (S10 a S12) |
+| Covarianza cero e independencia | Independencia de $\hat\beta$ y los residuales (S03) |
+| $\operatorname{E}[\mathbf{Y}'\mathbf{A}\mathbf{Y}] = \operatorname{tr}(\mathbf{A}\boldsymbol{\Sigma}) + \boldsymbol{\mu}'\mathbf{A}\boldsymbol{\mu}$ | $s^2 = \text{SCR}/(n - p)$ insesgado (S03); optimismo del error de entrenamiento (S07) |
+| Formas cuadráticas y ji cuadrado | Distribución de la SCR, estadísticos $t$ y $F$ (S03); estadístico de Wald (S10 a S12) |
+
+## Ejercicios
+
+**1.** Un centro de datos mide el consumo, en kW, de dos racks de servidores que comparten
+el sistema de enfriamiento. Las medias son 12 y 15 kW, las varianzas 4 y 9 kW², y la
+covarianza 3 kW². Calcule la media y la varianza del consumo total y de la diferencia entre
+el segundo rack y el primero, y la covarianza entre el total y la diferencia.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+mu1 = np.array([12, 15]); S1 = np.array([[4, 3], [3, 9]])
+A1 = np.array([[1, 1], [-1, 1]])
+m1 = A1 @ mu1; C1 = A1 @ S1 @ A1.T
+```
+Con $\mathbf{A} = \begin{pmatrix} 1 & 1 \\ -1 & 1 \end{pmatrix}$, la @prp-transformacion-lineal da
+la media $\mathbf{A}\boldsymbol{\mu}$, con componentes `{python} es(m1[0], 0)` y
+`{python} es(m1[1], 0)` kW, y la covarianza $\mathbf{A}\boldsymbol{\Sigma}\mathbf{A}'$. La varianza del total es
+$4 + 9 + 2 \times 3 =$ `{python} es(C1[0, 0], 0)` kW², la de la diferencia es
+$4 + 9 - 2 \times 3 =$ `{python} es(C1[1, 1], 0)` kW², y la covarianza entre las dos es
+$\operatorname{Var}(Y_2) - \operatorname{Var}(Y_1) =$ `{python} es(C1[0, 1], 0)` kW². El total y la
+diferencia estarían descorrelacionados solo si los dos racks tuvieran la misma varianza.
+:::
+
+**2.** En el horno de la sección de transformaciones lineales, la covarianza de los tres
+termopares es $\boldsymbol{\Sigma} = 4\,\mathbf{1}\mathbf{1}' + \operatorname{diag}(1, 1, 4)$.
+Compare la varianza del promedio simple con la de la combinación que pondera cada termopar
+en proporción inversa a la varianza de su error propio, $\mathbf{w} \propto (1, 1, 1/4)$,
+normalizada para sumar uno. ¿Puede alguna combinación con pesos que suman uno tener varianza
+menor que 4 °C²?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+w2 = np.array([1, 1, 0.25]); w2 = w2 / w2.sum()
+v_simple2 = np.ones(3) @ Sigma @ np.ones(3) / 9
+v_pond2 = w2 @ Sigma @ w2
+```
+Con pesos $\mathbf{w}$ iguales a `{python} es(w2[0], 4)`, `{python} es(w2[1], 4)` y
+`{python} es(w2[2], 4)`, la varianza es $\mathbf{w}'\boldsymbol{\Sigma}\mathbf{w} =$ `{python} es(v_pond2, 3)` °C², contra
+`{python} es(v_simple2, 3)` °C² del promedio simple. Ninguna combinación con pesos que suman uno
+baja de 4: si $\mathbf{1}'\mathbf{w} = 1$,
+$\mathbf{w}'\boldsymbol{\Sigma}\mathbf{w} = 4(\mathbf{1}'\mathbf{w})^2 + \sum_j w_j^2\operatorname{Var}(u_j) = 4 + \sum_j w_j^2\operatorname{Var}(u_j) \ge 4$.
+La fluctuación común entra completa en cualquier promedio ponderado. El módulo N6 encuentra
+la combinación de varianza mínima con multiplicadores de Lagrange.
+:::
+
+**3.** Tres sensores de vibración de un motor tienen correlaciones 0,9 entre el primero y el
+segundo, 0,9 entre el primero y el tercero, y −0,9 entre el segundo y el tercero. Cada par,
+por separado, es posible. Muestre que la matriz no puede ser una matriz de correlaciones.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+R3 = np.array([[1, 0.9, 0.9], [0.9, 1, -0.9], [0.9, -0.9, 1]])
+lam3 = np.linalg.eigvalsh(R3)
+a3 = np.array([1, -1, -1])
+q3 = a3 @ R3 @ a3
+```
+Con $\mathbf{a} = (1, -1, -1)'$,
+$\mathbf{a}'\mathbf{R}\mathbf{a} = 3 - 2(0{,}9) - 2(0{,}9) + 2(-0{,}9) =$ `{python} es(q3, 1)`, que
+sería la varianza de $Y_1 - Y_2 - Y_3$ (con variables estandarizadas) y no puede ser
+negativa. El @thm-covarianza-sdp falla. Los valores propios de la matriz son
+`{python} es(lam3[0], 3)`, `{python} es(lam3[1], 3)` y `{python} es(lam3[2], 3)`; uno es negativo.
+La intuición: si el primero se parece mucho al segundo y al tercero, estos dos no pueden
+moverse en sentidos opuestos.
+:::
+
+**4.** Una bodega despacha tres productos con demandas semanales $\mathbf{Y}$ normales
+multivariadas, con medias 400, 250 y 150 unidades, desviaciones estándar 40, 30 y 20, y
+correlaciones 0,6 entre los dos primeros y 0 en los demás pares. Los tres ocupan el mismo
+muelle, que despacha hasta 900 unidades por semana. Calcule la probabilidad de que la demanda
+total supere la capacidad, y compárela con la que se obtendría ignorando la correlación.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+mu4 = np.array([400, 250, 150]); de4 = np.array([40, 30, 20])
+R4 = np.array([[1, 0.6, 0], [0.6, 1, 0], [0, 0, 1]])
+S4 = np.outer(de4, de4) * R4
+uno = np.ones(3)
+m4 = uno @ mu4; v4 = uno @ S4 @ uno; v4_ind = (de4 ** 2).sum()
+p4 = stats.norm.sf(900, m4, np.sqrt(v4)); p4_ind = stats.norm.sf(900, m4, np.sqrt(v4_ind))
+```
+El total es $\mathbf{1}'\mathbf{Y}$, normal por el @thm-normal-lineal, con media
+`{python} es(m4, 0)` unidades y varianza
+$\mathbf{1}'\boldsymbol{\Sigma}\mathbf{1} = 40^2 + 30^2 + 20^2 + 2(0{,}6)(40)(30) =$
+`{python} es(v4, 0)`, es decir, desviación estándar `{python} es(np.sqrt(v4), 1)`. La probabilidad
+de superar 900 es `{python} es(p4, 4)`. Ignorando la correlación, la varianza sería
+`{python} es(v4_ind, 0)` y la probabilidad `{python} es(p4_ind, 4)`: subestimar la covarianza
+positiva entre productos lleva a subestimar el riesgo de saturar el muelle.
+:::
+
+**5.** Un registrador toma $n$ lecturas $Y_1, \dots, Y_n$ de un sensor, con media $\mu$ y
+varianza $\sigma^2$ cada una, pero las lecturas no son independientes: cada par tiene
+correlación $\rho$. Use el @thm-esperanza-forma-cuadratica con
+$s^2 = \mathbf{Y}'(\mathbf{I} - \tfrac{1}{n}\mathbf{1}\mathbf{1}')\mathbf{Y}/(n - 1)$ para mostrar
+que $\operatorname{E}[s^2] = \sigma^2(1 - \rho)$. Calcule el valor con $\sigma^2 = 9$ y $\rho = 0{,}3$.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+n5, s25, r5 = 10, 9.0, 0.3
+S5 = s25 * ((1 - r5) * np.eye(n5) + r5 * np.ones((n5, n5)))
+C5 = np.eye(n5) - np.ones((n5, n5)) / n5
+e5 = np.trace(C5 @ S5) / (n5 - 1)
+```
+Con $\mathbf{C} = \mathbf{I} - \tfrac{1}{n}\mathbf{1}\mathbf{1}'$, se tiene $\mathbf{C}\mathbf{1} = \mathbf{0}$,
+así que $\boldsymbol{\mu}'\mathbf{C}\boldsymbol{\mu} = \mu^2\mathbf{1}'\mathbf{C}\mathbf{1} = 0$. La
+covarianza es $\boldsymbol{\Sigma} = \sigma^2[(1 - \rho)\mathbf{I} + \rho\mathbf{1}\mathbf{1}']$ y
+$\operatorname{tr}(\mathbf{C}\boldsymbol{\Sigma}) = \sigma^2(1 - \rho)\operatorname{tr}(\mathbf{C}) + \sigma^2\rho\,\mathbf{1}'\mathbf{C}\mathbf{1} = \sigma^2(1 - \rho)(n - 1)$.
+Al dividir por $n - 1$, $\operatorname{E}[s^2] = \sigma^2(1 - \rho)$. Con los valores dados es
+`{python} es(e5, 1)` (la cuenta matricial con $n = 10$ da el mismo número), contra la varianza
+real de 9: con lecturas correlacionadas positivamente, la varianza muestral subestima la
+variabilidad del sensor, porque las lecturas se parecen entre sí más de lo que se parecen a
+la media.
+:::
+
+**6.** Un modelo con $n = 20$ observaciones y $p = 4$ columnas tiene errores normales con
+$\sigma = 2$. ¿Cuál es la probabilidad de que la SCR supere 100? ¿Cuál es su valor esperado?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+gl6 = 20 - 4; s6 = 2.0
+p6 = stats.chi2.sf(100 / s6 ** 2, df=gl6)
+```
+Por el @cor-scr-chi, $\text{SCR}/4 \sim \chi^2_{16}$. La probabilidad pedida es
+$P(\chi^2_{16} > 25) =$ `{python} es(p6, 4)`. El valor esperado es
+$\sigma^2(n - p) = 4 \times 16 =$ `{python} es(s6 ** 2 * gl6, 0)`, que no requiere normalidad.
+:::
+
+**7.** Verdadero o falso, con justificación: «si dos variables normales tienen covarianza
+cero, son independientes».
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+Falso en general. El @thm-independencia-normal pide que el vector formado por las dos sea
+normal bivariado, y no basta con que cada una sea normal. El contraejemplo de la sección de
+independencia, $W = SX$ con un signo aleatorio $S$, tiene dos normales estándar con
+covarianza cero y $|W| = |X|$. La afirmación es verdadera cuando las dos variables son
+combinaciones lineales de un mismo vector normal multivariado, como $\hat\beta$ y los
+residuales en el modelo con errores normales.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

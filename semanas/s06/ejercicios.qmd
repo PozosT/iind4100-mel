@@ -1,0 +1,395 @@
+---
+title: "Ejercicios"
+subtitle: "S06 · Sesgo por variable omitida y buenos y malos controles"
+jupyter: python3
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 1, 4 y 5 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+```
+
+## Ejercicio 1. Robots de limpieza en una planta solar
+
+Una planta solar tiene 160 cadenas de paneles. El año pasado instaló robots de limpieza en
+parte de ellas, empezando por las que acumulaban más polvo por estar cerca de una vía
+destapada. La variable `energia` es la generación diaria promedio de cada cadena en el mes
+siguiente (kWh por día), `robot` indica si la cadena tiene robot y `polvo` es el polvo
+acumulado medido la semana anterior a la instalación (g/m²). Poner robots en todas las cadenas
+es rentable si aumentan la generación en al menos 4 kWh por día por cadena.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260621)
+n = 160
+polvo = rng.gamma(shape=4, scale=0.75, size=n)                       # g/m², antes del robot
+robot = rng.binomial(1, 1 / (1 + np.exp(-(-3 + 1.1 * polvo))))       # más robots donde hay polvo
+energia = 95 + 6 * robot - 3 * polvo + rng.normal(0, 3, n)            # kWh por día
+solar = pd.DataFrame({"energia": energia, "robot": robot, "polvo": polvo})
+```
+
+```{python}
+#| echo: false
+c1 = smf.ols("energia ~ robot", data=solar).fit()
+l1 = smf.ols("energia ~ robot + polvo", data=solar).fit()
+a1 = smf.ols("polvo ~ robot", data=solar).fit()
+print("Modelo corto: energia ~ robot")
+print(c1.summary().tables[1])
+print("\nModelo largo: energia ~ robot + polvo")
+print(l1.summary().tables[1])
+print("\nRegresión auxiliar: polvo ~ robot")
+print(a1.summary().tables[1])
+```
+
+a. Interprete el coeficiente de `robot` en el modelo corto. ¿Qué decidiría alguien que solo
+   ve esa salida?
+b. Interprete el coeficiente de `robot` en el modelo largo, con su intervalo, y tome la
+   decisión según la regla de la planta.
+c. Verifique con las tres salidas la identidad entre el coeficiente corto, el largo y la
+   regresión auxiliar.
+d. Explique con la tabla de signos por qué el modelo corto se equivoca en esa dirección.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+bc1, bl1, bp1, d1 = c1.params["robot"], l1.params["robot"], l1.params["polvo"], a1.params["robot"]
+li1, ls1 = l1.conf_int().loc["robot"]
+assert bc1 < 4 < li1
+assert np.isclose(bc1, bl1 + bp1 * d1)
+```
+
+a. Las cadenas con robot generan `{python} es(bc1, 2)` kWh por día más que las que no lo tienen.
+   Como la cifra está por debajo de 4, quien solo ve esta salida concluiría que los robots no
+   son rentables.
+
+b. Entre cadenas con el mismo polvo acumulado antes de la instalación, el robot aumenta la
+   generación en `{python} es(bl1, 2)` kWh por día, con un intervalo del 95 % de
+   `{python} es(li1, 2)` a `{python} es(ls1, 2)`. Todo el intervalo supera el umbral de 4, así
+   que poner robots en todas las cadenas es rentable. Cada g/m² de polvo reduce la generación
+   en `{python} es(-bp1, 2)` kWh por día.
+
+c. La auxiliar dice que las cadenas con robot tenían `{python} es(d1, 3)` g/m² más de polvo
+   ($\hat\delta$). Entonces $\hat\beta_1 + \hat\beta_2\hat\delta$ = `{python} es(bl1, 3)` +
+   (`{python} es(bp1, 3)`) × `{python} es(d1, 3)` = `{python} es(bl1 + bp1 * d1, 3)`, que es el
+   coeficiente corto.
+
+d. El polvo baja la generación ($\beta_2 < 0$) y acompaña al robot ($\hat\delta > 0$), porque
+   los robots se pusieron donde había más polvo. El sesgo es negativo, de
+   `{python} es(bp1 * d1, 2)` kWh por día, y atenúa el efecto: la comparación directa enfrenta cadenas con robot y mucho
+   polvo contra cadenas sin robot y poco polvo, y la pérdida por el polvo de más se resta de la
+   ganancia del robot.
+:::
+
+## Ejercicio 2. La dirección del sesgo
+
+En cada caso se estima el efecto de un tratamiento con una regresión simple que omite una
+variable. Diga el signo de $\beta_2$, el de $\hat\delta$ y el del sesgo, y si la regresión
+simple exagera, atenúa o puede invertir el efecto.
+
+a. Un acueducto aplica mantenimiento predictivo a sus bombas y mide las fallas por año. El
+   programa empezó por las bombas más viejas. Se omite la edad de la bomba.
+b. Una aplicación de movilidad envía cupones de descuento y mide los viajes por usuario en el
+   mes. Los cupones se enviaron a usuarios que llevaban semanas sin viajar. Se omite la
+   frecuencia de uso previa.
+c. Una aplicación de domicilios activa un recargo por alta demanda y mide los pedidos por hora.
+   El recargo se activa sobre todo cuando llueve. Se omite la lluvia.
+d. Una plataforma de video despliega un códec nuevo y mide las interrupciones por hora de
+   reproducción. El códec llegó primero a usuarios con conexión de fibra. Se omite el ancho de
+   banda.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+| Caso | Efecto esperado | $\beta_2$ | $\hat\delta$ | Sesgo | Consecuencia |
+|---|---|---|---|---|---|
+| a. Bombas | negativo (menos fallas) | $+$ (la edad sube las fallas) | $+$ (programa en las viejas) | $+$ | atenúa; puede invertir |
+| b. Cupones | positivo (más viajes) | $+$ (el uso previo sube los viajes) | $-$ (cupones a inactivos) | $-$ | atenúa; puede invertir |
+| c. Recargo | negativo (menos pedidos) | $+$ (la lluvia sube los pedidos) | $+$ (recargo cuando llueve) | $+$ | atenúa; puede invertir |
+| d. Códec | negativo (menos interrupciones) | $-$ (el ancho de banda las reduce) | $+$ (códec en fibra) | $-$ | exagera |
+
+En a, b y c el sesgo va en contra del efecto: el programa llegó a quien estaba peor, o el
+recargo coincide con lo que dispara la demanda. Una regresión simple podría concluir que el
+mantenimiento aumenta las fallas, que los cupones reducen los viajes o que el recargo no
+afecta la demanda. En d el sesgo va a favor: el códec parece mejor de lo que es.
+:::
+
+## Ejercicio 3. Frisch–Waugh–Lovell a mano
+
+Una bodega registra cinco turnos. En cada uno anota los pedidos despachados por hora ($y$), los
+operarios en el turno ($x_1$) y los montacargas disponibles ($x_2$).
+
+```{python}
+#| echo: false
+bodega = pd.DataFrame({
+    "turno": [1, 2, 3, 4, 5],
+    "pedidos_hora": [21.2, 25.7, 28.7, 34.7, 44.7],
+    "operarios": [3, 4, 4, 6, 8],
+    "montacargas": [1, 2, 3, 4, 5],
+})
+print(bodega.to_string(index=False))
+m3 = smf.ols("pedidos_hora ~ operarios + montacargas", data=bodega).fit()
+print()
+print(m3.summary(slim=True).tables[1])
+```
+
+a. Regrese a mano los operarios sobre los montacargas (con constante): calcule la pendiente,
+   el intercepto y los cinco residuales $r_i$.
+b. Calcule $\sum_i r_i y_i$ y $\sum_i r_i^2$, y con ellos el coeficiente de los operarios por
+   Frisch–Waugh–Lovell. Compárelo con la salida.
+c. ¿Qué fracción de la variación de los operarios es variación propia respecto a los
+   montacargas? ¿Cuál es el factor de inflación de la varianza de los operarios?
+d. Interprete el coeficiente de los operarios en unidades del problema.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+aux3 = smf.ols("operarios ~ montacargas", data=bodega).fit()
+r3 = aux3.resid
+sry3 = (r3 * bodega["pedidos_hora"]).sum()
+srr3 = (r3 ** 2).sum()
+stt3 = ((bodega["operarios"] - bodega["operarios"].mean()) ** 2).sum()
+assert np.isclose(sry3 / srr3, m3.params["operarios"])
+```
+
+a. Los montacargas tienen media 3 y $\sum (x_{2i} - \bar x_2)^2$ = 10; los operarios tienen
+   media 5 y $\sum (x_{2i} - \bar x_2)(x_{1i} - \bar x_1)$ = (−2)(−2) + (−1)(−1) + 0 + (1)(1) +
+   (2)(3) = 12. La pendiente es `{python} es(aux3.params['montacargas'], 1)` y el intercepto
+   5 − 1,2 × 3 = `{python} es(aux3.params['Intercept'], 1)`. Los ajustados son
+   `{python} "; ".join(es(v, 1) for v in aux3.fittedvalues)` y los residuales
+   `{python} "; ".join(es(v, 1) for v in r3)`.
+
+b. $\sum_i r_i y_i$ = `{python} es(sry3, 2)` y $\sum_i r_i^2$ = `{python} es(srr3, 2)`, así que
+   $\hat\beta_1$ = `{python} es(sry3, 2)` / `{python} es(srr3, 2)` = `{python} es(sry3 / srr3, 1)`,
+   el coeficiente de `operarios` en la salida.
+
+c. La variación total de los operarios es $\sum (x_{1i} - \bar x_1)^2$ = `{python} es(stt3, 0)` y
+   la propia es $\sum r_i^2$ = `{python} es(srr3, 1)`: la fracción es
+   `{python} es(srr3 / stt3, 1, pct=True)`, que es $1 - R_1^2$. El factor de inflación es
+   `{python} es(stt3 / srr3, 2)`. Los montacargas explican el
+   `{python} es(1 - srr3 / stt3, 0, pct=True)` de la variación de los operarios, porque en esta bodega los turnos con más montacargas también tienen más
+   operarios.
+
+d. Con los mismos montacargas, un operario más en el turno se asocia con
+   `{python} es(m3.params['operarios'], 1)` pedidos más por hora. Con cinco turnos y tan poca
+   variación propia, la cifra describe estos datos; para decidir cuántos operarios contratar
+   haría falta registrar muchos más turnos.
+:::
+
+## Ejercicio 4. Qué controlar en una red celular
+
+Un operador de telecomunicaciones actualizó el firmware de una parte de sus 400 torres
+celulares y quiere saber cuánto bajaron las llamadas caídas por cada mil llamadas. Actualizar
+todas las torres es rentable si la actualización reduce las caídas en al menos 2 por mil. La
+base trae, además, cinco columnas: el tráfico de la torre antes de la actualización (miles de
+llamadas al día), la lluvia del mes en la zona (mm), si la torre la atiende la cuadrilla
+norte (que priorizó la actualización), los reinicios del equipo en el mes siguiente y las
+alertas que abrió el centro de operaciones ese mes. El centro abre alertas cuando sube la tasa
+de caídas y también registra como alerta cada actualización.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos (modelo estructural)"
+rng = np.random.default_rng(20260633)
+n = 400
+trafico = rng.uniform(5, 25, n)                      # miles de llamadas por día
+lluvia = rng.gamma(2, 60, n)                         # mm en el mes
+norte = rng.binomial(1, 0.5, n)                      # cuadrilla norte
+act = rng.binomial(1, 1 / (1 + np.exp(-(-2.2 + 0.12 * trafico + 1.5 * norte))))
+reinicios = 6 - 3 * act + rng.normal(0, 1, n)        # en el mes siguiente
+caidas = 8 + 0.3 * trafico + 0.02 * lluvia - 1.0 * act + 0.5 * reinicios + rng.normal(0, 1.2, n)
+alertas = 2 + 1.5 * act + 1.2 * caidas + rng.normal(0, 1.5, n)
+torres = pd.DataFrame({"caidas": caidas, "act": act, "trafico": trafico, "lluvia": lluvia,
+                       "norte": norte, "reinicios": reinicios, "alertas": alertas})
+```
+
+```{python}
+#| echo: false
+esp4 = {
+    "(1) sin controles": "caidas ~ act",
+    "(2) + trafico": "caidas ~ act + trafico",
+    "(3) + trafico + lluvia": "caidas ~ act + trafico + lluvia",
+    "(4) + trafico + norte": "caidas ~ act + trafico + norte",
+    "(5) + trafico + reinicios": "caidas ~ act + trafico + reinicios",
+    "(6) + trafico + alertas": "caidas ~ act + trafico + alertas",
+}
+filas4 = []
+for nombre, f in esp4.items():
+    m = smf.ols(f, data=torres).fit()
+    li_, ls_ = m.conf_int().loc["act"]
+    filas4.append({"modelo": nombre, "coef. act": m.params["act"], "ee": m.bse["act"],
+                   "IC inf": li_, "IC sup": ls_, "R2": m.rsquared})
+t4 = pd.DataFrame(filas4).set_index("modelo")
+print(t4.round(3))
+```
+
+a. Dibuje el diagrama causal de las siete variables según la descripción del operador.
+b. Clasifique cada control candidato (tráfico, lluvia, cuadrilla norte, reinicios, alertas)
+   según su papel.
+c. ¿Qué modelo reportaría? Explique por qué los modelos (1), (5) y (6) dan cifras menores en
+   valor absoluto, y por qué el error estándar del (4) es mayor que el del (2).
+d. Tome la decisión con el modelo que escogió.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+EF4 = -1.0 + 0.5 * (-3)          # efecto total verdadero
+assert t4.loc["(3) + trafico + lluvia", "IC sup"] < -2
+assert t4["R2"].idxmax() == "(6) + trafico + alertas"
+assert t4.loc["(3) + trafico + lluvia", "ee"] < t4.loc["(2) + trafico", "ee"] < t4.loc["(4) + trafico + norte", "ee"]
+for k in ["(1) sin controles", "(5) + trafico + reinicios", "(6) + trafico + alertas"]:
+    assert abs(t4.loc[k, "coef. act"]) < abs(t4.loc["(3) + trafico + lluvia", "coef. act"])
+```
+
+a. Tráfico → actualización, tráfico → caídas; lluvia → caídas; cuadrilla norte →
+   actualización; actualización → reinicios → caídas; actualización → caídas; actualización →
+   alertas ← caídas.
+
+b. El tráfico es un confusor. La lluvia es un predictor solo de las caídas. La cuadrilla norte
+   es un predictor solo de la actualización. Los reinicios son un mediador. Las alertas son un
+   colisionador.
+
+c. El modelo (3): controla el confusor y el predictor solo de las caídas, y deja fuera lo que
+   ocurre después de la actualización. Da `{python} es(t4.loc['(3) + trafico + lluvia', 'coef. act'], 2)`
+   caídas por mil con un error estándar de `{python} es(t4.loc['(3) + trafico + lluvia', 'ee'], 3)`,
+   menor que el del (2) (`{python} es(t4.loc['(2) + trafico', 'ee'], 3)`) porque la lluvia le quita
+   varianza al error. El (1) omite el tráfico: la actualización se hizo en torres con más tráfico,
+   que tienen más caídas, y el sesgo positivo atenúa la reducción a
+   `{python} es(t4.loc['(1) sin controles', 'coef. act'], 2)`. El (5) controla por el mediador y
+   mide solo el efecto que no pasa por los reinicios,
+   `{python} es(t4.loc['(5) + trafico + reinicios', 'coef. act'], 2)`. El (6) controla por un
+   colisionador y da `{python} es(t4.loc['(6) + trafico + alertas', 'coef. act'], 2)`, una cifra
+   sin interpretación causal aunque tenga el $R^2$ más alto. El (4) no está sesgado, pero la
+   cuadrilla norte le quita a la actualización parte de su variación propia, y el error estándar
+   sube a `{python} es(t4.loc['(4) + trafico + norte', 'ee'], 3)`.
+
+d. Con el modelo (3), el intervalo del 95 % va de
+   `{python} es(t4.loc['(3) + trafico + lluvia', 'IC inf'], 2)` a
+   `{python} es(t4.loc['(3) + trafico + lluvia', 'IC sup'], 2)`: toda la reducción supera las 2
+   caídas por mil, y actualizar todas las torres es rentable. En el mecanismo que generó los
+   datos, el efecto total es `{python} es(EF4, 1)`. Quien hubiera reportado el (5) o el (6) habría
+   rechazado una actualización rentable.
+:::
+
+## Ejercicio 5. Los dos caminos en un centro de datos
+
+Un centro de datos mide el consumo eléctrico de 80 racks (kW) y quiere saber cuánto sube por
+cada grado de temperatura del aire de entrada, a igual carga de CPU (%) y número de
+servidores. Un analista estima la regresión completa y otro sigue el procedimiento de
+Frisch–Waugh–Lovell: residualiza el consumo y la temperatura respecto a la carga y los
+servidores, y regresa un residual sobre el otro sin constante.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260642)
+n = 80
+carga = rng.uniform(20, 90, n)                                    # % de CPU
+servidores = rng.integers(10, 41, n)
+temp = 18 + 0.08 * carga + 0.05 * servidores + rng.normal(0, 1.2, n)    # °C
+kw = 1.5 + 0.06 * carga + 0.25 * servidores + 0.35 * temp + rng.normal(0, 0.8, n)
+racks = pd.DataFrame({"kw": kw, "temp": temp, "carga": carga, "servidores": servidores})
+```
+
+```{python}
+#| echo: false
+l5 = smf.ols("kw ~ temp + carga + servidores", data=racks).fit()
+a5 = smf.ols("temp ~ carga + servidores", data=racks).fit()
+racks["temp_res"] = a5.resid
+racks["kw_res"] = smf.ols("kw ~ carga + servidores", data=racks).fit().resid
+f5 = smf.ols("kw_res ~ temp_res - 1", data=racks).fit()
+print("Regresión completa: kw ~ temp + carga + servidores")
+print(l5.summary().tables[1])
+print("\nRegresión de residuales: kw_res ~ temp_res - 1")
+print(f5.summary().tables[1])
+print(f"\nR2 de temp ~ carga + servidores: {a5.rsquared:.4f}")
+```
+
+a. ¿Por qué los dos coeficientes de la temperatura son iguales?
+b. Los errores estándar no son iguales. Calcule el cociente que los relaciona y explique de
+   dónde sale.
+c. Con el $R^2$ de la regresión auxiliar, calcule la fracción de variación propia de la
+   temperatura y su factor de inflación de la varianza.
+d. Interprete el coeficiente de la temperatura en unidades del problema.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+razon5 = np.sqrt((n - 1) / (n - 4))
+assert np.isclose(f5.bse["temp_res"] * razon5, l5.bse["temp"])
+```
+
+a. Es el teorema de Frisch–Waugh–Lovell: el coeficiente de una variable en la regresión
+   múltiple es la pendiente de la regresión del resultado residualizado sobre la variable
+   residualizada respecto a los demás regresores.
+
+b. Los residuales de las dos regresiones son idénticos, pero la completa divide su suma de
+   cuadrados entre $n - p$ = `{python} n - 4` y la de residuales entre $n - 1$ = `{python} n - 1`,
+   porque solo ve un coeficiente. El error estándar correcto es el de la completa,
+   `{python} es(l5.bse['temp'], 4)`, que es el de la regresión de residuales,
+   `{python} es(f5.bse['temp_res'], 4)`, multiplicado por
+   $\sqrt{(n-1)/(n-p)}$ = `{python} es(razon5, 4)`.
+
+c. La fracción de variación propia es $1 - R^2$ = `{python} es(1 - a5.rsquared, 1, pct=True)` y
+   el factor de inflación es $1/(1 - R^2)$ = `{python} es(1 / (1 - a5.rsquared), 2)`. La carga y
+   el número de servidores explican buena parte de la temperatura de entrada, porque los racks
+   más cargados calientan su pasillo.
+
+d. A igual carga de CPU y número de servidores, cada grado de temperatura de entrada se asocia
+   con `{python} es(l5.params['temp'], 3)` kW más de consumo por rack (intervalo del 95 %:
+   `{python} es(l5.conf_int().loc['temp', 0], 3)` a `{python} es(l5.conf_int().loc['temp', 1], 3)`).
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si agregar un control cambia mucho el coeficiente del tratamiento, ese control es un
+   confusor y hay que incluirlo.
+2. Omitir una variable que afecta el resultado pero no está correlacionada con el tratamiento
+   no sesga el coeficiente del tratamiento.
+3. El teorema de Frisch–Waugh–Lovell solo vale si los errores son normales y de varianza
+   constante.
+4. Controlar por un sustituto de un confusor elimina el sesgo si el sustituto está muy
+   correlacionado con el confusor.
+5. Si el tratamiento se asignó por sorteo, agregar controles medidos antes del sorteo no cambia
+   la esperanza del coeficiente del tratamiento y puede reducir su error estándar.
+6. Un control con un factor de inflación de la varianza alto respecto al tratamiento siempre
+   debe quitarse del modelo.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** Un mediador o un colisionador también cambian el coeficiente al agregarlos. El
+   cambio dice que el control se asocia con el tratamiento y con el resultado; el diagrama
+   causal dice si hay que incluirlo.
+2. **Verdadera.** El sesgo es $\beta_2\hat\delta$, y la falta de correlación hace
+   $\hat\delta \approx 0$. Incluirla, de todos modos, reduce la varianza del error y el error
+   estándar del coeficiente.
+3. **Falsa.** Es una identidad algebraica de mínimos cuadrados y vale en cualquier muestra. Los
+   supuestos sobre los errores solo intervienen al calcular varianzas.
+4. **Falsa.** El sustituto reduce el sesgo, y lo elimina solo si mide el confusor sin ruido.
+   Una correlación alta deja un sesgo pequeño, no nulo.
+5. **Verdadera.** Con sorteo, los controles previos no están asociados con el tratamiento en
+   esperanza, así que no hay sesgo que quitar ni que agregar; si predicen el resultado, reducen
+   la varianza del error.
+6. **Falsa.** Si el control es un confusor, quitarlo produce sesgo por variable omitida. El
+   factor de inflación mide cuánta precisión se pierde; la decisión de incluirlo depende de su
+   papel causal.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

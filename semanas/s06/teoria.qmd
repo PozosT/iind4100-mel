@@ -1,0 +1,675 @@
+---
+title: "Sesgo por variable omitida y buenos y malos controles"
+subtitle: "S06 · Teoría formal"
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. Se usa el modelo lineal en forma matricial de la semana 2, las propiedades
+de la proyección $\mathbf{P}$ y del aniquilador $\mathbf{M}$, y los errores estándar de la
+semana 3. La exposición del teorema de Frisch–Waugh–Lovell sigue a @davidson2004, sección 2.4,
+y a @lovell2008; la del sesgo por variable omitida, a @wooldridge2019, secciones 3.3 y 5.1.
+
+## El modelo particionado
+
+Se parte del modelo lineal con los regresores separados en dos bloques,
+
+$$
+\mathbf{y} = \mathbf{X}_1 \beta_1 + \mathbf{X}_2 \beta_2 + \varepsilon ,
+\qquad \mathbf{X} = [\,\mathbf{X}_1 \;\; \mathbf{X}_2\,],
+$$
+
+donde $\mathbf{X}_1$ es $n \times k_1$ y contiene las columnas cuyo coeficiente interesa,
+$\mathbf{X}_2$ es $n \times k_2$ y contiene los controles, y $p = k_1 + k_2$. Se supone que
+$\mathbf{X}$ tiene rango $p$. El estimador de mínimos cuadrados
+$\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$ se parte igual,
+$\hat\beta = (\hat\beta_1', \hat\beta_2')'$, y los residuales
+$\mathbf{e} = \mathbf{y} - \mathbf{X}\hat\beta$ cumplen $\mathbf{X}'\mathbf{e} = \mathbf{0}$
+(semana 2). Se distinguen el error $\varepsilon_i$, que no se observa, y el residual $e_i$,
+que sale de la estimación.
+
+::: {#def-proyecciones}
+## Proyección y aniquilador de un bloque
+Para el bloque de controles se definen
+
+$$
+\mathbf{P}_2 = \mathbf{X}_2(\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2',
+\qquad
+\mathbf{M}_2 = \mathbf{I}_n - \mathbf{P}_2 .
+$$
+
+Para cualquier vector $\mathbf{v}$, $\mathbf{P}_2\mathbf{v}$ son los valores ajustados y
+$\mathbf{M}_2\mathbf{v}$ los residuales de la regresión de $\mathbf{v}$ sobre $\mathbf{X}_2$.
+Se dice que $\mathbf{M}_2\mathbf{v}$ es $\mathbf{v}$ **residualizado** (o limpio) respecto a
+$\mathbf{X}_2$.
+:::
+
+::: {#lem-propiedades}
+## Propiedades de la proyección
+$\mathbf{P}_2$ y $\mathbf{M}_2$ son simétricas e idempotentes, $\mathbf{P}_2\mathbf{X}_2 = \mathbf{X}_2$,
+$\mathbf{M}_2\mathbf{X}_2 = \mathbf{0}$ y $\mathbf{P}_2\mathbf{M}_2 = \mathbf{0}$.
+:::
+
+::: {.proof}
+La simetría sale de que $(\mathbf{X}_2'\mathbf{X}_2)^{-1}$ es simétrica. Además
+$\mathbf{P}_2\mathbf{P}_2 = \mathbf{X}_2(\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{X}_2(\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2' = \mathbf{P}_2$
+y $\mathbf{P}_2\mathbf{X}_2 = \mathbf{X}_2(\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{X}_2 = \mathbf{X}_2$.
+De ahí $\mathbf{M}_2\mathbf{X}_2 = \mathbf{X}_2 - \mathbf{X}_2 = \mathbf{0}$,
+$\mathbf{M}_2\mathbf{M}_2 = \mathbf{I} - 2\mathbf{P}_2 + \mathbf{P}_2^2 = \mathbf{M}_2$ y
+$\mathbf{P}_2\mathbf{M}_2 = \mathbf{P}_2 - \mathbf{P}_2^2 = \mathbf{0}$.
+:::
+
+::: {#lem-cambio-base}
+## El bloque de interés residualizado
+Sea $\hat\Gamma = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{X}_1$ y
+$\mathbf{Z} = \mathbf{M}_2\mathbf{X}_1 = \mathbf{X}_1 - \mathbf{X}_2\hat\Gamma$. Entonces
+
+$$
+[\,\mathbf{Z} \;\; \mathbf{X}_2\,] = \mathbf{X}\,\mathbf{T},
+\qquad
+\mathbf{T} = \begin{bmatrix} \mathbf{I}_{k_1} & \mathbf{0} \\ -\hat\Gamma & \mathbf{I}_{k_2} \end{bmatrix},
+$$
+
+$\mathbf{T}$ es invertible, $[\,\mathbf{Z} \;\; \mathbf{X}_2\,]$ tiene rango $p$ y el mismo
+espacio columna de $\mathbf{X}$, y $\mathbf{Z}$ tiene rango $k_1$. Además
+$\mathbf{X}_2'\mathbf{Z} = \mathbf{0}$.
+:::
+
+::: {.proof}
+El producto por bloques da $\mathbf{X}\mathbf{T} = [\,\mathbf{X}_1 - \mathbf{X}_2\hat\Gamma \;\; \mathbf{X}_2\,]$.
+$\mathbf{T}$ es triangular por bloques con identidades en la diagonal, así que su determinante
+es 1. Multiplicar por una matriz invertible no cambia el rango ni el espacio columna. Si
+$[\,\mathbf{Z} \;\; \mathbf{X}_2\,]$ tiene sus $p$ columnas linealmente independientes, en
+particular las $k_1$ de $\mathbf{Z}$ lo son. Por último,
+$\mathbf{X}_2'\mathbf{Z} = \mathbf{X}_2'\mathbf{M}_2\mathbf{X}_1 = (\mathbf{M}_2\mathbf{X}_2)'\mathbf{X}_1 = \mathbf{0}$
+por el @lem-propiedades.
+:::
+
+El lema dice algo que se usa en toda la página: si $\mathbf{X}$ tiene rango completo, la parte
+de $\mathbf{X}_1$ que $\mathbf{X}_2$ no explica no es nula. Si una columna de $\mathbf{X}_1$
+fuera combinación lineal exacta de las de $\mathbf{X}_2$, su residualizada sería cero y no
+habría con qué estimar su coeficiente.
+
+## El sesgo por variable omitida
+
+El **modelo corto** omite el bloque $\mathbf{X}_2$ y se estima con
+
+$$
+\tilde\beta_1 = (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\mathbf{y} .
+$$
+
+::: {#def-regresion-auxiliar}
+## Regresión auxiliar
+La **regresión auxiliar** es la regresión de cada columna omitida sobre las incluidas. Sus
+coeficientes forman la matriz $k_1 \times k_2$
+
+$$
+\hat\Delta = (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\mathbf{X}_2 ,
+$$
+
+cuya columna $j$ son los coeficientes de la regresión de la $j$-ésima omitida sobre
+$\mathbf{X}_1$. Cuando $\mathbf{X}_1 = [\,\mathbf{1} \;\; \mathbf{d}\,]$ y se omite una sola
+variable $\mathbf{x}$, el elemento que importa es la pendiente
+$\hat\delta = \sum_i (d_i - \bar d)(x_i - \bar x) \big/ \sum_i (d_i - \bar d)^2$. Si $d_i$ es una
+indicadora, $\hat\delta = \bar x_1 - \bar x_0$, la diferencia de medias de la omitida entre los
+dos grupos (S01, proposición de la regresión sobre una indicadora).
+:::
+
+::: {#prp-identidad}
+## Identidad del sesgo en la muestra
+En cualquier muestra,
+
+$$
+\tilde\beta_1 = \hat\beta_1 + \hat\Delta\,\hat\beta_2 .
+$$
+
+Con una sola variable incluida además de la constante y una sola omitida, el coeficiente
+corto es $\tilde\beta_1 = \hat\beta_1 + \hat\beta_2\,\hat\delta$.
+:::
+
+::: {.proof}
+El modelo largo estimado es una identidad observación por observación,
+$\mathbf{y} = \mathbf{X}_1\hat\beta_1 + \mathbf{X}_2\hat\beta_2 + \mathbf{e}$. Al premultiplicar
+por $(\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'$,
+
+$$
+\tilde\beta_1 = \hat\beta_1 + (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\mathbf{X}_2\,\hat\beta_2
++ (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\mathbf{e} .
+$$
+
+El último término es cero porque $\mathbf{X}'\mathbf{e} = \mathbf{0}$ incluye
+$\mathbf{X}_1'\mathbf{e} = \mathbf{0}$. El segundo es $\hat\Delta\hat\beta_2$. El caso
+escalar es la componente de la pendiente.
+:::
+
+La identidad es álgebra: no supone nada sobre los errores ni sobre la población. Dice que la
+diferencia entre el coeficiente corto y el largo es la parte del efecto de las omitidas que se
+mueve junto con las incluidas.
+
+::: {#thm-sesgo-omitida}
+## Sesgo por variable omitida
+Si $\mathbf{y} = \mathbf{X}_1\beta_1 + \mathbf{X}_2\beta_2 + \varepsilon$ con
+$\operatorname{E}[\varepsilon \mid \mathbf{X}] = \mathbf{0}$, entonces
+
+$$
+\operatorname{E}[\tilde\beta_1 \mid \mathbf{X}] = \beta_1 + \hat\Delta\,\beta_2 .
+$$
+
+Con una sola incluida y una sola omitida,
+$\operatorname{E}[\tilde\beta_1 \mid \mathbf{X}] = \beta_1 + \beta_2\,\hat\delta$, y el sesgo es
+$\beta_2\,\hat\delta$.
+:::
+
+::: {.proof}
+Al reemplazar el modelo en el estimador corto,
+
+$$
+\tilde\beta_1 = (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'(\mathbf{X}_1\beta_1 + \mathbf{X}_2\beta_2 + \varepsilon)
+= \beta_1 + \hat\Delta\beta_2 + (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\varepsilon .
+$$
+
+$\hat\Delta$ es función de $\mathbf{X}$, así que sale de la esperanza condicional, y
+$\operatorname{E}[(\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\varepsilon \mid \mathbf{X}] = (\mathbf{X}_1'\mathbf{X}_1)^{-1}\mathbf{X}_1'\operatorname{E}[\varepsilon \mid \mathbf{X}] = \mathbf{0}$.
+:::
+
+El sesgo es el producto de dos cantidades: el efecto de la omitida sobre el resultado,
+$\beta_2$, y su asociación con la incluida en la muestra, $\hat\delta$. Si alguna de las dos
+es cero, el modelo corto es insesgado. Un sorteo del tratamiento hace que $\hat\delta$ sea
+cercano a cero para cualquier variable, observada o no; por eso la semana 1 no necesitó
+controles.
+
+::: {#cor-signos}
+## Dirección del sesgo
+Con una sola omitida, el signo del sesgo es el producto de los signos de $\beta_2$ y de
+$\hat\delta$:
+
+| | $\hat\delta > 0$ | $\hat\delta < 0$ |
+|---|---|---|
+| $\beta_2 > 0$ | positivo | negativo |
+| $\beta_2 < 0$ | negativo | positivo |
+
+Si el sesgo tiene el signo de $\beta_1$, el modelo corto exagera el efecto; si tiene el signo
+contrario, lo atenúa, y si además $|\beta_2\hat\delta| > |\beta_1|$, el modelo corto da el
+signo opuesto al del efecto.
+:::
+
+::: {.proof}
+Es el @thm-sesgo-omitida. La última afirmación sale de que
+$\beta_1 + \beta_2\hat\delta$ tiene el signo de $\beta_2\hat\delta$ cuando este domina.
+:::
+
+::: {#prp-limite-omitida}
+## El sesgo no desaparece con más datos
+Con muestreo aleatorio, momentos finitos y una sola incluida y una sola omitida,
+
+$$
+\tilde\beta_1 \xrightarrow{p} \beta_1 + \beta_2\,\frac{\operatorname{Cov}(d, x)}{\operatorname{Var}(d)} .
+$$
+:::
+
+Se enuncia sin demostración y no se evalúa; la demostración usa la ley de los grandes números
+y está en @wooldridge2019, sección 5.1. Con más datos, el estimador corto se concentra
+alrededor de un valor equivocado, y sus intervalos de confianza se angostan alrededor de él.
+
+## El teorema de Frisch–Waugh–Lovell
+
+El teorema lo publicaron @frisch1933 para series con tendencia y @lovell1963 en general.
+Dice qué hace exactamente la regresión múltiple cuando «mantiene constantes» los controles.
+
+::: {#thm-fwl}
+## Frisch–Waugh–Lovell
+Sea $\hat\beta_1$ el bloque de $\hat\beta$ que corresponde a $\mathbf{X}_1$. Entonces
+
+$$
+\hat\beta_1 = (\mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1)^{-1}\mathbf{X}_1'\mathbf{M}_2\mathbf{y} ,
+$$
+
+es decir, $\hat\beta_1$ es el estimador de mínimos cuadrados de la regresión de
+$\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{M}_2\mathbf{X}_1$. Además, los residuales de esa
+regresión son iguales a los residuales $\mathbf{e}$ de la regresión completa.
+:::
+
+Con $k_1 = 1$ y $\mathbf{r} = \mathbf{M}_2\mathbf{x}_1$, el teorema da la fórmula escalar
+$\hat\beta_1 = \sum_i r_i\, y_i \big/ \sum_i r_i^2$, que la lectura usa a mano.
+
+::: {.proof}
+**Primera demostración: álgebra de bloques.** Las ecuaciones normales
+$\mathbf{X}'\mathbf{X}\hat\beta = \mathbf{X}'\mathbf{y}$ se parten en
+
+$$
+\begin{aligned}
+\mathbf{X}_1'\mathbf{X}_1\hat\beta_1 + \mathbf{X}_1'\mathbf{X}_2\hat\beta_2 &= \mathbf{X}_1'\mathbf{y}, \\
+\mathbf{X}_2'\mathbf{X}_1\hat\beta_1 + \mathbf{X}_2'\mathbf{X}_2\hat\beta_2 &= \mathbf{X}_2'\mathbf{y}.
+\end{aligned}
+$$
+
+De la segunda,
+$\hat\beta_2 = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'(\mathbf{y} - \mathbf{X}_1\hat\beta_1)$.
+Al reemplazar en la primera,
+
+$$
+\mathbf{X}_1'\mathbf{X}_1\hat\beta_1 + \mathbf{X}_1'\mathbf{P}_2(\mathbf{y} - \mathbf{X}_1\hat\beta_1) = \mathbf{X}_1'\mathbf{y}
+\quad\Longrightarrow\quad
+\mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1\,\hat\beta_1 = \mathbf{X}_1'\mathbf{M}_2\mathbf{y} .
+$$
+
+Por el @lem-propiedades, $\mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1 = \mathbf{Z}'\mathbf{Z}$ con
+$\mathbf{Z} = \mathbf{M}_2\mathbf{X}_1$, que es invertible porque $\mathbf{Z}$ tiene rango
+$k_1$ (@lem-cambio-base). Se despeja $\hat\beta_1$. Como también
+$\mathbf{X}_1'\mathbf{M}_2\mathbf{y} = \mathbf{Z}'(\mathbf{M}_2\mathbf{y})$, la fórmula es la
+de mínimos cuadrados de $\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{Z}$.
+
+Para los residuales, se premultiplica
+$\mathbf{e} = \mathbf{y} - \mathbf{X}_1\hat\beta_1 - \mathbf{X}_2\hat\beta_2$ por $\mathbf{M}_2$:
+como $\mathbf{M}_2\mathbf{X}_2 = \mathbf{0}$, queda
+$\mathbf{M}_2\mathbf{e} = \mathbf{M}_2\mathbf{y} - \mathbf{Z}\hat\beta_1$, que son los residuales
+de la regresión de $\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{Z}$. Y como
+$\mathbf{X}_2'\mathbf{e} = \mathbf{0}$, $\mathbf{P}_2\mathbf{e} = \mathbf{0}$ y
+$\mathbf{M}_2\mathbf{e} = \mathbf{e}$.
+:::
+
+La segunda demostración usa solo que mínimos cuadrados es una proyección ortogonal, y
+necesita dos hechos sobre proyecciones.
+
+::: {#lem-proyeccion-espacio}
+## La proyección depende solo del espacio columna
+Si $\mathbf{A}$ es $n \times k$ de rango $k$ y $\mathbf{C}$ es $k \times k$ invertible,
+entonces $\mathbf{P}_{\mathbf{A}\mathbf{C}} = \mathbf{P}_{\mathbf{A}}$, con
+$\mathbf{P}_{\mathbf{A}} = \mathbf{A}(\mathbf{A}'\mathbf{A})^{-1}\mathbf{A}'$. Si además
+$\mathbf{A} = [\,\mathbf{B} \;\; \mathbf{C}_0\,]$ con $\mathbf{B}'\mathbf{C}_0 = \mathbf{0}$,
+entonces $\mathbf{P}_{\mathbf{A}} = \mathbf{P}_{\mathbf{B}} + \mathbf{P}_{\mathbf{C}_0}$.
+:::
+
+::: {.proof}
+$\mathbf{P}_{\mathbf{A}\mathbf{C}} = \mathbf{A}\mathbf{C}(\mathbf{C}'\mathbf{A}'\mathbf{A}\mathbf{C})^{-1}\mathbf{C}'\mathbf{A}'
+= \mathbf{A}\mathbf{C}\mathbf{C}^{-1}(\mathbf{A}'\mathbf{A})^{-1}(\mathbf{C}')^{-1}\mathbf{C}'\mathbf{A}' = \mathbf{P}_{\mathbf{A}}$.
+Para la segunda parte, $\mathbf{A}'\mathbf{A}$ es diagonal por bloques, con bloques
+$\mathbf{B}'\mathbf{B}$ y $\mathbf{C}_0'\mathbf{C}_0$, y su inversa también; al multiplicar
+por bloques,
+$\mathbf{P}_{\mathbf{A}} = \mathbf{B}(\mathbf{B}'\mathbf{B})^{-1}\mathbf{B}' + \mathbf{C}_0(\mathbf{C}_0'\mathbf{C}_0)^{-1}\mathbf{C}_0'$.
+:::
+
+::: {.proof}
+**Segunda demostración del @thm-fwl: geometría de la proyección.** El vector ajustado es la
+proyección de $\mathbf{y}$ sobre el espacio columna de $\mathbf{X}$,
+$\hat{\mathbf{y}} = \mathbf{P}_{\mathbf{X}}\mathbf{y} = \mathbf{X}_1\hat\beta_1 + \mathbf{X}_2\hat\beta_2$.
+
+*Paso 1: una base ortogonal por bloques.* Por el @lem-cambio-base,
+$[\,\mathbf{Z} \;\; \mathbf{X}_2\,] = \mathbf{X}\mathbf{T}$ con $\mathbf{T}$ invertible y
+$\mathbf{X}_2'\mathbf{Z} = \mathbf{0}$. Por el @lem-proyeccion-espacio,
+
+$$
+\mathbf{P}_{\mathbf{X}} = \mathbf{P}_{[\mathbf{Z}\;\mathbf{X}_2]} = \mathbf{P}_{\mathbf{Z}} + \mathbf{P}_2 .
+$$
+
+Proyectar sobre el espacio de todos los regresores es proyectar por separado sobre dos
+subespacios perpendiculares, el de los controles y el de la parte de $\mathbf{X}_1$ que los
+controles no explican.
+
+*Paso 2: dos escrituras del mismo vector.* Como $\mathbf{X}_1 = \mathbf{Z} + \mathbf{X}_2\hat\Gamma$,
+
+$$
+\hat{\mathbf{y}} = \mathbf{Z}\hat\beta_1 + \mathbf{X}_2(\hat\beta_2 + \hat\Gamma\hat\beta_1).
+$$
+
+Por el paso 1,
+
+$$
+\hat{\mathbf{y}} = \mathbf{P}_{\mathbf{Z}}\mathbf{y} + \mathbf{P}_2\mathbf{y}
+= \mathbf{Z}(\mathbf{Z}'\mathbf{Z})^{-1}\mathbf{Z}'\mathbf{y} + \mathbf{X}_2(\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{y} .
+$$
+
+*Paso 3: unicidad de las coordenadas.* Las columnas de $[\,\mathbf{Z} \;\; \mathbf{X}_2\,]$ son
+linealmente independientes, así que $\hat{\mathbf{y}}$ tiene una sola escritura como
+combinación de ellas. Al igualar los coeficientes de $\mathbf{Z}$,
+$\hat\beta_1 = (\mathbf{Z}'\mathbf{Z})^{-1}\mathbf{Z}'\mathbf{y}$, y como
+$\mathbf{Z}'\mathbf{y} = \mathbf{X}_1'\mathbf{M}_2\mathbf{y}$ se obtiene la fórmula del teorema.
+
+*Paso 4: residuales.* $\mathbf{e} = \mathbf{y} - \hat{\mathbf{y}} = \mathbf{M}_2\mathbf{y} - \mathbf{Z}\hat\beta_1$,
+que son los residuales de la regresión de $\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{Z}$.
+:::
+
+Los coeficientes de $\mathbf{X}_2$ en el paso 3 dan una lectura más:
+$\hat\beta_2 + \hat\Gamma\hat\beta_1 = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{y}$,
+que es el coeficiente de la regresión corta de $\mathbf{y}$ sobre $\mathbf{X}_2$ solo. Es la
+@prp-identidad con los papeles de los bloques cambiados: la geometría de FWL y el sesgo por
+variable omitida son el mismo hecho.
+
+::: {#cor-limpiar-x1}
+## Basta residualizar los regresores de interés
+$\hat\beta_1 = (\mathbf{Z}'\mathbf{Z})^{-1}\mathbf{Z}'\mathbf{y}$: la regresión de
+$\mathbf{y}$ sin residualizar sobre $\mathbf{Z} = \mathbf{M}_2\mathbf{X}_1$ da el mismo
+coeficiente. Sus residuales, en cambio, no son los de la regresión completa.
+:::
+
+::: {.proof}
+$\mathbf{Z}'\mathbf{M}_2\mathbf{y} = \mathbf{X}_1'\mathbf{M}_2\mathbf{M}_2\mathbf{y} = \mathbf{X}_1'\mathbf{M}_2\mathbf{y} = \mathbf{Z}'\mathbf{y}$
+por la idempotencia y la simetría de $\mathbf{M}_2$. Los residuales de esa regresión son
+$\mathbf{y} - \mathbf{Z}\hat\beta_1 = \mathbf{e} + \mathbf{P}_2\mathbf{y}$, distintos de
+$\mathbf{e}$ salvo que $\mathbf{P}_2\mathbf{y} = \mathbf{0}$.
+:::
+
+## Consecuencias del teorema
+
+### La varianza y la variación propia
+
+::: {#cor-varianza-fwl}
+## Varianza del coeficiente y factor de inflación
+Si además $\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \sigma^2 \mathbf{I}_n$,
+
+$$
+\operatorname{Var}(\hat\beta_1 \mid \mathbf{X}) = \sigma^2 (\mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1)^{-1}.
+$$
+
+Con $k_1 = 1$ y una constante en $\mathbf{X}_2$, sean $S_{11} = \sum_i (x_{1i} - \bar x_1)^2$ y
+$R_1^2$ el $R^2$ de la regresión de $\mathbf{x}_1$ sobre $\mathbf{X}_2$. Entonces
+
+$$
+\operatorname{Var}(\hat\beta_1 \mid \mathbf{X}) = \frac{\sigma^2}{S_{11}(1 - R_1^2)}
+= \text{VIF}_1 \cdot \frac{\sigma^2}{S_{11}},
+\qquad \text{VIF}_1 = \frac{1}{1 - R_1^2}.
+$$
+:::
+
+::: {.proof}
+Por el @thm-fwl, $\hat\beta_1 = \mathbf{A}\mathbf{y}$ con
+$\mathbf{A} = (\mathbf{Z}'\mathbf{Z})^{-1}\mathbf{Z}'$. Como $\mathbf{Z}'\mathbf{X}_1 = \mathbf{X}_1'\mathbf{M}_2\mathbf{X}_1 = \mathbf{Z}'\mathbf{Z}$
+y $\mathbf{Z}'\mathbf{X}_2 = \mathbf{0}$, se tiene $\mathbf{A}\mathbf{X}_1 = \mathbf{I}$ y
+$\mathbf{A}\mathbf{X}_2 = \mathbf{0}$, de modo que $\hat\beta_1 = \beta_1 + \mathbf{A}\varepsilon$ y
+
+$$
+\operatorname{Var}(\hat\beta_1 \mid \mathbf{X}) = \mathbf{A}(\sigma^2\mathbf{I})\mathbf{A}' = \sigma^2(\mathbf{Z}'\mathbf{Z})^{-1}.
+$$
+
+Con $k_1 = 1$, $\mathbf{Z}'\mathbf{Z} = \lVert \mathbf{M}_2\mathbf{x}_1 \rVert^2$ es la suma de
+cuadrados residual (SCR) de la regresión auxiliar de $\mathbf{x}_1$ sobre $\mathbf{X}_2$. Como
+$\mathbf{X}_2$ incluye la constante, en esa regresión vale SCT = SCE + SCR con
+SCT $= S_{11}$, y $R_1^2 = 1 - \text{SCR}/\text{SCT}$, así que
+$\text{SCR} = S_{11}(1 - R_1^2)$.
+:::
+
+::: {#def-variacion-propia}
+## Variación propia
+La **variación propia** de $\mathbf{x}_1$ respecto a los controles es
+$\lVert \mathbf{M}_2\mathbf{x}_1 \rVert^2 = S_{11}(1 - R_1^2)$, y su fracción de la variación
+total es $1 - R_1^2 = 1/\text{VIF}_1$.
+:::
+
+El coeficiente de una variable se estima solo con su variación propia. Un control muy
+asociado con la variable de interés elimina el sesgo que causaría omitirlo, y a la vez le
+quita a esa variable casi toda su variación: el factor de inflación de la semana 5 es el
+recíproco de la fracción que queda.
+
+### Los errores estándar por los dos caminos
+
+::: {#prp-errores-estandar}
+## Errores estándar de la regresión residualizada
+Sea $s^2 = \mathbf{e}'\mathbf{e}/(n - p)$ el estimador de $\sigma^2$ de la regresión
+completa, y sea $s_F^2 = \mathbf{e}'\mathbf{e}/(n - k_1)$ el que calcula un programa para la
+regresión de $\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{Z}$ sin constante. Entonces:
+
+1. La varianza estimada de $\hat\beta_1$ en la regresión completa es
+   $s^2(\mathbf{Z}'\mathbf{Z})^{-1}$, y en la residualizada $s_F^2(\mathbf{Z}'\mathbf{Z})^{-1}$;
+   los errores estándar están en la razón
+   $\text{ee}_{\text{completa}} = \text{ee}_{\text{FWL}}\sqrt{(n - k_1)/(n - p)}$.
+2. Los errores estándar robustos HC0 de la semana 3 coinciden exactamente por los dos caminos.
+:::
+
+::: {.proof}
+Sea $\mathbf{L} = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'$, de modo que $\hat\beta = \mathbf{L}\mathbf{y}$,
+y sea $\mathbf{A} = (\mathbf{Z}'\mathbf{Z})^{-1}\mathbf{Z}'$. Por el @thm-fwl,
+$\hat\beta_1 = \mathbf{A}\mathbf{y}$ para todo $\mathbf{y}$, así que las primeras $k_1$ filas
+de $\mathbf{L}$ son $\mathbf{A}$ (dos matrices que dan el mismo producto con todo vector son
+iguales). Como $\mathbf{L}\mathbf{L}' = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1} = (\mathbf{X}'\mathbf{X})^{-1}$,
+el bloque $(1,1)$ de $(\mathbf{X}'\mathbf{X})^{-1}$ es
+$\mathbf{A}\mathbf{A}' = (\mathbf{Z}'\mathbf{Z})^{-1}$.
+
+La varianza estimada de $\hat\beta_1$ en la regresión completa es $s^2$ por ese bloque,
+$s^2(\mathbf{Z}'\mathbf{Z})^{-1}$. La regresión residualizada tiene matriz de diseño
+$\mathbf{Z}$ y, por el @thm-fwl, los mismos residuales $\mathbf{e}$, así que su varianza
+estimada es $s_F^2(\mathbf{Z}'\mathbf{Z})^{-1}$. La razón de los errores estándar es
+$\sqrt{s^2/s_F^2} = \sqrt{(n - k_1)/(n - p)}$.
+
+Para la segunda parte, el estimador HC0 de la regresión completa es
+$\mathbf{L}\operatorname{diag}(e_i^2)\mathbf{L}'$, y su bloque $(1,1)$ es
+$\mathbf{A}\operatorname{diag}(e_i^2)\mathbf{A}'$. Ese es exactamente el HC0 de la regresión
+de $\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{Z}$, porque esa regresión tiene la misma
+$\mathbf{A}$ y los mismos residuales.
+:::
+
+Los dos caminos estiman la misma varianza y la reparten entre distintos grados de libertad:
+la regresión residualizada no sabe que los controles ya consumieron $k_2$ de ellos. Con
+$n$ grande la diferencia es despreciable; con $n$ pequeño y muchos controles, el error
+estándar correcto es el de la regresión completa.
+
+### El gráfico de regresión parcial
+
+::: {#def-grafico-parcial}
+## Gráfico de regresión parcial
+Con $k_1 = 1$, el **gráfico de regresión parcial** (*added-variable plot*) de $\mathbf{x}_1$
+es el diagrama de dispersión de $\mathbf{M}_2\mathbf{y}$ contra $\mathbf{M}_2\mathbf{x}_1$.
+:::
+
+::: {#prp-grafico-parcial}
+## Qué muestra el gráfico de regresión parcial
+La recta de mínimos cuadrados por el origen del gráfico de regresión parcial tiene pendiente
+$\hat\beta_1$, y las distancias verticales de los puntos a esa recta son los residuales $e_i$ de
+la regresión completa.
+:::
+
+::: {.proof}
+Es el @thm-fwl con $k_1 = 1$. La recta pasa por el origen porque, si $\mathbf{X}_2$ incluye la
+constante, $\mathbf{M}_2\mathbf{y}$ y $\mathbf{M}_2\mathbf{x}_1$ tienen media cero.
+:::
+
+El gráfico muestra el coeficiente múltiple como una pendiente simple, con los datos que
+realmente lo determinan. Su ancho horizontal es la variación propia; los puntos alejados en
+horizontal son los que más pesan en el coeficiente.
+
+## Controles y estructuras causales
+
+Los resultados anteriores son álgebra y no dicen qué columnas deben ir en $\mathbf{X}_2$. Para
+eso hace falta un modelo de cómo se generan los datos.
+
+::: {#def-modelo-estructural}
+## Modelo estructural lineal y su diagrama
+Un **modelo estructural lineal** asigna a cada variable una ecuación que la escribe como
+combinación lineal de sus causas directas más un término exógeno propio, con los términos
+exógenos no correlacionados entre sí. Su **diagrama causal** tiene un nodo por variable y una
+flecha de cada causa directa a su efecto. El **efecto total** de $D$ sobre $Y$ es el cambio en
+$Y$ cuando se fija $D$ una unidad más alto y las demás variables responden según sus
+ecuaciones.
+:::
+
+Para un vector de regresores $\mathbf{w}$ con constante y varianza invertible, la
+**regresión poblacional** de $Y$ sobre $\mathbf{w}$ es el vector $b$ tal que
+$Y - \mathbf{w}'b$ tiene media cero y no está correlacionado con ninguna componente de
+$\mathbf{w}$. Es único, y el estimador de mínimos cuadrados converge a él cuando $n$ crece
+(se usa sin demostración). Para encontrarlo basta exhibir un $b$ que cumpla esas condiciones.
+
+::: {#def-papeles}
+## Papeles de una variable candidata a control
+Con un tratamiento $D$ y un resultado $Y$, una tercera variable $V$ es
+
+- un **confusor** si causa a $D$ y a $Y$;
+- un **mediador** si $D$ la causa y ella causa a $Y$;
+- un **colisionador** si $D$ y $Y$ la causan;
+- un **predictor solo de $D$** si causa a $D$ y no a $Y$ por otra vía;
+- un **predictor solo de $Y$** si causa a $Y$ y no está relacionada con $D$.
+:::
+
+En las cinco proposiciones siguientes, las letras griegas y latinas son coeficientes
+estructurales, y los términos $v, u, w, \varepsilon$ y las variables exógenas tienen media cero
+y no están correlacionados entre sí.
+
+::: {#prp-confusor}
+## Confusor
+Si $D = \gamma C + v$ y $Y = \tau D + \beta C + \varepsilon$, el coeficiente de $D$ en la
+regresión poblacional de $Y$ sobre $(1, D)$ es
+$\tau + \beta\gamma\operatorname{Var}(C)/\operatorname{Var}(D)$, y en la regresión sobre
+$(1, D, C)$ es $\tau$.
+:::
+
+::: {.proof}
+Sin $C$, la pendiente simple es
+$\operatorname{Cov}(D, Y)/\operatorname{Var}(D) = [\tau\operatorname{Var}(D) + \beta\operatorname{Cov}(D, C)]/\operatorname{Var}(D)$,
+con $\operatorname{Cov}(D, C) = \gamma\operatorname{Var}(C)$. Con $C$, el vector $(\tau, \beta)$
+deja el residuo $\varepsilon$, que no está correlacionado con $D$ ni con $C$.
+:::
+
+::: {#prp-mediador}
+## Mediador
+Si $M = \pi D + u$ y $Y = \theta D + \lambda M + \varepsilon$, el efecto total de $D$ es
+$\tau = \theta + \lambda\pi$. La regresión poblacional de $Y$ sobre $(1, D)$ da $\tau$; sobre
+$(1, D, M)$ da $\theta$, el efecto directo.
+:::
+
+::: {.proof}
+Al reemplazar $M$, $Y = (\theta + \lambda\pi)D + \lambda u + \varepsilon$, y el residuo
+$\lambda u + \varepsilon$ no está correlacionado con $D$. Con $M$ entre los regresores, el
+vector $(\theta, \lambda)$ deja el residuo $\varepsilon$, que no está correlacionado con $D$ ni
+con $M$.
+:::
+
+::: {#prp-colisionador}
+## Colisionador
+Si $Y = \tau D + \varepsilon$ y $K = aD + bY + w$, con $\sigma_\varepsilon^2 = \operatorname{Var}(\varepsilon)$
+y $\sigma_w^2 = \operatorname{Var}(w)$, el coeficiente de $D$ en la regresión poblacional de
+$Y$ sobre $(1, D, K)$ es
+
+$$
+\tau - (a + b\tau)\,\frac{b\,\sigma_\varepsilon^2}{b^2\sigma_\varepsilon^2 + \sigma_w^2} .
+$$
+:::
+
+::: {.proof}
+Al reemplazar $Y$, $K = cD + u$ con $c = a + b\tau$ y $u = b\varepsilon + w$. Se buscan
+$g, h$ tales que $Y - gD - hK = (\tau - g - hc)D + \varepsilon - hu$ no esté correlacionado con
+$D$ ni con $K$. Con $D$: como $D$ no está correlacionado con $\varepsilon$ ni con $u$, hace
+falta $g = \tau - hc$. Con $K$: queda
+$\operatorname{Cov}(\varepsilon - hu, cD + u) = b\sigma_\varepsilon^2 - h(b^2\sigma_\varepsilon^2 + \sigma_w^2) = 0$,
+de donde $h = b\sigma_\varepsilon^2/(b^2\sigma_\varepsilon^2 + \sigma_w^2)$ y
+$g = \tau - ch$.
+:::
+
+Controlar por un colisionador crea una asociación entre $D$ y $Y$ que el mecanismo no tiene:
+entre unidades con el mismo $K$, un $D$ más alto viene con un $Y$ más bajo. El sesgo no
+desaparece aunque $\tau = 0$, y no existe si no se controla por $K$.
+
+::: {#prp-solo-d}
+## Predictor solo de D
+Si $D = \pi Z + v$ y $Y = \tau D + \varepsilon$, la regresión poblacional de $Y$ sobre
+$(1, D)$ y la de $Y$ sobre $(1, D, Z)$ dan las dos $\tau$. En la muestra, con
+$\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \sigma^2\mathbf{I}$, la varianza del
+coeficiente de $D$ con $Z$ es la de sin $Z$ multiplicada por $1/(1 - R_D^2)$, donde $R_D^2$ es
+el $R^2$ de $D$ sobre $Z$.
+:::
+
+::: {.proof}
+En las dos regresiones el residuo es $\varepsilon$ (con coeficiente cero para $Z$), que no
+está correlacionado con $D$ ni con $Z$. Las dos varianzas salen del @cor-varianza-fwl con el
+mismo $\sigma^2$, porque $Z$ no entra en la ecuación de $Y$: con $S_{DD} = \sum_i (D_i - \bar D)^2$,
+sin $Z$ es $\sigma^2/S_{DD}$ y con $Z$ es $\sigma^2/[S_{DD}(1 - R_D^2)]$.
+:::
+
+::: {#prp-solo-y}
+## Predictor solo de Y
+Si $Y = \tau D + \lambda W + \varepsilon$ con $W$ no correlacionado con $D$, las regresiones
+poblacionales de $Y$ sobre $(1, D)$ y sobre $(1, D, W)$ dan las dos $\tau$. El error de la
+primera tiene varianza $\lambda^2\operatorname{Var}(W) + \sigma_\varepsilon^2$, y el de la
+segunda, $\sigma_\varepsilon^2$.
+:::
+
+::: {.proof}
+Sin $W$, el residuo $\lambda W + \varepsilon$ no está correlacionado con $D$, y su varianza es
+la suma de las dos porque $W$ y $\varepsilon$ no están correlacionados. Con $W$, el residuo es
+$\varepsilon$.
+:::
+
+Por el @cor-varianza-fwl, con $R_D^2$ cercano a cero porque $W$ no está relacionada con $D$,
+el predictor solo de $Y$ reduce la varianza del coeficiente en la razón
+$\sigma_\varepsilon^2/(\lambda^2\operatorname{Var}(W) + \sigma_\varepsilon^2)$. Las cinco
+proposiciones se resumen así: los confusores se controlan siempre; los predictores solo de $Y$
+se controlan porque mejoran la precisión; los predictores solo de $D$ no sesgan y empeoran la
+precisión; los mediadores y los colisionadores, que son posteriores al tratamiento, no se
+controlan cuando se busca el efecto total [@cinelli2024].
+
+### El sustituto ruidoso
+
+::: {#prp-sustituto}
+## Sustituto ruidoso de un confusor
+Sea $Y = \tau D + \beta U + \varepsilon$, con $U$ un confusor no observado,
+$c = \operatorname{Cov}(D, U)$, $V = \operatorname{Var}(D)$ y $\sigma_U^2 = \operatorname{Var}(U)$,
+y $\varepsilon$ no correlacionado con $D$ ni con $U$. Se observa $Z = U + w$, con $w$ de
+varianza $\sigma_w^2$ no correlacionado con $D$, $U$ ni $\varepsilon$. El coeficiente de $D$ en
+la regresión poblacional de $Y$ sobre $(1, D, Z)$ es $\tau + \beta\lambda$, con
+
+$$
+\lambda = \frac{c\,\sigma_w^2}{V(\sigma_U^2 + \sigma_w^2) - c^2},
+\qquad
+0 \le \frac{\lambda}{c/V} = \frac{\sigma_w^2}{\sigma_U^2 + \sigma_w^2 - c^2/V} \le 1 .
+$$
+
+Si $\sigma_w^2 = 0$, el sesgo es cero; si $\sigma_w^2$ crece, el sesgo se acerca al de la
+regresión sin controles, $\beta c/V$.
+:::
+
+Se enuncia sin demostración y no se evalúa; la discusión de los sustitutos está en
+@wooldridge2019, sección 9.2, y la [lectura](lectura.qmd) comprueba la fórmula con una
+simulación. El resultado dice que controlar por una medición imperfecta de un confusor nunca
+empeora el sesgo en este modelo, y que tampoco lo elimina: lo que queda es proporcional al
+peso del ruido en la medición.
+
+### Cuándo la regresión con controles mide un efecto
+
+Se vuelve al lenguaje de resultados potenciales de la semana 1, con un tratamiento binario
+$D$, resultados potenciales $Y(0), Y(1)$ y un vector de controles $\mathbf{x}$ medidos antes
+del tratamiento.
+
+::: {#def-independencia-condicional}
+## Independencia condicional
+La asignación cumple **independencia condicional** dados los controles si
+
+$$
+\big(Y(0), Y(1)\big) \perp D \mid \mathbf{x} .
+$$
+
+Entre unidades con el mismo $\mathbf{x}$, el tratamiento se asigna como en un sorteo.
+:::
+
+::: {#prp-independencia-condicional}
+## La regresión con controles bajo independencia condicional
+Suponga independencia condicional, un efecto igual para todas las unidades,
+$Y_i(1) - Y_i(0) = \tau$, y una esperanza condicional lineal del resultado sin tratamiento,
+$\operatorname{E}[Y(0) \mid \mathbf{x}] = \alpha + \mathbf{x}'\gamma$. Entonces
+
+$$
+\operatorname{E}[Y \mid D, \mathbf{x}] = \alpha + \tau D + \mathbf{x}'\gamma ,
+$$
+
+y el coeficiente de $D$ en la regresión poblacional de $Y$ sobre $(1, D, \mathbf{x})$ es $\tau$.
+:::
+
+::: {.proof}
+El resultado observado es $Y = Y(0) + \tau D$ (S01). Entonces
+$\operatorname{E}[Y \mid D, \mathbf{x}] = \operatorname{E}[Y(0) \mid D, \mathbf{x}] + \tau D$.
+Por la independencia condicional, $\operatorname{E}[Y(0) \mid D, \mathbf{x}] = \operatorname{E}[Y(0) \mid \mathbf{x}] = \alpha + \mathbf{x}'\gamma$.
+Sea $\eta = Y - \operatorname{E}[Y \mid D, \mathbf{x}]$. Por la ley de la esperanza iterada,
+$\operatorname{E}[\eta] = 0$ y $\operatorname{E}[\eta\, g(D, \mathbf{x})] = 0$ para cualquier
+función $g$, en particular para $D$ y para cada componente de $\mathbf{x}$. Así,
+$(\alpha, \tau, \gamma)$ cumple las condiciones que definen la regresión poblacional.
+:::
+
+Las tres condiciones tienen papeles distintos. La independencia condicional es la que
+justifica la comparación: no se verifica con los datos y se argumenta con el proceso que
+asignó el tratamiento. La linealidad se puede relajar con las formas funcionales de la
+semana 4. Si el efecto varía entre unidades, el coeficiente de la regresión sigue siendo un
+promedio de efectos, pero con pesos que favorecen a los valores de $\mathbf{x}$ donde el
+tratamiento varía más, que no son los pesos del efecto promedio; ese resultado se enuncia sin
+demostración y no se evalúa [@angrist2009, sección 3.3.1].
+
+## Referencias
+
+::: {#refs}
+:::

@@ -1,0 +1,490 @@
+---
+title: "Ejercicios"
+subtitle: "S05 · Diagnóstico del modelo lineal"
+jupyter: python3
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2 a 5 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+from statsmodels.stats.diagnostic import (linear_reset, het_breuschpagan, het_white,
+                                          acorr_breusch_godfrey)
+from statsmodels.stats.stattools import jarque_bera, durbin_watson
+from statsmodels.stats.outliers_influence import variance_inflation_factor
+```
+
+## Ejercicio 1. Seis piezas en un horno de tratamiento térmico
+
+Un horno de tratamiento térmico registra el tiempo de permanencia necesario, en minutos,
+para seis piezas de acero de distinto espesor, en centímetros. La recta ajustada por mínimos
+cuadrados es $\hat y = 10 + 5x$.
+
+```{python}
+#| echo: false
+horno = pd.DataFrame({"pieza": list("ABCDEF"),
+                      "espesor": [1, 2, 3, 4, 5, 9],
+                      "minutos": [16, 19, 24, 31, 35, 55]})
+print(horno.to_string(index=False))
+```
+
+a. Calcule la palanca de cada pieza con $h_{ii} = 1/n + (x_i - \bar x)^2/S_{xx}$ y verifique
+   que suman 2.
+b. Calcule los residuales, $s^2$ y el residual estandarizado de la pieza A. ¿Cuántas veces
+   $\sigma$ es la desviación estándar del residual de F?
+c. Suponga que el tiempo de F se anotó como 45 minutos en lugar de 55. Sin volver a ajustar,
+   calcule el nuevo residual de F, el nuevo residual de D y la nueva pendiente. (Use que un
+   cambio $\Delta$ en $y_F$ cambia el residual de $j$ en $-h_{jF}\Delta$ para $j \neq F$ y el
+   de F en $(1 - h_{FF})\Delta$, con $h_{jF} = 1/n + (x_j - \bar x)(x_F - \bar x)/S_{xx}$.)
+d. Con el dato mal registrado, ¿qué pieza tiene el mayor residual en valor absoluto? ¿Qué
+   medida señalaría a F?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+m1 = smf.ols("minutos ~ espesor", data=horno).fit()
+x1 = horno["espesor"].values
+n1 = len(x1)
+xb1 = x1.mean()
+sxx1 = ((x1 - xb1) ** 2).sum()
+h1 = 1 / n1 + (x1 - xb1) ** 2 / sxx1
+e1 = m1.resid.values
+s2_1 = m1.ssr / m1.df_resid
+r_A = e1[0] / np.sqrt(s2_1 * (1 - h1[0]))
+delta = -10
+hjF = 1 / n1 + (x1 - xb1) * (x1[5] - xb1) / sxx1
+e_nuevo = e1 - hjF * delta
+e_nuevo[5] = e1[5] + (1 - h1[5]) * delta
+pend_nueva = m1.params["espesor"] + (x1[5] - xb1) / sxx1 * delta
+horno_mal = horno.copy()
+horno_mal.loc[5, "minutos"] = 45
+m1_mal = smf.ols("minutos ~ espesor", data=horno_mal).fit()
+inf1 = m1_mal.get_influence()
+assert np.allclose(e_nuevo, m1_mal.resid.values) and np.isclose(pend_nueva, m1_mal.params["espesor"])
+j_max = int(np.argmax(np.abs(e_nuevo)))
+pieza_max = horno['pieza'].iloc[j_max]
+assert j_max != 5 and np.argmax(inf1.cooks_distance[0]) == 5
+assert np.sqrt(1 - h1[5]) < np.sqrt(1 - h1[:5]).min()
+assert np.isclose(m1.params["Intercept"], 10) and np.isclose(m1.params["espesor"], 5)
+```
+
+a. La media del espesor es `{python} es(xb1, 0)` cm y $S_{xx}$ vale `{python} es(sxx1, 0)`.
+   Las palancas son `{python} ", ".join(es(v, 3) for v in h1)` para A a F; por ejemplo,
+   la de F es 1/6 + 25/40 = `{python} es(h1[5], 3)`. Suman `{python} es(h1.sum(), 0)`, el
+   número de columnas de $\mathbf{X}$.
+
+b. Los residuales son `{python} ", ".join(es(v, 0) for v in e1)`. La suma de cuadrados
+   residual es `{python} es(m1.ssr, 0)`, y al dividirla por 6 − 2 grados de libertad
+   queda $s^2$ = `{python} es(s2_1, 0)`. El residual estandarizado de
+   A es $1/\sqrt{1 - h_{AA}}$ = `{python} es(r_A, 2)`. La desviación estándar del residual
+   de F es $\sigma\sqrt{1 - h_{FF}}$ = `{python} es(np.sqrt(1 - h1[5]), 2)` $\sigma$, contra
+   `{python} es(np.sqrt(1 - h1[0]), 2)` $\sigma$ para A, la pieza del otro extremo, y
+   `{python} es(np.sqrt(1 - h1[3]), 2)` $\sigma$ para D, la del centro.
+
+c. El residual de F pasa a $(1 - h_{FF})(-10)$ = `{python} es(e_nuevo[5], 2)` minutos. Para D,
+   $h_{DF} = 1/6 + 0 = 1/6$, y su residual pasa de 1 a 1 + 10/6 = `{python} es(e_nuevo[3], 2)`.
+   La pendiente cambia en $(x_F - \bar x)\Delta/S_{xx} = 5 \times (-10)/40$, y pasa de 5 a
+   `{python} es(pend_nueva, 2)` minutos por centímetro.
+
+d. El mayor residual en valor absoluto es el de `{python} pieza_max`
+   (`{python} es(e_nuevo[j_max], 2)`), una pieza medida bien. La
+   pieza F, que tiene el error, muestra un residual de `{python} es(e_nuevo[5], 2)`. La
+   distancia de Cook la señala: vale `{python} es(inf1.cooks_distance[0][5], 2)` para F y
+   `{python} es(inf1.cooks_distance[0][3], 2)` para D, porque multiplica el residual
+   escalado por $h/(1-h)$, que en F vale `{python} es(h1[5] / (1 - h1[5]), 1)`.
+:::
+
+## Ejercicio 2. La latencia de un servicio web
+
+El equipo de infraestructura de una aplicación de pagos hizo una prueba de carga sobre un
+microservicio: en cada corrida fijó un número de solicitudes por segundo (`rps`) y midió la
+latencia media en milisegundos. Quiere una recta para dimensionar los servidores de la
+temporada alta.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260521)
+rps = rng.uniform(50, 400, 40)
+latencia = 35 + 0.12 * rps + rng.normal(0, 6, 40)
+# Una corrida adicional a 900 rps, donde el servicio se satura.
+rps = np.r_[rps, 900]
+latencia = np.r_[latencia, 35 + 0.12 * 900 + 120]
+api = pd.DataFrame({"rps": rps, "latencia": latencia})
+```
+
+```{python}
+#| echo: false
+m2 = smf.ols("latencia ~ rps", data=api).fit()
+print(m2.summary().tables[1])
+inf2 = m2.get_influence().summary_frame()
+print("\nLas cuatro corridas con mayor distancia de Cook:")
+print(inf2.sort_values("cooks_d", ascending=False).head(4)[
+    ["hat_diag", "student_resid", "cooks_d", "dffits", "dfb_rps"]].round(3))
+```
+
+a. ¿Qué corrida es la influyente? Compare su palanca con el promedio $p/n$ y sus valores de
+   DFFITS y DFBETAS con los umbrales $2\sqrt{p/n}$ y $2/\sqrt{n}$.
+b. ¿Por qué esa corrida tiene un residual estudentizado tan grande si la recta pasó cerca de
+   ella?
+c. Sin esa corrida la pendiente sería distinta. ¿Hacia dónde cambia y por qué?
+d. ¿Qué haría el equipo con esa corrida y con la recta?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+n2, p2 = len(api), 2
+fila = inf2["cooks_d"].idxmax()
+m2_sin = smf.ols("latencia ~ rps", data=api.drop(index=fila)).fit()
+assert fila == 40 and inf2.loc[fila, "cooks_d"] > 1
+assert m2_sin.params["rps"] < m2.params["rps"]
+```
+
+a. Es la corrida `{python} str(fila)`, la de 900 solicitudes por segundo. Su palanca es
+   `{python} es(inf2.loc[fila, 'hat_diag'], 3)`, contra un promedio de
+   $p/n$ = `{python} es(p2 / n2, 3)`. Su DFFITS es `{python} es(inf2.loc[fila, 'dffits'], 1)`
+   contra el umbral `{python} es(2 * np.sqrt(p2 / n2), 2)`, y su DFBETAS de la pendiente es
+   `{python} es(inf2.loc[fila, 'dfb_rps'], 1)` contra `{python} es(2 / np.sqrt(n2), 2)`. Su
+   distancia de Cook, `{python} es(inf2.loc[fila, 'cooks_d'], 1)`, es varias veces mayor que
+   la de todas las demás juntas.
+
+b. El residual estudentizado externo divide por $s_{(i)}$, la desviación residual estimada
+   **sin** esa corrida, y por $\sqrt{1 - h_{ii}}$, que es pequeño porque la palanca es alta.
+   El residual crudo es moderado porque la corrida arrastró la recta hacia ella; al medirlo
+   con la escala de las demás corridas, resulta enorme.
+
+c. La pendiente pasa de `{python} es(m2.params['rps'], 3)` a
+   `{python} es(m2_sin.params['rps'], 3)` ms por solicitud por segundo. Con la corrida
+   saturada, la recta se inclina para acercarse a ella y exagera la pendiente en el rango de
+   50 a 400 rps, donde están todas las demás.
+
+d. La corrida de 900 rps pertenece a otro régimen: el servicio saturado no responde como el
+   servicio con holgura. Lo que corresponde es ajustar la recta en el rango de operación
+   (hasta 400 rps), declarar que vale solo ahí, y tratar la saturación como un límite de
+   capacidad que se estudia aparte con más corridas entre 400 y 900 rps. Borrar la corrida
+   sin decirlo ocultaría el dato más importante para dimensionar la temporada alta.
+:::
+
+## Ejercicio 3. Energía de una planta solar
+
+Una planta solar mide, en 60 días distintos y a la misma hora, la energía que entrega un
+bloque de paneles en una hora (kWh) y la irradiancia sobre el plano de los paneles
+(kW/m²). El analista ajusta una recta y corre las pruebas de diagnóstico.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260522)
+n = 60
+irradiancia = rng.uniform(0.1, 1.0, n)                                   # kW/m²
+# La eficiencia cae con la temperatura de los paneles, que sube con la irradiancia.
+energia = -2 + 90 * irradiancia - 25 * irradiancia**2 + rng.normal(0, 4 * irradiancia)
+solar = pd.DataFrame({"irradiancia": irradiancia, "energia": energia})
+```
+
+```{python}
+#| echo: false
+m3 = smf.ols("energia ~ irradiancia", data=solar).fit()
+X3 = m3.model.exog
+print(m3.summary().tables[1])
+pruebas3 = pd.Series({
+    "RESET (p)": linear_reset(m3, power=3, use_f=True).pvalue,
+    "Breusch-Pagan (p)": het_breuschpagan(m3.resid, X3)[1],
+    "White (p)": het_white(m3.resid, X3)[1],
+    "Jarque-Bera (p)": jarque_bera(m3.resid)[1],
+    "Durbin-Watson": durbin_watson(m3.resid),
+    "Breusch-Godfrey 1 rezago (p)": acorr_breusch_godfrey(m3, nlags=1)[1],
+})
+print(pruebas3.round(4).to_string())
+```
+
+a. ¿Qué supuestos rechazan las pruebas al 5 %? ¿Cuál de ellos daña el coeficiente mismo y
+   cuál solo su error estándar?
+b. Jarque–Bera también rechaza. ¿Por qué no se concluye de inmediato que los errores tienen
+   colas pesadas?
+c. Proponga un modelo que responda a los dos problemas principales y léalo con la salida
+   del recuadro de respuesta.
+d. ¿Por qué no preocupan aquí el Durbin–Watson ni el Breusch–Godfrey?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+m3b = smf.ols("energia ~ irradiancia + I(irradiancia**2)", data=solar).fit(cov_type="HC1")
+reset3b = linear_reset(smf.ols("energia ~ irradiancia + I(irradiancia**2)", data=solar).fit(),
+                       power=3, use_f=True).pvalue
+pv3 = pruebas3
+assert pv3["RESET (p)"] < 0.05 and pv3["Breusch-Pagan (p)"] < 0.05 and pv3["White (p)"] < 0.05
+assert pv3["Jarque-Bera (p)"] < 0.05 and pv3["Breusch-Godfrey 1 rezago (p)"] > 0.1
+assert reset3b > 0.1 and m3b.pvalues["I(irradiancia ** 2)"] < 0.05
+pend_02 = m3b.params["irradiancia"] + 2 * m3b.params["I(irradiancia ** 2)"] * 0.2
+pend_09 = m3b.params["irradiancia"] + 2 * m3b.params["I(irradiancia ** 2)"] * 0.9
+```
+
+a. Rechazan RESET ($p$ = `{python} es(pv3['RESET (p)'], 6)`), Breusch–Pagan
+   (`{python} es(pv3['Breusch-Pagan (p)'], 3)`) y White (`{python} es(pv3['White (p)'], 3)`).
+   RESET señala que la forma funcional es incorrecta, y eso daña el coeficiente: una recta
+   ajustada a una curva da una pendiente que no describe el efecto de la irradiancia en
+   ningún punto del rango. La varianza no constante deja el coeficiente insesgado y daña
+   el error estándar clásico.
+
+b. Porque las pruebas no son específicas. Una forma funcional equivocada y una varianza que
+   crece con la irradiancia mezclan residuales de tamaños distintos, y esa mezcla tiene colas
+   más pesadas que una normal aunque cada error sea normal. Primero se corrigen la forma y la
+   varianza, y después se vuelve a mirar la normalidad.
+
+c. Se agrega el cuadrado de la irradiancia y se usan errores estándar robustos:
+
+   ```{python}
+   #| echo: false
+   print(m3b.summary().tables[1])
+   ```
+
+   El término cuadrático es negativo y claramente distinto de cero, y la prueba RESET sobre el
+   modelo nuevo ya no rechaza ($p$ = `{python} es(reset3b, 2)`). La energía adicional por cada
+   0,1 kW/m² cae con la irradiancia: la pendiente es `{python} es(pend_02, 1)` kWh por kW/m²
+   con irradiancia de 0,2 y `{python} es(pend_09, 1)` con 0,9, lo que es coherente con la
+   pérdida de eficiencia de los paneles calientes. Una alternativa para la varianza es
+   mínimos cuadrados ponderados con pesos $1/\text{irradiancia}^2$.
+
+d. Las mediciones son de días distintos, tomadas a la misma hora, y no forman una serie de
+   horas consecutivas; el orden de las filas no tiene significado. El Durbin–Watson vale
+   `{python} es(pv3['Durbin-Watson'], 2)`, cerca de 2, y Breusch–Godfrey no rechaza. Si los
+   datos fueran horas consecutivas del mismo día, sí habría que revisar la dependencia.
+:::
+
+## Ejercicio 4. Tráfico de datos en una celda de telefonía
+
+Un operador de telecomunicaciones modela el tráfico de datos de una celda, en GB por hora, en
+función de los usuarios activos (miles), las sesiones abiertas (miles) y el porcentaje del
+tráfico que es video. Quiere saber cuánto tráfico agrega cada mil usuarios para planear la
+capacidad.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260523)
+n = 50
+usuarios = rng.uniform(2, 12, n)                          # miles
+sesiones = 3 * usuarios + rng.normal(0, 0.35, n)          # cada usuario abre unas 3 sesiones
+video = rng.uniform(20, 60, n)                            # % del tráfico
+trafico = 5 + 2 * usuarios + 0.5 * sesiones + 0.3 * video + rng.normal(0, 3, n)
+celda = pd.DataFrame({"usuarios": usuarios, "sesiones": sesiones,
+                      "video": video, "trafico": trafico})
+```
+
+```{python}
+#| echo: false
+m4 = smf.ols("trafico ~ usuarios + sesiones + video", data=celda).fit()
+print(m4.summary(slim=True))
+X4 = m4.model.exog
+vif4 = pd.Series([variance_inflation_factor(X4, j) for j in range(1, 4)],
+                 index=["usuarios", "sesiones", "video"])
+X4_esc = X4 / np.linalg.norm(X4, axis=0)
+d4 = np.linalg.svd(X4_esc, compute_uv=False)
+print("\nVIF:", vif4.round(1).to_dict())
+print(f"Número de condición (columnas de longitud uno): {d4[0] / d4[-1]:.0f}")
+```
+
+a. El $R^2$ es alto y la prueba $F$ global rechaza con holgura, pero ni usuarios ni sesiones
+   son significativos y sesiones tiene signo negativo. Explique la combinación con los VIF.
+b. ¿Cuántas veces más ancho es el intervalo del coeficiente de usuarios de lo que sería si
+   usuarios no estuviera correlacionado con los demás regresores?
+c. ¿Está sesgado el coeficiente de sesiones? ¿Qué quiere decir su signo negativo?
+d. El operador quiere la cifra que corresponde a «mil usuarios más, con sus sesiones
+   habituales». Escriba esa cifra como combinación de coeficientes y estímela.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b_ses = smf.ols("sesiones ~ usuarios", data=celda).fit().params["usuarios"]
+comb4 = m4.t_test(np.array([0, 1, b_ses, 0])).summary_frame()
+c4, ee4 = comb4["coef"].iloc[0], comb4["std err"].iloc[0]
+li4, ls4 = comb4["Conf. Int. Low"].iloc[0], comb4["Conf. Int. Upp."].iloc[0]
+assert m4.pvalues["usuarios"] > 0.05 and m4.pvalues["sesiones"] > 0.05 and m4.params["sesiones"] < 0
+assert vif4["usuarios"] > 100 and vif4["video"] < 2 and ee4 < m4.bse["usuarios"] / 10
+```
+
+a. Los VIF de usuarios y sesiones son `{python} es(vif4['usuarios'], 0)` y
+   `{python} es(vif4['sesiones'], 0)`: casi toda la variación de cada uno se explica con el
+   otro, porque cada usuario abre unas tres sesiones. Los datos informan bien sobre el efecto
+   conjunto de los dos, y por eso el $R^2$ y la $F$ son altos, pero casi no traen horas en que
+   uno se mueva sin el otro, y los coeficientes individuales quedan con errores estándar muy
+   grandes. El número de condición, `{python} es(d4[0] / d4[-1], 0)`, confirma que hay una
+   combinación de columnas casi repetida.
+
+b. El intervalo se ensancha por $\sqrt{\text{VIF}}$ =
+   `{python} es(np.sqrt(vif4['usuarios']), 1)` veces.
+
+c. No está sesgado: la colinealidad no sesga a mínimos cuadrados. Su signo negativo es
+   ruido de una estimación muy imprecisa; el intervalo va de
+   `{python} es(m4.conf_int().loc['sesiones', 0], 2)` a
+   `{python} es(m4.conf_int().loc['sesiones', 1], 2)` GB por mil sesiones e incluye valores
+   positivos y negativos. No se puede concluir que más sesiones bajen el tráfico.
+
+d. En la muestra, mil usuarios más vienen con `{python} es(b_ses, 2)` mil sesiones más (la
+   pendiente de sesiones sobre usuarios). La cifra pedida es
+   $\beta_{\text{usuarios}} + `{python} es(b_ses, 2)`\,\beta_{\text{sesiones}}$:
+
+   ```{python}
+   #| echo: false
+   print(comb4.round(3).to_string())
+   ```
+
+   Mil usuarios más con sus sesiones agregan `{python} es(c4, 2)` GB por hora, con un
+   intervalo del 95 % de `{python} es(li4, 2)` a `{python} es(ls4, 2)`. El error estándar,
+   `{python} es(ee4, 2)`, es mucho menor que el de cada coeficiente por separado. Esa es la
+   cifra para planear la capacidad. Separar el efecto de los usuarios del de las sesiones
+   exigiría datos en que la razón de sesiones por usuario cambie, por ejemplo entre celdas
+   con perfiles de uso distintos.
+:::
+
+## Ejercicio 5. Cuando la prueba y el gráfico no coinciden
+
+Una empresa de bicicletas compartidas modela la duración de los viajes (minutos) en función
+de la distancia (km). Tiene dos conjuntos de datos: los 50.000 viajes de un mes en la ciudad
+y 15 viajes de una prueba piloto en un campus universitario.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260524)
+n = 50000
+distancia = rng.uniform(0.5, 8, n)
+duracion = 3 + 4.2 * distancia + rng.normal(0, 2.5 * (1 + 0.01 * distancia))
+ciudad = pd.DataFrame({"distancia": distancia, "duracion": duracion})
+
+rng = np.random.default_rng(20260528)
+distancia = rng.uniform(0.5, 8, 15)
+duracion = 3 + 4.2 * distancia + rng.normal(0, 0.6 * distancia)
+campus = pd.DataFrame({"distancia": distancia, "duracion": duracion})
+```
+
+```{python}
+#| echo: false
+m5c = smf.ols("duracion ~ distancia", data=ciudad).fit()
+m5c_rob = smf.ols("duracion ~ distancia", data=ciudad).fit(cov_type="HC1")
+m5p = smf.ols("duracion ~ distancia", data=campus).fit()
+salida5 = pd.DataFrame({
+    "n": [len(ciudad), len(campus)],
+    "pendiente": [m5c.params["distancia"], m5p.params["distancia"]],
+    "ee clásico": [m5c.bse["distancia"], m5p.bse["distancia"]],
+    "ee HC1": [m5c_rob.bse["distancia"],
+               smf.ols("duracion ~ distancia", data=campus).fit(cov_type="HC1").bse["distancia"]],
+    "BP (p)": [het_breuschpagan(m5c.resid, m5c.model.exog)[1],
+               het_breuschpagan(m5p.resid, m5p.model.exog)[1]],
+}, index=["ciudad", "campus"])
+print(salida5.to_string(float_format=lambda v: f"{v:.4g}"))
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Residuales contra ajustados en los 15 viajes del campus."
+#| fig-height: 3
+fig, ax = plt.subplots(figsize=(6, 3))
+ax.scatter(m5p.fittedvalues, m5p.resid, color="#1f4e79")
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xlabel("Duración ajustada (min)")
+ax.set_ylabel("Residual (min)")
+plt.show()
+```
+
+a. En la ciudad, Breusch–Pagan rechaza con un valor $p$ minúsculo. ¿Hay que cambiar los
+   errores estándar del modelo de la ciudad? Use la tabla.
+b. En el campus, Breusch–Pagan no rechaza. ¿Se concluye que la varianza es constante? Use el
+   gráfico.
+c. ¿Qué regla general sale de comparar los dos casos?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+razon5 = salida5.loc["ciudad", "ee HC1"] / salida5.loc["ciudad", "ee clásico"]
+assert salida5.loc["ciudad", "BP (p)"] < 1e-6 and abs(razon5 - 1) < 0.01
+assert salida5.loc["campus", "BP (p)"] > 0.1
+# Potencia de BP con 15 viajes y el mecanismo del campus.
+rng_pot = np.random.default_rng(20260529)
+rechazos = 0
+for r in range(1000):
+    x = rng_pot.uniform(0.5, 8, 15)
+    y = 3 + 4.2 * x + rng_pot.normal(0, 0.6 * x)
+    mm = smf.ols("y ~ x", data=pd.DataFrame({"x": x, "y": y})).fit()
+    rechazos += het_breuschpagan(mm.resid, mm.model.exog)[1] < 0.05
+potencia5 = rechazos / 1000
+assert potencia5 < 0.8
+```
+
+a. No hace falta. El error estándar robusto y el clásico de la pendiente difieren en
+   `{python} es(abs(razon5 - 1), 2, pct=True)`. Con 50.000 viajes la prueba detecta una
+   variación de la varianza que existe pero es mínima: en el mecanismo, la desviación del
+   error pasa de 2,5 minutos en los viajes cortos a `{python} es(2.5 * (1 + 0.01 * 8), 2)` en
+   los largos. Ninguna lectura del modelo cambia, y los errores robustos dan el mismo
+   resultado.
+
+b. No. El gráfico muestra que los residuales se abren con la duración ajustada, como en un
+   abanico, y en el mecanismo la desviación del error es proporcional a la distancia. Con 15
+   viajes la prueba tiene poca potencia: repitiendo el piloto 1.000 veces con el mismo
+   mecanismo, Breusch–Pagan rechaza en solo el `{python} es(potencia5, 0, pct=True)` de las
+   muestras. El patrón del gráfico se toma en serio y el modelo del campus se reporta con
+   errores robustos o con mínimos cuadrados ponderados.
+
+c. La prueba dice si los datos son compatibles con la nula, y su respuesta depende de $n$;
+   el gráfico dice qué forma tiene el problema; y la decisión depende de la consecuencia
+   (cuánto cambian los errores estándar o las bandas de predicción). Con $n$ grande, un
+   rechazo sin consecuencia se reporta y se deja; con $n$ pequeño, un patrón visible sin
+   rechazo se corrige.
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si los errores tienen todos la misma varianza, los residuales también.
+2. Una observación con palanca alta siempre es influyente.
+3. Un VIF de 25 indica que el coeficiente está sesgado.
+4. En un modelo con intercepto y $p$ columnas, la suma de las palancas no depende de los
+   valores de $y$ ni de los de los regresores.
+5. Si ninguna prueba de diagnóstico rechaza, el coeficiente de un regresor se puede leer como
+   el efecto de intervenir sobre él.
+6. Con colinealidad alta, las predicciones en puntos parecidos a los datos observados son
+   imprecisas.
+7. Si el residual estudentizado de una fila pasa de 2 en valor absoluto, hay que quitarla
+   del análisis.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** $\operatorname{Var}(e_i) = \sigma^2(1 - h_{ii})$: los residuales de las filas con
+   palanca alta tienen menos varianza, y además los residuales están correlacionados.
+2. **Falsa.** La influencia necesita palanca alta **y** un residual escalado grande. Una fila
+   lejos del centro que cae sobre la recta de las demás (la palanca consistente de la
+   galería) tiene distancia de Cook pequeña y mejora la precisión.
+3. **Falsa.** La colinealidad no sesga a mínimos cuadrados. Un VIF de 25 dice que la varianza
+   del coeficiente es 25 veces la que tendría sin correlación con los demás regresores, y
+   que su intervalo es 5 veces más ancho.
+4. **Verdadera.** La suma es la traza de $\mathbf{P}$, que vale $p$ siempre que $\mathbf{X}$
+   tenga rango $p$. Lo que depende de los regresores es cómo se reparte esa suma entre las
+   filas.
+5. **Falsa.** El diagnóstico revisa los supuestos del modelo que se escribió. Una variable
+   omitida que mueve a la vez la respuesta y el regresor sesga el coeficiente sin dejar
+   rastro en los residuales (semana 6).
+6. **Falsa.** El promedio de las varianzas de los ajustados es $\sigma^2 p/n$ con o sin
+   colinealidad. Las predicciones imprecisas son las de combinaciones de regresores que los
+   datos no recorren.
+7. **Falsa.** Con errores normales, cerca del 5 % de las filas de un modelo correcto tienen
+   $|t_i| > 2$. Para señalar un atípico se usa la prueba de Bonferroni, y antes de quitar una
+   fila hay que saber por qué es distinta.
+:::

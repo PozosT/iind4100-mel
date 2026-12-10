@@ -1,0 +1,800 @@
+---
+title: "Regresión logística"
+subtitle: "S10 · Lectura"
+jupyter: python3
+number-sections: true
+bibliography: [../../referencias.bib, refs.bib]
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def miles(x):
+    """Entero con punto de miles, para conteos en el texto."""
+    return f"{int(round(x)):,}".replace(",", ".")
+import statsmodels.formula.api as smf
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
+
+## Explicar una probabilidad
+
+Esta semana responde la pregunta de **explicar**: cuánto cambia la probabilidad de un evento
+cuando cambia una característica, en unidades que alguien pueda usar, y con qué precisión se
+conoce ese cambio. La respuesta es binaria (un usuario abandona o no, una pieza se rechaza o
+no, una transacción es fraude o no), y el modelo lineal de las semanas 2 a 6 deja de servir
+tal cual. Al final de la lectura el mismo modelo se usa para **predecir** y para fijar una
+regla de decisión, que es una incursión en la primera pregunta del curso.
+
+Una aplicación para aprender idiomas sigue a 3.000 usuarios nuevos durante su primer mes.
+Registra los minutos de práctica de la primera semana, si la aplicación se cerró de manera
+inesperada al menos una vez en esa semana (un *cierre*), y si el usuario abandonó, es decir,
+si no volvió a abrirla entre los días 23 y 30. Los datos se simulan con un mecanismo a la vista
+para poder comparar cada estimación con la verdad.
+
+```{python}
+rng = np.random.default_rng(20261001)
+n = 3000
+
+# 1) Minutos de práctica en la primera semana (asimétricos, media 150).
+minutos = rng.gamma(shape=2.0, scale=75.0, size=n)
+
+# 2) Cierre inesperado en la primera semana: 30 % de los usuarios, al azar.
+cierre = rng.binomial(1, 0.3, n)
+
+# 3) Probabilidad verdadera de abandonar: logística en minutos y cierre.
+eta = 1.3 - 0.012 * minutos + 1.0 * cierre
+prob = 1 / (1 + np.exp(-eta))
+abandona = rng.binomial(1, prob)
+
+usuarios = pd.DataFrame({"abandona": abandona, "minutos": minutos, "cierre": cierre})
+print(usuarios.groupby("cierre")["abandona"].agg(["size", "mean"]).round(3))
+```
+
+El equipo de datos ajusta una regresión logística del abandono sobre los minutos y el cierre,
+y reporta la **razón de momios** del cierre. El jefe de producto la traduce a una frase y
+la frase a un presupuesto.
+
+```{python}
+modelo = smf.logit("abandona ~ minutos + cierre", data=usuarios).fit(disp=0)
+rm = np.exp(modelo.params["cierre"])                         # razón de momios del cierre
+
+# El razonamiento del jefe de producto:
+tasa_con_cierre = usuarios.loc[usuarios["cierre"] == 1, "abandona"].mean()
+tasa_ingenua_sin_cierre = tasa_con_cierre / rm                # «2,6 veces menos probable»
+retenidos_por_100 = 100 * (tasa_con_cierre - tasa_ingenua_sin_cierre)
+
+usuarios_con_cierre_al_anio = 12_000
+margen_por_usuario = 40_000                                    # pesos al año
+costo_proyecto = 120e6                                         # pesos al año
+beneficio_ingenuo = usuarios_con_cierre_al_anio * retenidos_por_100 / 100 * margen_por_usuario
+
+print(f"Razón de momios del cierre:              {rm:.2f}")
+print(f"Abandono observado con cierre:           {tasa_con_cierre:.1%}")
+print(f"Abandono «sin cierre» según el jefe:     {tasa_ingenua_sin_cierre:.1%}")
+print(f"Usuarios retenidos por cada 100:         {retenidos_por_100:.1f}")
+print(f"Beneficio anual estimado:                {beneficio_ingenuo / 1e6:.0f} millones")
+```
+
+El razonamiento es este: «quien sufre un cierre tiene `{python} es(rm, 1)` veces más
+probabilidad de abandonar; si elimino los cierres, el
+`{python} es(tasa_con_cierre, 0, pct=True)` de abandono de esos usuarios baja a
+`{python} es(tasa_ingenua_sin_cierre, 0, pct=True)`». Cada año 12.000 usuarios nuevos sufren
+al menos un cierre, cada usuario que se queda deja 40.000 pesos de margen en el año, y un
+proyecto de estabilidad que elimina los cierres cuesta 120 millones al año. Con
+`{python} es(retenidos_por_100, 0)` usuarios retenidos por cada 100, el beneficio sería de
+`{python} es(beneficio_ingenuo / 1e6, 0)` millones y el proyecto se aprobaría. La cifra de
+`{python} es(rm, 1)` está bien estimada; lo que está mal es la frase. Antes de aprobar hay que
+saber qué mide una razón de momios, y para eso hay que construir el modelo.
+
+## El modelo lineal de probabilidad y sus dos fallas
+
+Si $Y_i \in \{0, 1\}$, su esperanza condicional es una probabilidad:
+$\operatorname{E}[Y_i \mid \mathbf{x}_i] = P(Y_i = 1 \mid \mathbf{x}_i) = p_i$. La regresión
+de mínimos cuadrados de $Y$ sobre $\mathbf{x}$ se llama, por eso, **modelo lineal de
+probabilidad**: cada coeficiente se lee como un cambio en la probabilidad, en puntos
+porcentuales. Con los usuarios de la aplicación, y con los errores robustos de la semana 3:
+
+```{python}
+mlp = smf.ols("abandona ~ minutos + cierre", data=usuarios).fit(cov_type="HC1")
+print(mlp.summary().tables[1])
+
+ajustados = mlp.fittedvalues
+print(f"\nProbabilidades ajustadas menores que 0: {(ajustados < 0).sum()} de {n}")
+print(f"Probabilidad ajustada mínima:           {ajustados.min():.3f}")
+```
+
+```{python}
+#| echo: false
+n_negativos = int((ajustados < 0).sum())
+assert n_negativos > 50 and ajustados.min() < -0.1
+```
+
+**Lectura.** El modelo dice que un cierre sube la probabilidad de abandonar en
+`{python} es(100 * mlp.params['cierre'], 1)` puntos porcentuales y que cada 100 minutos de
+práctica la bajan en `{python} es(-100 * 100 * mlp.params['minutos'], 1)` puntos, a cualquier
+nivel de práctica. Para `{python} n_negativos` usuarios la «probabilidad» ajustada es
+negativa; la más baja es `{python} es(ajustados.min(), 2)`.
+
+La figura muestra las dos fallas. La proporción de abandono observada en grupos de usuarios
+con práctica parecida se aplana cerca de cero, mientras que la recta sigue bajando.
+
+```{python}
+#| fig-cap: "Proporción de abandono en ocho grupos de usuarios con minutos de práctica parecidos, para cada condición (puntos), y recta del modelo lineal de probabilidad. La recta cruza el cero y no sigue la curvatura de los datos."
+fig, ax = plt.subplots(figsize=(6.5, 3.6))
+for valor, color, nombre in [(0, "#1f4e79", "sin cierre"), (1, "#c0392b", "con cierre")]:
+    sub = usuarios[usuarios["cierre"] == valor].sort_values("minutos")
+    grupos = np.arange(len(sub)) * 8 // len(sub)     # ocho grupos de igual tamaño
+    resumen = sub.groupby(grupos)[["minutos", "abandona"]].mean()
+    ax.scatter(resumen["minutos"], resumen["abandona"], color=color, s=18, label=nombre)
+    malla = np.linspace(0, 800, 100)
+    recta = mlp.params["Intercept"] + mlp.params["minutos"] * malla + mlp.params["cierre"] * valor
+    ax.plot(malla, recta, color=color)
+ax.axhline(0, color="k", lw=0.8, ls=":")
+ax.set_xlabel("Minutos de práctica en la primera semana")
+ax.set_ylabel("Probabilidad de abandonar")
+ax.legend(frameon=False)
+plt.show()
+```
+
+La primera falla es de **rango**: una recta no acotada sale de $[0, 1]$ en algún punto, y lo
+hace justo en los usuarios más activos, que son los que más interesan. La segunda es de
+**forma**: la recta impone el mismo cambio de probabilidad por minuto en un usuario que casi
+seguro abandona y en uno que casi seguro se queda, y los datos no se comportan así.
+
+Hay una tercera consecuencia, que la semana 3 ya trató. Como $Y_i$ solo toma los valores 0 y 1,
+$\operatorname{Var}(Y_i \mid \mathbf{x}_i) = p_i(1 - p_i)$: la varianza del error depende de
+la media, y el modelo es **heterocedástico por construcción**
+([proposición](teoria.qmd#prp-bernoulli)). La tabla compara la varianza de los residuales con
+$\bar p(1 - \bar p)$ en cinco grupos de probabilidad ajustada (se dejan fuera las ajustadas
+negativas, para las que $p(1-p)$ no tiene sentido).
+
+```{python}
+positivos = usuarios.assign(ajustado=ajustados, residual=mlp.resid)
+positivos = positivos[positivos["ajustado"] > 0]
+positivos["grupo"] = pd.qcut(positivos["ajustado"], 5, labels=False)
+tabla_var = positivos.groupby("grupo").agg(p_media=("ajustado", "mean"),
+                                           var_residual=("residual", "var"))
+tabla_var["p(1-p)"] = tabla_var["p_media"] * (1 - tabla_var["p_media"])
+print(tabla_var.round(3))
+```
+
+La varianza del residual cambia de un grupo a otro y sigue de cerca a $p(1 - p)$. Los errores
+robustos arreglan la inferencia, pero no las otras dos fallas: ninguna corrección de errores
+estándar devuelve la probabilidad al intervalo $[0, 1]$. Hace falta un modelo cuya media sea
+una probabilidad para cualquier valor de los regresores.
+
+## Momios, log-momios y la función logística
+
+Los **momios** (*odds*) de un evento con probabilidad $p$ son $p/(1 - p)$: cuántas veces es
+más probable que ocurra a que no ocurra. Toman cualquier valor positivo. Su logaritmo, el
+**logit** o log-momios, toma cualquier valor real.
+
+```{python}
+p_tabla = np.array([0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95])
+momios = p_tabla / (1 - p_tabla)
+print(pd.DataFrame({"p": p_tabla, "momios": momios, "log-momios": np.log(momios)}).round(3)
+      .to_string(index=False))
+```
+
+Una probabilidad de 0,75 son momios de 3 a 1: tres usuarios abandonan por cada uno que se
+queda. El logit es simétrico alrededor de $p = 0{,}5$ y estira los extremos: pasar de 0,90 a
+0,95 mueve el logit tanto como pasar de 0,50 a 0,75.
+
+El **modelo logístico** pone la recta en la escala del logit, donde no hay límites:
+
+$$
+\log\frac{p_i}{1 - p_i} = \beta_0 + \beta_1 x_{i1} + \dots + \beta_k x_{ik} = \mathbf{x}_i'\beta
+\quad\Longleftrightarrow\quad
+p_i = \frac{1}{1 + e^{-\mathbf{x}_i'\beta}},
+$$
+
+con $Y_i \mid \mathbf{x}_i \sim \text{Bernoulli}(p_i)$. La función de la derecha es la
+**función logística**; vale entre 0 y 1 para cualquier valor de $\mathbf{x}_i'\beta$, es casi
+lineal cerca de $p = 0{,}5$ y se aplana en los extremos. No hay un término de error sumado:
+toda la variación de $Y_i$ alrededor de $p_i$ la describe la Bernoulli. La
+[definición formal](teoria.qmd#def-logistico) separa las tres piezas del modelo, que la
+semana 12 generaliza a otras distribuciones.
+
+Una consecuencia es inmediata. Si $x_j$ aumenta en una unidad y lo demás queda fijo, el
+logit aumenta en $\beta_j$ y los momios se multiplican por $e^{\beta_j}$, que es la **razón de
+momios** ([proposición](teoria.qmd#prp-razon-momios)). La razón de momios no depende del nivel
+de los demás regresores ni del valor inicial de $x_j$, siempre que $x_j$ no entre en
+interacciones ni en términos no lineales. La probabilidad, en cambio, sí depende de ellos.
+
+## Ejemplo 1. Una inspección visual, a mano
+
+Una planta de autopartes usa una cámara con visión artificial para aprobar o rechazar
+carcasas plásticas. En una semana inspecciona 200 carcasas de cada uno de dos proveedores de
+resina. El sistema rechaza 20 del proveedor A y 50 del proveedor B.
+
+**A mano.** Las probabilidades de rechazo son $20/200 = 0{,}10$ y $50/200 = 0{,}25$. Los
+momios son $20/180 = 1/9$ para A y $50/150 = 1/3$ para B. La razón de momios de B frente a
+A es $(1/3)/(1/9) = 3$, y la razón de probabilidades es $0{,}25/0{,}10 = 2{,}5$. Las dos
+cifras responden preguntas distintas: B tiene el triple de momios de rechazo, y dos veces y
+media la probabilidad.
+
+**Con el modelo.** Una regresión logística con una indicadora del proveedor reproduce la
+tabla exactamente: el intercepto es el logit de A, $\log(1/9)$, y la pendiente es el logaritmo
+de la razón de momios, $\log 3$ ([proposición](teoria.qmd#prp-tabla-2x2)).
+
+```{python}
+# 1) Una fila por carcasa inspeccionada.
+carcasas = pd.DataFrame({
+    "proveedor": ["A"] * 200 + ["B"] * 200,
+    "rechazo": [1] * 20 + [0] * 180 + [1] * 50 + [0] * 150,
+})
+
+# 2) Regresión logística con la indicadora del proveedor B.
+inspeccion = smf.logit("rechazo ~ C(proveedor)", data=carcasas).fit(disp=0)
+print(inspeccion.summary().tables[1])
+
+# 3) Comparación con la aritmética a mano.
+print(f"\nlog(1/9) = {np.log(1 / 9):.4f}    log(3) = {np.log(3):.4f}")
+ee_mano = np.sqrt(1 / 20 + 1 / 180 + 1 / 50 + 1 / 150)
+print(f"Error estándar a mano, raíz de la suma de 1/celda: {ee_mano:.4f}")
+```
+
+```{python}
+#| echo: false
+b_b = inspeccion.params["C(proveedor)[T.B]"]
+li_b, ls_b = np.exp(inspeccion.conf_int().loc["C(proveedor)[T.B]"])
+assert abs(b_b - np.log(3)) < 1e-6
+assert abs(inspeccion.bse["C(proveedor)[T.B]"] - ee_mano) < 1e-4
+assert li_b > 1
+```
+
+**Lectura.** El coeficiente del proveedor B es `{python} es(b_b, 4)` $= \log 3$, y su error
+estándar coincide con la fórmula de la tabla de $2 \times 2$,
+$\sqrt{1/20 + 1/180 + 1/50 + 1/150} =$ `{python} es(ee_mano, 4)`. El intervalo del 95 % para
+la razón de momios se obtiene exponenciando los extremos del intervalo del coeficiente, y va
+de `{python} es(li_b, 2)` a `{python} es(ls_b, 2)`. Excluye el 1: con la resina de B la
+cámara rechaza más, y la diferencia no se explica por el azar de una semana de inspección.
+Si la diferencia es de la resina o de cómo la cámara ve el color de cada proveedor, la tabla
+no lo dice; para eso habría que revisar a mano una muestra de piezas rechazadas.
+
+## La verosimilitud y el método de Newton
+
+Mínimos cuadrados ya no es el criterio natural, porque la varianza cambia con $p_i$. Los
+coeficientes se escogen por **máxima verosimilitud**: los que hacen más probable la secuencia
+de ceros y unos observada. Cada observación aporta $p_i$ si $y_i = 1$ y $1 - p_i$ si
+$y_i = 0$, es decir $p_i^{y_i}(1 - p_i)^{1 - y_i}$, y la log-verosimilitud es
+
+$$
+\ell(\beta) = \sum_{i=1}^n \big[y_i \log p_i + (1 - y_i)\log(1 - p_i)\big]
+= \sum_{i=1}^n \big[y_i\,\mathbf{x}_i'\beta - \log\big(1 + e^{\mathbf{x}_i'\beta}\big)\big].
+$$
+
+La [teoría formal](teoria.qmd#thm-gradiente) deduce su gradiente y su Hessiana,
+
+$$
+\nabla \ell(\beta) = \mathbf{X}'(\mathbf{y} - \mathbf{p}), \qquad
+\nabla^2 \ell(\beta) = -\mathbf{X}'\mathbf{W}\mathbf{X}, \quad
+\mathbf{W} = \operatorname{diag}\big(p_i(1 - p_i)\big),
+$$
+
+y demuestra que $\ell$ es cóncava. La condición de primer orden $\mathbf{X}'(\mathbf{y} -
+\mathbf{p}) = \mathbf{0}$ se parece a la de mínimos cuadrados, $\mathbf{X}'\mathbf{e} =
+\mathbf{0}$: los «residuales» $y_i - \hat p_i$ son ortogonales a las columnas de $\mathbf{X}$.
+Como $\mathbf{p}$ depende de $\beta$ de manera no lineal, el sistema no tiene solución
+cerrada y se resuelve con el método de Newton de la nivelación N6,
+
+$$
+\beta^{(t+1)} = \beta^{(t)} + \big(\mathbf{X}'\mathbf{W}^{(t)}\mathbf{X}\big)^{-1}
+\mathbf{X}'\big(\mathbf{y} - \mathbf{p}^{(t)}\big).
+$$
+
+El código lo programa a mano sobre los usuarios de la aplicación, partiendo de
+$\beta = \mathbf{0}$.
+
+```{python}
+# 1) Matriz de diseño y respuesta.
+X = np.column_stack([np.ones(n), usuarios["minutos"], usuarios["cierre"]])
+y = usuarios["abandona"].to_numpy()
+
+# 2) Iteraciones de Newton desde beta = 0.
+beta = np.zeros(3)
+for t in range(1, 11):
+    p = 1 / (1 + np.exp(-X @ beta))                 # probabilidades con el beta actual
+    gradiente = X.T @ (y - p)
+    W = p * (1 - p)                                 # diagonal de W
+    informacion = X.T @ (W[:, None] * X)            # X'WX
+    paso = np.linalg.solve(informacion, gradiente)
+    beta = beta + paso
+    logver = np.sum(y * (X @ beta) - np.log(1 + np.exp(X @ beta)))
+    print(f"iteración {t}:  log-verosimilitud = {logver:10.4f}   mayor cambio = {np.abs(paso).max():.2e}")
+    if np.abs(paso).max() < 1e-10:
+        break
+
+# 3) Errores estándar: raíz de la diagonal de (X'WX)^(-1) en el óptimo.
+p = 1 / (1 + np.exp(-X @ beta))
+ee_newton = np.sqrt(np.diag(np.linalg.inv(X.T @ ((p * (1 - p))[:, None] * X))))
+comparacion = pd.DataFrame({"Newton": beta, "smf.logit": modelo.params.to_numpy(),
+                            "ee Newton": ee_newton, "ee smf.logit": modelo.bse.to_numpy()},
+                           index=modelo.params.index)
+print(comparacion.round(6))
+```
+
+```{python}
+#| echo: false
+assert np.allclose(beta, modelo.params.to_numpy(), atol=1e-6)
+assert np.allclose(ee_newton, modelo.bse.to_numpy(), atol=1e-6)
+iteraciones = t
+```
+
+**Lectura.** En `{python} iteraciones` iteraciones el algoritmo llega a los mismos
+coeficientes y errores estándar que `smf.logit`, que hace exactamente esta cuenta. La
+log-verosimilitud sube en cada paso y se estabiliza en
+`{python} es(modelo.llf, 1)`. La matriz $\mathbf{X}'\mathbf{W}\mathbf{X}$ cumple dos papeles:
+define el paso de Newton y, invertida en el óptimo, da la varianza estimada de $\hat\beta$.
+
+Esa segunda frase descansa en un resultado que el curso usa sin demostrar. Bajo condiciones
+de regularidad, el estimador de máxima verosimilitud es consistente y aproximadamente normal
+en muestras grandes, con varianza igual a la inversa de la **información de Fisher**, que en
+la logística es $\mathbf{X}'\mathbf{W}\mathbf{X}$
+([teorema](teoria.qmd#thm-asintotica)). El resultado se enuncia sin demostración y no se
+evalúa. De él salen las pruebas $z$ y los intervalos de la salida de `statsmodels`, que por
+eso dicen `z` y no `t`.
+
+### Cuando el máximo no existe: separación
+
+En la misma semana la cámara inspeccionó 150 carcasas de un tercer proveedor, C, y no
+rechazó ninguna. Para C, la verosimilitud mejora siempre que su coeficiente baje: un
+coeficiente de −10 asigna probabilidad de rechazo cercana a cero, uno de −20 todavía más
+cercana, y el máximo se alcanzaría en $-\infty$. Esto se llama **separación**: una
+combinación de regresores predice el resultado sin error en una parte de los datos, y el
+estimador de máxima verosimilitud no existe ([proposición](teoria.qmd#prp-separacion)).
+
+```{python}
+carcasas_c = pd.DataFrame({"proveedor": ["C"] * 150, "rechazo": [0] * 150})
+tres = pd.concat([carcasas, carcasas_c], ignore_index=True)
+
+ajuste_c = smf.logit("rechazo ~ C(proveedor)", data=tres).fit(disp=0)
+print(ajuste_c.summary().tables[1])
+print(f"\n¿El optimizador declara convergencia? {ajuste_c.mle_retvals['converged']}")
+```
+
+```{python}
+#| echo: false
+coef_c = ajuste_c.params["C(proveedor)[T.C]"]
+ee_c = ajuste_c.bse["C(proveedor)[T.C]"]
+assert coef_c < -15 and ee_c > 1e4
+assert ajuste_c.mle_retvals["converged"]
+```
+
+**Lectura.** El optimizador se detiene donde la mejora es menor que su tolerancia y declara
+convergencia. El coeficiente de C es `{python} es(coef_c, 1)`, con un error estándar mayor que
+10.000: los dos números son artefactos del punto en que el algoritmo paró. En esta versión de `statsmodels` no aparece ninguna advertencia,
+así que hay que reconocer la separación por los síntomas: coeficientes de magnitud enorme,
+errores estándar absurdos y una celda de la tabla cruzada en cero. Lo que sí se puede decir
+es que con C no hubo rechazos en 150 carcasas. Si hace falta un coeficiente finito, una
+penalización como la de la semana 9 lo produce, a cambio de un sesgo hacia cero.
+
+## Ejemplo 2. El abandono, leído en unidades
+
+Con el modelo construido, se vuelve a la aplicación de idiomas y a la cifra del jefe de
+producto. Esta es la salida completa del modelo.
+
+```{python}
+print(modelo.summary())
+```
+
+```{python}
+#| echo: false
+b_min, b_cie = modelo.params["minutos"], modelo.params["cierre"]
+rm_li, rm_ls = np.exp(modelo.conf_int().loc["cierre"])
+rm100 = np.exp(100 * b_min)
+assert rm_li > 1
+```
+
+**Lectura.** Los coeficientes están en la escala del logit, que nadie usa para decidir. Cada
+minuto de práctica baja el logit en `{python} es(-b_min, 4)`; 100 minutos más multiplican los
+momios de abandono por $e^{100\hat\beta_1} =$ `{python} es(rm100, 2)`, es decir, los reducen en `{python} es(1 - rm100, 0, pct=True)`. A igual práctica, un cierre
+multiplica los momios por `{python} es(rm, 2)`, con un intervalo del 95 % de
+`{python} es(rm_li, 2)` a `{python} es(rm_ls, 2)`. El modelo pasa de una log-verosimilitud de
+`{python} es(modelo.llnull, 1)` sin regresores a `{python} es(modelo.llf, 1)`.
+
+### Razón de momios contra razón de probabilidades
+
+La frase del jefe de producto, «`{python} es(rm, 1)` veces más probable», lee la razón de
+momios como si fuera una razón de probabilidades. Las dos coinciden solo cuando la
+probabilidad es pequeña. Si $p_0$ es la probabilidad sin cierre y $\text{RM}$ la razón de
+momios, la probabilidad con cierre es
+
+$$
+p_1 = \frac{\text{RM}\,p_0}{1 - p_0 + \text{RM}\,p_0}, \qquad
+\frac{p_1}{p_0} = \frac{\text{RM}}{1 - p_0 + \text{RM}\,p_0},
+$$
+
+([proposición](teoria.qmd#prp-rm-rp)), que se acerca a RM cuando $p_0 \to 0$ y se aleja
+cuando $p_0$ crece. Aquí el abandono es del `{python} es(y.mean(), 0, pct=True)`, y la diferencia es grande.
+
+```{python}
+# 1) Probabilidad de cada usuario con cierre y sin cierre, con sus minutos reales.
+p_con = modelo.predict(usuarios.assign(cierre=1))
+p_sin = modelo.predict(usuarios.assign(cierre=0))
+
+# 2) Promedios entre los usuarios que sí tuvieron un cierre.
+tuvo = usuarios["cierre"] == 1
+p1_medio, p0_medio = p_con[tuvo].mean(), p_sin[tuvo].mean()
+print(f"Probabilidad media con cierre:  {p1_medio:.3f}")
+print(f"Probabilidad media sin cierre:  {p0_medio:.3f}")
+print(f"Razón de probabilidades:        {p1_medio / p0_medio:.2f}   (razón de momios {rm:.2f})")
+print(f"Retenidos por cada 100:         {100 * (p1_medio - p0_medio):.1f}")
+```
+
+```{python}
+#| echo: false
+retenidos_modelo = 100 * (p1_medio - p0_medio)
+assert retenidos_modelo < 0.6 * retenidos_por_100
+```
+
+**Lectura.** Entre los usuarios que sufrieron un cierre, el modelo asigna una probabilidad
+media de abandono de `{python} es(p1_medio, 3)`; con los mismos minutos y sin el cierre, sería
+de `{python} es(p0_medio, 3)`. La probabilidad es `{python} es(p1_medio / p0_medio, 2)` veces
+mayor, no `{python} es(rm, 2)`, y el cierre explica unos
+`{python} es(retenidos_modelo, 0)` abandonos por cada 100 usuarios, no
+`{python} es(retenidos_por_100, 0)`. El jefe de producto dividió el
+`{python} es(tasa_con_cierre, 0, pct=True)` entre la razón de momios, que es dividir momios
+por momios y llamar probabilidad al resultado.
+
+### Efecto marginal en un punto y efecto marginal promedio
+
+En la logística la pendiente de la probabilidad cambia de un usuario a otro. Para un regresor
+continuo, la derivada es
+
+$$
+\frac{\partial p_i}{\partial x_{ij}} = \beta_j\,p_i(1 - p_i),
+$$
+
+([proposición](teoria.qmd#prp-efecto-marginal)), que es máxima en $p_i = 0{,}5$ y vale como
+mucho $|\beta_j|/4$. Para un regresor binario, el efecto es la diferencia de probabilidades
+con y sin él. Hay dos maneras de resumirlo. El **efecto marginal en un punto** lo evalúa en un
+perfil concreto. El **efecto marginal promedio** lo calcula para cada usuario con sus propios
+valores y promedia; `get_margeff` lo hace y le agrega un error estándar.
+
+```{python}
+# 1) Efecto en un punto: un usuario con 60 minutos y sin cierre.
+perfil = pd.DataFrame({"minutos": [60.0], "cierre": [0]})
+p_perfil = modelo.predict(perfil).iloc[0]
+d_min_perfil = b_min * p_perfil * (1 - p_perfil)
+d_cie_perfil = modelo.predict(perfil.assign(cierre=1)).iloc[0] - p_perfil
+print(f"Perfil (60 min, sin cierre): p = {p_perfil:.3f}")
+print(f"  30 minutos más de práctica:  {30 * d_min_perfil:+.3f}")
+print(f"  un cierre:                   {d_cie_perfil:+.3f}\n")
+
+# 2) Efecto marginal promedio, con el cierre tratado como binario.
+efectos = modelo.get_margeff(at="overall", dummy=True)
+print(efectos.summary())
+```
+
+```{python}
+#| echo: false
+ame = efectos.summary_frame()
+ame_cie, ame_li, ame_ls = ame.loc["cierre", ["dy/dx", "Conf. Int. Low", "Cont. Int. Hi."]]
+ame_min = ame.loc["minutos", "dy/dx"]
+benef_modelo = usuarios_con_cierre_al_anio * ame_cie * margen_por_usuario
+benef_li = usuarios_con_cierre_al_anio * ame_li * margen_por_usuario
+benef_ls = usuarios_con_cierre_al_anio * ame_ls * margen_por_usuario
+assert benef_ls < costo_proyecto < beneficio_ingenuo
+```
+
+**Lectura.** Para un usuario que practicó 60 minutos y no sufrió cierres, la probabilidad de
+abandonar es `{python} es(p_perfil, 3)`; 30 minutos más de práctica la bajan
+`{python} es(-30 * d_min_perfil * 100, 1)` puntos y un cierre la sube
+`{python} es(d_cie_perfil * 100, 1)` puntos. En promedio sobre los 3.000 usuarios, cada 30
+minutos de práctica bajan el abandono `{python} es(-30 * ame_min * 100, 1)` puntos y un cierre lo
+sube `{python} es(ame_cie * 100, 1)` puntos, con un intervalo del 95 % de
+`{python} es(ame_li * 100, 1)` a `{python} es(ame_ls * 100, 1)` puntos.
+
+Con esa cifra la decisión cambia. Los 12.000 usuarios anuales con cierre dejarían de
+abandonar, en promedio, unos `{python} miles(usuarios_con_cierre_al_anio * ame_cie)`, que
+representan `{python} es(benef_modelo / 1e6, 0)` millones de margen al año, entre
+`{python} es(benef_li / 1e6, 0)` y `{python} es(benef_ls / 1e6, 0)` millones con el intervalo
+del efecto. Incluso el extremo superior queda por debajo de los 120 millones del proyecto.
+La retención no basta para justificarlo; si se aprueba, tiene que ser por otras razones (las
+calificaciones en la tienda, el costo de soporte), que el cálculo tendría que sumar.
+
+### La prueba $z$ y la razón de verosimilitudes
+
+La salida trae, para cada coeficiente, la **prueba de Wald**: $z = \hat\beta_j /
+\operatorname{ee}(\hat\beta_j)$, comparada con la normal estándar. La alternativa es comparar
+dos modelos anidados por su log-verosimilitud. Si el modelo restringido tiene $q$
+restricciones menos, el estadístico de **razón de verosimilitudes**
+$\text{RV} = 2(\ell_{\text{completo}} - \ell_{\text{restringido}})$ se distribuye
+aproximadamente como una $\chi^2_q$ bajo la hipótesis nula
+([teorema](teoria.qmd#thm-wilks)). Hace el papel de la prueba $F$ de la semana 3.
+
+```{python}
+restringido = smf.logit("abandona ~ minutos", data=usuarios).fit(disp=0)
+rv = 2 * (modelo.llf - restringido.llf)
+wald = modelo.tvalues["cierre"] ** 2
+print(f"Razón de verosimilitudes: {rv:.2f}   valor p = {stats.chi2.sf(rv, df=1):.1e}")
+print(f"Wald (z al cuadrado):     {wald:.2f}   valor p = {stats.chi2.sf(wald, df=1):.1e}")
+```
+
+**Lectura.** Las dos pruebas rechazan con holgura que el cierre no tenga relación con el
+abandono a igual práctica (`{python} es(rv, 1)` y `{python} es(wald, 1)` contra un valor
+crítico de `{python} es(stats.chi2.ppf(0.95, 1), 2)`). Con 3.000 usuarios dan casi lo mismo;
+con muestras pequeñas o coeficientes grandes pueden separarse, y entonces la razón de
+verosimilitudes es la más confiable. Para probar varios coeficientes a la vez, como las
+indicadoras de un factor, solo hay que ajustar los dos modelos y contar las restricciones.
+
+### Calibración
+
+Un modelo está **calibrado** si, entre los usuarios a los que asigna una probabilidad
+cercana a $p$, abandona más o menos una fracción $p$. La revisión usual ordena a los usuarios
+por su probabilidad ajustada, los parte en diez grupos del mismo tamaño y compara los
+abandonos observados con los esperados, que son la suma de las probabilidades del grupo.
+
+```{python}
+# 1) Probabilidad ajustada y grupo por decil.
+usuarios["p_hat"] = modelo.predict(usuarios)
+usuarios["decil"] = pd.qcut(usuarios["p_hat"], 10, labels=False) + 1
+
+# 2) Observados contra esperados en cada decil.
+calib = usuarios.groupby("decil").agg(usuarios=("abandona", "size"),
+                                      observados=("abandona", "sum"),
+                                      esperados=("p_hat", "sum"))
+print(calib.round(1))
+
+# 3) Estadístico de Hosmer y Lemeshow, con 10 - 2 = 8 grados de libertad.
+hl = (((calib["observados"] - calib["esperados"]) ** 2)
+      / (calib["esperados"] * (1 - calib["esperados"] / calib["usuarios"]))).sum()
+print(f"\nHosmer-Lemeshow = {hl:.2f}   valor p = {stats.chi2.sf(hl, df=8):.3f}")
+print(f"Suma de probabilidades = {usuarios['p_hat'].sum():.2f}   abandonos = {y.sum()}")
+```
+
+```{python}
+#| echo: false
+dif_max = (calib["observados"] - calib["esperados"]).abs().max()
+assert dif_max < 6
+```
+
+**Lectura.** En los diez grupos los abandonos observados y esperados difieren en
+`{python} es(dif_max, 1)` usuarios como mucho, y la suma de todas las probabilidades
+ajustadas es exactamente el número de abandonos. Lo segundo no es una coincidencia: con
+intercepto, la condición de primer orden obliga a que $\sum_i \hat p_i = \sum_i y_i$
+([corolario](teoria.qmd#cor-calibracion-global)). El estadístico de @hosmer1980 resume la
+tabla y aquí no rechaza. Hay que leerlo con cuidado en las dos direcciones: con pocos datos
+casi nunca rechaza, y con cientos de miles rechaza por desajustes que no importan. La tabla
+dice más que su valor $p$. La calibración, además, se revisa mejor en datos que el modelo no
+vio, como en el ejemplo siguiente.
+
+## Ejemplo 3. Fraude en transacciones: del modelo a una regla
+
+Un banco digital quiere marcar transacciones con tarjeta para revisión antes de aprobarlas.
+Revisar una transacción (bloquearla y llamar al cliente) cuesta en promedio 15.000 pesos entre
+el tiempo del analista y la molestia del cliente; dejar pasar un fraude cuesta en promedio
+600.000 pesos, el monto que el banco reembolsa. Aquí la pregunta es **predecir**: no interesa
+qué coeficiente tiene cada variable sino cuántos fraudes detecta la regla y a qué costo. Se
+ajusta el modelo con las primeras 30.000 transacciones y se evalúa en las 10.000 siguientes,
+como en la semana 7.
+
+```{python}
+rng = np.random.default_rng(20261003)
+n_tx = 40_000
+
+# 1) Características de cada transacción.
+monto = np.exp(rng.normal(11.5, 0.9, n_tx))           # pesos, mediana cercana a 100.000
+nocturna = rng.binomial(1, 0.2, n_tx)                 # entre medianoche y las 5 a. m.
+distancia = rng.exponential(15, n_tx)                 # km al lugar habitual de compra
+disp_nuevo = rng.binomial(1, 0.08, n_tx)              # dispositivo nunca visto
+
+# 2) Probabilidad verdadera de fraude.
+eta = (-5.6 + 0.8 * (np.log(monto) - 11.5) + 1.1 * nocturna
+       + 0.05 * distancia + 2.0 * disp_nuevo)
+prob_fraude = 1 / (1 + np.exp(-eta))
+fraude = rng.binomial(1, prob_fraude)
+
+tx = pd.DataFrame({"fraude": fraude, "monto": monto, "nocturna": nocturna,
+                   "distancia": distancia, "disp_nuevo": disp_nuevo})
+entrena, prueba = tx.iloc[:30_000], tx.iloc[30_000:].copy()
+
+m_fraude = smf.logit("fraude ~ np.log(monto) + nocturna + distancia + disp_nuevo",
+                     data=entrena).fit(disp=0)
+print(m_fraude.summary().tables[1])
+prueba["p_hat"] = m_fraude.predict(prueba)
+print(f"\nTasa de fraude en la muestra de prueba: {prueba['fraude'].mean():.2%}")
+```
+
+### Exactitud contra tasa base
+
+La regla más obvia marca como fraude toda transacción con $\hat p \ge 0{,}5$. La **matriz de
+confusión** cuenta los cuatro casos posibles.
+
+```{python}
+y_prueba = prueba["fraude"].to_numpy()
+marca = (prueba["p_hat"] >= 0.5).astype(int).to_numpy()
+
+vp = int(np.sum((marca == 1) & (y_prueba == 1)))     # fraudes marcados
+fp = int(np.sum((marca == 1) & (y_prueba == 0)))     # legítimas marcadas
+fn = int(np.sum((marca == 0) & (y_prueba == 1)))     # fraudes que pasan
+vn = int(np.sum((marca == 0) & (y_prueba == 0)))     # legítimas que pasan
+print(pd.DataFrame([[vp, fn], [fp, vn]], index=["fraude real", "legítima real"],
+                   columns=["marcada", "no marcada"]))
+
+exactitud = (vp + vn) / len(y_prueba)
+tasa_base = 1 - y_prueba.mean()                      # exactitud de «nunca es fraude»
+print(f"\nExactitud de la regla 0,5:          {exactitud:.4f}")
+print(f"Exactitud de no marcar nunca nada:  {tasa_base:.4f}")
+print(f"Sensibilidad: {vp / (vp + fn):.3f}    Especificidad: {vn / (vn + fp):.4f}")
+```
+
+```{python}
+#| echo: false
+sens05 = vp / (vp + fn)
+assert abs(exactitud - tasa_base) < 0.005 and sens05 < 0.15
+vp05, fp05, fn05 = vp, fp, fn
+```
+
+**Lectura.** La regla acierta en el `{python} es(exactitud, 2, pct=True)` de las transacciones,
+y no marcar nada acertaría en el `{python} es(tasa_base, 2, pct=True)`. La exactitud no sirve
+para juzgar el modelo cuando una clase es rara, porque es un promedio de los aciertos en cada
+clase ponderado por su frecuencia. La **sensibilidad**, la fracción de fraudes que la regla
+marca, es `{python} es(sens05, 3)`: de `{python} vp + fn` fraudes, la regla detecta
+`{python} vp`. La **especificidad**, la fracción de legítimas que deja pasar, es casi 1. El
+umbral de 0,5 es la causa: con una tasa de fraude del
+`{python} es(1 - tasa_base, 1, pct=True)`, muy pocas transacciones llegan a
+una probabilidad de 0,5 aunque sean sospechosas.
+
+### La curva ROC y el área bajo ella
+
+Cada umbral produce un par (sensibilidad, especificidad). La **curva ROC** los dibuja todos,
+con la sensibilidad en el eje vertical y $1 - \text{especificidad}$ en el horizontal. El
+**área bajo la curva** (AUC) tiene una lectura directa [@hanley1982]: es la probabilidad de
+que, tomados al azar un fraude y una transacción legítima, el modelo le asigne más
+probabilidad al fraude. La celda la calcula de las dos maneras.
+
+```{python}
+from sklearn.metrics import roc_auc_score, roc_curve
+
+# 1) AUC con scikit-learn.
+auc = roc_auc_score(y_prueba, prueba["p_hat"])
+
+# 2) AUC contando parejas (fraude, legítima) bien ordenadas; los empates valen 1/2.
+p_fraudes = prueba.loc[prueba["fraude"] == 1, "p_hat"].to_numpy()
+p_legitimas = prueba.loc[prueba["fraude"] == 0, "p_hat"].to_numpy()
+mayor = (p_fraudes[:, None] > p_legitimas[None, :]).mean()
+empate = (p_fraudes[:, None] == p_legitimas[None, :]).mean()
+print(f"AUC (scikit-learn):        {auc:.4f}")
+print(f"Parejas bien ordenadas:    {mayor + 0.5 * empate:.4f}  de {p_fraudes.size * p_legitimas.size:,} parejas")
+```
+
+### El umbral que minimiza el costo
+
+Si una transacción tiene probabilidad $p$ de ser fraude, marcarla cuesta $c_{FP}(1 - p)$ en
+valor esperado (el costo de revisar una legítima) y dejarla pasar cuesta $c_{FN}\,p$. Marcar
+tiene menor costo esperado cuando lo primero es menor, y despejando se llega al **umbral de
+costos**
+([teorema](teoria.qmd#thm-umbral-costos)):
+
+$$
+c_{FP}(1 - p) < c_{FN}\,p \iff p > \frac{c_{FP}}{c_{FP} + c_{FN}}.
+$$
+
+Con 15.000 y 600.000 pesos, el umbral es $15/615$. El umbral de 0,5 corresponde a costos
+iguales, que no es el caso de ningún banco.
+
+```{python}
+c_fp, c_fn = 15_000, 600_000
+umbral = c_fp / (c_fp + c_fn)
+
+filas = []
+for nombre, u in [("0,5", 0.5), ("costos", umbral)]:
+    m_u = (prueba["p_hat"] >= u).to_numpy()
+    vp_u = int(np.sum(m_u & (y_prueba == 1)))
+    fp_u = int(np.sum(m_u & (y_prueba == 0)))
+    fn_u = int(np.sum(~m_u & (y_prueba == 1)))
+    filas.append({"umbral": nombre, "marcadas": vp_u + fp_u, "fraudes detectados": vp_u,
+                  "fraudes perdidos": fn_u, "VPP": vp_u / (vp_u + fp_u),
+                  "costo (millones)": (fp_u * c_fp + fn_u * c_fn) / 1e6})
+costo_nada = y_prueba.sum() * c_fn / 1e6
+reglas = pd.DataFrame(filas).set_index("umbral")
+print(f"Umbral de costos: {umbral:.4f}\n")
+print(reglas.round(3))
+print(f"\nCosto de no revisar nada: {costo_nada:.1f} millones")
+```
+
+```{python}
+#| echo: false
+c05, cco = reglas.loc["0,5", "costo (millones)"], reglas.loc["costos", "costo (millones)"]
+vpp_co = reglas.loc["costos", "VPP"]
+sens_co = reglas.loc["costos", "fraudes detectados"] / y_prueba.sum()
+assert cco < 0.65 * c05 and vpp_co < 0.15
+```
+
+```{python}
+#| fig-cap: "Curva ROC del modelo de fraude en la muestra de prueba. Los puntos marcan los umbrales de 0,5 y de costos. La diagonal es un modelo que ordena al azar."
+fpr, tpr, cortes = roc_curve(y_prueba, prueba["p_hat"])
+fig, ax = plt.subplots(figsize=(4.8, 4.2))
+ax.plot(fpr, tpr, color="#1f4e79", label=f"modelo (AUC = {auc:.3f})".replace(".", ","))
+ax.plot([0, 1], [0, 1], ls=":", color="k")
+for u, nombre, color in [(0.5, "umbral 0,5", "#c0392b"), (umbral, "umbral de costos", "#2f855a")]:
+    m_u = prueba["p_hat"] >= u
+    sens_u = (m_u & (prueba["fraude"] == 1)).sum() / prueba["fraude"].sum()
+    fpr_u = (m_u & (prueba["fraude"] == 0)).sum() / (prueba["fraude"] == 0).sum()
+    ax.scatter([fpr_u], [sens_u], color=color, s=40, zorder=3, label=nombre)
+ax.set_xlabel("1 − especificidad")
+ax.set_ylabel("Sensibilidad")
+ax.legend(frameon=False, loc="lower right")
+plt.show()
+```
+
+**Lectura.** El AUC es `{python} es(auc, 3)`: en `{python} es(100 * auc, 0)` de cada 100
+parejas de un fraude y una legítima, el modelo pone más alto al fraude. Es una medida del
+orden, que no depende del umbral ni de los costos. La decisión sí depende de ellos. Con el
+umbral de costos, `{python} es(umbral, 4)`, la regla marca
+`{python} miles(reglas.loc['costos', 'marcadas'])` transacciones, detecta el
+`{python} es(sens_co, 0, pct=True)` de los fraudes y el costo total en la muestra de prueba baja
+de `{python} es(c05, 1)` a `{python} es(cco, 1)` millones. Solo el
+`{python} es(vpp_co, 1, pct=True)` de las transacciones marcadas son fraude (el **valor
+predictivo positivo**, VPP), y aun así la regla es la mejor de las dos: revisar las
+`{python} es((1 - vpp_co) / vpp_co, 1)` legítimas que acompañan a cada fraude detectado cuesta
+`{python} es((1 - vpp_co) / vpp_co * c_fp / 1000, 0)` mil pesos, menos que los 600.000 de dejarlo
+pasar. Juzgar el modelo por la exactitud habría llevado a
+escoger el umbral de 0,5.
+
+El umbral de costos supone que las probabilidades están calibradas. Si el modelo dijera 0,02
+donde la frecuencia real es 0,06, el umbral quedaría mal puesto aunque el AUC fuera el mismo,
+porque el AUC solo mira el orden.
+
+## Lo que la herramienta no resuelve
+
+- **La razón de momios no es una razón de probabilidades**, salvo cuando el evento es raro.
+  Para hablar con quien decide, hay que traducir a probabilidades con efectos marginales o
+  con predicciones en perfiles concretos.
+- **La logística explica asociaciones a igual valor de los demás regresores.** Que el
+  efecto del cierre se lea como lo que pasaría si se eliminaran los cierres depende de que no
+  haya otra causa común del cierre y del abandono, como un teléfono viejo que se bloquea y
+  además desanima al usuario. En la simulación el cierre se asignó al azar; en los datos de
+  una empresa habría que argumentarlo, como en la semana 6.
+- **Las razones de momios de modelos con regresores distintos no se comparan directamente.**
+  Agregar un regresor relacionado con la respuesta cambia la razón de momios de los demás
+  aunque no esté relacionado con ellos, porque la escala del logit cambia con la varianza no
+  explicada. Las diferencias de probabilidad promedio sí se pueden comparar.
+- **Separación.** Cuando una celda de la tabla queda en cero, el estimador no existe, y el
+  software puede no avisar.
+- **La exactitud, el AUC y la calibración miden cosas distintas.** Un modelo puede ordenar bien
+  y dar probabilidades sesgadas, o tener exactitud alta sin detectar nada. La regla de
+  decisión necesita las tres cosas y, además, los costos, que no salen de los datos.
+
+## Para quien decide
+
+Una razón de momios de `{python} es(rm, 1)` no significa que el abandono sea
+`{python} es(rm, 1)` veces más probable; con un abandono cercano al
+`{python} es(p1_medio, 0, pct=True)`, significa que es unas `{python} es(p1_medio / p0_medio, 1)`
+veces más probable. Eliminar los cierres retendría unos `{python} es(retenidos_modelo, 0)` de
+cada 100 usuarios afectados, no `{python} es(retenidos_por_100, 0)`, y con esa cifra el proyecto
+de estabilidad no se justifica solo por la retención. Un modelo que acierta el
+`{python} es(exactitud, 0, pct=True)` de las veces puede no detectar casi ningún fraude, porque
+el fraude es raro. El umbral para revisar una transacción se fija con el costo de revisar y el
+de dejar pasar un fraude, y con los costos de este banco va en
+`{python} es(umbral, 1, pct=True)`, no en 50 %. Antes de usar cualquier probabilidad para
+decidir, hay que comprobar en datos nuevos que los porcentajes que da el modelo se cumplen.
+
+## Preguntas para llevar a clase
+
+1. Si la tasa de abandono de la aplicación fuera del 3 % en lugar de cerca de la mitad, ¿qué tan grave
+   sería el error del jefe de producto? Justifique con la fórmula que relaciona la razón de
+   momios con la razón de probabilidades.
+2. En el ejemplo de la inspección visual, ¿qué cambiaría en la salida si el proveedor B
+   también tuviera cero rechazos? ¿Y si tuviera 200 de 200?
+3. Un banco con un costo de revisión de 50.000 pesos y un fraude promedio de 200.000 pesos usa
+   el mismo modelo. ¿Su umbral es mayor o menor que el de este banco, y qué pasa con la
+   sensibilidad?
+
+## Referencias
+
+::: {#refs}
+:::

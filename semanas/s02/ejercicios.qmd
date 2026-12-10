@@ -1,0 +1,491 @@
+---
+title: "Ejercicios"
+subtitle: "S02 · El modelo lineal múltiple y la geometría de la proyección"
+jupyter: python3
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2, 3, 4 y 6 se generan con el código plegado que
+acompaña a cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+```
+
+## Ejercicio 1. Cuatro probetas de concreto
+
+Un laboratorio mide la resistencia a la compresión (MPa) de cuatro probetas de concreto
+curadas durante 1, 2, 3 y 4 días.
+
+```{python}
+#| echo: false
+probetas = pd.DataFrame({"dias": [1, 2, 3, 4], "resistencia": [10, 14, 15, 21]})
+probetas
+```
+
+Considere el modelo $y_i = \beta_0 + \beta_1 x_i + \varepsilon_i$, con $x_i$ los días de
+curado.
+
+a. Escriba la matriz de diseño $\mathbf{X}$ y calcule $\mathbf{X}'\mathbf{X}$ y
+   $\mathbf{X}'\mathbf{y}$.
+b. Resuelva las ecuaciones normales y escriba $\hat\beta$.
+c. Calcule los ajustados y los residuales, y verifique que $\mathbf{X}'\mathbf{e} = \mathbf{0}$.
+d. Calcule SCT, SCE y SCR, verifique que $\text{SCT} = \text{SCE} + \text{SCR}$ y calcule el
+   $R^2$.
+e. Estime $\sigma^2$ y el error estándar de la pendiente.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+X1 = np.column_stack([np.ones(4), probetas["dias"]])
+y1 = probetas["resistencia"].to_numpy(dtype=float)
+XtX1 = X1.T @ X1
+Xty1 = X1.T @ y1
+b1 = np.linalg.solve(XtX1, Xty1)
+aj1 = X1 @ b1
+e1 = y1 - aj1
+sct1 = np.sum((y1 - y1.mean()) ** 2)
+sce1 = np.sum((aj1 - y1.mean()) ** 2)
+scr1 = np.sum(e1 ** 2)
+s2_1 = scr1 / (4 - 2)
+inv1 = np.linalg.inv(XtX1)
+ee1 = np.sqrt(s2_1 * inv1[1, 1])
+det1 = np.linalg.det(XtX1)
+assert np.allclose(X1.T @ e1, 0) and np.isclose(sct1, sce1 + scr1)
+assert np.allclose(XtX1, [[4, 10], [10, 30]]) and np.allclose(Xty1, [60, 167])
+assert np.allclose(b1, [6.5, 3.4]) and np.isclose(inv1[1, 1], 0.2) and np.isclose(s2_1, 2.1)
+def lista(v, d=1):
+    return "; ".join(es(x, d) for x in v)
+```
+
+a. $\mathbf{X}$ tiene una columna de unos y la columna $(1, 2, 3, 4)'$. Entonces
+   $\mathbf{X}'\mathbf{X} = \begin{pmatrix} 4 & 10 \\ 10 & 30 \end{pmatrix}$, porque
+   $\sum x_i = 10$ y $\sum x_i^2 = 30$, y $\mathbf{X}'\mathbf{y} = (60, 167)'$, porque
+   $\sum y_i = 60$ y $\sum x_i y_i = 10 + 28 + 45 + 84 = 167$.
+
+b. El determinante es $4 \cdot 30 - 10 \cdot 10$ = `{python} es(det1, 0)`, y
+
+   $$
+   \hat\beta = \frac{1}{20}\begin{pmatrix} 30 & -10 \\ -10 & 4 \end{pmatrix}\begin{pmatrix} 60 \\ 167 \end{pmatrix}
+   = \frac{1}{20}\begin{pmatrix} 1800 - 1670 \\ -600 + 668 \end{pmatrix}
+   = \begin{pmatrix} 6{,}5 \\ 3{,}4 \end{pmatrix}.
+   $$
+
+   El modelo ajustado es resistencia = `{python} es(b1[0], 1)` + `{python} es(b1[1], 1)` ×
+   días: cada día adicional de curado aumenta la resistencia en
+   `{python} es(b1[1], 1)` MPa en promedio.
+
+c. Los ajustados son `{python} lista(aj1)` MPa y los residuales `{python} lista(e1)`. Los
+   residuales suman `{python} es(e1.sum(), 1)` y
+   $\sum x_i e_i$ = `{python} es((probetas['dias'] * e1).sum(), 1)`, así que
+   $\mathbf{X}'\mathbf{e} = \mathbf{0}$.
+
+d. Con $\bar y = 15$: SCT = 25 + 1 + 0 + 36 = `{python} es(sct1, 0)`; SCR es la suma de los
+   residuales al cuadrado, `{python} es(scr1, 2)`; SCE = `{python} es(sce1, 2)`. La suma
+   `{python} es(sce1, 2)` + `{python} es(scr1, 2)` = `{python} es(sce1 + scr1, 0)` cierra, y
+   $R^2$ = `{python} es(sce1, 1)`/`{python} es(sct1, 0)` = `{python} es(sce1 / sct1, 3)`.
+
+e. $\hat\sigma^2 = \text{SCR}/(n - p)$ = `{python} es(scr1, 1)`/2 = `{python} es(s2_1, 2)`.
+   El elemento $(2,2)$ de $(\mathbf{X}'\mathbf{X})^{-1}$ es 4/20 = 0,2, así que el error
+   estándar de la pendiente es $\sqrt{2{,}1 \times 0{,}2}$ = `{python} es(ee1, 3)` MPa por
+   día. Se divide por $n - p = 2$ y no por 4 porque con dos parámetros estimados la
+   proyección absorbe dos dimensiones del error.
+:::
+
+## Ejercicio 2. La velocidad de una conexión de internet
+
+Un operador de telecomunicaciones mide la velocidad de descarga en 200 hogares conectados por
+cobre. Para cada hogar registra la distancia al gabinete de la red (km) y el número de
+dispositivos conectados en el momento de la medición.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260225)
+n = 200
+distancia = rng.uniform(0.2, 3.0, n)                       # km al gabinete
+dispositivos = rng.poisson(4, n) + 1                       # equipos conectados
+velocidad = 95 - 18 * distancia - 2.5 * dispositivos + rng.normal(0, 8, n)   # Mbps
+hogares = pd.DataFrame({"velocidad": velocidad, "distancia": distancia,
+                        "dispositivos": dispositivos})
+```
+
+```{python}
+#| echo: false
+m2 = smf.ols("velocidad ~ distancia + dispositivos", data=hogares).fit()
+print(m2.summary(slim=True))
+print(f"Suma de cuadrados residual: {m2.ssr:.1f}")
+print(f"Correlación entre distancia y dispositivos: "
+      f"{np.corrcoef(hogares['distancia'], hogares['dispositivos'])[0, 1]:.3f}")
+```
+
+a. Interprete los coeficientes de `distancia` y `dispositivos` en las unidades del problema.
+b. Calcule $\hat\sigma$ con la suma de cuadrados residual y los grados de libertad residuales
+   de la salida. ¿Qué mide en este problema?
+c. El operador ofrece un plan de 50 Mbps a los hogares a 2 km del gabinete. ¿Qué velocidad
+   promedio predice el modelo para un hogar a esa distancia con 6 dispositivos? ¿Qué
+   concluye sobre la oferta?
+d. Si el analista hubiera ajustado la velocidad solo sobre la distancia, ¿esperaría un
+   coeficiente de la distancia muy distinto? Use la última línea de la salida.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b2 = m2.params
+gl2 = int(m2.df_resid)
+s2_2 = m2.ssr / gl2
+pred2 = b2["Intercept"] + b2["distancia"] * 2 + b2["dispositivos"] * 6
+simple2 = smf.ols("velocidad ~ distancia", data=hogares).fit()
+r2c = np.corrcoef(hogares["distancia"], hogares["dispositivos"])[0, 1]
+assert pred2 < 50 and abs(r2c) < 0.15
+```
+
+a. Entre hogares con el mismo número de dispositivos, cada kilómetro adicional de distancia
+   al gabinete reduce la velocidad promedio en `{python} es(-b2['distancia'], 1)` Mbps. Entre
+   hogares a la misma distancia, cada dispositivo adicional la reduce en
+   `{python} es(-b2['dispositivos'], 2)` Mbps.
+
+b. $\hat\sigma^2$ = `{python} es(m2.ssr, 1)`/`{python} gl2` = `{python} es(s2_2, 2)`, así que
+   $\hat\sigma$ = `{python} es(np.sqrt(s2_2), 2)` Mbps. Es la desviación típica de la
+   velocidad de un hogar alrededor del promedio que predice el modelo para hogares con su
+   distancia y sus dispositivos. Los grados de libertad son $n - p = 200 - 3$.
+
+c. El promedio predicho es `{python} es(b2['Intercept'], 2)` +
+   (`{python} es(b2['distancia'], 2)`) × 2 + (`{python} es(b2['dispositivos'], 2)`) × 6 =
+   `{python} es(pred2, 1)` Mbps, por debajo de los 50 ofrecidos. Además, con una desviación
+   típica de `{python} es(np.sqrt(s2_2), 1)` Mbps alrededor de ese promedio, muchos hogares
+   quedarían todavía más abajo. El plan de 50 Mbps no se puede ofrecer a 2 km con ese número
+   de dispositivos.
+
+d. No mucho. La correlación muestral entre distancia y dispositivos es de
+   `{python} es(r2c, 3)`, casi cero, así que comparar hogares lejanos con cercanos es casi lo
+   mismo que hacerlo a igual número de dispositivos. En efecto, la pendiente de la regresión
+   simple es `{python} es(simple2.params['distancia'], 2)`, frente a
+   `{python} es(b2['distancia'], 2)` en la múltiple. Si la correlación fuera exactamente cero,
+   las dos pendientes coincidirían.
+:::
+
+## Ejercicio 3. Réplicas de un servicio web
+
+Un servicio web corre en la nube con un sistema de escalamiento automático, que enciende más
+réplicas del servidor cuando aumenta la carga. El equipo registra, en 300 ventanas de cinco
+minutos, la latencia media (ms), la carga (miles de solicitudes por minuto) y el número de
+réplicas activas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260231)
+n = 300
+carga = rng.uniform(2, 20, n)                                       # miles de solicitudes/min
+replicas = np.clip(np.round(1 + carga / 3 + rng.normal(0, 0.8, n)), 1, None)  # escalamiento
+latencia = 40 + 9 * carga - 12 * replicas + rng.normal(0, 10, n)    # ms
+servicio = pd.DataFrame({"latencia": latencia, "carga": carga, "replicas": replicas})
+```
+
+```{python}
+#| echo: false
+m3s = smf.ols("latencia ~ replicas", data=servicio).fit()
+m3m = smf.ols("latencia ~ carga + replicas", data=servicio).fit()
+print("Modelo 1: latencia ~ replicas")
+print(m3s.summary().tables[1])
+print("\nModelo 2: latencia ~ carga + replicas")
+print(m3m.summary().tables[1])
+print(f"\nCorrelación entre carga y réplicas: {np.corrcoef(carga, replicas)[0, 1]:.2f}")
+```
+
+a. Un gerente lee el modelo 1 y concluye que encender réplicas empeora la latencia. ¿Qué
+   compara realmente ese coeficiente?
+b. Interprete el coeficiente de `replicas` en el modelo 2. ¿Cuál de los dos modelos responde
+   la pregunta «cuánto baja la latencia si encendemos una réplica más con la misma carga»?
+c. El equipo quiere mantener la latencia por debajo de 120 ms con una carga de 16 mil
+   solicitudes por minuto. Con el modelo 2, ¿cuántas réplicas hacen falta?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+bs3 = m3s.params["replicas"]
+b3 = m3m.params
+assert bs3 > 0 and b3["replicas"] < 0
+r_min = (b3["Intercept"] + b3["carga"] * 16 - 120) / (-b3["replicas"])
+r_nec = int(np.ceil(r_min))
+lat_nec = b3["Intercept"] + b3["carga"] * 16 + b3["replicas"] * r_nec
+lat_ant = b3["Intercept"] + b3["carga"] * 16 + b3["replicas"] * (r_nec - 1)
+assert lat_nec < 120 < lat_ant
+```
+
+a. Compara ventanas con más réplicas contra ventanas con menos. Como el escalamiento
+   enciende réplicas cuando sube la carga, las ventanas con más réplicas son las de más
+   carga, y la carga sube la latencia. La pendiente de
+   `{python} es(bs3, 2, signo=True)` ms por réplica mezcla el efecto de las réplicas con el de
+   la carga que las encendió. La correlación de `{python} es(np.corrcoef(carga, replicas)[0, 1], 2)`
+   entre las dos lo confirma.
+
+b. Entre ventanas con la misma carga, una réplica más se asocia con una latencia
+   `{python} es(-b3['replicas'], 1)` ms menor en promedio. El modelo 2 responde la pregunta,
+   porque compara a igual carga; el modelo 1 responde cuánto más lenta es, en promedio, una
+   ventana con una réplica más, lo que incluye la carga que llega con ella.
+
+c. Con carga 16, la latencia predicha es `{python} es(b3['Intercept'], 1)` +
+   `{python} es(b3['carga'], 2)` × 16 − `{python} es(-b3['replicas'], 2)` × $r$. Para que
+   quede por debajo de 120 ms hace falta $r >$ `{python} es(r_min, 2)`, es decir,
+   `{python} r_nec` réplicas: con ellas la latencia predicha es `{python} es(lat_nec, 1)` ms, y
+   con una menos sería `{python} es(lat_ant, 1)` ms. Es una latencia promedio; las ventanas
+   individuales se dispersan alrededor de ella.
+:::
+
+## Ejercicio 4. El $R^2$ de un modelo de duración de viajes
+
+Una aplicación de movilidad modela la duración de 60 viajes (min) con la distancia (km), el
+número de semáforos en la ruta y la velocidad media del tráfico (km/h). Un analista agrega
+otras 12 columnas del registro de la aplicación y reporta que el $R^2$ subió.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260243)
+n = 60
+distancia = rng.uniform(1, 15, n)
+semaforos = rng.poisson(6, n)
+vel_trafico = rng.uniform(15, 40, n)
+duracion = 4 + 2.2 * distancia + 0.8 * semaforos - 0.3 * vel_trafico + rng.normal(0, 3, n)
+viajes = pd.DataFrame({"duracion": duracion, "distancia": distancia,
+                       "semaforos": semaforos, "vel_trafico": vel_trafico})
+extra = rng.normal(0, 1, (n, 12))                      # 12 columnas sin relación con la duración
+nombres = [f"z{j + 1:02d}" for j in range(12)]
+for j in range(12):
+    viajes[nombres[j]] = extra[:, j]
+```
+
+```{python}
+#| echo: false
+m4a = smf.ols("duracion ~ distancia + semaforos + vel_trafico", data=viajes).fit()
+m4b = smf.ols("duracion ~ distancia + semaforos + vel_trafico + " + " + ".join(nombres),
+              data=viajes).fit()
+tabla4 = pd.DataFrame({
+    "n": [60, 60],
+    "p (columnas)": [int(m4a.df_model) + 1, int(m4b.df_model) + 1],
+    "SCR": [round(m4a.ssr, 1), round(m4b.ssr, 1)],
+    "SCT": [round(m4a.centered_tss, 1), round(m4b.centered_tss, 1)],
+}, index=["modelo A (3 regresores)", "modelo B (15 regresores)"])
+print(tabla4)
+```
+
+a. Calcule el $R^2$ y el $R^2$ ajustado de los dos modelos.
+b. ¿Por qué el $R^2$ subió? ¿Habría podido bajar?
+c. Calcule el cociente $\dfrac{(\text{SCR}_A - \text{SCR}_B)/q}{\text{SCR}_B/(n - p_B)}$ con
+   $q = 12$. ¿Qué dice sobre el $R^2$ ajustado?
+d. ¿Qué modelo usaría para explicar el efecto de los semáforos en la duración, y por qué el
+   aumento del $R^2$ no es un argumento a favor del modelo B?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+scra, scrb, sct4 = round(m4a.ssr, 1), round(m4b.ssr, 1), round(m4a.centered_tss, 1)
+r2a, r2b = 1 - scra / sct4, 1 - scrb / sct4
+aja = 1 - (scra / (60 - 4)) / (sct4 / 59)
+ajb = 1 - (scrb / (60 - 16)) / (sct4 / 59)
+cociente = ((scra - scrb) / 12) / (scrb / (60 - 16))
+assert r2b > r2a and ajb < aja and cociente < 1
+```
+
+a. $R^2_A = 1 - \text{SCR}_A/\text{SCT}$ = 1 − `{python} es(scra, 1)`/`{python} es(sct4, 1)`
+   = `{python} es(r2a, 4)` y, del mismo modo, $R^2_B$ = `{python} es(r2b, 4)`. Para el
+   ajustado, $n - 1 = 59$, $n - p_A = 56$ y $n - p_B = 44$: $R^2_{\text{aj},A}$ = 1 −
+   (`{python} es(scra, 1)`/56)/(`{python} es(sct4, 1)`/59) = `{python} es(aja, 4)` y
+   $R^2_{\text{aj},B}$ = 1 − (`{python} es(scrb, 1)`/44)/(`{python} es(sct4, 1)`/59) =
+   `{python} es(ajb, 4)`.
+
+b. El espacio columna del modelo B contiene al del A, así que la proyección sobre el espacio
+   grande no puede quedar más lejos de $\mathbf{y}$: la SCR no sube y el $R^2$ no baja.
+   Habría subido con cualquier columna, incluso con ruido puro.
+
+c. El cociente es (`{python} es(scra, 1)` − `{python} es(scrb, 1)`)/12 dividido por
+   `{python} es(scrb, 1)`/44, igual a `{python} es(cociente, 2)`. Es menor que 1: cada
+   columna nueva redujo la SCR menos de lo que la reduce, en promedio, una columna de ruido,
+   y por eso el $R^2$ ajustado bajó de `{python} es(aja, 4)` a `{python} es(ajb, 4)`.
+
+d. El modelo A. Para explicar, lo que importa es que el coeficiente de los semáforos compare
+   viajes a igual distancia y tráfico, y eso ya lo hace A. Las 12 columnas no tienen relación
+   con la duración, gastan 12 grados de libertad y aumentan la varianza de los coeficientes.
+   El aumento del $R^2$ es automático y no informa si las columnas sirven.
+:::
+
+## Ejercicio 5. Propiedades de la proyección
+
+Considere la matriz de diseño de cuatro observaciones con constante y un regresor
+$x = (0, 1, 2, 3)$. El código calcula su matriz $\mathbf{P}$.
+
+```{python}
+X5 = np.column_stack([np.ones(4), [0, 1, 2, 3]])
+P5 = X5 @ np.linalg.inv(X5.T @ X5) @ X5.T
+print((10 * P5).round(6))       # se imprime 10 P para leer los números sin decimales
+print("traza de P:", np.trace(P5).round(6))
+```
+
+a. Verifique en la salida que $\mathbf{P}$ es simétrica y que cada fila suma 1. ¿Por qué cada
+   fila suma 1?
+b. ¿Cuánto vale $\operatorname{tr}(\mathbf{M})$? ¿Qué número de la regresión es ese?
+c. Con $\mathbf{y} = (1, 3, 2, 6)'$, ajuste el modelo **sin constante**, $y_i = \beta x_i +
+   \varepsilon_i$, y calcule la suma de los residuales. ¿Contradice el corolario de
+   ortogonalidad?
+d. Suponga que $p = n$ y $\mathbf{X}$ es invertible. ¿Cuánto valen $\mathbf{P}$, los
+   residuales y el $R^2$? ¿Se puede estimar $\sigma^2$?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+assert np.allclose(P5.sum(axis=1), 1)
+x5 = np.array([0, 1, 2, 3.0]); y5 = np.array([1, 3, 2, 6.0])
+b5 = (x5 @ y5) / (x5 @ x5)
+e5 = y5 - b5 * x5
+```
+
+a. La matriz impresa es simétrica, y cada fila de $10\,\mathbf{P}$ suma 10. La razón es
+   $\mathbf{P}\mathbf{X} = \mathbf{X}$: la columna de unos está en el espacio columna, así que
+   $\mathbf{P}\mathbf{1} = \mathbf{1}$, y la componente $i$ de $\mathbf{P}\mathbf{1}$ es la
+   suma de la fila $i$.
+
+b. $\operatorname{tr}(\mathbf{M}) = n - p = 4 - 2 = 2$, los grados de libertad residuales, el
+   divisor de la SCR en $\hat\sigma^2$.
+
+c. Sin constante, $\hat\beta = \sum x_i y_i / \sum x_i^2$ =
+   `{python} es(x5 @ y5, 0)`/`{python} es(x5 @ x5, 0)` = `{python} es(b5, 4)`, y los
+   residuales son `{python} "; ".join(es(v, 3) for v in e5)`, que suman
+   `{python} es(e5.sum(), 3)`. No contradice nada: la ortogonalidad dice
+   $\mathbf{X}'\mathbf{e} = \mathbf{0}$, y aquí $\mathbf{X}$ tiene solo la columna $x$, así que
+   lo que vale cero es $\sum x_i e_i$ (compruébelo). Los residuales suman cero cuando la
+   columna de unos está en $\mathbf{X}$.
+
+d. Si $\mathbf{X}$ es cuadrada e invertible,
+   $\mathbf{P} = \mathbf{X}\mathbf{X}^{-1}(\mathbf{X}')^{-1}\mathbf{X}' = \mathbf{I}$, el ajuste
+   reproduce $\mathbf{y}$, todos los residuales valen cero y $R^2 = 1$. Como $n - p = 0$,
+   $\hat\sigma^2 = \text{SCR}/(n - p)$ no está definido: no queda ninguna dimensión para medir
+   el error. Un $R^2$ perfecto es aquí la señal de que no hay información sobre el ruido.
+:::
+
+## Ejercicio 6. Diseñar un ensayo para estimar con precisión
+
+Una planta de cerámica quiere estimar cuánto cambia la resistencia a la flexión de una
+baldosa (MPa) por cada grado de temperatura de cocción, entre 900 y 1.100 °C. Puede hacer 10
+hornadas y sabe, por ensayos anteriores, que la desviación estándar del error es de unos 4 MPa.
+Compara tres diseños.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que calcula los errores estándar"
+sigma6 = 4.0
+disenos = {
+    "A: cinco en 900 y cinco en 1100": np.array([900] * 5 + [1100] * 5),
+    "B: diez temperaturas equiespaciadas": np.linspace(900, 1100, 10),
+    "C: cinco en 980 y cinco en 1020": np.array([980] * 5 + [1020] * 5),
+}
+filas = []
+for nombre, temp in disenos.items():
+    X = np.column_stack([np.ones(10), temp])
+    var_pend = sigma6**2 * np.linalg.inv(X.T @ X)[1, 1]     # sigma² por el elemento (2,2)
+    filas.append([nombre, np.sum((temp - temp.mean()) ** 2), 100 * np.sqrt(var_pend)])
+tabla6 = pd.DataFrame(filas, columns=["diseño", "suma de (x - media)²", "ee x 100 (MPa por °C)"])
+```
+
+```{python}
+#| echo: false
+print(tabla6.round(2).to_string(index=False))
+```
+
+a. ¿Por qué el error estándar de la pendiente cambia de un diseño a otro, si el número de
+   hornadas y $\sigma$ son los mismos? Use la fórmula de $\operatorname{Var}(\hat\beta)$.
+b. ¿Qué diseño escogería para estimar la pendiente? ¿Qué riesgo tiene ese diseño?
+c. Con el diseño B, ¿cuántas hornadas harían falta para reducir el error estándar a la mitad?
+d. La planta piensa variar también el tiempo de cocción, y propone subirlo junto con la
+   temperatura (más temperatura, más tiempo). ¿Qué pasaría con la precisión de los dos
+   coeficientes?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+ee6 = tabla6.set_index("diseño")["ee x 100 (MPa por °C)"] / 100
+ea, eb, ec = ee6.iloc[0], ee6.iloc[1], ee6.iloc[2]
+assert ea < eb < ec
+```
+
+a. Con un solo regresor, el elemento $(2,2)$ de $(\mathbf{X}'\mathbf{X})^{-1}$ es
+   $1/\sum_i (x_i - \bar x)^2$, así que
+   $\operatorname{Var}(\hat\beta_1) = \sigma^2/\sum_i (x_i - \bar x)^2$. La varianza baja cuando
+   las temperaturas están más dispersas. El diseño A dispersa al máximo y da un error estándar
+   de `{python} es(ea, 4)` MPa por °C; el C concentra las hornadas cerca del centro y da
+   `{python} es(ec, 4)`, `{python} es(ec / ea, 1)` veces más.
+
+b. El A da la pendiente más precisa, pero con dos temperaturas no se puede ver si la relación
+   es lineal entre 900 y 1.100 °C: cualquier curva que pase por los dos promedios es
+   compatible con los datos. El B pierde algo de precisión (`{python} es(eb, 4)`) y permite
+   revisar la forma de la relación, lo que la semana 4 aprovecha. Si la linealidad no está
+   establecida, el B es el diseño razonable.
+
+c. La varianza es inversamente proporcional a $\sum_i (x_i - \bar x)^2$. Repetir el diseño B
+   $m$ veces multiplica esa suma por $m$ y divide el error estándar por $\sqrt{m}$. Para
+   reducirlo a la mitad hacen falta $m = 4$, es decir, 40 hornadas.
+
+d. Si el tiempo sube con la temperatura, las dos columnas de $\mathbf{X}$ son casi
+   proporcionales, $\mathbf{X}'\mathbf{X}$ queda casi singular y los elementos de la diagonal
+   de su inversa crecen: los dos coeficientes se estiman con poca precisión, porque los datos
+   no tienen hornadas en las que una cambie y la otra no. Para separar los dos efectos hay que
+   variarlos de manera independiente, por ejemplo con todas las combinaciones de dos
+   temperaturas y dos tiempos. La semana 5 mide este problema con el factor de inflación de
+   la varianza.
+:::
+
+## Ejercicio 7. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si se agrega un regresor a un modelo con constante, el $R^2$ no puede bajar.
+2. Si los residuales de un modelo con constante suman cero, el modelo está bien especificado.
+3. En un modelo con constante y dos regresores, si la correlación muestral entre los dos
+   regresores es cero, la pendiente de $x_1$ es la misma en la regresión múltiple y en la
+   simple.
+4. $\text{SCR}/n$ es un estimador insesgado de $\sigma^2$.
+5. Bajo los supuestos S1 a S4, MCO tiene la menor varianza entre todos los estimadores
+   insesgados de $\beta$.
+6. Si dos columnas de $\mathbf{X}$ son iguales, las ecuaciones normales no tienen solución.
+7. El error $\varepsilon_i$ y el residual $e_i$ tienen la misma varianza.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Verdadera.** El espacio columna nuevo contiene al anterior, la SCR no sube y la SCT no
+   cambia.
+2. **Falsa.** Con constante, los residuales suman cero por construcción
+   ($\mathbf{1}'\mathbf{e} = 0$), sea cual sea el modelo. No dice nada de la especificación.
+3. **Verdadera.** Con los regresores centrados (lo que no cambia las pendientes), la
+   correlación cero hace que $\mathbf{X}'\mathbf{X}$ sea diagonal, y cada pendiente se calcula
+   como si el otro regresor no estuviera. Con correlación distinta de cero las pendientes
+   difieren, como en las cinco entregas de la lectura.
+4. **Falsa.** Su esperanza es $\frac{n - p}{n}\sigma^2$, menor que $\sigma^2$. El insesgado
+   divide por $n - p$, la traza de $\mathbf{M}$.
+5. **Falsa tal como está escrita.** Gauss–Markov compara a MCO solo con los estimadores
+   **lineales** e insesgados. Si además el error es normal (S5), MCO tiene la menor varianza
+   entre todos los insesgados; ese resultado se enuncia sin demostración y no se evalúa
+   [@casella2002, capítulo 7].
+6. **Falsa.** Las ecuaciones normales siempre tienen solución, porque
+   $\mathbf{X}'\mathbf{y}$ está en el espacio columna de $\mathbf{X}'\mathbf{X}$. Con dos
+   columnas iguales tienen infinitas soluciones: el ajuste $\hat{\mathbf{y}}$ es único, pero
+   los dos coeficientes no se pueden separar.
+7. **Falsa.** Bajo S4, $\operatorname{Var}(\varepsilon_i) = \sigma^2$ y
+   $\operatorname{Var}(e_i) = \sigma^2(1 - p_{ii})$, con $p_{ii}$ el elemento diagonal de
+   $\mathbf{P}$. Los residuales varían menos que los errores y están correlacionados entre sí.
+:::
+
+## Referencias
+
+::: {#refs}
+:::
