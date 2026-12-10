@@ -1,0 +1,8 @@
+---
+title: "Proyecto"
+---
+
+El proyecto se desarrolla durante el semestre en grupos de tres. Cada grupo escoge una base
+del catálogo, formula una pregunta que el curso pueda responder, compara un modelo
+interpretable con uno predictivo y entrega un informe y una presentación. El catálogo de
+bases, la rúbrica y un proyecto modelo completo están en preparación.

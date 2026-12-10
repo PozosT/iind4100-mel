@@ -1,0 +1,25 @@
+---
+title: "Semanas"
+---
+
+Cada semana responde una de las tres preguntas del curso y tiene cuatro piezas: la lectura
+aplicada, la teoría formal, las diapositivas de clase y los ejercicios con respuesta.
+
+| Semana | Pregunta | Tema |
+|---|---|---|
+| [S01](s01/index.qmd) | decidir | Introducción, contrafactuales y modelo causal de Rubin |
+| S02 | explicar | Modelo lineal múltiple en forma matricial y geometría de la proyección |
+| S03 | explicar | Inferencia, heterocedasticidad, errores robustos y prueba $F$ conjunta |
+| S04 | explicar | Forma funcional: indicadoras, interacciones, logaritmos y polinomios |
+| S05 | explicar | Diagnóstico: residuales, observaciones influyentes, multicolinealidad |
+| S06 | decidir | Sesgo por variable omitida, Frisch–Waugh–Lovell, buenos y malos controles |
+| S07 | predecir | Sesgo y varianza, validación cruzada, bootstrap, selección de variables |
+| S08 | — | Parcial |
+| S09 | predecir | Ridge, LASSO y Elastic Net |
+| S10 | explicar | Regresión logística |
+| S11 | explicar | Conteos: Poisson y binomial negativa |
+| S12 | las tres | Familia exponencial, verosimilitud y devianza |
+| S13 | decidir | Datos de panel y efectos fijos |
+| S14 | decidir | Diferencias en diferencias e introducción a variables instrumentales |
+
+Las semanas S02 a S14 están en preparación.

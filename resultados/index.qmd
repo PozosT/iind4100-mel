@@ -1,0 +1,13 @@
+---
+title: "Leer resultados"
+subtitle: "Ejercicios de comprensión sobre salidas impresas"
+---
+
+Un modelo estimado entrega una tabla de números. Esta sección entrena la lectura de esas
+tablas: qué afirma cada coeficiente en las unidades del problema, qué dice y qué no dice un
+error estándar, cuándo una prueba responde la pregunta que se hizo y qué decisión permite
+tomar la salida completa. Cada ejercicio muestra una salida de `statsmodels`, hace entre
+tres y cinco preguntas y trae la respuesta explicada en un recuadro desplegable.
+
+Los ejercicios se agrupan por semana. Los de la semana 1 están en
+[S01 · Ejercicios](../semanas/s01/ejercicios.qmd); los demás están en preparación.

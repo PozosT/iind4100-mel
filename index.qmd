@@ -1,0 +1,56 @@
+---
+title: "Modelos Estadísticos Lineales"
+subtitle: "IIND-4100 · Departamento de Ingeniería Industrial · Universidad de los Andes"
+toc: false
+---
+
+Un modelo lineal sirve para tres cosas distintas, y cada una se juzga con un criterio
+propio. **Predecir** pide un error pequeño en datos que el modelo no ha visto. **Explicar**
+pide coeficientes que se lean en las unidades del problema, con su incertidumbre.
+**Decidir** pide saber qué habría pasado si se hubiera actuado de otra manera, y eso
+exige un argumento sobre cómo se asignó lo que se compara. El curso recorre el modelo
+lineal y sus extensiones con esas tres preguntas a la vista.
+
+::: {.tarjetas}
+
+::: {.tarjeta}
+### [Nivelación](nivelacion/index.qmd)
+Probabilidad, estadística, álgebra lineal, vectores aleatorios, descomposiciones de
+matrices y optimización. Lo que el curso da por sabido, con su teoría y sus ejercicios.
+:::
+
+::: {.tarjeta}
+### [Semanas](semanas/index.qmd)
+Por cada semana, una lectura aplicada, la teoría formal con sus demostraciones, las
+diapositivas de clase y ejercicios con respuesta.
+:::
+
+::: {.tarjeta}
+### [Leer resultados](resultados/index.qmd)
+Ejercicios sobre salidas impresas de `statsmodels`: qué dice cada número, qué no dice y
+qué decisión permite tomar.
+:::
+
+::: {.tarjeta}
+### [Evaluaciones resueltas](evaluaciones/index.qmd)
+Talleres y parciales de semestres anteriores con su enunciado y su solución explicada.
+:::
+
+:::
+
+## Cómo está organizado cada tema
+
+Cada semana tiene cuatro piezas. La **lectura** plantea un problema concreto de ingeniería o
+de ciencia de datos y lo resuelve con código. La **teoría formal** enuncia y demuestra los
+resultados que la lectura usa. Las **diapositivas** son las de la clase, con el código y su
+salida. Los **ejercicios** piden leer resultados y tomar decisiones con ellos, y traen la
+respuesta desplegable para que cada quien se corrija.
+
+Todo el código está en Python y usa `numpy`, `pandas`, `statsmodels` y `matplotlib`. Las
+cifras que aparecen en el texto salen de ejecutar ese código; ninguna se escribió a mano.
+
+## Requisitos
+
+El curso supone un curso de probabilidad, uno de estadística inferencial y uno de álgebra
+lineal. La [nivelación](nivelacion/index.qmd) repasa lo que se usa de cada uno, con la
+notación del curso. Quien no haya visto un tema en esos cursos lo encuentra ahí completo.

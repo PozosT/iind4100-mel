@@ -1,0 +1,406 @@
+---
+title: "Contrafactuales y el modelo causal de Rubin"
+subtitle: "S01 · Teoría formal"
+number-sections: true
+---
+
+Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
+sus demostraciones. La notación sigue a @imbens2015. Se usa la probabilidad de la
+[nivelación N1](../../nivelacion/n1-probabilidad.qmd), en particular la esperanza
+condicional y la ley de la esperanza iterada.
+
+## Unidades, tratamientos y resultados potenciales
+
+Se considera una población de unidades $i = 1, \dots, N$ (intersecciones, usuarios,
+máquinas) y un tratamiento binario: la unidad lo recibe ($D_i = 1$) o no lo recibe
+($D_i = 0$).
+
+::: {#def-resultados-potenciales}
+## Resultados potenciales y efecto individual
+Para cada unidad $i$ y cada valor del tratamiento $d \in \{0, 1\}$, el **resultado
+potencial** $Y_i(d)$ es el valor que tomaría la variable de respuesta si la unidad recibiera
+el tratamiento $d$. El **efecto causal individual** del tratamiento es
+
+$$
+\tau_i = Y_i(1) - Y_i(0).
+$$
+:::
+
+Los resultados potenciales son atributos de la unidad que existen antes de que se asigne el
+tratamiento. La asignación decide cuál de los dos se observa.
+
+::: {#def-resultado-observado}
+## Resultado observado
+El resultado observado de la unidad $i$ es
+
+$$
+Y_i = D_i\,Y_i(1) + (1 - D_i)\,Y_i(0) = Y_i(0) + \tau_i D_i .
+$$
+:::
+
+La segunda forma muestra que el resultado observado es una regresión con un coeficiente
+distinto para cada unidad. El **problema fundamental de la inferencia causal**
+[@holland1986] es que para cada $i$ se observa $Y_i(1)$ o $Y_i(0)$, nunca los dos, y por lo
+tanto $\tau_i$ no se observa para ninguna unidad.
+
+La @def-resultados-potenciales supone que cada unidad tiene exactamente dos resultados
+potenciales. Ese supuesto tiene nombre.
+
+::: {#def-sutva}
+## Supuesto de estabilidad (SUTVA)
+El supuesto de estabilidad del valor de la unidad tratada (*stable unit treatment value
+assumption*) tiene dos partes.
+
+1. **Sin interferencia.** Los resultados potenciales de la unidad $i$ no dependen del
+   tratamiento que reciban las demás unidades.
+2. **Sin versiones ocultas.** Para cada unidad, cada nivel del tratamiento lleva a un único
+   resultado potencial; no hay formas distintas de «recibir el tratamiento» que lleven a
+   resultados distintos.
+:::
+
+Sin la primera parte, el resultado de la unidad $i$ es una función del vector completo de
+tratamientos $(D_1, \dots, D_N)$ y cada unidad tiene $2^N$ resultados potenciales en lugar
+de dos.
+
+## Efectos promedio
+
+Como $\tau_i$ no se observa, el análisis apunta a promedios. Se distingue el
+**estimando**, la cantidad que se quiere conocer, del **estimador**, la función de los datos
+con que se aproxima.
+
+::: {#def-efectos-promedio}
+## Efectos promedio
+Sea $(Y(1), Y(0), D)$ el vector de una unidad tomada al azar de la población. Se definen
+
+- el efecto promedio del tratamiento, $\text{ATE} = \operatorname{E}[Y(1) - Y(0)]$;
+- el efecto promedio en los tratados, $\text{ATT} = \operatorname{E}[Y(1) - Y(0) \mid D = 1]$;
+- el efecto promedio en los no tratados, $\text{ATU} = \operatorname{E}[Y(1) - Y(0) \mid D = 0]$.
+
+Con $\pi = P(D = 1)$, la ley de la esperanza iterada da
+$\text{ATE} = \pi\,\text{ATT} + (1 - \pi)\,\text{ATU}$.
+:::
+
+Cada efecto responde una pregunta distinta. El ATE responde qué pasaría si se tratara a todos
+contra no tratar a nadie. El ATT responde cuánto ganaron los que efectivamente recibieron el
+tratamiento, que es la pregunta para decidir si se mantiene un programa. El ATU responde
+cuánto ganarían los que no lo recibieron, que es la pregunta para decidir si se extiende.
+
+## La descomposición de la diferencia de medias
+
+El estimador más directo compara las medias observadas de los dos grupos. En la población,
+esa comparación es la **diferencia simple de medias**
+
+$$
+\text{DSM} = \operatorname{E}[Y \mid D = 1] - \operatorname{E}[Y \mid D = 0].
+$$
+
+::: {#thm-descomposicion}
+## Descomposición de la diferencia simple de medias
+Si $0 < \pi < 1$,
+
+$$
+\text{DSM} = \text{ATE}
++ \underbrace{\operatorname{E}[Y(0) \mid D = 1] - \operatorname{E}[Y(0) \mid D = 0]}_{\text{sesgo de selección}}
++ \underbrace{(1 - \pi)(\text{ATT} - \text{ATU})}_{\text{heterogeneidad}} .
+$$
+:::
+
+::: {.proof}
+Por la @def-resultado-observado, $Y = Y(1)$ cuando $D = 1$ y $Y = Y(0)$ cuando $D = 0$, así
+que
+
+$$
+\text{DSM} = \operatorname{E}[Y(1) \mid D = 1] - \operatorname{E}[Y(0) \mid D = 0].
+$$
+
+Se suma y se resta $\operatorname{E}[Y(0) \mid D = 1]$:
+
+$$
+\text{DSM}
+= \underbrace{\operatorname{E}[Y(1) - Y(0) \mid D = 1]}_{\text{ATT}}
++ \operatorname{E}[Y(0) \mid D = 1] - \operatorname{E}[Y(0) \mid D = 0].
+$$
+
+Falta escribir el ATT en términos del ATE. De $\text{ATE} = \pi\,\text{ATT} + (1-\pi)\,\text{ATU}$
+se obtiene $\text{ATT} - \text{ATE} = \text{ATT} - \pi\,\text{ATT} - (1-\pi)\,\text{ATU}
+= (1 - \pi)(\text{ATT} - \text{ATU})$. Al reemplazar $\text{ATT} = \text{ATE} +
+(1-\pi)(\text{ATT} - \text{ATU})$ se llega al enunciado.
+:::
+
+La identidad vale para cualquier regla de asignación. Dice que la diferencia de medias
+contiene el efecto promedio más dos términos que dependen de cómo se escogió a los tratados.
+El sesgo de selección compara a los grupos en el mundo sin tratamiento; el término de
+heterogeneidad aparece cuando el tratamiento rinde distinto en los dos grupos.
+
+::: {#cor-att}
+## La diferencia de medias y el ATT
+La diferencia simple de medias es igual al ATT más el sesgo de selección:
+$\text{DSM} = \text{ATT} + \operatorname{E}[Y(0) \mid D = 1] - \operatorname{E}[Y(0) \mid D = 0]$.
+:::
+
+::: {.proof}
+Es la segunda igualdad de la demostración del @thm-descomposicion.
+:::
+
+## Asignación aleatoria
+
+::: {#def-mecanismo}
+## Mecanismo de asignación
+El **mecanismo de asignación** es la regla que determina qué unidades reciben el
+tratamiento, descrita como la distribución de $D$ condicional en los resultados potenciales
+y en las características de las unidades. Se dice que la asignación es **independiente de
+los resultados potenciales** si
+
+$$
+\big(Y(1), Y(0)\big) \perp D .
+$$
+:::
+
+Un sorteo que no mira a las unidades cumple esta condición por construcción. La regla
+«instalar cámaras donde hubo más accidentes» no la cumple, porque los accidentes del año
+anterior dependen de la misma tasa propia que determina $Y(0)$.
+
+::: {#thm-aleatorizacion}
+## La aleatorización elimina los dos sesgos
+Si $(Y(1), Y(0)) \perp D$ y $0 < \pi < 1$, entonces el sesgo de selección y el término de
+heterogeneidad valen cero, $\text{ATT} = \text{ATU} = \text{ATE}$ y
+
+$$
+\text{DSM} = \text{ATE}.
+$$
+:::
+
+::: {.proof}
+La independencia implica que la distribución de $Y(d)$ condicional en $D$ no depende de $D$,
+así que $\operatorname{E}[Y(d) \mid D = 1] = \operatorname{E}[Y(d) \mid D = 0] =
+\operatorname{E}[Y(d)]$ para $d = 0, 1$. Con $d = 0$ el sesgo de selección es cero. Además,
+
+$$
+\text{ATT} = \operatorname{E}[Y(1) \mid D = 1] - \operatorname{E}[Y(0) \mid D = 1]
+= \operatorname{E}[Y(1)] - \operatorname{E}[Y(0)] = \text{ATE},
+$$
+
+y el mismo argumento con $D = 0$ da $\text{ATU} = \text{ATE}$, de modo que el término de
+heterogeneidad también es cero. El @thm-descomposicion da entonces $\text{DSM} = \text{ATE}$.
+:::
+
+## El experimento completamente aleatorizado: el teorema de Neyman
+
+El @thm-aleatorizacion habla de la población. En un experimento hay $N$ unidades concretas y
+se sortean $n_1$ de ellas para recibir el tratamiento; las $n_0 = N - n_1$ restantes quedan
+como control. @neyman1990 estudió este diseño tratando los resultados potenciales como
+números fijos y el sorteo como la única fuente de azar.
+
+::: {#def-diseno-completo}
+## Diseño completamente aleatorizado
+Las $N$ unidades tienen resultados potenciales fijos $Y_i(1), Y_i(0)$. El vector de
+asignación $(W_1, \dots, W_N) \in \{0, 1\}^N$ se escoge al azar, con igual probabilidad,
+entre todos los vectores con $\sum_i W_i = n_1$. El estimando es el efecto promedio en la
+muestra,
+
+$$
+\tau = \frac{1}{N} \sum_{i=1}^N \big(Y_i(1) - Y_i(0)\big) = \bar Y(1) - \bar Y(0),
+$$
+
+y el estimador es la diferencia de medias observadas,
+
+$$
+\hat\tau = \bar Y_1^{\text{obs}} - \bar Y_0^{\text{obs}}
+= \frac{1}{n_1} \sum_{i=1}^N W_i\,Y_i(1) - \frac{1}{n_0} \sum_{i=1}^N (1 - W_i)\,Y_i(0).
+$$
+
+Se usan las varianzas de las $N$ unidades
+$S_d^2 = \frac{1}{N-1}\sum_i \big(Y_i(d) - \bar Y(d)\big)^2$ para $d = 0, 1$ y
+$S_\tau^2 = \frac{1}{N-1}\sum_i (\tau_i - \tau)^2$.
+:::
+
+::: {#lem-indicadoras}
+## Momentos de las indicadoras del sorteo
+En el diseño completamente aleatorizado, con $p = n_1/N$,
+
+$$
+\operatorname{E}[W_i] = p, \qquad
+\operatorname{Var}(W_i) = \frac{n_1 n_0}{N^2}, \qquad
+\operatorname{Cov}(W_i, W_j) = -\frac{n_1 n_0}{N^2 (N - 1)} \quad (i \neq j).
+$$
+:::
+
+::: {.proof}
+Por simetría, cada unidad tiene la misma probabilidad de quedar en el grupo tratado, y como
+se tratan $n_1$ de $N$, esa probabilidad es $n_1/N$. $W_i$ es una variable de Bernoulli, así
+que $\operatorname{Var}(W_i) = p(1-p) = n_1 n_0/N^2$. Para $i \neq j$, la probabilidad de
+que las dos queden tratadas es $\frac{n_1}{N}\cdot\frac{n_1 - 1}{N - 1}$, y
+
+$$
+\operatorname{Cov}(W_i, W_j) = \frac{n_1 (n_1 - 1)}{N (N - 1)} - \frac{n_1^2}{N^2}
+= \frac{n_1\big[N(n_1 - 1) - n_1 (N - 1)\big]}{N^2 (N - 1)}
+= -\frac{n_1 n_0}{N^2 (N - 1)} .
+$$
+:::
+
+::: {#thm-neyman}
+## Teorema de Neyman
+En el diseño completamente aleatorizado,
+
+$$
+\operatorname{E}[\hat\tau] = \tau
+\qquad \text{y} \qquad
+\operatorname{Var}(\hat\tau) = \frac{S_1^2}{n_1} + \frac{S_0^2}{n_0} - \frac{S_\tau^2}{N}.
+$$
+:::
+
+::: {.proof}
+**Insesgamiento.** Por el @lem-indicadoras,
+$\operatorname{E}\big[\frac{1}{n_1}\sum_i W_i Y_i(1)\big] = \frac{1}{n_1}\sum_i \frac{n_1}{N} Y_i(1)
+= \bar Y(1)$, y del mismo modo, con $\operatorname{E}[1 - W_i] = n_0/N$, la media observada
+del control tiene esperanza $\bar Y(0)$.
+
+**Varianza.** Se escribe el estimador como una suma ponderada de las indicadoras. Como
+$\frac{1}{n_0}\sum_i (1 - W_i) Y_i(0) = \frac{1}{n_0}\sum_i Y_i(0) - \frac{1}{n_0}\sum_i W_i Y_i(0)$,
+
+$$
+\hat\tau = \sum_{i=1}^N W_i\,a_i - \frac{1}{n_0}\sum_{i=1}^N Y_i(0),
+\qquad a_i = \frac{Y_i(1)}{n_1} + \frac{Y_i(0)}{n_0}.
+$$
+
+El segundo término es constante. Por el @lem-indicadoras,
+
+$$
+\operatorname{Var}\Big(\sum_i W_i a_i\Big)
+= \frac{n_1 n_0}{N^2}\Big[\sum_i a_i^2 - \frac{1}{N - 1}\sum_{i \neq j} a_i a_j\Big].
+$$
+
+Con $\sum_{i \neq j} a_i a_j = \big(\sum_i a_i\big)^2 - \sum_i a_i^2$, el corchete vale
+$\frac{N}{N-1}\big[\sum_i a_i^2 - \frac{1}{N}\big(\sum_i a_i\big)^2\big] = N\,S_a^2$, donde
+$S_a^2$ es la varianza de las $a_i$ con divisor $N - 1$. Así,
+$\operatorname{Var}(\hat\tau) = \frac{n_1 n_0}{N} S_a^2$.
+
+Sea $S_{10} = \frac{1}{N-1}\sum_i \big(Y_i(1) - \bar Y(1)\big)\big(Y_i(0) - \bar Y(0)\big)$.
+Por la definición de $a_i$,
+
+$$
+S_a^2 = \frac{S_1^2}{n_1^2} + \frac{S_0^2}{n_0^2} + \frac{2 S_{10}}{n_1 n_0},
+$$
+
+y como $\tau_i = Y_i(1) - Y_i(0)$, se tiene $S_\tau^2 = S_1^2 + S_0^2 - 2 S_{10}$. Al
+reemplazar $2 S_{10} = S_1^2 + S_0^2 - S_\tau^2$,
+
+$$
+\operatorname{Var}(\hat\tau)
+= \frac{n_0}{N n_1} S_1^2 + \frac{n_1}{N n_0} S_0^2 + \frac{1}{N}\big(S_1^2 + S_0^2 - S_\tau^2\big).
+$$
+
+Como $\frac{n_0}{N n_1} + \frac{1}{N} = \frac{n_0 + n_1}{N n_1} = \frac{1}{n_1}$, y lo mismo con
+los papeles de $n_1$ y $n_0$ intercambiados, se obtiene el enunciado.
+:::
+
+El término $S_\tau^2$ no se puede estimar, porque exige conocer cada $\tau_i$. Por eso se usa
+el estimador
+
+$$
+\hat V = \frac{s_1^2}{n_1} + \frac{s_0^2}{n_0},
+$$
+
+donde $s_1^2$ y $s_0^2$ son las varianzas muestrales de los resultados observados en cada
+grupo.
+
+::: {#cor-conservador}
+## El estimador de Neyman es conservador
+$\operatorname{E}[\hat V] = \frac{S_1^2}{n_1} + \frac{S_0^2}{n_0} \geq \operatorname{Var}(\hat\tau)$,
+con igualdad si y solo si el efecto es el mismo en todas las unidades.
+:::
+
+::: {.proof}
+Las unidades tratadas son una muestra aleatoria simple sin reemplazo de tamaño $n_1$ de las
+$N$, y en ese muestreo la varianza muestral es insesgada para la varianza de la población
+con divisor $N - 1$: $\operatorname{E}[s_1^2] = S_1^2$. Este resultado de muestreo se usa sin
+demostración y no se evalúa. Lo mismo vale para el control. La desigualdad sale de
+$S_\tau^2 \geq 0$, con igualdad si y solo si $\tau_i = \tau$ para todo $i$.
+:::
+
+El error estándar $\sqrt{\hat V}$ produce intervalos un poco más anchos de lo necesario
+cuando el efecto varía entre unidades, nunca más angostos.
+
+## La diferencia de medias como regresión
+
+::: {#prp-regresion-indicadora}
+## Regresión sobre una indicadora
+Sea $\hat\beta_0 + \hat\beta_1 D_i$ el ajuste de mínimos cuadrados de $Y_i$ sobre una
+constante y una indicadora $D_i$, con $n_1$ unidades en $D_i = 1$ y $n_0$ en $D_i = 0$,
+ambas positivas. Entonces
+
+$$
+\hat\beta_1 = \bar Y_1 - \bar Y_0, \qquad \hat\beta_0 = \bar Y_0 .
+$$
+:::
+
+::: {.proof}
+Con un solo regresor, $\hat\beta_1 = \sum_i (D_i - \bar D)(Y_i - \bar Y) \big/ \sum_i (D_i - \bar D)^2$,
+con $\bar D = n_1/N$. El denominador vale
+$n_1 (1 - \bar D)^2 + n_0 \bar D^2 = n_1 \frac{n_0^2}{N^2} + n_0 \frac{n_1^2}{N^2} = \frac{n_1 n_0}{N}$.
+Como $\sum_i (D_i - \bar D) = 0$, el numerador es
+
+$$
+\sum_i (D_i - \bar D) Y_i = (1 - \bar D)\,n_1 \bar Y_1 - \bar D\,n_0 \bar Y_0
+= \frac{n_0}{N} n_1 \bar Y_1 - \frac{n_1}{N} n_0 \bar Y_0
+= \frac{n_1 n_0}{N}\big(\bar Y_1 - \bar Y_0\big).
+$$
+
+El cociente es $\bar Y_1 - \bar Y_0$. Finalmente,
+$\hat\beta_0 = \bar Y - \hat\beta_1 \bar D = \frac{n_1 \bar Y_1 + n_0 \bar Y_0}{N}
+- \frac{n_1}{N}\big(\bar Y_1 - \bar Y_0\big) = \bar Y_0$.
+:::
+
+Con esta proposición, la regresión de la @def-resultado-observado,
+$Y_i = Y_i(0) + \tau_i D_i$, se lee como $Y_i = \beta_0 + \beta_1 D_i + \eta_i$ con
+$\beta_0 = \operatorname{E}[Y(0)]$, $\beta_1 = \text{ATE}$ y un término
+$\eta_i = Y_i(0) - \operatorname{E}[Y(0)] + (\tau_i - \text{ATE}) D_i$. Si la asignación es
+aleatoria, $\operatorname{E}[\eta_i \mid D_i] = 0$ y la pendiente estima el efecto promedio.
+Si no lo es, $\operatorname{E}[\eta_i \mid D_i]$ depende de $D_i$, y esa dependencia es
+exactamente el sesgo de selección del @thm-descomposicion. La semana 6 retoma esta
+lectura con más regresores.
+
+## Regresión a la media
+
+La regresión a la media explica por qué el antes y después exagera el efecto cuando las
+unidades se escogen por un valor extremo. Se enuncia en el modelo normal, donde las cuentas
+son cerradas; el fenómeno no depende de la normalidad.
+
+::: {#prp-regresion-media}
+## Regresión a la media
+Sea $A_t = \mu + u + e_t$ la medición de una unidad en el periodo $t = 1, 2$, sin
+tratamiento, donde $u \sim N(0, \sigma_u^2)$ es el componente propio de la unidad,
+$e_1, e_2 \sim N(0, \sigma_e^2)$ son el ruido de cada periodo, y las tres variables son
+independientes. Sea $\rho = \sigma_u^2 / (\sigma_u^2 + \sigma_e^2)$. Entonces
+
+$$
+\operatorname{E}[A_2 - A_1 \mid A_1 = a] = -(1 - \rho)(a - \mu),
+$$
+
+y para todo umbral $c$,
+$\operatorname{E}[A_2 - A_1 \mid A_1 > c] = -(1 - \rho)\big(\operatorname{E}[A_1 \mid A_1 > c] - \mu\big)$.
+:::
+
+::: {.proof}
+El vector $(A_1, A_2)$ es normal bivariado con medias $\mu$, varianzas
+$\sigma_u^2 + \sigma_e^2$ y covarianza $\operatorname{Cov}(A_1, A_2) = \operatorname{Var}(u) = \sigma_u^2$.
+En la normal bivariada la esperanza condicional es lineal (nivelación N4):
+
+$$
+\operatorname{E}[A_2 \mid A_1 = a] = \mu + \frac{\operatorname{Cov}(A_1, A_2)}{\operatorname{Var}(A_1)}(a - \mu) = \mu + \rho\,(a - \mu).
+$$
+
+Al restar $a$ se obtiene la primera igualdad. Para la segunda, la ley de la esperanza
+iterada aplicada dentro del evento $\{A_1 > c\}$ da
+$\operatorname{E}[A_2 - A_1 \mid A_1 > c] = \operatorname{E}\big[-(1-\rho)(A_1 - \mu) \mid A_1 > c\big]$.
+:::
+
+Si la unidad se escoge por un valor alto ($a > \mu$) y el ruido existe ($\rho < 1$), la
+medición siguiente cae en promedio aunque no se haga nada. La caída es mayor cuanto más
+extremo fue el valor de selección y cuanto más pesa el ruido frente al componente propio.
+Un antes y después sobre esas unidades suma esa caída al efecto del tratamiento.
+
+## Referencias
+
+::: {#refs}
+:::

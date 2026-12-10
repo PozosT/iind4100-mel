@@ -1,0 +1,38 @@
+/*-- scss:defaults --*/
+$primary: #1f4e79;
+$link-color: #1f4e79;
+$font-family-monospace: "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
+$navbar-bg: #ffffff;
+$navbar-fg: #1f2933;
+$body-color: #1f2933;
+$code-block-bg: #f6f8fa;
+
+/*-- scss:rules --*/
+body { font-family: "Source Sans 3", "Helvetica Neue", Arial, sans-serif; }
+
+body { font-size: 1.05rem; line-height: 1.6; }
+
+h1, h2, h3 { font-weight: 700; letter-spacing: -0.01em; }
+h2 { margin-top: 2.2rem; border-bottom: 1px solid #e3e8ee; padding-bottom: .3rem; }
+
+.navbar { border-bottom: 1px solid #e3e8ee; }
+
+/* Enunciados formales */
+.theorem, .lemma, .proposition, .corollary, .definition {
+  border-left: 4px solid $primary;
+  background: rgba(31, 78, 121, 0.05);
+  padding: .7rem 1rem;
+  margin: 1.2rem 0;
+  border-radius: 0 6px 6px 0;
+}
+.definition { border-left-color: #2f855a; background: rgba(47, 133, 90, 0.06); }
+.proof { padding-left: 1rem; border-left: 2px dotted #9aa5b1; margin-bottom: 1.2rem; }
+
+/* Tarjetas de la portada */
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+.tarjeta { border: 1px solid #e3e8ee; border-radius: 8px; padding: 1rem 1.1rem; }
+.tarjeta h3 { margin-top: 0; font-size: 1.1rem; border: none; }
+.tarjeta p { margin-bottom: 0; font-size: .97rem; }
+
+table { font-size: .95rem; }
+.pendiente { color: #7b8794; }

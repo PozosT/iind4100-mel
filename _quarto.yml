@@ -1,0 +1,77 @@
+project:
+  type: website
+  output-dir: _site
+
+lang: es
+
+execute:
+  freeze: auto
+  echo: true
+  warning: false
+
+bibliography: referencias.bib
+
+website:
+  title: "Modelos Estadísticos Lineales"
+  description: "IIND-4100 · Departamento de Ingeniería Industrial · Universidad de los Andes"
+  site-url: https://pozost.github.io/iind4100-mel/
+  repo-url: https://github.com/PozosT/iind4100-mel
+  search: true
+  page-navigation: true
+  back-to-top-navigation: true
+  navbar:
+    left:
+      - href: index.qmd
+        text: Inicio
+      - href: programa.qmd
+        text: Programa
+      - href: nivelacion/index.qmd
+        text: Nivelación
+      - href: semanas/index.qmd
+        text: Semanas
+      - href: resultados/index.qmd
+        text: Leer resultados
+      - href: evaluaciones/index.qmd
+        text: Evaluaciones resueltas
+      - href: proyecto/index.qmd
+        text: Proyecto
+  sidebar:
+    - id: nivelacion
+      title: Nivelación
+      style: docked
+      contents:
+        - nivelacion/index.qmd
+        - nivelacion/n1-probabilidad.qmd
+    - id: semanas
+      title: Semanas
+      style: docked
+      contents:
+        - semanas/index.qmd
+        - section: "S01 · Contrafactuales y el modelo de Rubin"
+          contents:
+            - semanas/s01/index.qmd
+            - semanas/s01/lectura.qmd
+            - semanas/s01/teoria.qmd
+            - semanas/s01/ejercicios.qmd
+            - text: "Diapositivas"
+              href: semanas/s01/diapositivas.qmd
+  page-footer:
+    left: "IIND-4100 · Departamento de Ingeniería Industrial · Universidad de los Andes"
+    right: "Alejandra Tabares Pozos"
+
+format:
+  html:
+    theme:
+      light: [cosmo, estilos/claro.scss]
+      dark: [cosmo, estilos/claro.scss, estilos/oscuro.scss]
+    toc: true
+    toc-title: "En esta página"
+    number-sections: false
+    html-math-method: mathjax
+    code-copy: true
+    code-overflow: wrap
+    fig-align: center
+    fig-width: 7
+    fig-height: 4
+    link-external-newwindow: true
+    include-in-header: estilos/fuentes.html

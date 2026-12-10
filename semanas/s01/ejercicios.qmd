@@ -1,0 +1,297 @@
+---
+title: "Ejercicios"
+subtitle: "S01 · Contrafactuales y el modelo causal de Rubin"
+jupyter: python3
+---
+
+Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
+abrirlo. Los datos de los ejercicios 2 y 3 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.formula.api as smf
+```
+
+## Ejercicio 1. Un firmware de refrigeración
+
+Un centro de datos prueba un firmware que regula los ventiladores de sus servidores. Lo
+instala en los tres servidores que más energía consumían (A, B y C). La tabla muestra el
+consumo diario, en kWh, que tendría cada servidor sin el firmware, $Y(0)$, y con él, $Y(1)$.
+En la realidad solo se observa uno de los dos.
+
+```{python}
+#| echo: false
+srv = pd.DataFrame({
+    "servidor": list("ABCDEF"),
+    "y0": [50, 46, 42, 40, 38, 30],
+    "y1": [44, 43, 39, 39, 38, 31],
+    "firmware": [1, 1, 1, 0, 0, 0],
+})
+srv
+```
+
+a. Calcule el efecto individual de cada servidor, el ATE, el ATT y el ATU.
+b. Calcule la diferencia de medias que vería un analista que compara servidores con y sin
+   firmware.
+c. Descomponga esa diferencia en efecto promedio, sesgo de selección y heterogeneidad, y
+   verifique que la suma cierra.
+d. ¿Qué concluiría el analista? ¿Qué debería concluir?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+srv["tau"] = srv["y1"] - srv["y0"]
+t, c = srv["firmware"] == 1, srv["firmware"] == 0
+ate1 = srv["tau"].mean(); att1 = srv.loc[t, "tau"].mean(); atu1 = srv.loc[c, "tau"].mean()
+dsm1 = srv.loc[t, "y1"].mean() - srv.loc[c, "y0"].mean()
+ss1 = srv.loc[t, "y0"].mean() - srv.loc[c, "y0"].mean()
+het1 = 0.5 * (att1 - atu1)
+```
+
+a. Los efectos individuales son `{python} ", ".join(es(v, 0, signo=True) for v in srv["tau"])` kWh.
+   El ATE es `{python} es(ate1, 0, signo=True)`, el ATT `{python} es(att1, 0, signo=True)` y el ATU
+   `{python} es(atu1, 0, signo=True)` kWh por día.
+
+b. Los servidores con firmware consumen en promedio `{python} es(srv.loc[t, 'y1'].mean(), 0)`
+   kWh y los demás `{python} es(srv.loc[c, 'y0'].mean(), 0)`; la diferencia es
+   `{python} es(dsm1, 0, signo=True)` kWh.
+
+c. El sesgo de selección es la diferencia en el consumo sin firmware,
+   `{python} es(srv.loc[t, 'y0'].mean(), 0)` − `{python} es(srv.loc[c, 'y0'].mean(), 0)`
+   = `{python} es(ss1, 0, signo=True)`. La heterogeneidad es $(1 - \pi)(\text{ATT} - \text{ATU})$ =
+   0,5 × [(`{python} es(att1, 0)`) − (`{python} es(atu1, 0)`)] = `{python} es(het1, 0)`.
+   La suma (`{python} es(ate1, 0)`) + `{python} es(ss1, 0)` + (`{python} es(het1, 0)`)
+   = `{python} es(ate1 + ss1 + het1, 0)` coincide con la diferencia observada.
+
+d. El analista concluiría que el firmware aumenta el consumo en
+   `{python} es(dsm1, 0)` kWh por día y recomendaría retirarlo. En realidad el firmware
+   ahorra `{python} es(-att1, 0)` kWh por día en los servidores donde se instaló. La
+   comparación refleja que el firmware se instaló en los servidores que más consumían.
+:::
+
+## Ejercicio 2. Una prueba A/B en una aplicación de domicilios
+
+Una aplicación de domicilios prueba un algoritmo nuevo de asignación de repartidores. Durante
+dos semanas, cada pedido de la ciudad se asigna por sorteo, con probabilidad 1/2, al
+algoritmo nuevo o al actual. La variable de respuesta es el tiempo de entrega en minutos. La
+empresa adopta el algoritmo nuevo solo si reduce el tiempo promedio en al menos 2 minutos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260110)
+n = 1200
+distancia = rng.uniform(0.5, 8, n)                        # km
+y0 = 14 + 3.2 * distancia + rng.normal(0, 6, n)           # minutos con el algoritmo actual
+tau = -3.0 + rng.normal(0, 2, n)                          # efecto del algoritmo nuevo
+nuevo = rng.binomial(1, 0.5, n)
+minutos = np.where(nuevo == 1, y0 + tau, y0)
+pedidos = pd.DataFrame({"minutos": minutos, "nuevo": nuevo})
+```
+
+```{python}
+#| echo: false
+m2 = smf.ols("minutos ~ nuevo", data=pedidos).fit(cov_type="HC2")
+print(m2.summary(slim=True))
+```
+
+a. Interprete el intercepto y el coeficiente de `nuevo` en las unidades del problema.
+b. ¿Qué efecto promedio estima el coeficiente de `nuevo`, y por qué la comparación es válida
+   en este diseño?
+c. Con el intervalo del 95 %, ¿se adopta el algoritmo según la regla de la empresa? Explique.
+d. Los dos algoritmos comparten la misma flota de repartidores durante la prueba. ¿Qué
+   supuesto puede fallar, y en qué dirección podría mover la estimación?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b2 = m2.params["nuevo"]; li2, ls2 = m2.conf_int().loc["nuevo"]
+# La respuesta escrita supone que la estimación puntual pasa el umbral y el intervalo no.
+assert b2 < -2 < ls2
+```
+
+a. Con el algoritmo actual, un pedido tarda en promedio
+   `{python} es(m2.params['Intercept'], 1)` minutos. Con el algoritmo nuevo tarda
+   `{python} es(-b2, 2)` minutos menos (coeficiente `{python} es(b2, 2)`).
+
+b. Estima el efecto promedio del algoritmo sobre los pedidos de esas dos semanas (el ATE de la
+   muestra). Como el algoritmo se asignó por sorteo, la asignación es independiente de los
+   resultados potenciales: los pedidos largos y cortos quedaron repartidos por igual en los
+   dos grupos, y el sesgo de selección vale cero en esperanza (teorema de la aleatorización).
+
+c. El intervalo del 95 % va de `{python} es(li2, 2)` a `{python} es(ls2, 2)` minutos.
+   La regla pide una reducción de al menos 2 minutos, es decir, un coeficiente menor o igual
+   a −2. La estimación puntual cumple la regla, pero el extremo menos favorable del intervalo,
+   una reducción de `{python} es(-ls2, 2)` minutos, no la cumple. Con estos datos no se puede
+   afirmar que la reducción alcance los 2 minutos, y el algoritmo no se adopta todavía. Lo
+   que corresponde es extender la prueba: con más pedidos el intervalo se angosta y la
+   decisión deja de depender del ruido del sorteo.
+
+d. Puede fallar el supuesto de estabilidad (SUTVA) por interferencia. Si el algoritmo nuevo
+   toma a los repartidores más cercanos, deja a los pedidos del algoritmo actual con
+   repartidores más lejanos. Los pedidos de control tardarían más de lo que tardarían sin la
+   prueba, y la diferencia exageraría la reducción. Si el algoritmo se adopta para todos los
+   pedidos, esa ventaja desaparece. Una prueba que sortee por zonas o por franjas horarias,
+   en lugar de por pedido, reduce el problema.
+:::
+
+## Ejercicio 3. El mismo algoritmo, sin sorteo
+
+Antes de la prueba A/B, la empresa había activado el algoritmo nuevo solo en la zona norte,
+donde el tráfico es menor, y comparado los tiempos de las dos zonas durante un mes.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20260111)
+n = 1200
+norte = rng.binomial(1, 0.5, n)
+distancia = rng.uniform(0.5, 8, n)
+trafico = np.where(norte == 1, 0.0, 6.0) + rng.normal(0, 2, n)   # minutos de demora por tráfico
+y0 = 14 + 3.2 * distancia + trafico + rng.normal(0, 6, n)
+tau = -3.0 + rng.normal(0, 2, n)
+nuevo = norte                                                    # el algoritmo solo en el norte
+minutos = np.where(nuevo == 1, y0 + tau, y0)
+zonas = pd.DataFrame({"minutos": minutos, "nuevo": nuevo})
+```
+
+```{python}
+#| echo: false
+m3 = smf.ols("minutos ~ nuevo", data=zonas).fit(cov_type="HC2")
+print(m3.summary().tables[1])
+```
+
+a. ¿Qué afirmaría alguien que lee esta salida como si fuera la de la prueba A/B?
+b. Escriba el coeficiente de `nuevo` como la suma del ATT y el sesgo de selección. ¿Qué signo
+   tiene el sesgo de selección y por qué?
+c. ¿Por qué el error estándar pequeño no corrige el problema?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b3 = m3.params["nuevo"]
+```
+
+a. Afirmaría que el algoritmo reduce el tiempo de entrega en `{python} es(-b3, 1)` minutos,
+   bastante más de lo que mostró la prueba A/B.
+
+b. Por el corolario del teorema de descomposición, el coeficiente es igual al ATT más
+   $\operatorname{E}[Y(0) \mid \text{norte}] - \operatorname{E}[Y(0) \mid \text{sur}]$. Con el
+   algoritmo actual, los pedidos del norte ya tardaban menos porque hay menos tráfico, así que
+   el sesgo de selección es negativo: suma una reducción que el algoritmo no produce. El
+   coeficiente mezcla el efecto del algoritmo (cerca de −3 minutos) con la diferencia de
+   tráfico entre las zonas (cerca de −6).
+
+c. El error estándar mide la variación de la estimación por el azar del muestreo. El sesgo de
+   selección no es azar: con más pedidos, el error estándar baja y la estimación se concentra
+   alrededor de un valor equivocado. Una cifra precisa y sesgada es más peligrosa que una
+   imprecisa, porque parece confiable.
+:::
+
+## Ejercicio 4. Mantenimiento a las máquinas que más fallaron
+
+Una planta tiene 200 máquinas con un promedio de 5 fallas al mes. En marzo escoge las 10
+máquinas que más fallaron, que promediaron 11 fallas, y les aplica un protocolo de
+mantenimiento nuevo. En abril esas 10 máquinas promedian 7 fallas. El jefe de planta reporta
+una reducción del 36 %.
+
+Suponga el modelo de la proposición de regresión a la media, con un componente propio de
+cada máquina que explica la mitad de la varianza de las fallas mensuales ($\rho = 0{,}5$).
+
+a. ¿Cuántas fallas esperaría en abril en esas 10 máquinas si el protocolo no hiciera nada?
+b. ¿Qué parte de la caída reportada se explica por regresión a la media?
+c. Proponga un diseño que mida el efecto del protocolo.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+mu, a, rho, abril = 5, 11, 0.5, 7
+esperado = mu + rho * (a - mu)
+caida_total = a - abril
+caida_rm = a - esperado
+assert esperado - abril == 1
+```
+
+a. Por la proposición, $\operatorname{E}[A_2 \mid A_1 = a] = \mu + \rho(a - \mu)$ =
+   5 + 0,5 × (11 − 5) = `{python} es(esperado, 0)` fallas.
+
+b. La caída reportada es de `{python} es(caida_total, 0)` fallas (de 11 a 7). Sin el protocolo
+   se esperaba una caída de `{python} es(caida_rm, 0)` fallas (de 11 a
+   `{python} es(esperado, 0)`). La regresión a la media explica
+   `{python} es(caida_rm / caida_total, 0, pct=True)` de la caída; el efecto atribuible al protocolo
+   es de una falla (de `{python} es(esperado, 0)` a 7), una reducción del
+   `{python} es((esperado - abril) / esperado, 0, pct=True)` frente a lo esperado sin protocolo, no
+   del 36 %.
+
+c. Escoger las 20 máquinas que más fallaron, sortear el protocolo entre 10 de ellas y
+   comparar abril entre los dos grupos. Las dos mitades tienen la misma regresión a la media,
+   que se cancela en la diferencia.
+:::
+
+## Ejercicio 5. El error estándar de Neyman
+
+En una prueba con 40 lotes de una resina, 20 se curan con un catalizador nuevo y 20 con el
+actual, asignados por sorteo. La resistencia a la tensión promedio es 52,4 MPa con el
+catalizador nuevo y 49,1 MPa con el actual; las desviaciones estándar muestrales son 4,0 y
+3,0 MPa.
+
+a. Calcule la estimación del efecto, su error estándar de Neyman y un intervalo aproximado
+   del 95 % con el cuantil 1,96.
+b. ¿El intervalo verdadero tiene una cobertura mayor o menor que el 95 % nominal? Explique.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+d5 = 52.4 - 49.1
+ee5 = np.sqrt(4.0**2 / 20 + 3.0**2 / 20)
+```
+
+a. La estimación es 52,4 − 49,1 = `{python} es(d5, 1)` MPa. El error estándar es
+   $\sqrt{4{,}0^2/20 + 3{,}0^2/20} = \sqrt{0{,}8 + 0{,}45}$ = `{python} es(ee5, 3)` MPa, y el
+   intervalo va de `{python} es(d5 - 1.96 * ee5, 2)` a `{python} es(d5 + 1.96 * ee5, 2)`
+   MPa. El intervalo excluye el cero.
+
+b. Mayor o igual. El estimador de Neyman sobrestima la varianza en $S_\tau^2/N$, que es
+   positivo cuando el efecto cambia de lote a lote. Un intervalo más ancho que el necesario
+   cubre el efecto con una probabilidad al menos igual a la nominal.
+:::
+
+## Ejercicio 6. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Con asignación aleatoria se puede estimar el efecto de la intervención en cada unidad.
+2. Si el tratamiento se asignó al azar, el ATT y el ATE son iguales.
+3. Si la diferencia de medias es estadísticamente distinta de cero, el tratamiento tiene un
+   efecto.
+4. El sesgo de selección desaparece si se aumenta el tamaño de la muestra.
+5. En una regresión de $Y$ sobre una constante y una indicadora de tratamiento, la pendiente
+   es la diferencia de medias de los grupos, haya o no asignación aleatoria.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** El problema fundamental no depende de cómo se asigna: de cada unidad se observa
+   un solo resultado potencial. La aleatorización permite estimar promedios.
+2. **Verdadera** en la población. Con independencia entre la asignación y los resultados
+   potenciales, el efecto promedio es el mismo en los dos grupos. En una muestra concreta, el
+   ATT de la muestra y el ATE de la muestra pueden diferir por el azar del sorteo.
+3. **Falsa.** La prueba descarta que la diferencia se deba al ruido del muestreo, pero no
+   distingue el efecto del sesgo de selección. Solo con asignación aleatoria la diferencia
+   se lee como efecto.
+4. **Falsa.** El sesgo de selección es una diferencia entre los grupos en el mundo sin
+   tratamiento, y no depende del tamaño de la muestra. Con más datos, la estimación se
+   concentra alrededor del valor sesgado.
+5. **Verdadera.** Es una identidad algebraica de mínimos cuadrados. Lo que depende de la
+   asignación es su lectura: con sorteo estima el ATE; sin sorteo estima el ATT más el sesgo
+   de selección.
+:::

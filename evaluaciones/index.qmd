@@ -1,0 +1,18 @@
+---
+title: "Evaluaciones resueltas"
+---
+
+Los talleres y parciales de semestres anteriores, con su enunciado y su solución explicada.
+Sirven para practicar con problemas del nivel que el curso exige y para ver cómo se
+argumenta una respuesta completa: la cifra, la prueba que la sostiene y la decisión que
+permite tomar.
+
+| Evaluación | Tema | Estado |
+|---|---|---|
+| Taller 1 | Inferencia en el modelo lineal | En preparación |
+| Taller 2 | Forma funcional y diagnóstico | En preparación |
+| Taller 3 | Regresión regularizada | En preparación |
+| Taller 4 | Regresión logística y regresión de Poisson | En preparación |
+| Parcial | Semanas 1 a 7 | En preparación |
+| Supletorio del parcial | Semanas 1 a 7 | En preparación |
+| Ejercicios de preparación del parcial | Semanas 1 a 6 | En preparación |

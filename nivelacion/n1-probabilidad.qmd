@@ -1,0 +1,591 @@
+---
+title: "N1. Probabilidad"
+subtitle: "Nivelación"
+jupyter: python3
+number-sections: true
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
+
+Un modelo de regresión describe la **esperanza condicional** de una variable dada otras.
+Casi todo lo que el curso hace con él, desde leer un coeficiente hasta construir una prueba
+$F$, descansa en unas pocas herramientas de probabilidad: la esperanza y la varianza, la
+covarianza, la esperanza condicional y cuatro distribuciones. Este módulo las repasa con la
+notación del curso y demuestra los resultados que después se invocan. La referencia es
+@wasserman2004, capítulos 2 a 5; @casella2002 trae las demostraciones con más detalle.
+
+## Variables aleatorias y su distribución
+
+::: {#def-variable-aleatoria}
+## Variable aleatoria y función de distribución
+Una **variable aleatoria** $X$ es una función que asigna un número a cada resultado de un
+experimento. Su **función de distribución** es $F(x) = P(X \le x)$. Si $X$ toma valores en un
+conjunto contable, es **discreta** y tiene función de masa $p(x) = P(X = x)$. Si existe una
+función $f \ge 0$ con $F(x) = \int_{-\infty}^x f(t)\,dt$, es **continua** con densidad $f$.
+:::
+
+Tres distribuciones aparecen en los ejemplos de ingeniería del curso.
+
+| Distribución | Ejemplo | Masa o densidad | Media | Varianza |
+|---|---|---|---|---|
+| Bernoulli$(p)$ | Una pieza sale defectuosa | $p^x(1-p)^{1-x}$, $x \in \{0,1\}$ | $p$ | $p(1-p)$ |
+| Poisson$(\lambda)$ | Solicitudes por segundo que recibe un servidor | $e^{-\lambda}\lambda^x/x!$, $x = 0, 1, \dots$ | $\lambda$ | $\lambda$ |
+| Exponencial$(\lambda)$ | Horas entre dos fallas de un equipo | $\lambda e^{-\lambda x}$, $x > 0$ | $1/\lambda$ | $1/\lambda^2$ |
+
+La igualdad entre la media y la varianza de la Poisson reaparece en la semana 11, donde los
+datos de conteo suelen tener una varianza mayor que su media.
+
+## Esperanza y varianza
+
+::: {#def-esperanza}
+## Esperanza y varianza
+La **esperanza** de $X$ es $\operatorname{E}[X] = \sum_x x\,p(x)$ en el caso discreto y
+$\operatorname{E}[X] = \int x f(x)\,dx$ en el continuo, cuando la suma o la integral converge
+absolutamente. La **varianza** es $\operatorname{Var}(X) = \operatorname{E}\big[(X - \operatorname{E}[X])^2\big]$
+y la **desviación estándar** es su raíz cuadrada.
+:::
+
+::: {#prp-linealidad}
+## Propiedades de la esperanza y la varianza
+Para variables aleatorias $X, Y$ con esperanza finita y constantes $a, b$:
+
+1. $\operatorname{E}[aX + bY] = a\operatorname{E}[X] + b\operatorname{E}[Y]$;
+2. $\operatorname{Var}(X) = \operatorname{E}[X^2] - \big(\operatorname{E}[X]\big)^2$;
+3. $\operatorname{Var}(aX + b) = a^2\operatorname{Var}(X)$.
+:::
+
+::: {.proof}
+La primera propiedad es la linealidad de la suma o de la integral. Para la segunda, con
+$\mu = \operatorname{E}[X]$, se expande el cuadrado y se usa la primera:
+$\operatorname{E}[(X - \mu)^2] = \operatorname{E}[X^2] - 2\mu\operatorname{E}[X] + \mu^2 = \operatorname{E}[X^2] - \mu^2$.
+Para la tercera, $aX + b - \operatorname{E}[aX + b] = a(X - \mu)$, cuyo cuadrado tiene
+esperanza $a^2\operatorname{Var}(X)$.
+:::
+
+La linealidad no pide independencia. El número esperado de piezas defectuosas en un lote de
+$n$ es $np$ aunque los defectos estén correlacionados, porque el número de defectos es la suma
+de $n$ indicadoras con esperanza $p$ cada una.
+
+**Ejemplo.** El tiempo entre fallas de un compresor es exponencial con media de 200 horas.
+La simulación confirma la media y la varianza de la tabla.
+
+```{python}
+rng = np.random.default_rng(1)
+lam = 1 / 200                                   # fallas por hora
+tiempos = rng.exponential(scale=1 / lam, size=100_000)
+print(f"Media simulada:    {tiempos.mean():8.1f}   teórica: {1 / lam:8.1f}")
+print(f"Varianza simulada: {tiempos.var():8.0f}   teórica: {1 / lam**2:8.0f}")
+```
+
+## Covarianza y correlación
+
+::: {#def-covarianza}
+## Covarianza y correlación
+La **covarianza** de $X$ y $Y$ es
+$\operatorname{Cov}(X, Y) = \operatorname{E}\big[(X - \operatorname{E}[X])(Y - \operatorname{E}[Y])\big]
+= \operatorname{E}[XY] - \operatorname{E}[X]\operatorname{E}[Y]$. Si las dos varianzas son
+positivas, la **correlación** es
+$\rho_{XY} = \operatorname{Cov}(X, Y) / \sqrt{\operatorname{Var}(X)\operatorname{Var}(Y)}$.
+:::
+
+::: {#prp-varianza-suma}
+## Varianza de una suma
+$\operatorname{Var}(aX + bY) = a^2\operatorname{Var}(X) + b^2\operatorname{Var}(Y) + 2ab\operatorname{Cov}(X, Y)$.
+:::
+
+::: {.proof}
+Con $\tilde X = X - \operatorname{E}[X]$ y $\tilde Y = Y - \operatorname{E}[Y]$, la variable
+centrada de $aX + bY$ es $a\tilde X + b\tilde Y$. Se eleva al cuadrado y se toma esperanza:
+$a^2\operatorname{E}[\tilde X^2] + b^2\operatorname{E}[\tilde Y^2] + 2ab\operatorname{E}[\tilde X\tilde Y]$.
+:::
+
+::: {#thm-cauchy-schwarz}
+## La correlación está entre −1 y 1
+$\operatorname{Cov}(X, Y)^2 \le \operatorname{Var}(X)\operatorname{Var}(Y)$, y por lo tanto
+$|\rho_{XY}| \le 1$.
+:::
+
+::: {.proof}
+Si $\operatorname{Var}(X) = 0$, las dos partes valen cero. Si no, para todo número real $t$,
+por la @prp-varianza-suma,
+
+$$
+0 \le \operatorname{Var}(Y - tX) = \operatorname{Var}(Y) - 2t\operatorname{Cov}(X, Y) + t^2\operatorname{Var}(X).
+$$
+
+Un polinomio de grado dos en $t$ que nunca es negativo tiene discriminante no positivo:
+$4\operatorname{Cov}(X, Y)^2 - 4\operatorname{Var}(X)\operatorname{Var}(Y) \le 0$.
+:::
+
+La correlación mide **dependencia lineal**. Dos variables pueden depender por completo una
+de la otra y tener correlación cero.
+
+```{python}
+rng = np.random.default_rng(2)
+x = rng.normal(0, 1, 100_000)       # desviación de la temperatura respecto a su consigna
+y = x ** 2                          # pérdida, cuadrática en la desviación
+print(f"Correlación entre x y x²: {np.corrcoef(x, y)[0, 1]:.4f}")
+```
+
+La pérdida está determinada por la desviación y, sin embargo, su correlación es prácticamente
+cero, porque la relación es simétrica alrededor de cero. Un $R^2$ bajo en una regresión
+lineal no prueba que no haya relación.
+
+## Esperanza condicional
+
+La esperanza condicional es el objeto que el modelo de regresión estima.
+
+::: {#def-esperanza-condicional}
+## Esperanza condicional
+Si $X$ es discreta, la **esperanza condicional** de $Y$ dado $X = x$ es
+$\operatorname{E}[Y \mid X = x] = \sum_y y\,P(Y = y \mid X = x)$ para cada $x$ con
+$P(X = x) > 0$ (con densidades en el caso continuo). La función $m(x) = \operatorname{E}[Y \mid X = x]$
+se llama **función de esperanza condicional**, y $\operatorname{E}[Y \mid X] = m(X)$ es una
+variable aleatoria, porque depende de $X$.
+:::
+
+Dos propiedades se usan sin demostrar a lo largo del curso. La primera,
+$\operatorname{E}[g(X)\,Y \mid X] = g(X)\operatorname{E}[Y \mid X]$, dice que lo que depende
+solo de $X$ sale de la esperanza condicional como una constante. La segunda,
+$\operatorname{E}[Y \mid X] = \operatorname{E}[Y]$ cuando $X$ y $Y$ son independientes, dice
+que condicionar en algo independiente no cambia la media.
+
+::: {#thm-esperanza-iterada}
+## Ley de la esperanza iterada
+$\operatorname{E}\big[\operatorname{E}[Y \mid X]\big] = \operatorname{E}[Y]$.
+:::
+
+::: {.proof}
+En el caso discreto,
+
+$$
+\operatorname{E}\big[\operatorname{E}[Y \mid X]\big]
+= \sum_x \Big(\sum_y y\,P(Y = y \mid X = x)\Big) P(X = x)
+= \sum_y y \sum_x P(X = x, Y = y)
+= \sum_y y\,P(Y = y).
+$$
+
+En el caso continuo, la misma cuenta se hace con integrales y densidades.
+:::
+
+En palabras, la media general es el promedio ponderado de las medias por grupo. Es la
+herramienta que en la semana 1 escribe $\text{ATE} = \pi\,\text{ATT} + (1 - \pi)\,\text{ATU}$.
+
+::: {#thm-varianza-total}
+## Ley de la varianza total
+$\operatorname{Var}(Y) = \operatorname{E}\big[\operatorname{Var}(Y \mid X)\big] + \operatorname{Var}\big(\operatorname{E}[Y \mid X]\big)$.
+:::
+
+::: {.proof}
+Por la @prp-linealidad aplicada a la distribución condicional,
+$\operatorname{Var}(Y \mid X) = \operatorname{E}[Y^2 \mid X] - \big(\operatorname{E}[Y \mid X]\big)^2$.
+Tomando esperanza y usando el @thm-esperanza-iterada,
+$\operatorname{E}[\operatorname{Var}(Y \mid X)] = \operatorname{E}[Y^2] - \operatorname{E}\big[(\operatorname{E}[Y \mid X])^2\big]$.
+Por otro lado,
+$\operatorname{Var}(\operatorname{E}[Y \mid X]) = \operatorname{E}\big[(\operatorname{E}[Y \mid X])^2\big] - \big(\operatorname{E}[Y]\big)^2$.
+Al sumar, los términos con $(\operatorname{E}[Y \mid X])^2$ se cancelan y queda
+$\operatorname{E}[Y^2] - (\operatorname{E}[Y])^2 = \operatorname{Var}(Y)$.
+:::
+
+La varianza de $Y$ se parte en la variación **dentro** de los grupos que define $X$ y la
+variación **entre** las medias de esos grupos. El $R^2$ de la semana 2 y la descomposición
+de los datos de panel en la semana 13 son versiones de esta identidad.
+
+**Ejemplo.** Una aplicación de domicilios registra el tiempo de entrega de 5.000 pedidos en
+tres zonas de la ciudad. En la muestra, las dos leyes se cumplen de manera exacta cuando las
+proporciones de cada zona hacen el papel de las probabilidades.
+
+```{python}
+rng = np.random.default_rng(3)
+n = 5000
+zona = rng.choice(["centro", "norte", "sur"], size=n, p=[0.5, 0.3, 0.2])
+media_zona = {"centro": 28.0, "norte": 35.0, "sur": 42.0}          # minutos
+desv_zona = {"centro": 6.0, "norte": 8.0, "sur": 10.0}
+tiempo = np.array([rng.normal(media_zona[z], desv_zona[z]) for z in zona])
+pedidos = pd.DataFrame({"zona": zona, "tiempo": tiempo})
+
+# 1) Proporción, media y varianza (con divisor n) de cada zona.
+por_zona = pedidos.groupby("zona")["tiempo"].agg(
+    proporcion=lambda s: len(s) / n, media="mean", varianza=lambda s: s.var(ddof=0))
+print(por_zona.round(3))
+
+# 2) Ley de la esperanza iterada: promedio ponderado de las medias.
+media_iterada = (por_zona["proporcion"] * por_zona["media"]).sum()
+
+# 3) Ley de la varianza total: dentro de las zonas más entre las zonas.
+dentro = (por_zona["proporcion"] * por_zona["varianza"]).sum()
+entre = (por_zona["proporcion"] * (por_zona["media"] - media_iterada) ** 2).sum()
+
+print(f"\nMedia general {pedidos['tiempo'].mean():.4f}  =  promedio de medias {media_iterada:.4f}")
+print(f"Varianza total {pedidos['tiempo'].var(ddof=0):.4f}  =  dentro {dentro:.4f} + entre {entre:.4f}")
+```
+
+**Lectura.** De los `{python} es(pedidos['tiempo'].var(ddof=0), 1)` minutos² de varianza
+total, `{python} es(entre, 1)` se deben a que las zonas tienen medias distintas; la zona
+explica `{python} es(entre / pedidos['tiempo'].var(ddof=0), 0, pct=True)` de la variación de
+los tiempos. El resto es variación entre pedidos de una misma zona.
+
+## La esperanza condicional como mejor predictor
+
+::: {#thm-mejor-predictor}
+## La esperanza condicional minimiza el error cuadrático medio
+Sea $m(X) = \operatorname{E}[Y \mid X]$ con $\operatorname{E}[Y^2] < \infty$. Para toda función
+$g$ con $\operatorname{E}[g(X)^2] < \infty$,
+
+$$
+\operatorname{E}\big[(Y - g(X))^2\big] = \operatorname{E}\big[(Y - m(X))^2\big] + \operatorname{E}\big[(m(X) - g(X))^2\big]
+\ge \operatorname{E}\big[(Y - m(X))^2\big].
+$$
+:::
+
+::: {.proof}
+Se suma y resta $m(X)$ y se expande el cuadrado:
+
+$$
+\operatorname{E}\big[(Y - g)^2\big] = \operatorname{E}\big[(Y - m)^2\big] + \operatorname{E}\big[(m - g)^2\big]
++ 2\operatorname{E}\big[(Y - m)(m - g)\big].
+$$
+
+Por la ley de la esperanza iterada y porque $m(X) - g(X)$ depende solo de $X$,
+
+$$
+\operatorname{E}\big[(Y - m)(m - g)\big] = \operatorname{E}\Big[(m - g)\,\operatorname{E}[Y - m(X) \mid X]\Big]
+= \operatorname{E}\big[(m - g) \cdot 0\big] = 0.
+$$
+:::
+
+::: {#cor-error-cef}
+## El error de la esperanza condicional
+El error $u = Y - \operatorname{E}[Y \mid X]$ cumple $\operatorname{E}[u \mid X] = 0$ y, por lo
+tanto, $\operatorname{E}[u] = 0$ y $\operatorname{Cov}\big(u, h(X)\big) = 0$ para toda función
+$h$ con segundo momento finito.
+:::
+
+::: {.proof}
+$\operatorname{E}[u \mid X] = \operatorname{E}[Y \mid X] - m(X) = 0$. La ley de la esperanza
+iterada da $\operatorname{E}[u] = 0$ y
+$\operatorname{E}[u\,h(X)] = \operatorname{E}\big[h(X)\operatorname{E}[u \mid X]\big] = 0$.
+:::
+
+Este corolario explica el supuesto central del modelo lineal. Escribir
+$Y = \beta_0 + \beta_1 X + \varepsilon$ con $\operatorname{E}[\varepsilon \mid X] = 0$ es afirmar
+que la esperanza condicional es lineal en $X$. Si no lo es, la recta de mínimos cuadrados
+sigue existiendo, pero es la mejor aproximación **lineal** a $m(X)$, no $m(X)$.
+
+**Ejemplo.** El consumo de un servidor crece con su carga de CPU de manera no lineal. Se
+compara el error cuadrático medio de tres predictores: la media general, la mejor recta y la
+esperanza condicional verdadera.
+
+```{python}
+rng = np.random.default_rng(4)
+n = 20_000
+carga = rng.uniform(0, 1, n)                              # fracción de uso de la CPU
+m_verdadera = 120 + 60 * carga + 150 * carga ** 3         # vatios esperados dada la carga
+consumo = m_verdadera + rng.normal(0, 15, n)
+
+recta = np.polyfit(carga, consumo, deg=1)                 # mejor recta por mínimos cuadrados
+pred = {
+    "media general": np.full(n, consumo.mean()),
+    "mejor recta": np.polyval(recta, carga),
+    "esperanza condicional": m_verdadera,
+}
+for nombre, p in pred.items():
+    print(f"{nombre:22s} ECM = {np.mean((consumo - p) ** 2):8.1f} W²")
+```
+
+```{python}
+#| echo: false
+ecm = {k: np.mean((consumo - p) ** 2) for k, p in pred.items()}
+```
+
+La esperanza condicional alcanza un error de `{python} es(ecm['esperanza condicional'], 0)` W²,
+que es la varianza del ruido, $15^2 = 225$. La mejor recta queda en
+`{python} es(ecm['mejor recta'], 0)` W²: la diferencia es el término
+$\operatorname{E}[(m(X) - g(X))^2]$ del @thm-mejor-predictor, el error adicional que
+produce imponer una forma lineal a una relación cúbica. La semana 4 trata cómo escoger la forma funcional.
+
+## Independencia
+
+::: {#def-independencia}
+## Independencia
+$X$ y $Y$ son **independientes**, $X \perp Y$, si $P(X \le x, Y \le y) = P(X \le x)\,P(Y \le y)$
+para todo $x, y$. $Y$ es **independiente en media** de $X$ si $\operatorname{E}[Y \mid X] = \operatorname{E}[Y]$.
+:::
+
+::: {#prp-jerarquia}
+## Tres grados de independencia
+Independencia implica independencia en media, e independencia en media implica correlación
+cero. Ninguna de las dos implicaciones se puede invertir.
+:::
+
+::: {.proof}
+Si $X \perp Y$, la distribución condicional de $Y$ dado $X$ es la marginal y su media es
+$\operatorname{E}[Y]$. Si $\operatorname{E}[Y \mid X] = \operatorname{E}[Y]$, la ley de la
+esperanza iterada da $\operatorname{E}[XY] = \operatorname{E}\big[X\operatorname{E}[Y \mid X]\big]
+= \operatorname{E}[X]\operatorname{E}[Y]$, es decir, covarianza cero. El ejemplo de
+$Y = X^2$ con $X$ normal estándar tiene covarianza cero sin independencia en media, porque
+$\operatorname{E}[Y \mid X] = X^2$. Para la otra implicación, sea $Y = X\,Z$ con $Z$ normal
+estándar independiente de $X$: $\operatorname{E}[Y \mid X] = 0$, pero
+$\operatorname{Var}(Y \mid X) = X^2$ depende de $X$.
+:::
+
+El segundo contraejemplo es el de la semana 3: una varianza que cambia con $X$
+(heterocedasticidad) es compatible con una media condicional que no cambia.
+
+## Las distribuciones del modelo lineal
+
+Cuatro distribuciones sostienen la inferencia del curso. Se definen por construcción a partir
+de normales estándar.
+
+::: {#def-normal}
+## Normal
+$X \sim N(\mu, \sigma^2)$ si tiene densidad
+$f(x) = \frac{1}{\sigma\sqrt{2\pi}}\exp\big(-\frac{(x - \mu)^2}{2\sigma^2}\big)$. Si
+$X \sim N(\mu, \sigma^2)$, entonces $Z = (X - \mu)/\sigma \sim N(0, 1)$. Una combinación lineal
+de normales independientes es normal; la nivelación N4 lo extiende a vectores.
+:::
+
+::: {#def-chi-t-f}
+## Ji cuadrado, $t$ de Student y $F$ de Fisher
+Sean $Z, Z_1, \dots, Z_k$ normales estándar independientes.
+
+1. $V = \sum_{j=1}^k Z_j^2$ tiene distribución **ji cuadrado** con $k$ grados de libertad,
+   $\chi^2_k$.
+2. Si $V \sim \chi^2_k$ es independiente de $Z$, entonces $T = Z / \sqrt{V/k}$ tiene
+   distribución **$t$** con $k$ grados de libertad.
+3. Si $V_1 \sim \chi^2_{k_1}$ y $V_2 \sim \chi^2_{k_2}$ son independientes, entonces
+   $F = (V_1/k_1)/(V_2/k_2)$ tiene distribución **$F$** con $(k_1, k_2)$ grados de libertad.
+:::
+
+::: {#prp-momentos-chi}
+## Media y varianza de la ji cuadrado
+Si $V \sim \chi^2_k$, $\operatorname{E}[V] = k$ y $\operatorname{Var}(V) = 2k$.
+:::
+
+::: {.proof}
+Para $Z \sim N(0, 1)$, $\operatorname{E}[Z^2] = \operatorname{Var}(Z) = 1$ y
+$\operatorname{E}[Z^4] = 3$ (cuarto momento de la normal estándar, que se obtiene integrando por
+partes), así que $\operatorname{Var}(Z^2) = 3 - 1 = 2$. La suma de $k$ términos independientes
+tiene media $k$ y varianza $2k$ por la @prp-varianza-suma.
+:::
+
+| Distribución | Dónde aparece en el curso |
+|---|---|
+| $N(0, 1)$ | Estadísticos $z$ y errores robustos en muestras grandes (S03) |
+| $t_k$ | Prueba e intervalo de un coeficiente con errores normales (S03) |
+| $F_{k_1, k_2}$ | Prueba conjunta de varios coeficientes (S03) |
+| $\chi^2_k$ | Suma de residuales al cuadrado (S03); diferencia de devianzas (S12) |
+
+La construcción de la $t$ se puede comprobar por simulación: se fabrican $Z$ y $V$ como dice
+la definición y se compara el histograma con la densidad teórica.
+
+```{python}
+#| fig-cap: "Cociente $Z/\\sqrt{V/k}$ simulado con $k = 5$ y la densidad $t_5$. La normal estándar, punteada, tiene colas más delgadas."
+rng = np.random.default_rng(5)
+k, reps = 5, 200_000
+z = rng.normal(size=reps)
+v = (rng.normal(size=(reps, k)) ** 2).sum(axis=1)      # ji cuadrado con k grados
+t_sim = z / np.sqrt(v / k)
+
+malla = np.linspace(-5, 5, 400)
+fig, ax = plt.subplots(figsize=(6.5, 3.5))
+ax.hist(t_sim, bins=np.linspace(-5, 5, 101), density=True, color="0.8", label="simulado")
+ax.plot(malla, stats.t.pdf(malla, df=k), color="#1f4e79", label="$t_5$")
+ax.plot(malla, stats.norm.pdf(malla), color="k", ls=":", label="$N(0,1)$")
+ax.legend(frameon=False)
+plt.show()
+print(f"P(|T| > 2,571): simulada {np.mean(np.abs(t_sim) > 2.571):.4f}, teórica {2 * stats.t.sf(2.571, k):.4f}")
+```
+
+## Leyes de los grandes números y teorema central del límite
+
+::: {#lem-chebyshev}
+## Desigualdad de Chebyshev
+Si $X$ tiene media $\mu$ y varianza $\sigma^2$ finitas, para todo $\epsilon > 0$,
+$P(|X - \mu| \ge \epsilon) \le \sigma^2/\epsilon^2$.
+:::
+
+::: {.proof}
+Para una variable $W \ge 0$ y $a > 0$, $\operatorname{E}[W] \ge \operatorname{E}[W\,\mathbf{1}\{W \ge a\}]
+\ge a\,P(W \ge a)$. Se aplica con $W = (X - \mu)^2$ y $a = \epsilon^2$.
+:::
+
+::: {#thm-lgn}
+## Ley débil de los grandes números
+Si $X_1, \dots, X_n$ son independientes, con media $\mu$ y varianza $\sigma^2$ finitas, y
+$\bar X_n = \frac{1}{n}\sum_i X_i$, entonces para todo $\epsilon > 0$,
+$P(|\bar X_n - \mu| \ge \epsilon) \to 0$ cuando $n \to \infty$.
+:::
+
+::: {.proof}
+Por la @prp-linealidad y la @prp-varianza-suma con covarianzas nulas,
+$\operatorname{E}[\bar X_n] = \mu$ y $\operatorname{Var}(\bar X_n) = \sigma^2/n$. El
+@lem-chebyshev da $P(|\bar X_n - \mu| \ge \epsilon) \le \sigma^2/(n\epsilon^2) \to 0$.
+:::
+
+::: {#thm-tcl}
+## Teorema central del límite
+Si $X_1, \dots, X_n$ son independientes e idénticamente distribuidas, con media $\mu$ y
+varianza $\sigma^2 \in (0, \infty)$, entonces para todo $z$,
+
+$$
+P\Big(\frac{\bar X_n - \mu}{\sigma/\sqrt{n}} \le z\Big) \to \Phi(z),
+$$
+
+donde $\Phi$ es la función de distribución de la normal estándar.
+:::
+
+El teorema central del límite se enuncia sin demostración y la demostración no se evalúa;
+@wasserman2004, capítulo 5, la presenta con funciones generadoras de momentos. Es la razón
+por la cual los intervalos del curso usan cuantiles normales o $t$ aunque los datos no sean
+normales: los estimadores de mínimos cuadrados son promedios ponderados de los datos.
+
+**Ejemplo.** Los tiempos entre fallas del compresor son exponenciales, muy asimétricos. La
+media de $n$ tiempos se acerca a la normal a medida que $n$ crece.
+
+```{python}
+#| fig-cap: "Distribución de la media de n tiempos exponenciales con media 200 h (10.000 repeticiones) y la aproximación normal del teorema central del límite."
+rng = np.random.default_rng(6)
+fig, ejes = plt.subplots(1, 3, figsize=(9, 2.9), sharey=False)
+for ax, n_obs in zip(ejes, [2, 10, 50]):
+    medias = rng.exponential(200, size=(10_000, n_obs)).mean(axis=1)
+    ax.hist(medias, bins=60, density=True, color="0.8")
+    malla = np.linspace(medias.min(), medias.max(), 300)
+    ax.plot(malla, stats.norm.pdf(malla, 200, 200 / np.sqrt(n_obs)), color="#1f4e79")
+    ax.set_title(f"n = {n_obs}")
+    ax.set_xlabel("media (h)")
+plt.tight_layout()
+plt.show()
+```
+
+## Ejercicios
+
+**1.** Una línea de inyección produce lotes de 500 piezas y cada pieza sale defectuosa con
+probabilidad 0,02, de manera independiente. Calcule la media y la desviación estándar del
+número de defectuosas por lote. ¿Cambia la media si los defectos de piezas consecutivas están
+correlacionados? ¿Cambia la varianza?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+n1, p1 = 500, 0.02
+```
+El número de defectuosas es la suma de 500 indicadoras de Bernoulli. Por linealidad, la media
+es $500 \times 0{,}02 =$ `{python} es(n1 * p1, 0)` piezas. Con independencia, la varianza es la
+suma de las varianzas, $500 \times 0{,}02 \times 0{,}98 =$ `{python} es(n1 * p1 * (1 - p1), 1)`, y la
+desviación estándar `{python} es(np.sqrt(n1 * p1 * (1 - p1)), 2)` piezas. Si los defectos están
+correlacionados, la media no cambia, porque la linealidad no pide independencia. La varianza
+sí cambia: por la @prp-varianza-suma se suman las covarianzas de cada par, y con
+correlación positiva la varianza crece.
+:::
+
+**2.** Dos sensores miden la misma temperatura con errores $X$ y $Y$ de varianzas 4 y 9 °C² y
+covarianza 3 °C². Calcule la varianza del promedio $(X + Y)/2$ y la de la diferencia $X - Y$.
+¿Es mejor promediar los dos sensores que usar solo el primero?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+vx, vy, cxy = 4, 9, 3
+v_prom = (vx + vy + 2 * cxy) / 4
+v_dif = vx + vy - 2 * cxy
+```
+Por la @prp-varianza-suma con $a = b = 1/2$, $\operatorname{Var}\big(\tfrac{X+Y}{2}\big) = \tfrac{1}{4}(4 + 9 + 2 \times 3) =$
+`{python} es(v_prom, 2)` °C². Con $a = 1$, $b = -1$, $\operatorname{Var}(X - Y) = 4 + 9 - 2 \times 3 =$
+`{python} es(v_dif, 0)` °C². El promedio tiene varianza `{python} es(v_prom, 2)`, mayor que la del
+primer sensor solo (4): el segundo sensor es tan ruidoso, y está tan correlacionado con el
+primero, que promediar empeora la medición. Promediar ayuda cuando los errores tienen
+varianzas parecidas y poca correlación.
+:::
+
+**3.** En una bodega, el 60 % de los pedidos son pequeños y se alistan en promedio en 4
+minutos con desviación estándar de 1 minuto; el 40 % son grandes y se alistan en 10 minutos
+con desviación de 3 minutos. Calcule la media y la varianza del tiempo de alistamiento de un
+pedido cualquiera. ¿Qué fracción de la varianza se debe al tamaño del pedido?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p3 = np.array([0.6, 0.4]); m3 = np.array([4, 10]); s3 = np.array([1, 3])
+media3 = (p3 * m3).sum()
+dentro3 = (p3 * s3 ** 2).sum()
+entre3 = (p3 * (m3 - media3) ** 2).sum()
+```
+Por la ley de la esperanza iterada, la media es $0{,}6 \times 4 + 0{,}4 \times 10 =$
+`{python} es(media3, 1)` minutos. Por la ley de la varianza total, la parte dentro de los grupos
+es $0{,}6 \times 1 + 0{,}4 \times 9 =$ `{python} es(dentro3, 1)`, y la parte entre grupos es
+$0{,}6\,(4 - 6{,}4)^2 + 0{,}4\,(10 - 6{,}4)^2 =$ `{python} es(entre3, 2)`. La varianza total es
+`{python} es(dentro3 + entre3, 2)` minutos², y el tamaño del pedido explica
+`{python} es(entre3 / (dentro3 + entre3), 0, pct=True)` de ella.
+:::
+
+**4.** Un analista encuentra que la correlación entre la velocidad de un ventilador y la
+temperatura de un procesador es 0,02 y concluye que la temperatura no depende de la
+velocidad. Dé una situación física en la que la conclusión sea falsa, y diga qué gráfico
+habría mostrado el error.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+Si el control del ventilador lleva la temperatura a una consigna, la temperatura es mínima en
+una velocidad intermedia y sube tanto con velocidades bajas (poco flujo de aire) como con
+velocidades muy altas que el controlador solo usa cuando el procesador ya está caliente. Una
+relación en forma de U puede tener correlación cercana a cero, como $X^2$ y $X$ en el ejemplo
+de la sección de covarianza. Un diagrama de dispersión de la temperatura contra la velocidad
+muestra la U de inmediato. La correlación solo mide la parte lineal de la dependencia.
+:::
+
+**5.** Si $T \sim t_{10}$, ¿cuánto vale $P(|T| > 2{,}228)$? ¿Y si $T$ fuera normal estándar?
+Explique qué significa la diferencia para un intervalo de confianza con 10 grados de
+libertad.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+p5t = 2 * stats.t.sf(2.228, 10); p5z = 2 * stats.norm.sf(2.228)
+```
+Con la $t_{10}$, $P(|T| > 2{,}228) =$ `{python} es(p5t, 4)`; con la normal, `{python} es(p5z, 4)`. El
+valor 2,228 es el cuantil que deja 2,5 % en cada cola de la $t_{10}$. La $t$ tiene colas más
+gruesas porque el denominador $\sqrt{V/k}$ también es aleatorio: en un intervalo, la
+desviación estándar se estima. Con 10 grados de libertad, un intervalo del 95 % usa 2,228 en
+lugar de 1,96 y es `{python} es(2.228 / 1.96 - 1, 0, pct=True)` más ancho.
+:::
+
+**6.** Un equipo crítico tiene 100 repuestos, que se usan uno tras otro; cada uno dura un
+tiempo exponencial con media de 2 horas, de manera independiente. Con el teorema central del
+límite, aproxime la probabilidad de que los 100 repuestos duren más de 220 horas en total.
+Compare con el valor exacto (la suma de $n$ exponenciales independientes con media $\theta$
+tiene distribución gamma con forma $n$ y escala $\theta$).
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+media6, de6 = 100 * 2, np.sqrt(100) * 2
+aprox6 = stats.norm.sf(220, media6, de6)
+exacta6 = stats.gamma.sf(220, a=100, scale=2)
+```
+La suma tiene media $100 \times 2 =$ `{python} es(media6, 0)` horas y desviación estándar
+$\sqrt{100} \times 2 =$ `{python} es(de6, 0)` horas. La aproximación normal da
+$P(Z > (220 - 200)/20) = P(Z > 1) =$ `{python} es(aprox6, 4)`. El valor exacto con la gamma es
+`{python} es(exacta6, 4)`. Con 100 sumandos la aproximación es buena aunque cada sumando sea
+muy asimétrico; el error se debe a la asimetría que la suma todavía conserva.
+:::
+
+## Referencias
+
+::: {#refs}
+:::

@@ -1,0 +1,54 @@
+---
+title: "Programa"
+---
+
+## Propósito
+
+El curso forma en el uso del modelo lineal y de sus extensiones para predecir, explicar y
+decidir con datos. Cada semana responde una de esas tres preguntas y lo dice desde el
+comienzo. Al terminar, el estudiante formula una pregunta con datos, escoge un modelo que
+la responda, lo estima en Python, revisa los supuestos de los que depende y comunica el
+resultado en las unidades del problema, con su incertidumbre.
+
+## Calendario
+
+| Semana | Pregunta | Tema | Lecturas |
+|---|---|---|---|
+| S00 | — | [Nivelación](nivelacion/index.qmd): probabilidad, estadística, álgebra lineal, vectores aleatorios, descomposiciones, optimización | @wasserman2004; @deisenroth2020 |
+| S01 | decidir | [Introducción, contrafactuales y modelo causal de Rubin](semanas/s01/index.qmd) | @imbens2015, caps. 1 y 2; @cunningham2021, caps. 1 y 4.1; @gertler2016, cap. 3 |
+| S02 | explicar | Modelo lineal múltiple en forma matricial y geometría de la proyección | @wooldridge2019, caps. 2 y 3 |
+| S03 | explicar | Inferencia, heterocedasticidad, errores robustos y prueba $F$ conjunta | @wooldridge2019, caps. 4 y 8 |
+| S04 | explicar | Forma funcional: indicadoras, interacciones, logaritmos y polinomios | @wooldridge2019, caps. 6 y 7 |
+| S05 | explicar | Diagnóstico: residuales, observaciones influyentes, multicolinealidad | @kutner2005, caps. 10 y 11 |
+| S06 | decidir | Sesgo por variable omitida, teorema de Frisch–Waugh–Lovell, buenos y malos controles | @angrist2015, cap. 2; @cunningham2021, cap. 3 |
+| S07 | predecir | Sesgo y varianza, validación cruzada, bootstrap, selección de variables | @islp2023, caps. 5 y 6 |
+| S08 | — | Parcial | — |
+| S09 | predecir | Ridge, LASSO y Elastic Net | @islp2023, cap. 6 |
+| S10 | explicar | Modelos lineales generalizados I: regresión logística | @islp2023, cap. 4; @faraway2016, cap. 2 |
+| S11 | explicar | Modelos lineales generalizados II: conteos, Poisson y binomial negativa | @faraway2016, cap. 5 |
+| S12 | las tres | Modelos lineales generalizados III: familia exponencial, verosimilitud y devianza | @faraway2016, cap. 8 |
+| S13 | decidir | Datos de panel y efectos fijos | @wooldridge2019, caps. 13 y 14; @cunningham2021, cap. 8 |
+| S14 | decidir | Diferencias en diferencias, tendencias paralelas e introducción a variables instrumentales | @angrist2015, caps. 3 y 5; @cunningham2021, cap. 9 |
+| S15 | — | Clínica de proyectos | — |
+| S16 | — | Presentaciones finales | — |
+
+Las fechas de cada sesión y de cada entrega están en Bloque Neón.
+
+## Evaluación
+
+| Componente | Peso | Descripción |
+|---|---|---|
+| Talleres con sustentación | 40 % | Tres talleres en grupos de máximo tres personas y un cuarto individual, cuya nota reemplaza la menor de las otras tres si la supera. En cada taller la sustentación vale el 70 % y el informe escrito el 30 %. |
+| Parcial | 25 % | Semana 8. Cubre las semanas 1 a 7. |
+| Proyecto final y presentación | 35 % | Se desarrolla durante el semestre en grupos de tres, sobre una de las bases del catálogo del proyecto. |
+
+## Herramientas
+
+Todo el trabajo se hace en Python con `numpy`, `pandas`, `statsmodels`, `scikit-learn` y
+`matplotlib`; las semanas de panel agregan `linearmodels`. Los cuadernos corren en Google
+Colab sin instalar nada más.
+
+## Bibliografía
+
+::: {#refs}
+:::

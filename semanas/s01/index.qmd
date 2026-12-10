@@ -1,0 +1,45 @@
+---
+title: "S01 · Contrafactuales y el modelo causal de Rubin"
+subtitle: "Pregunta de la semana: decidir"
+toc: false
+---
+
+Una ciudad instala cámaras de velocidad en las intersecciones más peligrosas y un año
+después las intersecciones con cámara tienen más accidentes que las que no la tienen. Una
+aplicación lanza un algoritmo de recomendación y quienes lo activaron escuchan una hora más
+de música a la semana. Ninguna de las dos cifras mide lo que hizo la intervención. Esta
+semana introduce el lenguaje para decir qué se quiere medir cuando se pregunta por un
+efecto, el **modelo de resultados potenciales** de Neyman y Rubin, y muestra por qué la
+asignación aleatoria resuelve el problema que las comparaciones directas no resuelven.
+
+## Al terminar la semana
+
+- Distinguir las tres preguntas del curso (predecir, explicar, decidir) y el criterio con
+  que se juzga un modelo en cada una.
+- Escribir un efecto causal como la diferencia entre dos resultados potenciales y definir
+  los efectos promedio ATE, ATT y ATU.
+- Descomponer la diferencia simple de medias en el efecto promedio, el sesgo de selección y
+  el término de heterogeneidad, y calcular cada parte en un ejemplo.
+- Demostrar que con asignación aleatoria la diferencia de medias estima sin sesgo el efecto
+  promedio, y calcular su error estándar.
+- Reconocer las dos comparaciones falsas más frecuentes, antes y después y participantes
+  contra no participantes, y la regresión a la media.
+- Enunciar el supuesto de estabilidad (SUTVA) y dar ejemplos en que falla.
+
+## Material
+
+| Pieza | Contenido |
+|---|---|
+| [Lectura](lectura.qmd) | Las cámaras de velocidad y el algoritmo de recomendación, con código |
+| [Teoría formal](teoria.qmd) | Definiciones, la descomposición de la diferencia de medias, el teorema de Neyman y la regresión a la media, con demostraciones |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
+| [Ejercicios](ejercicios.qmd) | Cálculo de efectos, lectura de salidas y supuestos, con respuesta |
+
+## Lecturas de referencia
+
+- @imbens2015, capítulos 1 y 2.
+- @cunningham2021, capítulos 1 y 4.1.
+- @gertler2016, capítulo 3.
+
+::: {#refs}
+:::
