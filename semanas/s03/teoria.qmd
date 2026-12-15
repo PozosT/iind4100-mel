@@ -2,8 +2,28 @@
 title: "Inferencia en el modelo lineal y errores robustos"
 subtitle: "S03 · Teoría formal"
 number-sections: true
+jupyter: python3
 bibliography: [../../referencias.bib, refs.bib]
 ---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
 sus demostraciones. Se da por sabido lo de la semana 2: la matriz de diseño $\mathbf{X}$ de
@@ -273,6 +293,47 @@ probabilidad previa, y la prueba no usa ninguna. Tampoco mide el tamaño del efe
 $\hat\beta_j$ da valores $p$ muy distintos según su error estándar, que depende de $n$
 [@wasserstein2016].
 
+La figura siguiente pone la proposición en números. Se simulan 4.000 regresiones simples con
+30 observaciones en las que la pendiente vale cero y otras 4.000 en las que vale 0,17 (con
+$x \sim U(0, 10)$ y $\sigma = 1$), y se dibuja el histograma del valor $p$ de la prueba
+$H_0: \beta_1 = 0$ en cada caso.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Valores p de la prueba de pendiente nula en 4.000 regresiones simuladas. Izquierda, H0 cierta: el histograma es plano. Derecha, pendiente de 0,17: los valores p se acumulan cerca de cero."
+rng = np.random.default_rng(3334)
+valores_p = {0.0: [], 0.17: []}
+for pendiente in valores_p:
+    for r in range(4000):
+        x_r = rng.uniform(0, 10, 30)
+        y_r = 2 + pendiente * x_r + rng.normal(0, 1, 30)
+        valores_p[pendiente].append(sm.OLS(y_r, sm.add_constant(x_r)).fit().pvalues[1])
+
+fig, ejes = plt.subplots(1, 2, figsize=(8, 2.9), sharey=True)
+for ax, (pendiente, titulo) in zip(ejes, [(0.0, "H0 cierta"), (0.17, "pendiente de 0,17")]):
+    ax.hist(valores_p[pendiente], bins=np.linspace(0, 1, 21), color="#1f4e79", alpha=0.8)
+    ax.axvline(0.05, color="#c0392b", ls="--", lw=1)
+    ax.set_title(titulo, fontsize=10)
+    ax.set_xlabel("Valor p")
+ejes[0].set_ylabel("Número de regresiones")
+plt.show()
+```
+
+```{python}
+#| echo: false
+frac_nula = np.mean(np.array(valores_p[0.0]) < 0.05)
+frac_alt = np.mean(np.array(valores_p[0.17]) < 0.05)
+assert abs(frac_nula - 0.05) < 0.01 and frac_alt > 0.5
+```
+
+Con $H_0$ cierta, cada una de las 20 barras tiene cerca de 200 regresiones, y la fracción con
+$p < 0{,}05$ es `{python} es(frac_nula, 1, pct=True)`, como dice la proposición. Con la pendiente
+de 0,17 la fracción es `{python} es(frac_alt, 1, pct=True)`, que es la potencia de la prueba en
+ese valor del parámetro (@sec-potencia). Un valor $p$ pequeño es más frecuente bajo la
+alternativa que bajo la nula, y eso es todo lo que dice: cuánto más probable es la alternativa
+después de verlo depende de qué tan frecuente era antes, y la prueba no usa esa información.
+
 ## Potencia y tamaño del efecto {#sec-potencia}
 
 ::: {#def-potencia}
@@ -305,6 +366,49 @@ así que $Z_r \sim N(\delta, 1)$ y $Z_r - \delta \sim N(0, 1)$. Entonces
 $P(Z_r > z) = P(Z_r - \delta > z - \delta) = 1 - \Phi(z - \delta) = \Phi(\delta - z)$ y
 $P(Z_r < -z) = \Phi(-z - \delta)$, con $z = z_{1-\alpha/2}$.
 :::
+
+La demostración es la lectura de la figura siguiente. A la izquierda, la densidad de $Z_r$ bajo
+$H_0$, que es $N(0, 1)$, y bajo un valor del parámetro con $\delta = 2$, que es $N(2, 1)$. Las
+áreas más allá de $\pm z_{0{,}975}$ son el nivel de la prueba, para la primera, y su potencia,
+para la segunda. A la derecha, la potencia como función de $\delta$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda: el estadístico bajo H0 (gris) y con δ = 2 (azul); en rojo el nivel, en azul la potencia. Derecha: la potencia de la prueba bilateral al 5 % como función de δ."
+z_c = stats.norm.ppf(0.975)
+malla_z = np.linspace(-4, 6, 600)
+rechaza = np.abs(malla_z) > z_c
+fig, ejes = plt.subplots(1, 2, figsize=(8.5, 2.9))
+ejes[0].plot(malla_z, stats.norm.pdf(malla_z), color="#9aa5b1")
+ejes[0].plot(malla_z, stats.norm.pdf(malla_z, loc=2), color="#1f4e79")
+ejes[0].fill_between(malla_z, stats.norm.pdf(malla_z, loc=2), where=rechaza, color="#1f4e79", alpha=0.45)
+ejes[0].fill_between(malla_z, stats.norm.pdf(malla_z), where=rechaza, color="#c0392b", alpha=0.6)
+ejes[0].set_xlabel("Estadístico $Z_r$")
+ejes[0].set_ylabel("Densidad")
+deltas = np.linspace(-5, 5, 401)
+curva = stats.norm.cdf(deltas - z_c) + stats.norm.cdf(-deltas - z_c)
+ejes[1].plot(deltas, curva, color="#1f4e79")
+ejes[1].axhline(0.05, color="#c0392b", ls="--", lw=0.8)
+ejes[1].set_xlabel("δ (efecto en errores estándar)")
+ejes[1].set_ylabel("Potencia")
+plt.tight_layout()
+plt.show()
+pot_2 = stats.norm.cdf(2 - z_c) + stats.norm.cdf(-2 - z_c)
+delta_80 = z_c + stats.norm.ppf(0.80)
+```
+
+Con $\delta = 2$ la potencia es `{python} es(pot_2, 3)`: un efecto de dos errores estándar se
+detecta apenas la mitad de las veces. Para una potencia del 80 % hace falta
+$\delta \approx z_{0{,}975} + z_{0{,}80} =$ `{python} es(delta_80, 2)`, porque el término
+$\Phi(-\delta - z)$ es despreciable. La curva vale $\alpha$ en $\delta = 0$ y es simétrica. Por el @cor-potencia-n, multiplicar
+el tamaño de la muestra por $m$ multiplica $\delta$ por $\sqrt{m}$ y mueve la prueba hacia la
+derecha sobre la curva.
+
+```{python}
+#| echo: false
+assert 0.45 < pot_2 < 0.55
+```
 
 Con $\sigma$ estimada, el estadístico $T$ sigue una distribución $t$ **no central** con $n - p$
 grados de libertad y parámetro $\delta$; ese resultado se enuncia sin demostración y no se
@@ -495,6 +599,173 @@ dirección en que se separan, porque esa casi no se observa. Las $t$ individuale
 la segunda dirección; la $F$ conjunta, por las dos a la vez. La semana 5 retoma el factor
 $1/(1 - \rho^2)$ con más regresores.
 
+## Regiones de confianza conjuntas {#sec-regiones}
+
+Un intervalo de la @prp-ic cubre un solo parámetro. Cuando la afirmación es sobre varios a la
+vez, el objeto que corresponde es una región en $\mathbb{R}^q$. En lo que sigue,
+$\mathbf{A} = \mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'$, que es definida positiva
+(demostración del @thm-f), y $c_\alpha = q\,s^2 F_{q,\,n-p,\,1-\alpha}$, con
+$F_{q,\,n-p,\,1-\alpha}$ el cuantil $1 - \alpha$ de la $F_{q,\,n-p}$.
+
+::: {#def-region}
+## Región de confianza conjunta
+Una **región de confianza de nivel $1 - \alpha$** para $\theta = \mathbf{R}\beta$ es un conjunto
+aleatorio $E \subset \mathbb{R}^q$, función de los datos, tal que
+$P(\mathbf{R}\beta \in E) = 1 - \alpha$ para todo valor de los parámetros.
+:::
+
+::: {#thm-elipse}
+## El elipsoide de confianza
+En el modelo lineal normal, el conjunto
+
+$$
+E = \big\{\theta \in \mathbb{R}^q :\ (\mathbf{R}\hat\beta - \theta)'\mathbf{A}^{-1}(\mathbf{R}\hat\beta - \theta) \le c_\alpha\big\}
+$$
+
+es una región de confianza de nivel $1 - \alpha$ para $\mathbf{R}\beta$. Es un elipsoide centrado
+en $\mathbf{R}\hat\beta$ cuyos ejes tienen las direcciones de los vectores propios de $\mathbf{A}$
+y semilongitudes $\sqrt{c_\alpha \lambda_k}$, con $\lambda_k$ los valores propios de $\mathbf{A}$.
+:::
+
+::: {.proof}
+**Cobertura.** El evento $\mathbf{R}\beta \in E$ es el evento
+$(\mathbf{R}\hat\beta - \mathbf{R}\beta)'\mathbf{A}^{-1}(\mathbf{R}\hat\beta - \mathbf{R}\beta)/(q\,s^2) \le F_{q,\,n-p,\,1-\alpha}$.
+El lado izquierdo es el estadístico del @thm-f con $r = \mathbf{R}\beta$, una hipótesis que es
+cierta por construcción, así que se distribuye $F_{q,\,n-p}$ y el evento tiene probabilidad
+$1 - \alpha$.
+
+**Forma.** Por la descomposición espectral (nivelación N5), $\mathbf{A} = \mathbf{Q}\boldsymbol\Lambda\mathbf{Q}'$
+con $\mathbf{Q}$ ortogonal y $\boldsymbol\Lambda = \operatorname{diag}(\lambda_1, \dots, \lambda_q)$,
+$\lambda_k > 0$. Entonces $\mathbf{A}^{-1} = \mathbf{Q}\boldsymbol\Lambda^{-1}\mathbf{Q}'$. Con el
+cambio de coordenadas $u = \mathbf{Q}'(\theta - \mathbf{R}\hat\beta)$, que es una rotación
+alrededor del centro, la condición queda
+
+$$
+\sum_{k=1}^q \frac{u_k^2}{\lambda_k} \le c_\alpha ,
+$$
+
+que es un elipsoide con semiejes $\sqrt{c_\alpha\lambda_k}$ sobre los ejes coordenados de $u$,
+es decir, sobre las columnas de $\mathbf{Q}$ en las coordenadas originales.
+:::
+
+El elipsoide se lee con la @prp-correlacion. Con dos regresores de igual dispersión y
+correlación $\rho$, los vectores propios de $\mathbf{C}^{-1}$ son $(1, 1)/\sqrt 2$ y
+$(1, -1)/\sqrt 2$, con valores propios $1/\big(S(1 + \rho)\big)$ y $1/\big(S(1 - \rho)\big)$. Si
+$\rho$ se acerca a uno, el eje en la dirección $(1, -1)$ se alarga sin límite y el de la
+dirección $(1, 1)$ se acorta: la región es una elipse larga y delgada orientada en la dirección
+$(1, -1)$. Los datos fijan bien la suma de los coeficientes y
+mal su diferencia, que es lo que dice la proposición.
+
+La figura muestra la elipse de las paradas y los minutos detenido de la lectura, que tienen una
+correlación de casi uno, junto a las semilongitudes que da el teorema.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Elipse de confianza del 95 % para los coeficientes de las paradas y de los minutos en las furgonetas de la lectura, con sus dos ejes (vectores propios de la matriz de covarianzas estimada)."
+# 1) Los mismos datos de las furgonetas de la lectura.
+rng = np.random.default_rng([3302, 1])
+n_rut = 60
+dist = rng.uniform(20, 120, n_rut)
+carga = rng.uniform(100, 800, n_rut)
+paradas = rng.integers(5, 31, n_rut)
+minutos = 4 * paradas + rng.normal(0, 3, n_rut)
+energia = (1.5 + 0.20 * dist + 0.006 * carga + 0.10 * paradas + 0.03 * minutos
+           + rng.normal(0, 1.5, n_rut))
+rutas = pd.DataFrame({"energia": energia, "dist": dist, "carga": carga,
+                      "paradas": paradas, "minutos": minutos})
+m_ev = smf.ols("energia ~ dist + carga + paradas + minutos", data=rutas).fit()
+
+# 2) s² A es la matriz de covarianzas estimada del par; c_alfa / s² = q F.
+nombres = ["paradas", "minutos"]
+centro = m_ev.params[nombres].to_numpy()
+V = m_ev.cov_params().loc[nombres, nombres].to_numpy()
+qF = 2 * stats.f.ppf(0.95, 2, m_ev.df_resid)
+valores, vectores = np.linalg.eigh(V)
+semiejes = np.sqrt(qF * valores)
+
+# 3) La elipse como imagen del círculo unitario.
+ang = np.linspace(0, 2 * np.pi, 400)
+puntos = centro[:, None] + vectores @ (semiejes[:, None] * np.vstack([np.cos(ang), np.sin(ang)]))
+fig, ax = plt.subplots(figsize=(6, 3.4))
+ax.fill(puntos[0], puntos[1], color="#1f4e79", alpha=0.3)
+for k in range(2):
+    extremo = semiejes[k] * vectores[:, k]
+    ax.plot([centro[0] - extremo[0], centro[0] + extremo[0]],
+            [centro[1] - extremo[1], centro[1] + extremo[1]], color="#1f4e79", lw=1.2)
+ax.plot(*centro, "o", color="#1f4e79")
+ax.set_xlabel("Coeficiente de las paradas (kWh)")
+ax.set_ylabel("Coeficiente de los minutos (kWh)")
+plt.show()
+```
+
+```{python}
+#| echo: false
+razon_ejes = semiejes.max() / semiejes.min()
+assert razon_ejes > 10
+```
+
+El eje largo mide `{python} es(2 * semiejes.max(), 2)` kWh de punta a punta y el corto
+`{python} es(2 * semiejes.min(), 3)`, `{python} es(razon_ejes, 0)` veces menos. En la dirección
+del eje corto, que corresponde a una parada con sus minutos, los datos dicen mucho; en la del eje
+largo, que reparte el consumo entre el número de paradas y su duración, casi nada.
+
+::: {#prp-bonferroni-rect}
+## El rectángulo de Bonferroni
+Sean $I_1, \dots, I_q$ los intervalos de la @prp-ic para $\theta_1, \dots, \theta_q$, cada uno de
+nivel $1 - \alpha/q$. Entonces $P(\theta_k \in I_k \text{ para todo } k) \ge 1 - \alpha$.
+:::
+
+::: {.proof}
+Sea $B_k$ el evento $\theta_k \notin I_k$, con $P(B_k) = \alpha/q$. Por la desigualdad de Boole,
+$P\big(\bigcup_k B_k\big) \le \sum_k P(B_k) = \alpha$, y el evento de la proposición es el
+complemento de esa unión.
+:::
+
+Con intervalos individuales de nivel $1 - \alpha$, la misma cuenta solo garantiza
+$1 - q\alpha$. Cuánto cubren de verdad depende de la correlación entre los estimadores: si son
+independientes, $(1 - \alpha)^q$; si están perfectamente correlacionados, $1 - \alpha$. La lectura
+mide los dos casos en las furgonetas.
+
+::: {#thm-scheffe}
+## Intervalos simultáneos de Scheffé
+Para cada $a \in \mathbb{R}^q$ distinto de cero, sea
+
+$$
+J_a = a'\mathbf{R}\hat\beta \pm \sqrt{q\,F_{q,\,n-p,\,1-\alpha}}\ s\sqrt{a'\mathbf{A}a}.
+$$
+
+El evento «$a'\mathbf{R}\beta \in J_a$ para todo $a$» es el mismo evento que
+$\mathbf{R}\beta \in E$. En consecuencia, los intervalos $J_a$ cubren todas las combinaciones
+lineales de $\mathbf{R}\beta$ a la vez con probabilidad $1 - \alpha$.
+:::
+
+::: {.proof}
+Sea $d = \mathbf{R}\hat\beta - \mathbf{R}\beta$. Con $\mathbf{A}^{1/2}$ la raíz simétrica de
+$\mathbf{A}$ (N5), la desigualdad de Cauchy–Schwarz da
+
+$$
+(a'd)^2 = \big((\mathbf{A}^{1/2}a)'(\mathbf{A}^{-1/2}d)\big)^2 \le (a'\mathbf{A}a)\,(d'\mathbf{A}^{-1}d).
+$$
+
+Si $\mathbf{R}\beta \in E$, entonces $d'\mathbf{A}^{-1}d \le c_\alpha$ y
+$\lvert a'd\rvert \le \sqrt{c_\alpha\, a'\mathbf{A}a}$ para todo $a$, que es
+$a'\mathbf{R}\beta \in J_a$ porque $\sqrt{c_\alpha} = \sqrt{q F_{q,\,n-p,\,1-\alpha}}\,s$.
+Recíprocamente, si $\mathbf{R}\beta \notin E$, se toma $a = \mathbf{A}^{-1}d$: entonces
+$a'd = d'\mathbf{A}^{-1}d$ y $a'\mathbf{A}a = d'\mathbf{A}^{-1}d$, así que
+$\lvert a'd\rvert = \sqrt{d'\mathbf{A}^{-1}d}\,\sqrt{a'\mathbf{A}a} > \sqrt{c_\alpha\,a'\mathbf{A}a}$,
+y esa combinación queda fuera de su intervalo. La probabilidad es la del @thm-elipse.
+:::
+
+El teorema dice que los intervalos $J_a$ son las proyecciones de la elipse: proyectarla sobre
+la dirección $a$ da exactamente $J_a$. Comparado con el intervalo individual, $J_a$ cambia el
+cuantil $t_{n-p,\,0{,}975}$ por $\sqrt{q F_{q,\,n-p,\,0{,}95}}$. En las furgonetas, con $q = 2$ y
+`{python} int(m_ev.df_resid)` grados de libertad, el primero vale
+`{python} es(stats.t.ppf(0.975, m_ev.df_resid), 3)` y el segundo `{python} es(np.sqrt(qF), 3)`:
+el intervalo de Scheffé es `{python} es(np.sqrt(qF) / stats.t.ppf(0.975, m_ev.df_resid) - 1, 0, pct=True)`
+más ancho, y a cambio vale para todas las combinaciones que el analista quiera mirar después de
+ver los datos.
+
 ## Intervalos para la media y de predicción
 
 ::: {#thm-prediccion}
@@ -538,6 +809,82 @@ $\mu_0$. El intervalo de predicción tiende a $\mu_0 \pm z_{1-\alpha/2}\,\sigma$
 mejoran la estimación de la media, pero no reducen la variación de una observación individual.
 El intervalo de predicción, a diferencia de los demás de esta página, depende de que el error
 sea normal aun con $n$ grande, porque describe una sola observación.
+
+En la regresión simple, $h_0$ tiene una forma explícita que explica la figura de las bandas de
+la lectura.
+
+::: {#prp-h0-simple}
+## La palanca de un punto nuevo en la regresión simple
+Si $\mathbf{X} = [\mathbf{1}\ \ x]$ y $x_0 = (1, \xi)'$, con $S_{xx} = \sum_i (x_i - \bar x)^2$,
+
+$$
+h_0 = \frac{1}{n} + \frac{(\xi - \bar x)^2}{S_{xx}} .
+$$
+
+En consecuencia, los dos intervalos del @thm-prediccion son más angostos en $\xi = \bar x$, y
+sus anchos crecen con $\lvert\xi - \bar x\rvert$.
+:::
+
+::: {.proof}
+Con $\sum_i x_i = n\bar x$ y $\sum_i x_i^2 = S_{xx} + n\bar x^2$,
+
+$$
+\mathbf{X}'\mathbf{X} = \begin{pmatrix} n & n\bar x \\ n\bar x & S_{xx} + n\bar x^2 \end{pmatrix},
+\qquad
+(\mathbf{X}'\mathbf{X})^{-1} = \frac{1}{n S_{xx}}\begin{pmatrix} S_{xx} + n\bar x^2 & -n\bar x \\ -n\bar x & n \end{pmatrix},
+$$
+
+porque el determinante es $n(S_{xx} + n\bar x^2) - n^2\bar x^2 = n S_{xx}$. Entonces
+
+$$
+h_0 = \frac{S_{xx} + n\bar x^2 - 2n\bar x\,\xi + n\xi^2}{n S_{xx}}
+= \frac{S_{xx} + n(\xi - \bar x)^2}{n S_{xx}}
+= \frac{1}{n} + \frac{(\xi - \bar x)^2}{S_{xx}} .
+$$
+
+El mínimo en $\xi = \bar x$ y el crecimiento con $\lvert\xi - \bar x\rvert$ salen de que el
+segundo término es un cuadrado.
+:::
+
+El primer término es la incertidumbre del nivel de la recta, que se reparte entre las $n$
+observaciones. El segundo es la de su pendiente, multiplicada por la distancia al centro de los
+datos: por eso extrapolar ensancha los intervalos aunque la recta siga valiendo. La figura
+descompone la varianza estimada del error de predicción, $s^2(1 + h_0)$, en sus partes para las
+30 rutas pesadas de la lectura.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Varianza estimada del error de predicción del consumo de una ruta pesada según su distancia, descompuesta en la variación de la ruta (s²), el nivel de la recta (s²/n) y su pendiente (s²(ξ − x̄)²/Sxx). La franja verde es el rango observado."
+# 1) Las mismas 30 rutas pesadas de la lectura.
+rng = np.random.default_rng(3341)
+km = rng.uniform(20, 120, 30)
+y_km = 11.86 + 0.20 * km + rng.normal(0, 1.5, 30)
+s2 = sm.OLS(y_km, sm.add_constant(km)).fit().scale
+sxx = np.sum((km - km.mean()) ** 2)
+
+# 2) Las tres partes de s²(1 + h0) sobre una malla de distancias.
+xi = np.linspace(0, 160, 161)
+parte_ruta = np.full_like(xi, s2)
+parte_nivel = np.full_like(xi, s2 / 30)
+parte_pendiente = s2 * (xi - km.mean()) ** 2 / sxx
+
+fig, ax = plt.subplots(figsize=(6.8, 3.2))
+ax.stackplot(xi, parte_ruta, parte_nivel, parte_pendiente,
+             colors=["#9aa5b1", "#2f855a", "#1f4e79"], alpha=0.75,
+             labels=["variación de la ruta", "nivel de la recta", "pendiente"])
+ax.axvspan(km.min(), km.max(), ymin=0, ymax=0.03, color="#2f855a", alpha=0.6)
+ax.set_xlabel("Distancia de la ruta nueva, ξ (km)")
+ax.set_ylabel("Varianza estimada (kWh²)")
+ax.legend(frameon=False, fontsize=8, loc="upper center")
+plt.show()
+frac_110 = (s2 / 30 + s2 * (110 - km.mean()) ** 2 / sxx) / (s2 * (1 + 1 / 30 + (110 - km.mean()) ** 2 / sxx))
+```
+
+En 110 km la incertidumbre de la recta es `{python} es(frac_110, 0, pct=True)` de la varianza
+del error de predicción, y el resto es la variación propia de la ruta, que ningún tamaño de
+muestra reduce. Lejos del rango observado la parte de la pendiente crece como un cuadrado y
+termina por dominar.
 
 ## Comparaciones múltiples
 

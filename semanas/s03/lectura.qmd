@@ -221,6 +221,117 @@ cierta, ni mide el tamaño del efecto [@wasserstein2016]. La
 distribución uniforme, y de ahí que rechazar cuando $p < 0{,}05$ se equivoque en el 5 % de las
 muestras en que $H_0$ es cierta.
 
+### El valor $p$ es un área
+
+El valor $p$ de la bodega es el área de las dos colas de la distribución $t$ con 3 grados de
+libertad que quedan más allá del estadístico observado. La figura lo dibuja y, al lado, hace un
+experimento mental: la misma pendiente estimada y la misma dispersión de los residuales, pero
+con el diseño de las estibas repetido diez veces, 50 camiones en lugar de 5. El efecto estimado
+no cambia y el valor $p$ cambia por completo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El valor p como área. A la izquierda, los cinco camiones; a la derecha, la misma pendiente y la misma dispersión con 50 camiones. Las áreas rojas suman el valor p."
+# 1) Con 50 camiones, Sxx se multiplica por 10 y el error estándar se divide por la raíz de 10.
+t_50 = t_25 * np.sqrt(10)
+p_50 = 2 * stats.t.sf(abs(t_50), df=48)
+
+fig, ejes = plt.subplots(1, 2, figsize=(8, 3), sharey=True)
+casos = [(t_25, 3, p_25, "5 camiones"), (t_50, 48, p_50, "50 camiones")]
+for ax, (t_obs, gl_i, p_i, titulo) in zip(ejes, casos):
+    malla = np.linspace(-7, 7, 600)
+    densidad = stats.t.pdf(malla, gl_i)
+    ax.plot(malla, densidad, color="#1f4e79")
+    # 2) Las dos colas más allá de |t observado| son el valor p.
+    cola = np.abs(malla) >= abs(t_obs)
+    ax.fill_between(malla, densidad, where=cola, color="#c0392b", alpha=0.6)
+    ax.axvline(t_obs, color="k", ls="--", lw=1)
+    ax.set_title(f"{titulo}: t = {t_obs:.2f}, p = {p_i:.2g}".replace(".", ","), fontsize=10)
+    ax.set_xlabel("Estadístico t bajo H0")
+ejes[0].set_ylabel("Densidad")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert p_25 > 0.10 and p_50 < 1e-4
+```
+
+**Lectura.** Con cinco camiones las colas suman `{python} es(p_25, 2)`. Con 50 camiones el
+mismo exceso de `{python} es(b1 - 2.5, 1)` minutos por estiba sobre el estándar está a
+`{python} es(t_50, 1)` errores estándar de él, y las colas casi desaparecen: el valor $p$ es
+`{python} es(p_50 * 1e6, 1)` en un millón. El valor $p$ mide la distancia entre la estimación y
+la hipótesis en errores estándar, y el error estándar depende del tamaño de la muestra. Para la
+bodega, eso quiere decir que el valor $p$ de cinco camiones no permite concluir nada sobre el
+estándar, ni a favor ni en contra.
+
+### Lo que el valor $p$ no es
+
+Una lectura frecuente del valor $p$ es «la probabilidad de que la hipótesis nula sea cierta».
+La simulación siguiente muestra por qué es falsa. Un equipo de analítica corre 2.000 estudios de
+regresión, cada uno con 30 observaciones. En una fracción de los estudios la pendiente real es
+distinta de cero y en el resto es exactamente cero. Entre los estudios que dan $p < 0{,}05$, la
+celda cuenta qué fracción tenía en realidad pendiente cero, y repite la cuenta con tres
+fracciones distintas de efectos reales.
+
+```{python}
+rng = np.random.default_rng(3331)
+n_est, n_obs = 2000, 30
+filas = []
+
+for frac_real in [0.1, 0.2, 0.5]:
+    cuenta = {"nula y p < 0,05": 0, "real y p < 0,05": 0}
+    for r in range(n_est):
+        # 1) Se sortea si el estudio tiene un efecto real.
+        real = rng.uniform() < frac_real
+        pendiente = 0.17 if real else 0.0
+        # 2) Datos y prueba t de la pendiente.
+        x_r = rng.uniform(0, 10, n_obs)
+        y_r = 2 + pendiente * x_r + rng.normal(0, 1, n_obs)
+        p_r = sm.OLS(y_r, sm.add_constant(x_r)).fit().pvalues[1]
+        if p_r < 0.05 and real:
+            cuenta["real y p < 0,05"] += 1
+        elif p_r < 0.05:
+            cuenta["nula y p < 0,05"] += 1
+    total = cuenta["nula y p < 0,05"] + cuenta["real y p < 0,05"]
+    filas.append({"efectos reales": frac_real, **cuenta,
+                  "fracción nula entre los p < 0,05": cuenta["nula y p < 0,05"] / total})
+
+estudios = pd.DataFrame(filas).set_index("efectos reales")
+print(estudios.round(3))
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Composición de los estudios con p < 0,05 según la fracción de estudios con efecto real. La parte roja tenía pendiente cero."
+fig, ax = plt.subplots(figsize=(6.5, 2.8))
+etiquetas = [f"{f:.0%} con efecto real" for f in estudios.index]
+ax.barh(etiquetas, estudios["real y p < 0,05"], color="#1f4e79", label="pendiente real")
+ax.barh(etiquetas, estudios["nula y p < 0,05"], left=estudios["real y p < 0,05"],
+        color="#c0392b", label="pendiente cero")
+ax.set_xlabel("Estudios con p < 0,05 (de 2.000)")
+ax.legend(frameon=False, loc="lower right")
+plt.show()
+```
+
+```{python}
+#| echo: false
+fn = estudios["fracción nula entre los p < 0,05"]
+assert fn.loc[0.1] > 0.25 and fn.loc[0.5] < 0.10 and fn.is_monotonic_decreasing
+```
+
+**Lectura.** Todos los estudios usan la misma prueba al 5 %. Cuando solo uno de cada diez tiene
+un efecto real, `{python} es(fn.loc[0.1], 0, pct=True)` de los resultados con $p < 0{,}05$ son
+pendientes nulas; cuando la mitad tiene efecto real, la fracción baja a
+`{python} es(fn.loc[0.5], 0, pct=True)`. La probabilidad de que la hipótesis nula sea cierta
+dado un valor $p$ pequeño depende de qué tan frecuentes son los efectos reales en el campo, y la
+prueba no usa esa información. Lo que el valor $p$ sí controla es la otra probabilidad: entre los
+estudios con pendiente cero, la fracción que da $p < 0{,}05$ es el 5 %. Un equipo que prueba
+muchas ideas con pocas buenas tiene que esperar que buena parte de sus hallazgos significativos
+sean falsas alarmas.
+
 ## Ejemplo 2: furgonetas eléctricas {#sec-furgonetas}
 
 Una empresa de reparto opera furgonetas eléctricas y quiere explicar la energía que consume
@@ -332,6 +443,133 @@ cancela casi toda la incertidumbre. El valor verdadero del mecanismo, 0,10 + 4 �
 queda dentro del intervalo. Con estas cifras, una ruta que agrupa entregas y quita diez paradas
 ahorra entre `{python} es(10 * ic_comb[0], 1)` y `{python} es(10 * ic_comb[1], 1)` kWh.
 
+### Intervalos uno por uno y región conjunta
+
+Los intervalos de la tabla de `statsmodels` son **individuales**: cada uno contiene su
+coeficiente en el 95 % de las muestras, mirado solo. Cuando la pregunta es por dos coeficientes
+a la vez, el objeto que corresponde es la **región de confianza conjunta**, el conjunto de pares
+$(\beta_{\text{paradas}}, \beta_{\text{minutos}})$ que la prueba $F$ no rechaza. Esa región es
+una elipse centrada en las estimaciones, y su forma la da la matriz de covarianzas de los dos
+coeficientes ([teoría](teoria.qmd#sec-regiones)). La figura la compara con el rectángulo que
+forman los dos intervalos individuales y con el rectángulo de Bonferroni, que usa cada intervalo
+al 97,5 %.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Región de confianza conjunta del 95 % para los coeficientes de las paradas y de los minutos detenido (elipse), frente al rectángulo de los dos intervalos individuales del 95 % y al de Bonferroni. El panel derecho amplía la zona del origen."
+nombres_pm = ["paradas", "minutos"]
+b_pm = m_ev.params[nombres_pm].to_numpy()
+V_pm = m_ev.cov_params().loc[nombres_pm, nombres_pm].to_numpy()
+gl_ev = m_ev.df_resid
+
+# 1) La elipse: los puntos b con (b̂ - b)' V^-1 (b̂ - b) = 2 F(0,95; 2, n - p).
+radio = np.sqrt(2 * stats.f.ppf(0.95, 2, gl_ev))
+angulos = np.linspace(0, 2 * np.pi, 400)
+circulo = np.vstack([np.cos(angulos), np.sin(angulos)])
+elipse = b_pm[:, None] + radio * np.linalg.cholesky(V_pm) @ circulo
+
+# 2) Los rectángulos: intervalos t individuales y de Bonferroni.
+ee_pm = np.sqrt(np.diag(V_pm))
+t_ind = stats.t.ppf(0.975, gl_ev)
+t_bon = stats.t.ppf(1 - 0.05 / 4, gl_ev)
+
+fig, ejes = plt.subplots(1, 2, figsize=(7.6, 3.4))
+for ax in ejes:
+    for t_k, color, etiqueta in [(t_bon, "#9aa5b1", "Bonferroni"),
+                                 (t_ind, "#2f855a", "intervalos individuales")]:
+        li, ls = b_pm - t_k * ee_pm, b_pm + t_k * ee_pm
+        ax.plot([li[0], ls[0], ls[0], li[0], li[0]], [li[1], li[1], ls[1], ls[1], li[1]],
+                color=color, lw=1.4, label=etiqueta)
+    ax.fill(elipse[0], elipse[1], color="#1f4e79", alpha=0.35, label="región conjunta")
+    ax.plot(0, 0, "o", color="#c0392b", label="origen (0, 0)")
+    ax.plot(0.10, 0.03, "*", color="k", ms=9, label="verdad del mecanismo")
+    ax.set_xlabel("Coeficiente de las paradas (kWh)")
+ejes[0].set_ylabel("Coeficiente de los minutos (kWh)")
+ejes[1].set_xlim(-0.08, 0.30)
+ejes[1].set_ylim(-0.02, 0.10)
+ejes[1].set_title("Zona del origen", fontsize=9)
+fig.legend(*ejes[0].get_legend_handles_labels(), loc="upper center", ncol=5,
+           frameon=False, fontsize=8)
+plt.tight_layout(rect=[0, 0, 1, 0.88])
+plt.show()
+```
+
+```{python}
+#| echo: false
+def en_elipse(punto):
+    d = b_pm - np.asarray(punto)
+    return d @ np.linalg.solve(V_pm, d) <= 2 * stats.f.ppf(0.95, 2, gl_ev)
+corr_est = V_pm[0, 1] / np.sqrt(V_pm[0, 0] * V_pm[1, 1])
+assert not en_elipse([0, 0]) and en_elipse([0.10, 0.03])
+assert np.all(np.abs(b_pm) < t_ind * ee_pm)
+```
+
+**Lectura.** Los dos coeficientes estimados tienen una correlación de
+`{python} es(corr_est, 3)`, y la elipse queda casi aplastada sobre una recta con pendiente
+negativa: los datos admiten muchas maneras de repartir el consumo entre paradas y minutos, pero
+solo si lo que se le quita a uno se le suma al otro. El origen está dentro de los dos intervalos
+individuales y fuera de la elipse. Esa es la contradicción aparente entre las $t$ y la $F$, vista
+en el plano: el rectángulo incluye la esquina «ni las paradas ni los minutos consumen», y la
+región conjunta la descarta. El valor del mecanismo, 0,10 y 0,03, queda dentro de la elipse.
+Para la empresa, la conclusión se lee en la elipse y no en el rectángulo: las paradas consumen
+energía, y lo que no se sabe es cómo se reparte ese consumo entre su número y su duración.
+
+¿Cubre el rectángulo de los intervalos individuales los dos coeficientes a la vez el 95 % de las
+veces? La celda siguiente fija los regresores de las 60 rutas y la verdad del mecanismo, sortea
+4.000 veces los errores y cuenta con qué frecuencia cada región contiene el par verdadero. Lo
+hace para el par de las paradas y los minutos, muy correlacionado, y para el de la distancia y la
+carga, casi independiente.
+
+```{python}
+rng = np.random.default_rng(3332)
+X_ev = m_ev.model.exog
+beta_ev = np.array([1.5, 0.20, 0.006, 0.10, 0.03])
+XtX_inv = np.linalg.inv(X_ev.T @ X_ev)
+f_crit = stats.f.ppf(0.95, 2, gl_ev)
+pares = {"paradas y minutos": [3, 4], "distancia y carga": [1, 2]}
+conteo = {par: {"individuales": 0, "Bonferroni": 0, "región conjunta": 0} for par in pares}
+replicas = 4000
+
+for r in range(replicas):
+    # 1) Una muestra nueva con los mismos regresores.
+    y_r = X_ev @ beta_ev + rng.normal(0, 1.5, len(X_ev))
+    b_r = XtX_inv @ X_ev.T @ y_r
+    s2_r = np.sum((y_r - X_ev @ b_r) ** 2) / gl_ev
+    for par, idx in pares.items():
+        # 2) Error del par y su matriz de covarianzas estimada.
+        d = b_r[idx] - beta_ev[idx]
+        V_r = s2_r * XtX_inv[np.ix_(idx, idx)]
+        ee_r = np.sqrt(np.diag(V_r))
+        conteo[par]["individuales"] += np.all(np.abs(d) <= t_ind * ee_r)
+        conteo[par]["Bonferroni"] += np.all(np.abs(d) <= t_bon * ee_r)
+        conteo[par]["región conjunta"] += d @ np.linalg.solve(V_r, d) <= 2 * f_crit
+
+cobertura_par = pd.DataFrame(conteo) / replicas
+print(cobertura_par.round(3))
+```
+
+```{python}
+#| echo: false
+cp = cobertura_par
+assert cp.loc["individuales", "distancia y carga"] < 0.92
+assert cp.loc["individuales", "paradas y minutos"] > 0.93
+assert cp.loc["Bonferroni"].min() > 0.95
+assert abs(cp.loc["región conjunta"] - 0.95).max() < 0.012
+```
+
+**Lectura.** La región conjunta cubre el par verdadero en el 95 % de las muestras en los dos
+casos, salvo por el error de la simulación, y Bonferroni cubre algo más, porque es un
+procedimiento conservador. El rectángulo de los intervalos individuales cubre
+`{python} es(cp.loc['individuales', 'distancia y carga'], 1, pct=True)` para la distancia y la
+carga: con dos coeficientes casi independientes, la probabilidad de que los dos intervalos
+acierten a la vez se acerca a $0{,}95^2$. Para las paradas y los minutos cubre
+`{python} es(cp.loc['individuales', 'paradas y minutos'], 1, pct=True)`, porque cuando un
+intervalo acierta el otro casi siempre también. Ahí el defecto del rectángulo es otro: tiene la
+cobertura casi correcta y una forma equivocada, porque sus esquinas contienen combinaciones que
+los datos descartan. Cuando un informe afirma algo sobre dos coeficientes a la vez, la cifra que
+lo respalda es la de la región conjunta o, si se prefieren intervalos, la de Bonferroni.
+
 ### ¿Le alcanza la batería a una ruta nueva?
 
 Las furgonetas tienen 36 kWh utilizables. La empresa quiere asignar una ruta de 110 km, con
@@ -367,6 +605,220 @@ batería es de `{python} es(p_agota, 0, pct=True)`. La ruta se asigna con una re
 o se parte en dos. Con más datos el intervalo para la media se angosta hacia un punto; el de
 predicción nunca baja de $\pm t \cdot s$, porque la variación de ruta a ruta no desaparece
 midiendo más rutas.
+
+### Las dos bandas, dibujadas
+
+Con cuatro regresores los dos intervalos no se pueden dibujar como bandas. Para verlos se toma
+un caso con un solo regresor: 30 rutas de reparto pesado, todas con unos 700 kg y 28 paradas,
+en las que la energía depende solo de la distancia. El mecanismo usa los coeficientes de las
+furgonetas con la carga y las paradas fijas.
+
+```{python}
+rng = np.random.default_rng(3341)
+n_pes = 30
+# Energía de una ruta pesada: 11,86 kWh fijos (carga, paradas y minutos) más 0,20 por km.
+km = rng.uniform(20, 120, n_pes)
+pesadas = pd.DataFrame({"dist": km, "energia": 11.86 + 0.20 * km + rng.normal(0, 1.5, n_pes)})
+m_pes = smf.ols("energia ~ dist", data=pesadas).fit()
+
+# Las dos bandas sobre una malla de distancias, y los dos intervalos en la ruta de 110 km.
+malla_km = pd.DataFrame({"dist": np.linspace(10, 130, 121)})
+bandas = m_pes.get_prediction(malla_km).summary_frame(alpha=0.05)
+ruta_110 = m_pes.get_prediction(pd.DataFrame({"dist": [110]})).summary_frame(alpha=0.05)
+print(ruta_110.round(2).to_string(index=False))
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Banda de confianza para la media (azul) y banda de predicción (gris) del consumo de una ruta pesada, con la batería de 36 kWh y la ruta de 110 km."
+fig, ax = plt.subplots(figsize=(6.8, 3.6))
+d_malla = malla_km["dist"]
+ax.fill_between(d_malla, bandas["obs_ci_lower"], bandas["obs_ci_upper"], color="#9aa5b1",
+                alpha=0.35, label="predicción de una ruta (95 %)")
+ax.fill_between(d_malla, bandas["mean_ci_lower"], bandas["mean_ci_upper"], color="#1f4e79",
+                alpha=0.45, label="media de las rutas (95 %)")
+ax.plot(d_malla, bandas["mean"], color="#1f4e79", lw=1)
+ax.scatter(pesadas["dist"], pesadas["energia"], s=12, color="k", zorder=3)
+ax.axhline(36, color="#c0392b", ls="--", lw=1, label="batería, 36 kWh")
+ax.axvline(110, color="k", ls=":", lw=1)
+ax.set_xlabel("Distancia de la ruta (km)")
+ax.set_ylabel("Energía (kWh)")
+ax.legend(frameon=False, fontsize=8, loc="upper left")
+plt.show()
+```
+
+```{python}
+#| echo: false
+r110 = ruta_110.iloc[0]
+ancho_media = bandas["mean_ci_upper"] - bandas["mean_ci_lower"]
+d_min = d_malla[ancho_media.idxmin()]
+assert r110["mean_ci_upper"] < 36 < r110["obs_ci_upper"]
+assert abs(d_min - pesadas["dist"].mean()) < 1.5
+```
+
+**Lectura.** La banda de la media es angosta en el centro de los datos y se abre hacia los
+extremos: es más estrecha en `{python} es(d_min, 0)` km, cerca de la distancia promedio de las
+rutas (`{python} es(pesadas['dist'].mean(), 0)` km), porque ahí la pendiente estimada pesa poco y
+lejos de ahí su error se multiplica por la distancia al centro. La banda de predicción es mucho
+más ancha y casi paralela, porque a la incertidumbre de la recta le suma la variación de cada
+ruta. En 110 km la media de las rutas así está entre `{python} es(r110['mean_ci_lower'], 1)` y
+`{python} es(r110['mean_ci_upper'], 1)` kWh, por debajo de la batería, y una ruta concreta puede
+llegar a `{python} es(r110['obs_ci_upper'], 1)` kWh, por encima. Es la misma decisión de la
+sección anterior, ahora visible: la recta cabe en la batería y una parte de las rutas no.
+
+La segunda figura repite el ajuste con 20, 200 y 2.000 rutas del mismo mecanismo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las dos bandas con 20, 200 y 2.000 rutas del mismo mecanismo. La banda de la media se cierra sobre la recta; la de predicción se estabiliza."
+fig, ejes = plt.subplots(1, 3, figsize=(9, 2.9), sharey=True)
+anchos = []
+for ax, n_k, semilla in zip(ejes, [20, 200, 2000], [3342, 3343, 3344]):
+    rng_k = np.random.default_rng(semilla)
+    km_k = rng_k.uniform(20, 120, n_k)
+    datos_k = pd.DataFrame({"dist": km_k,
+                            "energia": 11.86 + 0.20 * km_k + rng_k.normal(0, 1.5, n_k)})
+    bandas_k = smf.ols("energia ~ dist", data=datos_k).fit().get_prediction(malla_km).summary_frame()
+    ax.fill_between(d_malla, bandas_k["obs_ci_lower"], bandas_k["obs_ci_upper"],
+                    color="#9aa5b1", alpha=0.35)
+    ax.fill_between(d_malla, bandas_k["mean_ci_lower"], bandas_k["mean_ci_upper"],
+                    color="#1f4e79", alpha=0.5)
+    ax.set_title(f"{n_k:,} rutas".replace(",", "."), fontsize=10)
+    ax.set_xlabel("Distancia (km)")
+    fila_110 = bandas_k.loc[(d_malla - 110).abs().idxmin()]
+    anchos.append({"rutas": n_k,
+                   "ancho media en 110 km": fila_110["mean_ci_upper"] - fila_110["mean_ci_lower"],
+                   "ancho predicción en 110 km": fila_110["obs_ci_upper"] - fila_110["obs_ci_lower"]})
+ejes[0].set_ylabel("Energía (kWh)")
+plt.show()
+anchos = pd.DataFrame(anchos).set_index("rutas")
+print(anchos.round(2))
+```
+
+```{python}
+#| echo: false
+assert anchos["ancho media en 110 km"].is_monotonic_decreasing
+assert anchos.loc[2000, "ancho predicción en 110 km"] > 2 * 1.96 * 1.5 * 0.95
+```
+
+**Lectura.** En 110 km la banda de la media pasa de `{python} es(anchos.iloc[0, 0], 2)` kWh de
+ancho con 20 rutas a `{python} es(anchos.iloc[2, 0], 2)` con 2.000. La de predicción se queda en
+`{python} es(anchos.iloc[2, 1], 1)` kWh, cerca de $2 \times 1{,}96 \times 1{,}5 =$
+`{python} es(2 * 1.96 * 1.5, 1)`, el ancho que tendría si la recta se conociera exactamente.
+Medir más rutas mejora lo que se sabe del promedio y no cambia cuánto varía una ruta.
+
+Queda por ver qué pasa si se usa el intervalo equivocado. La celda siguiente repite 2.000 veces
+la muestra de 30 rutas y, en cada una, genera además una ruta nueva de 110 km. Cuenta con qué
+frecuencia cada intervalo contiene la media verdadera y con qué frecuencia contiene la ruta
+nueva.
+
+```{python}
+rng = np.random.default_rng(3345)
+media_110 = 11.86 + 0.20 * 110
+aciertos = {"media cubre la media": 0, "media cubre la ruta": 0, "predicción cubre la ruta": 0}
+
+for r in range(2000):
+    # 1) Una muestra de 30 rutas y una ruta nueva de 110 km.
+    km_r = rng.uniform(20, 120, n_pes)
+    y_r = 11.86 + 0.20 * km_r + rng.normal(0, 1.5, n_pes)
+    y_nueva = media_110 + rng.normal(0, 1.5)
+    # 2) Los dos intervalos en 110 km.
+    ajuste = sm.OLS(y_r, sm.add_constant(km_r)).fit()
+    marco = ajuste.get_prediction(np.array([[1.0, 110.0]])).summary_frame(alpha=0.05).iloc[0]
+    aciertos["media cubre la media"] += marco["mean_ci_lower"] <= media_110 <= marco["mean_ci_upper"]
+    aciertos["media cubre la ruta"] += marco["mean_ci_lower"] <= y_nueva <= marco["mean_ci_upper"]
+    aciertos["predicción cubre la ruta"] += marco["obs_ci_lower"] <= y_nueva <= marco["obs_ci_upper"]
+
+cobertura_pred = pd.Series(aciertos) / 2000
+print(cobertura_pred.round(3))
+```
+
+```{python}
+#| echo: false
+cpr = cobertura_pred
+assert abs(cpr["media cubre la media"] - 0.95) < 0.015
+assert abs(cpr["predicción cubre la ruta"] - 0.95) < 0.015
+assert cpr["media cubre la ruta"] < 0.5
+```
+
+**Lectura.** Cada intervalo cumple su nivel para lo que fue construido: el de la media contiene
+la media verdadera en `{python} es(cpr['media cubre la media'], 1, pct=True)` de las muestras y el
+de predicción contiene la ruta nueva en `{python} es(cpr['predicción cubre la ruta'], 1, pct=True)`.
+Usado para una ruta concreta, el intervalo de la media acierta en
+`{python} es(cpr['media cubre la ruta'], 0, pct=True)` de los casos. Quien asigna rutas con el
+intervalo de la media cree tener un margen del 95 % y tiene uno mucho menor.
+
+La figura interactiva siguiente deja mover la distancia de la ruta nueva y el número de rutas
+con que se ajustó la recta. Los intervalos se recalculan en el navegador con las fórmulas de la
+[teoría](teoria.qmd#thm-prediccion) y los mismos datos simulados.
+
+```{python}
+#| echo: false
+# Resúmenes de las tres muestras para la figura interactiva: no se publican los datos crudos
+# completos de 2.000 rutas, solo una submuestra de puntos para dibujar.
+resumenes = []
+for n_k, semilla in [(20, 3342), (200, 3343), (2000, 3344)]:
+    rng_k = np.random.default_rng(semilla)
+    km_k = rng_k.uniform(20, 120, n_k)
+    y_k = 11.86 + 0.20 * km_k + rng_k.normal(0, 1.5, n_k)
+    aj = sm.OLS(y_k, sm.add_constant(km_k)).fit()
+    muestra = np.arange(n_k) if n_k <= 200 else np.arange(200)
+    resumenes.append({"n": n_k, "b0": aj.params[0], "b1": aj.params[1], "s": np.sqrt(aj.scale),
+                      "xbar": km_k.mean(), "sxx": ((km_k - km_k.mean()) ** 2).sum(),
+                      "t": stats.t.ppf(0.975, n_k - 2),
+                      "x": km_k[muestra].round(2).tolist(), "y": y_k[muestra].round(2).tolist()})
+ojs_define(bandas_datos=resumenes)
+```
+
+```{ojs}
+//| echo: false
+viewof n_bandas = Inputs.radio([20, 200, 2000], {label: "Rutas en la muestra", value: 20, format: x => x.toLocaleString("es-CO")})
+viewof x0_bandas = Inputs.range([0, 160], {label: "Distancia de la ruta nueva (km)", step: 1, value: 110})
+```
+
+```{ojs}
+//| echo: false
+bandas_sel = bandas_datos.find(d => d.n === n_bandas)
+bandas_en = function(x) {
+  const h = 1 / bandas_sel.n + (x - bandas_sel.xbar) ** 2 / bandas_sel.sxx;
+  const yh = bandas_sel.b0 + bandas_sel.b1 * x;
+  const m = bandas_sel.t * bandas_sel.s * Math.sqrt(h);
+  const p = bandas_sel.t * bandas_sel.s * Math.sqrt(1 + h);
+  return {x, yh, h, mLo: yh - m, mHi: yh + m, pLo: yh - p, pHi: yh + p};
+}
+bandas_malla = d3.range(0, 161, 2).map(bandas_en)
+bandas_x0 = bandas_en(x0_bandas)
+fmt_bandas = v => v.toFixed(1).replace(".", ",")
+Plot.plot({
+  width: 760, height: 340, marginLeft: 50, marginBottom: 40,
+  x: {label: "Distancia de la ruta (km)", domain: [0, 160], labelAnchor: "center", labelArrow: "none"},
+  y: {label: "Energía (kWh)", domain: [5, 50]},
+  marks: [
+    Plot.areaY(bandas_malla, {x: "x", y1: "pLo", y2: "pHi", fill: "#9aa5b1", fillOpacity: 0.35}),
+    Plot.areaY(bandas_malla, {x: "x", y1: "mLo", y2: "mHi", fill: "#1f4e79", fillOpacity: 0.45}),
+    Plot.line(bandas_malla, {x: "x", y: "yh", stroke: "#1f4e79"}),
+    Plot.dot(bandas_sel.x.map((x, i) => ({x, y: bandas_sel.y[i]})), {x: "x", y: "y", r: 1.8, fill: "black"}),
+    Plot.ruleY([36], {stroke: "#c0392b", strokeDasharray: "4,3"}),
+    Plot.ruleX([x0_bandas], {stroke: "black", strokeDasharray: "2,3"}),
+    Plot.rect([{x1: 20, x2: 120, y1: 5, y2: 6}], {x1: "x1", x2: "x2", y1: "y1", y2: "y2", fill: "#2f855a", fillOpacity: 0.4})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`En ${x0_bandas} km, con ${n_bandas} rutas, la palanca vale h₀ = ${bandas_x0.h.toFixed(4).replace(".", ",")}.
+La media de las rutas está entre **${fmt_bandas(bandas_x0.mLo)}** y **${fmt_bandas(bandas_x0.mHi)}** kWh;
+una ruta concreta, entre **${fmt_bandas(bandas_x0.pLo)}** y **${fmt_bandas(bandas_x0.pHi)}** kWh.
+La franja verde al pie marca el rango de distancias observadas, de 20 a 120 km.`
+```
+
+Al llevar la distancia más allá de 120 km la banda de la media se abre rápido, porque $h_0$
+crece con el cuadrado de la distancia al centro de los datos. Extrapolar ensancha los dos
+intervalos aun si la recta siguiera valiendo, y fuera del rango observado los datos no pueden
+confirmar que valga.
 
 ## Muestras grandes, efectos pequeños y muchas pruebas
 
@@ -437,6 +889,216 @@ Con 40.000 rutas el ahorro de 0,05 kWh se detecta con probabilidad
 `{python} es(pot.loc[40000, 'potencia 0.05 kWh'], 2)`. Un valor $p$ grande en una muestra
 pequeña no demuestra que el efecto sea cero, y uno pequeño en una muestra grande no demuestra
 que el efecto importe.
+
+### La potencia, dibujada
+
+La potencia también es un área. Bajo $H_0$ el estadístico de la prueba se distribuye alrededor
+de cero; si el firmware ahorra de verdad 0,05 kWh, se distribuye alrededor de
+$\delta = 0{,}05/\operatorname{ee}$, el efecto medido en errores estándar. La prueba rechaza
+cuando el estadístico cae más allá de $\pm 1{,}96$. El área de la curva de $H_0$ en esa zona es
+el 5 % de falsas alarmas; el área de la curva de la alternativa en la misma zona es la potencia.
+La figura usa la aproximación normal de la [teoría](teoria.qmd#prp-potencia), que con estos
+tamaños de muestra difiere de la $t$ no central en menos de medio punto porcentual.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Distribución del estadístico de la prueba bajo H0 (gris) y si el firmware ahorra 0,05 kWh (azul), con 60, 1.000 y 40.000 rutas. Rojo: falsas alarmas (5 %). Azul oscuro: potencia."
+z_c = stats.norm.ppf(0.975)
+malla_z = np.linspace(-4.5, 8, 800)
+fig, ejes = plt.subplots(1, 3, figsize=(9.5, 2.9), sharey=True)
+potencias_normal = {}
+
+for ax, n_i in zip(ejes, [60, 1000, 40000]):
+    # 1) Efecto en errores estándar: ee de una diferencia de medias con grupos iguales.
+    delta = 0.05 / (1.5 * 2 / np.sqrt(n_i))
+    nula = stats.norm.pdf(malla_z)
+    alterna = stats.norm.pdf(malla_z, loc=delta)
+    rechaza = np.abs(malla_z) > z_c
+    # 2) Las dos áreas de rechazo.
+    ax.plot(malla_z, nula, color="#9aa5b1")
+    ax.plot(malla_z, alterna, color="#1f4e79")
+    ax.fill_between(malla_z, alterna, where=rechaza, color="#1f4e79", alpha=0.45)
+    ax.fill_between(malla_z, nula, where=rechaza, color="#c0392b", alpha=0.6)
+    potencia_i = stats.norm.cdf(delta - z_c) + stats.norm.cdf(-delta - z_c)
+    potencias_normal[n_i] = potencia_i
+    ax.set_title(f"{n_i:,} rutas: δ = {delta:.2f}, potencia {potencia_i:.2f}"
+                 .replace(",", "X").replace(".", ",").replace("X", "."), fontsize=9)
+    ax.set_xlabel("Estadístico de la prueba")
+ejes[0].set_ylabel("Densidad")
+plt.show()
+```
+
+```{python}
+#| echo: false
+for n_i, pn in potencias_normal.items():
+    assert abs(pn - pot.loc[n_i, "potencia 0.05 kWh"]) < 0.005
+assert potencias_normal[60] < 0.07 and potencias_normal[1000] < 0.15 and potencias_normal[40000] > 0.85
+```
+
+**Lectura.** Con 60 y con 1.000 rutas las dos curvas casi se superponen: la prueba rechaza con
+probabilidad `{python} es(potencias_normal[60], 3)` y `{python} es(potencias_normal[1000], 2)`,
+apenas por encima del 5 % de las falsas alarmas. Con 40.000 rutas la curva de la alternativa se
+separa y queda casi entera en la zona de rechazo, con potencia
+`{python} es(potencias_normal[40000], 2)`. El efecto es siempre el mismo, 0,05 kWh; lo que cambia es el
+error estándar, que pone el efecto a más o menos distancia de cero.
+
+La curva de potencia resume esa información para todos los efectos posibles. La figura siguiente
+la calcula con la $t$ no central y le superpone, para 60 y 1.000 rutas, la frecuencia de rechazo
+en 1.000 flotas simuladas con el mismo mecanismo del firmware.
+
+```{python}
+rng = np.random.default_rng(3333)
+efectos_sim = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
+simulada = []
+
+for n_i in [60, 1000]:
+    for efecto in efectos_sim:
+        rechazos = 0
+        for r in range(1000):
+            # 1) Una flota simulada con el firmware sorteado en la mitad de las rutas.
+            d_r = rng.uniform(20, 120, n_i)
+            fw_r = rng.binomial(1, 0.5, n_i)
+            y_r = 3 + 0.20 * d_r - efecto * fw_r + rng.normal(0, 1.5, n_i)
+            # 2) La prueba t del firmware al 5 %.
+            X_r = np.column_stack([np.ones(n_i), d_r, fw_r])
+            rechazos += sm.OLS(y_r, X_r).fit().pvalues[2] < 0.05
+        simulada.append({"n": n_i, "efecto": efecto, "rechazo simulado": rechazos / 1000})
+
+simulada = pd.DataFrame(simulada)
+print(simulada.pivot(index="efecto", columns="n", values="rechazo simulado"))
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Curvas de potencia de la prueba del firmware al 5 % para tres tamaños de flota. Los puntos son la frecuencia de rechazo en 1.000 flotas simuladas. La línea punteada marca el ahorro de 0,05 kWh."
+def potencia_t(efecto, n_i, sigma=1.5, frac=0.5):
+    """Potencia de la prueba t bilateral al 5 % para el coeficiente de una indicadora."""
+    gl_i = n_i - 3
+    ee_i = sigma / np.sqrt(n_i * frac * (1 - frac))
+    t_c = stats.t.ppf(0.975, gl_i)
+    return stats.nct.sf(t_c, gl_i, efecto / ee_i) + stats.nct.cdf(-t_c, gl_i, efecto / ee_i)
+
+efectos = np.linspace(0, 0.6, 121)
+fig, ax = plt.subplots(figsize=(6.8, 3.4))
+for n_i, color in [(60, "#9aa5b1"), (1000, "#2f855a"), (40000, "#1f4e79")]:
+    ax.plot(efectos, [potencia_t(e, n_i) for e in efectos], color=color,
+            label=f"{n_i:,} rutas".replace(",", "."))
+    puntos = simulada[simulada["n"] == n_i]
+    ax.plot(puntos["efecto"], puntos["rechazo simulado"], "o", color=color, ms=5)
+ax.axvline(0.05, color="k", ls=":", lw=1)
+ax.axhline(0.05, color="#c0392b", ls="--", lw=0.8)
+ax.set_xlabel("Ahorro verdadero por ruta (kWh)")
+ax.set_ylabel("Probabilidad de rechazar H0")
+ax.legend(frameon=False, loc="lower right")
+plt.show()
+```
+
+```{python}
+#| echo: false
+for _, fila_s in simulada.iterrows():
+    assert abs(fila_s["rechazo simulado"] - potencia_t(fila_s["efecto"], int(fila_s["n"]))) < 0.045
+```
+
+**Lectura.** Las frecuencias simuladas caen sobre las curvas teóricas, salvo por el error de
+1.000 réplicas. En efecto cero las tres curvas valen 0,05: la probabilidad de rechazar cuando
+no hay nada que detectar es el nivel de la prueba. Con 60 rutas, un ahorro de 0,5 kWh, diez
+veces el del firmware, se detecta con probabilidad `{python} es(potencia_t(0.5, 60), 2)`. Antes
+de instalar un piloto, la curva dice cuántas rutas hacen falta para detectar el ahorro mínimo que
+justificaría la inversión.
+
+El tamaño de la muestra no es lo único que mueve la potencia. En una regresión el error estándar
+del coeficiente es, aproximadamente, $\sigma/\sqrt{n\,f(1-f)}$ cuando el tratamiento se asigna
+por sorteo a una fracción $f$ de las rutas, así que el ruido y el diseño pesan tanto como $n$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Potencia para detectar 0,05 kWh según el número de rutas, con tres combinaciones de ruido y de fracción de la flota con firmware."
+n_malla = np.unique(np.logspace(np.log10(100), np.log10(200000), 120).astype(int))
+casos_pot = [(1.5, 0.5, "#1f4e79", "σ = 1,5 kWh, mitad con firmware"),
+             (0.75, 0.5, "#2f855a", "σ = 0,75 kWh, mitad con firmware"),
+             (1.5, 0.1, "#c0392b", "σ = 1,5 kWh, 10 % con firmware")]
+fig, ax = plt.subplots(figsize=(6.8, 3.2))
+n_80 = {}
+for sigma, frac, color, etiqueta in casos_pot:
+    curva = np.array([potencia_t(0.05, n_i, sigma, frac) for n_i in n_malla])
+    ax.plot(n_malla, curva, color=color, label=etiqueta)
+    n_80[etiqueta] = n_malla[np.argmax(curva >= 0.8)]
+ax.axhline(0.8, color="k", ls=":", lw=1)
+ax.set_xscale("log")
+ax.set_xlabel("Número de rutas (escala logarítmica)")
+ax.set_ylabel("Potencia")
+ax.legend(frameon=False, fontsize=8, loc="upper left")
+plt.show()
+```
+
+```{python}
+#| echo: false
+n80 = list(n_80.values())
+assert n80[1] < n80[0] < n80[2] and 3.5 < n80[0] / n80[1] < 4.5
+```
+
+**Lectura.** Para llegar a una potencia del 80 % con el ruido actual y la mitad de la flota con
+firmware hacen falta unas `{python} f"{round(n80[0], -2):,}".replace(",", ".")` rutas. Si el ruido se
+redujera a la mitad, por ejemplo midiendo el consumo con un medidor más preciso o agregando al
+modelo variables que explican parte de la variación, bastarían unas
+`{python} f"{round(n80[1], -2):,}".replace(",", ".")`, cuatro veces menos. Si el firmware se instalara solo
+en el 10 % de la flota harían falta unas `{python} f"{round(n80[2], -2):,}".replace(",", ".")`. La potencia
+queda fijada cuando se diseña el estudio.
+
+La figura interactiva deja mover los cuatro ingredientes. Las curvas y la potencia se calculan
+en el navegador con la fórmula de la [teoría](teoria.qmd#prp-potencia).
+
+```{ojs}
+//| echo: false
+viewof pot_n = Inputs.range([20, 200000], {label: "Rutas", value: 1000, step: 10, transform: Math.log})
+viewof pot_ef = Inputs.range([0, 0.6], {label: "Ahorro verdadero (kWh)", value: 0.05, step: 0.01})
+viewof pot_sigma = Inputs.range([0.25, 3], {label: "Ruido σ (kWh)", value: 1.5, step: 0.05})
+viewof pot_frac = Inputs.range([0.05, 0.95], {label: "Fracción con firmware", value: 0.5, step: 0.05})
+```
+
+```{ojs}
+//| echo: false
+// Función de distribución normal estándar (aproximación de Abramowitz y Stegun, 7.1.26).
+Phi = function(z) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const poli = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  const erf = 1 - poli * Math.exp(-(z * z) / 2);
+  return z >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+}
+pot_ee = pot_sigma / Math.sqrt(pot_n * pot_frac * (1 - pot_frac))
+pot_delta = pot_ef / pot_ee
+pot_valor = Phi(pot_delta - 1.96) + Phi(-pot_delta - 1.96)
+pot_malla = d3.range(-4.5, Math.max(8, pot_delta + 4), 0.02).map(z => ({
+  z,
+  nula: Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI),
+  alterna: Math.exp(-((z - pot_delta) ** 2) / 2) / Math.sqrt(2 * Math.PI),
+  rechaza: Math.abs(z) > 1.96
+}))
+Plot.plot({
+  width: 760, height: 300, marginLeft: 50, marginBottom: 40,
+  x: {label: "Estadístico de la prueba", labelAnchor: "center", labelArrow: "none"},
+  y: {label: "Densidad"},
+  marks: [
+    Plot.areaY(pot_malla.filter(d => d.z > 1.96), {x: "z", y: "alterna", fill: "#1f4e79", fillOpacity: 0.45}),
+    Plot.areaY(pot_malla.filter(d => d.z < -1.96), {x: "z", y: "alterna", fill: "#1f4e79", fillOpacity: 0.45}),
+    Plot.areaY(pot_malla.filter(d => d.z > 1.96), {x: "z", y: "nula", fill: "#c0392b", fillOpacity: 0.6}),
+    Plot.areaY(pot_malla.filter(d => d.z < -1.96), {x: "z", y: "nula", fill: "#c0392b", fillOpacity: 0.6}),
+    Plot.line(pot_malla, {x: "z", y: "nula", stroke: "#9aa5b1"}),
+    Plot.line(pot_malla, {x: "z", y: "alterna", stroke: "#1f4e79"}),
+    Plot.ruleX([-1.96, 1.96], {strokeDasharray: "3,3"})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Error estándar del coeficiente: **${pot_ee.toFixed(4).replace(".", ",")} kWh**.
+Efecto en errores estándar: δ = **${pot_delta.toFixed(2).replace(".", ",")}**.
+Potencia de la prueba al 5 %: **${(100 * pot_valor).toFixed(1).replace(".", ",")} %**.`
+```
 
 ### Doce señales a la vez
 
