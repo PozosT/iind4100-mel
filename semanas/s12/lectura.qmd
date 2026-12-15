@@ -171,6 +171,40 @@ medias, y en la gamma la varianza dividida por el cuadrado de la media se queda 
 que es $a(\phi) = 1/\nu$. Saber cuál de las dos relaciones cumplen los datos decide cuál
 distribución usar, y por eso los residuales de esta semana se escalan con $V(\mu)$.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Varianza simulada contra media, en escala log-log, para la Normal con $\\sigma = 2$, la Poisson y la gamma de forma 2, en diez medias entre 1 y 60 (50.000 sorteos por punto, semilla 20261203). Las rectas grises tienen pendiente 0, 1 y 2: la pendiente es el exponente de $\\mu$ en $V(\\mu)$."
+rng_f = np.random.default_rng(20261203)
+medias = np.geomspace(1, 60, 10)
+var_n, var_p, var_g = [], [], []
+for media in medias:
+    var_n.append(rng_f.normal(media, 2.0, 50_000).var())
+    var_p.append(rng_f.poisson(media, 50_000).var())
+    var_g.append(rng_f.gamma(forma, media / forma, 50_000).var())
+pendientes_f = [np.polyfit(np.log(medias), np.log(v), 1)[0] for v in (var_n, var_p, var_g)]
+
+fig, ax = plt.subplots(figsize=(6.8, 4.3))
+for v, color, nombre, teor in [(var_n, "#2f855a", "Normal, V = 1", 4 + 0 * medias),
+                               (var_p, "#1f4e79", "Poisson, V = μ", medias),
+                               (var_g, "#c0392b", "gamma, V = μ²", medias ** 2 / forma)]:
+    ax.plot(medias, teor, color="0.7", lw=1)
+    ax.plot(medias, v, "o", color=color, label=nombre)
+ax.set_xscale("log"); ax.set_yscale("log")
+ax.set_xlabel("Media μ"); ax.set_ylabel("Varianza")
+ax.legend(frameon=False)
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(pendientes_f[0]) < 0.05 and abs(pendientes_f[1] - 1) < 0.05 and abs(pendientes_f[2] - 2) < 0.05
+```
+
+Las pendientes estimadas de las tres nubes son `{python} es(pendientes_f[0], 2)`,
+`{python} es(pendientes_f[1], 2)` y `{python} es(pendientes_f[2], 2)`. En un gráfico así, con
+datos reales agrupados por su media ajustada, se reconoce qué familia sigue la respuesta.
+
 ## El modelo lineal generalizado
 
 Un modelo lineal generalizado tiene tres piezas.
@@ -309,6 +343,116 @@ iteración las dos cifras difieren de las de `smf.glm` en menos de una milésima
 sexta coinciden en los cinco decimales que se imprimen. El ajuste de una logística es, por dentro,
 una sucesión de regresiones ponderadas como las de la semana 5.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, la variable de trabajo $z_i$ de los seis lotes contra la indicadora del proveedor B en las iteraciones 1, 2 y 6, con el área de cada punto proporcional a su peso $W_i$ y la recta ponderada de esa iteración. Derecha, la pendiente $\\beta_1$ después de cada iteración; la línea punteada es la de `smf.glm`."
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.9))
+beta_f = np.zeros(2)
+for it in range(1, 7):
+    eta_f = X @ beta_f
+    p_f = 1 / (1 + np.exp(-eta_f))
+    z_f = eta_f + (lotes["prop"] - p_f) / (p_f * (1 - p_f))
+    w_f = lotes["piezas"] * p_f * (1 - p_f)
+    beta_f = smf.wls("z ~ b", data=lotes.assign(z=z_f), weights=w_f).fit().params.values
+    if it in (1, 2, 6):
+        color = {1: "#c0392b", 2: "#d9822b", 6: "#1f4e79"}[it]
+        desplaza = {1: -0.08, 2: 0, 6: 0.08}[it]
+        axes[0].scatter(lotes["b"] + desplaza, z_f, s=w_f * 6, color=color, alpha=0.6)
+        axes[0].plot([0, 1], [beta_f[0], beta_f[0] + beta_f[1]], color=color, label=f"iteración {it}")
+axes[0].set_xticks([0, 1]); axes[0].set_xticklabels(["A", "B"])
+axes[0].set_xlabel("Proveedor"); axes[0].set_ylabel("Variable de trabajo $z_i$")
+axes[0].legend(frameon=False, fontsize=9)
+axes[1].plot(range(1, 7), [h["b1"] for h in historia], "o-", color="#1f4e79")
+axes[1].axhline(glm_lotes.params["b"], color="k", ls=":")
+axes[1].set_xlabel("Iteración"); axes[1].set_ylabel(r"$\beta_1$")
+plt.tight_layout()
+plt.show()
+```
+
+En la primera iteración los pesos son iguales en los seis lotes, porque todos parten de una
+probabilidad de 0,5, y la variable de trabajo de cada lote queda lejos de su logit. Desde la
+segunda, los pesos de A son menores que los de B, porque $p(1 - p)$ es más pequeño donde la
+proporción defectuosa es más baja, y los $z_i$ se acercan a los logits de cada lote.
+
+La interactiva repite el algoritmo desde cuatro puntos de arranque y con dos familias. Con la
+binomial, el camino en el plano de los coeficientes llega al mismo punto desde los cuatro
+arranques; con la Normal y el enlace identidad, la variable de trabajo es la proporción
+observada y los pesos son iguales, así que la primera iteración ya es la final.
+
+```{python}
+#| echo: false
+arranques = {"(0, 0)": (0.0, 0.0), "(−4, 2)": (-4.0, 2.0), "(1, −1)": (1.0, -1.0), "(−1, −2)": (-1.0, -2.0)}
+filas_irls, camino_irls = [], []
+for nombre_a, arr in arranques.items():
+    for familia in ["binomial, enlace logit", "Normal, enlace identidad"]:
+        beta_i = np.array(arr)
+        camino_irls.append({"arranque": nombre_a, "familia": familia, "iteracion": 0,
+                            "b0": beta_i[0], "b1": beta_i[1]})
+        for it in range(1, 7):
+            eta_i = X @ beta_i
+            if familia.startswith("binomial"):
+                p_i = 1 / (1 + np.exp(-eta_i))
+                z_i = eta_i + (lotes["prop"].to_numpy() - p_i) / (p_i * (1 - p_i))
+                w_i = lotes["piezas"].to_numpy() * p_i * (1 - p_i)
+            else:
+                z_i = lotes["prop"].to_numpy().astype(float)
+                w_i = np.ones(6)
+            beta_i = smf.wls("z ~ b", data=lotes.assign(z=z_i), weights=w_i).fit().params.values
+            camino_irls.append({"arranque": nombre_a, "familia": familia, "iteracion": it,
+                                "b0": beta_i[0], "b1": beta_i[1]})
+            for k in range(6):
+                filas_irls.append({"arranque": nombre_a, "familia": familia, "iteracion": it,
+                                   "b": int(lotes["b"].iloc[k]), "z": z_i[k], "w": w_i[k] / w_i.max()})
+irls_tabla = pd.DataFrame(filas_irls)
+irls_camino = pd.DataFrame(camino_irls)
+fin = irls_camino[irls_camino["iteracion"] == 6]
+assert np.allclose(fin[fin["familia"].str.startswith("binomial")][["b0", "b1"]].to_numpy(),
+                   glm_lotes.params.values, atol=1e-5)
+ojs_define(irls_tabla=irls_tabla, irls_camino=irls_camino)
+```
+
+```{ojs}
+//| echo: false
+viewof ir_fam = Inputs.radio(["binomial, enlace logit", "Normal, enlace identidad"], {label: "Familia", value: "binomial, enlace logit"})
+viewof ir_arr = Inputs.radio(["(0, 0)", "(−4, 2)", "(1, −1)", "(−1, −2)"], {label: "Arranque (β₀, β₁)", value: "(0, 0)"})
+viewof ir_it = Inputs.range([1, 6], {label: "Iteración", value: 1, step: 1})
+```
+
+```{ojs}
+//| echo: false
+ir_t = transpose(irls_tabla).filter(d => d.familia === ir_fam && d.arranque === ir_arr && d.iteracion === ir_it)
+ir_c = transpose(irls_camino).filter(d => d.familia === ir_fam && d.arranque === ir_arr)
+ir_act = ir_c.find(d => d.iteracion === ir_it)
+ir_fmt = v => v.toLocaleString("es-CO", {minimumFractionDigits: 3, maximumFractionDigits: 3}).replace("-", "−")
+ir_g1 = Plot.plot({
+  width: 330, height: 280, marginLeft: 50, marginBottom: 40,
+  x: {domain: [-0.3, 1.3], ticks: [0, 1], tickFormat: d => d === 0 ? "A" : "B", label: "Proveedor", labelArrow: "none", labelAnchor: "center"},
+  y: {label: "Variable de trabajo z", labelArrow: "none"},
+  r: {range: [2, 14], domain: [0, 1]},
+  marks: [
+    Plot.dot(ir_t, {x: "b", y: "z", r: "w", fill: "#c0392b", fillOpacity: 0.6}),
+    Plot.line([[0, ir_act.b0], [1, ir_act.b0 + ir_act.b1]], {stroke: "#1f4e79", strokeWidth: 2})
+  ]
+})
+ir_g2 = Plot.plot({
+  width: 330, height: 280, marginLeft: 50, marginBottom: 40,
+  x: {label: "β₀", labelArrow: "none", labelAnchor: "center"},
+  y: {label: "β₁", labelArrow: "none"},
+  marks: [
+    Plot.line(ir_c.filter(d => d.iteracion <= ir_it), {x: "b0", y: "b1", stroke: "#999", marker: "circle"}),
+    Plot.dot([ir_act], {x: "b0", y: "b1", r: 6, fill: "#1f4e79"}),
+    Plot.dot([ir_c[0]], {x: "b0", y: "b1", r: 5, fill: "#c0392b"})
+  ]
+})
+htl.html`<div style="display:flex; gap:12px; flex-wrap:wrap">${ir_g1}${ir_g2}</div>`
+```
+
+```{ojs}
+//| echo: false
+md`Después de la iteración ${ir_it}, la recta ponderada tiene intercepto ${ir_fmt(ir_act.b0)} y pendiente ${ir_fmt(ir_act.b1)}. A la derecha, el camino desde el arranque (punto rojo) hasta la estimación actual (punto azul).`
+```
+
 ### Con la Normal, una sola iteración
 
 Si a las mismas proporciones se les ajusta el modelo Normal con enlace identidad, $g'(\mu) = 1$
@@ -365,6 +509,50 @@ existe ([proposición](teoria.qmd#prp-frontera)). Lo que se reporta es lo que di
 datos: 0 defectuosas en 600 piezas, con una cota superior exacta del 95 % de
 `{python} es(sup_c, 2, pct=True)` para la proporción de C.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La log-verosimilitud de los lotes de C como función de su coeficiente, con el intercepto en su estimación (solo esos lotes dependen del coeficiente). Los puntos son las primeras 25 iteraciones de IRLS escritas a mano; la marca roja es el punto donde se detuvo `statsmodels`. La curva se aplana hacia cero sin alcanzarlo."
+b0_hat = glm_c.params["Intercept"]
+malla_c = np.linspace(-30, 1, 400)
+ell_c = -600 * np.log(1 + np.exp(b0_hat + malla_c))     # 600 piezas, ninguna defectuosa
+
+# IRLS a mano sobre los nueve lotes, para ver por dónde pasa el coeficiente de C.
+Xc = np.column_stack([np.ones(9), (lotes_c["proveedor"] == "B").astype(float),
+                      (lotes_c["proveedor"] == "C").astype(float)])
+prop_c = (lotes_c["defectuosas"] / lotes_c["piezas"]).to_numpy()
+beta_c = np.zeros(3)
+camino_c = []
+for it in range(25):
+    eta_c = Xc @ beta_c
+    p_c = 1 / (1 + np.exp(-eta_c))
+    z_c = eta_c + (prop_c - p_c) / (p_c * (1 - p_c))
+    w_c = 200 * p_c * (1 - p_c)
+    beta_c = np.linalg.solve(Xc.T @ (w_c[:, None] * Xc), Xc.T @ (w_c * z_c))
+    camino_c.append(beta_c[2])
+camino_c = np.array(camino_c)
+
+fig, ax = plt.subplots(figsize=(8, 3.6))
+ax.plot(malla_c, ell_c, color="#1f4e79")
+ax.plot(camino_c, -600 * np.log(1 + np.exp(b0_hat + camino_c)), "o", color="0.4", ms=4)
+ax.plot(coef_c, -600 * np.log(1 + np.exp(b0_hat + coef_c)), "o", color="#c0392b", ms=8)
+ax.axhline(0, color="k", ls=":", lw=1)
+ax.set_ylim(-40, 3)
+ax.set_xlabel("Coeficiente de C"); ax.set_ylabel("Log-verosimilitud de los lotes de C")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.all(np.diff(camino_c) < 0)
+paso_final = camino_c[-1] - camino_c[-2]
+```
+
+Cada iteración baja el coeficiente de C aproximadamente una unidad (la última, de
+`{python} es(paso_final, 2)`), y en cada paso la log-verosimilitud mejora menos. El algoritmo se
+detiene cuando la mejora es más pequeña que su tolerancia, en un punto que depende de esa
+tolerancia y no de los datos.
+
 ## La devianza {#sec-devianza}
 
 Un modelo con un parámetro por observación ajusta cada dato exactamente, con
@@ -409,6 +597,32 @@ p_ajuste = stats.chi2.sf(glm_lotes.deviance, glm_lotes.df_resid)
 assert abs(d.sum() - glm_lotes.deviance) < 1e-8 and p_lr < 0.01 and p_ajuste > 0.1
 ```
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Proporción defectuosa de cada lote (puntos), que es lo que ajusta el modelo saturado, y la proporción ajustada por el modelo con el proveedor (segmentos). Cada distancia vertical lleva su residual de devianza $r^D_i$; la devianza es la suma de sus cuadrados."
+r_dev = np.sign(y - mu) * np.sqrt(np.maximum(d, 0))
+fig, ax = plt.subplots(figsize=(7.5, 3.8))
+for prov, x0, color in [("A", 0, "#1f4e79"), ("B", 3, "#c0392b")]:
+    idx = lotes.index[lotes["proveedor"] == prov]
+    p_aj = glm_lotes.fittedvalues[idx].iloc[0]
+    ax.plot([x0 - 0.3, x0 + 2.3], [p_aj, p_aj], color=color, lw=2)
+    for j, i in enumerate(idx):
+        xi = x0 + j
+        ax.plot([xi, xi], [p_aj, lotes.loc[i, "prop"]], color="0.5", lw=1)
+        ax.plot(xi, lotes.loc[i, "prop"], "o", color=color, ms=7)
+        etiqueta = "0,00" if abs(r_dev[i]) < 0.005 else f"{r_dev[i]:+.2f}".replace(".", ",").replace("-", "−")
+        ax.text(xi + 0.1, lotes.loc[i, "prop"] + 0.004, etiqueta, fontsize=9, va="bottom")
+ax.set_xticks(range(6)); ax.set_xticklabels([f"lote {k}\n{p_}" for k, p_ in zip([1, 2, 3, 1, 2, 3], lotes["proveedor"])])
+ax.set_ylabel("Proporción defectuosa")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs((r_dev ** 2).sum() - glm_lotes.deviance) < 1e-8
+```
+
 **Comparar modelos anidados.** La diferencia de devianzas entre un modelo y otro que lo
 contiene, dividida por $\phi$, es el estadístico de razón de verosimilitudes de la semana 10,
 y se compara con una $\chi^2$ con tantos grados de libertad como columnas agrega el modelo
@@ -425,6 +639,65 @@ y su valor $p$ es `{python} es(p_ajuste, 2)`: los lotes de un mismo proveedor no
 lo que permite una binomial. Esa comparación exige medias ajustadas grandes. Con respuestas
 de 0 y 1, la devianza de una logística depende de los datos solo a través de las
 probabilidades ajustadas y no mide el ajuste ([proposición](teoria.qmd#prp-bernoulli)).
+
+La simulación siguiente lo muestra. Repite 2.000 veces el diseño de los seis lotes con un
+proveedor que no tiene efecto (las dos resinas con la proporción común de los datos) y guarda
+la diferencia de devianzas entre el modelo con y sin proveedor. Con los mismos sorteos, arma las
+1.200 piezas una por una y guarda la devianza de la logística Bernoulli con el proveedor.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación y la figura"
+#| fig-cap: "Izquierda, la diferencia de devianzas en 2.000 repeticiones sin efecto del proveedor, con la densidad $\\chi^2_1$ y la diferencia observada en los datos (línea roja). Derecha, la devianza de la logística Bernoulli en las mismas repeticiones, que se concentra lejos de su $\\chi^2_{1198}$ de referencia."
+rng_d = np.random.default_rng(20261207)
+p_comun = lotes["defectuosas"].sum() / lotes["piezas"].sum()
+def dev_binomial(k, n_, p_):
+    """Contribución binomial a la devianza, con 0 log 0 = 0."""
+    t1 = np.where(k > 0, k * np.log(np.where(k > 0, k, 1) / (n_ * p_)), 0)
+    t2 = np.where(k < n_, (n_ - k) * np.log(np.where(k < n_, n_ - k, 1) / (n_ * (1 - p_))), 0)
+    return 2 * (t1 + t2)
+dif_sim, dev_bern = [], []
+for r in range(2000):
+    k = rng_d.binomial(200, p_comun, size=6)
+    pa, pb, p0 = k[:3].sum() / 600, k[3:].sum() / 600, k.sum() / 1200
+    d_grande = dev_binomial(k[:3], 200, pa).sum() + dev_binomial(k[3:], 200, pb).sum()
+    d_chico = dev_binomial(k, 200, p0).sum()
+    dif_sim.append(d_chico - d_grande)
+    # Bernoulli: con la indicadora del proveedor, p ajustada es la proporción de cada grupo.
+    ka, kb = k[:3].sum(), k[3:].sum()
+    dev_bern.append(-2 * (ka * np.log(pa) + (600 - ka) * np.log(1 - pa)
+                          + kb * np.log(pb) + (600 - kb) * np.log(1 - pb)))
+dif_sim, dev_bern = np.array(dif_sim), np.array(dev_bern)
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
+xs = np.linspace(0.02, 12, 300)
+axes[0].hist(dif_sim, bins=np.linspace(0, 12, 49), density=True, color="0.7")
+axes[0].plot(xs, stats.chi2.pdf(xs, 1), color="k")
+axes[0].axvline(dif_dev, color="#c0392b", lw=2)
+axes[0].set_xlabel("Diferencia de devianzas"); axes[0].set_ylabel("Densidad")
+axes[0].set_ylim(0, 1.2)
+xb = np.linspace(min(dev_bern.min(), 1050), 1350, 300)
+axes[1].hist(dev_bern, bins=30, density=True, color="0.7")
+axes[1].plot(xb, stats.chi2.pdf(xb, 1198), color="k")
+axes[1].set_xlabel("Devianza de la logística Bernoulli")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+rech_dif = np.mean(dif_sim > stats.chi2.ppf(0.95, 1))
+rech_bern = np.mean(dev_bern > stats.chi2.ppf(0.95, 1198))
+assert 0.035 < rech_dif < 0.065 and rech_bern == 0 and dev_bern.max() < 900
+```
+
+La diferencia de devianzas supera el valor crítico de la $\chi^2_1$ en el
+`{python} es(rech_dif, 1, pct=True)` de las repeticiones, cerca del 5 % nominal, y la observada en
+los datos queda muy a la derecha de la distribución. La devianza de la logística Bernoulli, en
+cambio, se concentra alrededor de `{python} es(np.median(dev_bern), 0)`, lejos de los 1.198 grados de
+libertad que tendría que tener su $\chi^2$, y la comparación con esa referencia no rechazó el
+ajuste en ninguna de las 2.000 repeticiones. Con respuestas de 0 y 1, esa comparación no
+distingue un modelo que ajusta de uno que no.
 
 ## Ejemplo 2: tiempos de reparación de inversores
 
@@ -491,6 +764,32 @@ lo aumentan en `{python} es(km100, 0, pct=True)` (IC 95 % por kilómetro:
 $\phi = 1/\nu$, el coeficiente de variación de un tiempo de reparación es cercano a
 $\sqrt{\hat\phi}$ = `{python} es(np.sqrt(phi_g), 2)`. Para el operador, el tipo de falla y la
 distancia son los dos datos con que se le anuncia al cliente cuánto tardará la reparación.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El modelo gamma con enlace logarítmico de los inversores, en sus dos escalas. Izquierda, el predictor lineal $\\hat\\eta = \\log\\hat\\mu$ contra la distancia: tres rectas paralelas, una por tipo de falla. Derecha, la media en horas, $\\hat\\mu = e^{\\hat\\eta}$, con los datos: las curvas se separan con la distancia porque los efectos se multiplican."
+malla_km = np.linspace(5, 120, 100)
+colores_f = {"comunicacion": "#1f4e79", "ventilador": "#d9822b", "potencia": "#c0392b"}
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
+for tipo, color in colores_f.items():
+    nuevo_f = pd.DataFrame({"distancia": malla_km, "falla": tipo})
+    mu_f = gam_rep.predict(nuevo_f)
+    axes[0].plot(malla_km, np.log(mu_f), color=color, label=tipo.replace("comunicacion", "comunicación"))
+    axes[1].plot(malla_km, mu_f, color=color)
+    sub = rep[rep["falla"] == tipo]
+    axes[1].scatter(sub["distancia"], sub["horas"], s=8, color=color, alpha=0.5)
+axes[0].set_xlabel("Distancia (km)"); axes[0].set_ylabel(r"$\hat\eta = \log\hat\mu$")
+axes[0].legend(frameon=False, fontsize=9)
+axes[1].set_xlabel("Distancia (km)"); axes[1].set_ylabel("Horas")
+axes[1].set_ylim(0, rep["horas"].quantile(0.98))
+plt.tight_layout()
+plt.show()
+```
+
+En la escala del enlace la distancia del tipo de falla es la misma a 5 y a 120 kilómetros: es
+el coeficiente. En horas, la diferencia entre una falla de potencia y una de comunicación crece
+con la distancia, porque las dos medias se multiplican por el mismo factor por kilómetro.
 
 ### Residuales de Pearson y de devianza
 
@@ -738,6 +1037,39 @@ criterios sabe que la temperatura es una consecuencia del sistema. Esa informaci
 el diseño, no en los datos, y la [teoría formal](teoria.qmd#prp-mediador) muestra qué
 estima cada modelo: con el mediador, el efecto del sistema a temperatura fija, que en este
 mecanismo es cero; sin él, el efecto total.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Arriba, la temperatura de entrada de los racks con y sin el sistema: la distribución se corre unos 3,5 °C. Abajo, fallas contra temperatura, con las curvas del modelo C para cada grupo a carga media. A igual temperatura, las dos curvas casi coinciden; todo el efecto del sistema está en el corrimiento de la temperatura."
+fig, axes = plt.subplots(2, 1, figsize=(8, 5.6), sharex=True, gridspec_kw={"height_ratios": [1, 1.6]})
+bordes_t = np.linspace(racks["temp"].min(), racks["temp"].max(), 30)
+malla_t = np.linspace(racks["temp"].min(), racks["temp"].max(), 100)
+for valor, color, nombre in [(0, "#1f4e79", "sin sistema"), (1, "#c0392b", "con sistema")]:
+    sub = racks[racks["nuevo"] == valor]
+    axes[0].hist(sub["temp"], bins=bordes_t, color=color, alpha=0.55, label=nombre)
+    axes[0].axvline(sub["temp"].mean(), color=color, lw=2)
+    axes[1].scatter(sub["temp"], sub["fallas"] + rng_v.uniform(-0.15, 0.15, len(sub)), s=10,
+                    color=color, alpha=0.5)
+    curva_c = mC.predict(pd.DataFrame({"nuevo": valor, "carga": racks["carga"].mean(), "temp": malla_t}))
+    axes[1].plot(malla_t, curva_c, color=color, lw=2.5, label=f"modelo C, {nombre}")
+axes[0].set_ylabel("Racks"); axes[0].legend(frameon=False)
+axes[1].set_xlabel("Temperatura de entrada (°C)"); axes[1].set_ylabel("Fallas de disco")
+axes[1].legend(frameon=False, loc="upper left")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+corrimiento = racks.loc[racks.nuevo == 1, "temp"].mean() - racks.loc[racks.nuevo == 0, "temp"].mean()
+assert -4.2 < corrimiento < -2.8
+```
+
+Los racks con el sistema están en promedio `{python} es(-corrimiento, 1)` °C más fríos. El modelo
+C compara las dos curvas de abajo a la misma temperatura, donde casi no se separan, y concluye
+que el sistema no hace nada; el modelo B compara los dos grupos completos, y con ellos el
+corrimiento de arriba.
 
 | Pregunta | Modelo | Criterio | Resultado |
 |---|---|---|---|

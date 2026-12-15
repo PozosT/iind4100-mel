@@ -1,9 +1,57 @@
 ---
 title: "Familia exponencial, verosimilitud y devianza"
 subtitle: "S12 · Teoría formal"
+jupyter: python3
 number-sections: true
 bibliography: [../../referencias.bib, refs.bib]
 ---
+
+```{python}
+#| echo: false
+import numpy as np
+from scipy import stats
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
+    """Dibuja un diagrama causal en ax, con los límites xlim y ylim.
+
+    nodos: {clave: (x, y, texto, tipo)}, con tipo "trat", "res", "otra" o "control"
+    (la variable que se controla, recuadro grueso).
+    flechas: [(origen, destino, opciones)], con opciones color, lw, ls, curva,
+    rotulo y rotulo_xy (posición del rótulo).
+    """
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.axis("off")
+    relleno = {"trat": "#d6e4f0", "res": "#d6e4f0", "otra": "#fdebd0", "control": "#fdebd0"}
+    cajas = {}
+    for clave, (x, y, texto, tipo) in nodos.items():
+        caja = dict(boxstyle="round,pad=0.4", fc=relleno[tipo], ec="0.3", lw=1)
+        if tipo == "control":
+            caja.update(boxstyle="square,pad=0.45", ec="k", lw=2.2)
+        cajas[clave] = ax.text(x, y, texto, ha="center", va="center", fontsize=tam,
+                               bbox=caja, zorder=3)
+    for origen, destino, op in flechas:
+        ax.annotate("", xy=nodos[destino][:2], xytext=nodos[origen][:2], zorder=4,
+                    arrowprops=dict(arrowstyle="-|>", color=op.get("color", "0.25"),
+                                    lw=op.get("lw", 1.4), ls=op.get("ls", "-"), mutation_scale=14,
+                                    shrinkA=2, shrinkB=2,
+                                    patchA=cajas[origen].get_bbox_patch(),
+                                    patchB=cajas[destino].get_bbox_patch(),
+                                    connectionstyle=f"arc3,rad={op.get('curva', 0)}"))
+        if "rotulo" in op:
+            ax.text(*op["rotulo_xy"], op["rotulo"], ha="center", va="center",
+                    fontsize=tam - 1, color=op.get("color", "0.25"))
+```
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
 sus demostraciones. La notación sigue a @mccullagh1989 y a @dunn2018. Se usa la
@@ -139,6 +187,30 @@ proporción binomial, $\mu$ en la Poisson y $\mu^2$ en la gamma. La función de 
 huella que distingue a cada familia: con la Normal la variabilidad no depende de la media,
 con la Poisson crece con ella y con la gamma la desviación estándar es proporcional a la
 media.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, $V(\\mu)$ de la Normal, la Poisson y la gamma en escala log-log: rectas de pendiente 0, 1 y 2. Derecha, $V(\\mu) = \\mu(1 - \\mu)$ de la Bernoulli, que vale cero en los bordes del soporte y es máxima en $\\mu = 1/2$."
+mu_v = np.geomspace(0.1, 100, 200)
+fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.6))
+axes[0].plot(mu_v, np.ones_like(mu_v), color="#2f855a", label="Normal, V = 1")
+axes[0].plot(mu_v, mu_v, color="#1f4e79", label="Poisson, V = μ")
+axes[0].plot(mu_v, mu_v ** 2, color="#c0392b", label="gamma, V = μ²")
+axes[0].set_xscale("log"); axes[0].set_yscale("log")
+axes[0].set_xlabel("μ"); axes[0].set_ylabel("V(μ)")
+axes[0].legend(frameon=False)
+mu_b = np.linspace(0, 1, 200)
+axes[1].plot(mu_b, mu_b * (1 - mu_b), color="#d9822b")
+axes[1].set_xlabel("μ"); axes[1].set_ylabel("V(μ)")
+axes[1].set_title("Bernoulli", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+Por el @thm-media-varianza, la pendiente de cada recta de la izquierda es el exponente de
+$\mu$ en $\operatorname{Var}(Y)$; la dispersión $a(\phi)$ solo la traslada verticalmente.
+En la Bernoulli no hay parámetro de dispersión: conocida la media, la varianza queda fija.
 
 ## El modelo lineal generalizado
 
@@ -314,6 +386,65 @@ inversamente proporcionales a su varianza en esa escala. Con el enlace canónico
 no depende de $\mathbf{y}$ (@cor-canonico), y el puntaje de Fisher coincide con el método de
 Newton de la semana 10.
 
+La figura lo muestra con un solo parámetro libre. En los seis lotes de resina de la lectura
+(tres de cada proveedor, 200 piezas por lote, con 6, 10, 8, 14, 18 y 22 defectuosas), el
+intercepto se fija en su estimación y solo se mueve la pendiente $\beta_1$ del proveedor B.
+En cada iterado se dibuja la parábola
+$\ell(\beta_1^{(t)}) + U\,(\beta_1 - \beta_1^{(t)}) - \tfrac12\mathcal{I}\,(\beta_1 - \beta_1^{(t)})^2$,
+con el puntaje y la información evaluados en $\beta_1^{(t)}$; su máximo,
+$\beta_1^{(t)} + U/\mathcal{I}$, es el iterado siguiente.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La log-verosimilitud de los seis lotes como función de $\\beta_1$, con el intercepto fijo (negro), y la aproximación cuadrática del puntaje de Fisher en los iterados 0, 1 y 2 (colores). El punto marcado en cada parábola es su máximo, que es el iterado siguiente."
+defect = np.array([6, 10, 8, 14, 18, 22]); piezas = 200; b_ind = np.array([0, 0, 0, 1, 1, 1])
+b0_f = np.log(24 / 576)                       # logit de la proporción de A, la estimación del intercepto
+
+def ell_b1(b1):
+    eta = b0_f + b1 * b_ind
+    return np.sum(defect * eta - piezas * np.log1p(np.exp(eta)))
+
+def puntaje_info(b1):
+    p = 1 / (1 + np.exp(-(b0_f + b1 * b_ind)))
+    return np.sum(b_ind * (defect - piezas * p)), np.sum(b_ind * piezas * p * (1 - p))
+
+malla_b = np.linspace(-0.6, 2.2, 300)
+fig, ax = plt.subplots(figsize=(9, 4))
+topes = []
+ax.plot(malla_b, [ell_b1(b) for b in malla_b], color="k", lw=2)
+iterados = [0.0]
+for t, color in zip(range(3), ["#c0392b", "#d9822b", "#2f855a"]):
+    bt = iterados[-1]
+    U, I = puntaje_info(bt)
+    parabola = ell_b1(bt) + U * (malla_b - bt) - 0.5 * I * (malla_b - bt) ** 2
+    siguiente = bt + U / I
+    ax.plot(malla_b, parabola, color=color, lw=1.2, label=f"aproximación en el iterado {t}")
+    ax.plot(bt, ell_b1(bt), "o", color=color)
+    ax.plot(siguiente, ell_b1(bt) + U ** 2 / (2 * I), "*", color=color, ms=11)
+    topes.append(ell_b1(bt) + U ** 2 / (2 * I))
+    iterados.append(siguiente)
+U, I = puntaje_info(iterados[-1])
+iterados.append(iterados[-1] + U / I)
+b1_hat = np.log((54 / 546) / (24 / 576))
+ax.axvline(b1_hat, color="0.5", ls=":")
+ax.set_ylim(ell_b1(-0.6), max(topes) + 3)
+ax.set_xlabel(r"$\beta_1$"); ax.set_ylabel("Log-verosimilitud")
+ax.legend(frameon=False, fontsize=9, loc="upper left", bbox_to_anchor=(1.0, 1.0))
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(iterados[4] - b1_hat) < 1e-4 and abs(iterados[3] - b1_hat) < 3e-3 and abs(iterados[1] - b1_hat) > 0.3
+```
+
+Desde $\beta_1 = 0$, que supone a los dos proveedores iguales, el primer paso deja la pendiente
+en `{python} es(iterados[1], 3)`, el segundo en `{python} es(iterados[2], 3)`, el tercero en
+`{python} es(iterados[3], 3)` y el cuarto en `{python} es(iterados[4], 4)`, igual al máximo,
+`{python} es(b1_hat, 4)`, en los cuatro decimales. Cerca del máximo la log-verosimilitud se
+parece cada vez más a su parábola, y por eso los pasos se acortan tan rápido.
+
 ::: {#cor-normal-un-paso}
 ## Con la Normal y el enlace identidad, un solo paso
 En el modelo Normal con enlace identidad y pesos $w_i = 1$, desde cualquier $\beta^{(0)}$,
@@ -455,6 +586,38 @@ $d_i = 2\big[y_i(-1/y_i + 1/\hat\mu_i) - \log y_i + \log\hat\mu_i\big]
 La Normal es el caso que ya se conocía: la devianza es la SCR, y todo lo dicho sobre ella en
 las semanas 2 y 3 es un caso particular de lo que sigue.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La contribución $d(y; \\mu)$ de una observación con $y = 4$, como función de la media ajustada, en la Normal, la Poisson y la gamma. Las tres valen cero en $\\mu = y$. La Normal es la parábola de la SCR; la Poisson y la gamma castigan más quedarse corto que pasarse."
+y0 = 4.0
+mu_d = np.linspace(0.5, 12, 300)
+d_normal = (y0 - mu_d) ** 2
+d_poisson = 2 * (y0 * np.log(y0 / mu_d) - (y0 - mu_d))
+d_gamma = 2 * (-np.log(y0 / mu_d) + (y0 - mu_d) / mu_d)
+fig, ax = plt.subplots(figsize=(7.5, 3.8))
+ax.plot(mu_d, d_normal, color="#2f855a", label="Normal")
+ax.plot(mu_d, d_poisson, color="#1f4e79", label="Poisson")
+ax.plot(mu_d, d_gamma, color="#c0392b", label="gamma")
+ax.axvline(y0, color="0.6", ls=":")
+ax.set_ylim(0, 8)
+ax.set_xlabel("Media ajustada μ"); ax.set_ylabel("d(4; μ)")
+ax.legend(frameon=False)
+plt.show()
+```
+
+```{python}
+#| echo: false
+d_p = lambda m: 2 * (y0 * np.log(y0 / m) - (y0 - m))
+d_g = lambda m: 2 * (-np.log(y0 / m) + (y0 - m) / m)
+assert d_p(2) > d_p(6) and d_g(2) > d_g(6)
+```
+
+A dos unidades de distancia, la Poisson asigna `{python} es(d_p(2), 2)` a $\mu = 2$ y
+`{python} es(d_p(6), 2)` a $\mu = 6$, y la gamma `{python} es(d_g(2), 2)` y `{python} es(d_g(6), 2)`.
+La asimetría viene de $V(\mu)$: donde la media es más pequeña la varianza también lo es, y el
+mismo error absoluto es más improbable.
+
 ::: {#prp-bernoulli}
 ## La devianza de una logística con datos binarios
 En el modelo Bernoulli con enlace logit y $w_i = 1$,
@@ -526,6 +689,63 @@ La primera parte es el teorema de Wilks y la segunda una aproximación; las dos 
 sin demostración y no se evalúan [@dunn2018, capítulo 7]. A diferencia de $D$ sola, la
 diferencia $D_1 - D_2$ se puede comparar con la $\chi^2$ también con datos binarios, porque
 el número de parámetros que se agregan, $p_2 - p_1$, queda fijo cuando $n$ crece.
+
+La simulación siguiente repite 2.000 veces el diseño de los seis lotes de resina con un
+proveedor que no tiene efecto: las dos resinas tienen la proporción común de los datos,
+78/1.200. En cada repetición guarda la diferencia de devianzas entre el modelo con y sin
+proveedor, y, con los mismos sorteos escritos pieza por pieza, la devianza de la logística
+Bernoulli con el proveedor.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación y la figura"
+#| fig-cap: "Izquierda, la diferencia de devianzas en 2.000 repeticiones sin efecto del proveedor, con la densidad $\\chi^2_1$ que da el @thm-wilks. Derecha, la devianza de la logística Bernoulli en las mismas repeticiones, lejos de la $\\chi^2_{1198}$ con que una prueba de ajuste la compararía (@prp-bernoulli)."
+rng_d = np.random.default_rng(20261207)
+p_comun = 78 / 1200
+
+def dev_binomial(k, n_, p_):
+    """Contribución binomial a la devianza, con 0 log 0 = 0."""
+    t1 = np.where(k > 0, k * np.log(np.where(k > 0, k, 1) / (n_ * p_)), 0)
+    t2 = np.where(k < n_, (n_ - k) * np.log(np.where(k < n_, n_ - k, 1) / (n_ * (1 - p_))), 0)
+    return 2 * (t1 + t2)
+
+dif_sim, dev_bern = [], []
+for r in range(2000):
+    k = rng_d.binomial(200, p_comun, size=6)
+    pa, pb, p0 = k[:3].sum() / 600, k[3:].sum() / 600, k.sum() / 1200
+    d_grande = dev_binomial(k[:3], 200, pa).sum() + dev_binomial(k[3:], 200, pb).sum()
+    dif_sim.append(dev_binomial(k, 200, p0).sum() - d_grande)
+    ka, kb = k[:3].sum(), k[3:].sum()
+    dev_bern.append(-2 * (ka * np.log(pa) + (600 - ka) * np.log(1 - pa)
+                          + kb * np.log(pb) + (600 - kb) * np.log(1 - pb)))
+dif_sim, dev_bern = np.array(dif_sim), np.array(dev_bern)
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
+xs = np.linspace(0.02, 12, 300)
+axes[0].hist(dif_sim, bins=np.linspace(0, 12, 49), density=True, color="0.7")
+axes[0].plot(xs, stats.chi2.pdf(xs, 1), color="k")
+axes[0].set_ylim(0, 1.2)
+axes[0].set_xlabel("Diferencia de devianzas"); axes[0].set_ylabel("Densidad")
+xb = np.linspace(400, 1350, 400)
+axes[1].hist(dev_bern, bins=30, density=True, color="0.7")
+axes[1].plot(xb, stats.chi2.pdf(xb, 1198), color="k")
+axes[1].set_xlabel("Devianza de la logística Bernoulli")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+rech_dif = np.mean(dif_sim > stats.chi2.ppf(0.95, 1))
+rech_bern = np.mean(dev_bern > stats.chi2.ppf(0.95, 1198))
+assert 0.035 < rech_dif < 0.065 and rech_bern == 0
+```
+
+La diferencia de devianzas pasa el valor crítico de la $\chi^2_1$ en el
+`{python} es(rech_dif, 1, pct=True)` de las repeticiones, cerca del 5 % nominal. La devianza
+Bernoulli tiene mediana `{python} es(np.median(dev_bern), 0)` y nunca pasa el valor crítico de
+la $\chi^2_{1198}$: por la @prp-bernoulli, solo depende de las dos proporciones ajustadas, y
+no lleva información sobre cómo caen los unos dentro de cada grupo.
 
 ::: {#prp-normal-F}
 ## Con la Normal, la prueba $F$ de la semana 3
@@ -636,6 +856,35 @@ iguale la suma observada, que es cero, y ninguna media del modelo vale cero. El 
 baja $\beta_j$ en cada iteración y se detiene cuando la devianza deja de cambiar: reporta un
 coeficiente grande y un error estándar enorme, aunque el máximo no exista.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Tres lotes de 200 piezas sin ninguna defectuosa, con el intercepto fijo en el logit de 24/576. Izquierda, la contribución de esos lotes a la log-verosimilitud como función de $\\beta_j$: crece siempre y tiende a cero. Derecha, el puntaje $U_j = -600\\,\\mu$, negativo para todo $\\beta_j$; la escala vertical es logarítmica para que se vea que nunca llega a cero."
+b0_c = np.log(24 / 576)
+malla_j = np.linspace(-25, 2, 400)
+mu_j = 1 / (1 + np.exp(-(b0_c + malla_j)))
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.5))
+axes[0].plot(malla_j, -600 * np.log1p(np.exp(b0_c + malla_j)), color="#1f4e79")
+axes[0].axhline(0, color="k", ls=":", lw=1)
+axes[0].set_ylim(-60, 3)
+axes[0].set_xlabel(r"$\beta_j$"); axes[0].set_ylabel("Log-verosimilitud de los lotes")
+axes[1].plot(malla_j, 600 * mu_j, color="#c0392b")
+axes[1].set_yscale("log")
+axes[1].set_xlabel(r"$\beta_j$"); axes[1].set_ylabel(r"$-U_j$ (escala log)")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+U_menos20 = 600 / (1 + np.exp(-(b0_c - 20)))
+assert 0 < U_menos20 < 1e-6
+```
+
+En $\beta_j = -20$ el puntaje vale `{python} es(-U_menos20, 9)`:
+es tan pequeño que cualquier criterio de parada lo trata como cero, y el algoritmo reporta
+convergencia en un punto que solo depende de su tolerancia.
+
 ::: {#prp-separacion}
 ## Separación completa en la logística
 En el modelo Bernoulli con enlace logit, suponga que existe $\gamma$ con
@@ -725,7 +974,41 @@ estándar se corrigen con la dispersión o con errores robustos. En el centro de
 lectura, el sistema actúa solo a través de la temperatura, así que $\delta = 0$: el modelo
 con la temperatura estima un efecto nulo y el modelo sin ella estima $e^{\gamma\kappa} - 1$,
 con $\kappa$ el cambio de temperatura que produce el sistema y $\gamma$ el efecto de un grado
-sobre el logaritmo de la media de las fallas. Por la @prp-anidados,
+sobre el logaritmo de la media de las fallas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El mecanismo del centro de datos, con los coeficientes de la simulación de la lectura. Izquierda, el modelo con la temperatura: controlarla (recuadro) corta el camino del sistema a las fallas, y el coeficiente del sistema estima $\\delta = 0$. Derecha, el modelo sin la temperatura: el camino queda abierto (rojo) y el coeficiente estima $\\delta + \\gamma\\kappa$."
+kappa, gamma_t = -3.5, 0.09
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
+for ax, controla in zip(axes, [True, False]):
+    nodos = {"D": (0, 0, "Sistema\nnuevo", "trat"),
+             "M": (1, 0.85, "Temperatura", "control" if controla else "otra"),
+             "Y": (2, 0, "Fallas", "res"),
+             "X": (1, -0.85, "Carga", "otra")}
+    abierto = dict(color="#c0392b", lw=2.4) if not controla else dict(color="0.6", ls="--")
+    flechas = [("D", "M", dict(rotulo="κ = −3,5", rotulo_xy=(0.25, 0.55), **abierto)),
+               ("M", "Y", dict(rotulo="γ = 0,09", rotulo_xy=(1.75, 0.55), **abierto)),
+               ("X", "M", dict(rotulo="0,04", rotulo_xy=(1.12, 0))),
+               ("X", "Y", dict(rotulo="0,012", rotulo_xy=(1.65, -0.55)))]
+    dibujar_grafo(ax, nodos, flechas, (-0.45, 2.45), (-1.25, 1.25), tam=10)
+    titulo = ("Con la temperatura: coeficiente del sistema = δ = 0" if controla else
+              f"Sin la temperatura: δ + γκ = {es(gamma_t * kappa, 3)}")
+    ax.set_title(titulo, fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+cambio_total = np.exp(gamma_t * kappa) - 1
+assert -0.3 < cambio_total < -0.25
+```
+
+No hay flecha directa del sistema a las fallas, así que $\delta = 0$. El efecto total es
+$e^{\gamma\kappa} - 1 =$ `{python} es(cambio_total, 1, pct=True)` en las fallas esperadas, y es
+el que mide el modelo sin la temperatura. Por la @prp-anidados,
 el primero siempre tiene menor devianza. La devianza ordena los modelos por su ajuste; qué
 coeficiente responde la pregunta de decidir lo dice el diagrama causal, que no está en los
 datos.

@@ -178,21 +178,48 @@ la escala. La función de varianza $V(\mu)$ es la huella de cada familia.
 
 ## La versión numérica
 
+:::: {.columns}
+::: {.column width="42%"}
 ```{python}
-rng_v = np.random.default_rng(20261202)
-filas = []
-for media in [2, 5, 20]:
-    poi = rng_v.poisson(media, size=200_000)
-    gam = rng_v.gamma(2.0, media / 2.0, size=200_000)   # forma 2
-    filas.append({"media": media,
-                  "Poisson: var/mu": round(poi.var() / media, 3),
-                  "gamma: var/mu^2": round(gam.var() / media**2, 3)})
-print(pd.DataFrame(filas).set_index("media").to_string())
+#| code-fold: true
+#| code-summary: "Código de la simulación"
+rng_v = np.random.default_rng(20261203)
+medias = np.geomspace(1, 60, 10)
+var_n, var_p, var_g = [], [], []
+for media in medias:          # 50.000 sorteos por punto
+    var_n.append(rng_v.normal(media, 2.0, 50_000).var())
+    var_p.append(rng_v.poisson(media, 50_000).var())
+    var_g.append(rng_v.gamma(2.0, media / 2.0, 50_000).var())
+pend = [np.polyfit(np.log(medias), np.log(v), 1)[0]
+        for v in (var_n, var_p, var_g)]
+print("pendientes:", np.round(pend, 2))
 ```
 
-- Poisson: $\operatorname{Var}(Y)/\mu \approx 1$, con $\phi = 1$ y $V(\mu) = \mu$.
-- Gamma de forma 2: $\operatorname{Var}(Y)/\mu^2 \approx 1/2 = \phi$; la desviación estándar
-  es proporcional a la media.
+```{python}
+#| echo: false
+assert abs(pend[0]) < 0.05 and abs(pend[1] - 1) < 0.05 and abs(pend[2] - 2) < 0.05
+```
+
+**Lectura.** En escala log-log, la pendiente es el exponente de $\mu$ en $V(\mu)$: 0 en la
+Normal, 1 en la Poisson y 2 en la gamma. La dispersión $\phi$ solo traslada la recta. Con
+datos agrupados por su media ajustada, este gráfico dice qué familia sigue la respuesta.
+:::
+::: {.column width="58%"}
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(6.6, 5))
+for v, color, nombre, teor in [(var_n, "#2f855a", "Normal (σ = 2), V = 1", 4 + 0 * medias),
+                               (var_p, "#1f4e79", "Poisson, V = μ", medias),
+                               (var_g, "#c0392b", "gamma de forma 2, V = μ²", medias ** 2 / 2)]:
+    ax.plot(medias, teor, color="0.7", lw=1)
+    ax.plot(medias, v, "o", color=color, label=nombre)
+ax.set_xscale("log"); ax.set_yscale("log")
+ax.set_xlabel("Media μ"); ax.set_ylabel("Varianza simulada")
+ax.legend(frameon=False)
+plt.tight_layout(); plt.show()
+```
+:::
+::::
 
 ## El modelo lineal generalizado
 
@@ -294,6 +321,47 @@ salga defectuosa se multiplican por **`{python} es(rm, 2)`** con la resina de B 
 `{python} es(ic_rm[0], 2)` a `{python} es(ic_rm[1], 2)`): hay argumentos para exigirle a B un
 control de calidad.
 
+## Cada iteración, una regresión ponderada
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-width: 11
+#| fig-height: 3.1
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.1))
+beta_f, camino = np.zeros(2), []
+for it in range(1, 7):
+    eta_f = X @ beta_f
+    p_f = 1 / (1 + np.exp(-eta_f))
+    z_f = eta_f + (lotes["prop"] - p_f) / (p_f * (1 - p_f))
+    w_f = lotes["piezas"] * p_f * (1 - p_f)
+    beta_f = smf.wls("z ~ b", data=lotes.assign(z=z_f),
+                     weights=w_f).fit().params.values
+    camino.append(beta_f[1])
+    if it in (1, 2, 6):
+        color = {1: "#c0392b", 2: "#d9822b", 6: "#1f4e79"}[it]
+        x_d = lotes["b"] + {1: -0.08, 2: 0, 6: 0.08}[it]
+        axes[0].scatter(x_d, z_f, s=w_f * 6, color=color, alpha=0.6)
+        axes[0].plot([0, 1], [beta_f[0], beta_f.sum()], color=color,
+                     label=f"iteración {it}")
+axes[0].set_xticks([0, 1]); axes[0].set_xticklabels(["A", "B"])
+axes[0].set_ylabel("Variable de trabajo $z_i$"); axes[0].legend(frameon=False)
+axes[1].plot(range(1, 7), camino, "o-", color="#1f4e79")
+axes[1].axhline(glm_l.params["b"], color="k", ls=":")
+axes[1].set_xlabel("Iteración"); axes[1].set_ylabel(r"$\beta_1$")
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** El área de cada punto es su peso $W_i$. En la iteración 1 todos los lotes pesan
+igual, porque se arranca con probabilidad 0,5; desde la 2 pesan más los de B, donde
+$p(1 - p)$ es mayor. La variable de trabajo y los pesos cambian en cada paso, y desde la
+cuarta iteración la pendiente difiere de la de `smf.glm` (punteado) en menos de 0,01.
+
+```{python}
+#| echo: false
+assert abs(camino[3] - glm_l.params["b"]) < 0.01 and abs(camino[2] - glm_l.params["b"]) > 0.05
+```
+
 ## Con la Normal, un solo paso
 
 ::: {.resultado}
@@ -316,6 +384,8 @@ paso.
 
 ## Un proveedor sin defectuosas
 
+:::: {.columns}
+::: {.column width="45%"}
 ```{python}
 c = pd.DataFrame({"prov": list("AAABBBCCC"), "piezas": 200,
                   "defect": [6, 10, 8, 14, 18, 22, 0, 0, 0]})
@@ -326,11 +396,28 @@ print(pd.DataFrame({"coef": g_c.params.round(2),
                     "ee": g_c.bse.round(1)}).to_string())
 print("convergió:", g_c.converged)
 ```
+:::
+::: {.column width="55%"}
+```{python}
+#| echo: false
+b0_c = g_c.params["Intercept"]
+coef_c = g_c.params["prov[T.C]"]
+malla_c = np.linspace(-30, 1, 400)
+fig, ax = plt.subplots(figsize=(6.2, 3.2))
+ax.plot(malla_c, -600 * np.log1p(np.exp(b0_c + malla_c)), color="#1f4e79")
+ax.plot(coef_c, -600 * np.log1p(np.exp(b0_c + coef_c)), "o", color="#c0392b", ms=8)
+ax.axhline(0, color="k", ls=":", lw=1)
+ax.set_ylim(-40, 3)
+ax.set_xlabel("Coeficiente de C"); ax.set_ylabel("Log-verosimilitud\nde los lotes de C")
+plt.tight_layout(); plt.show()
+```
+:::
+::::
 
 ::: {.alerta}
 La ecuación de puntaje de C pide $\sum_{i \in C}\hat\mu_i = 0$, imposible con el logit. El
-coeficiente baja sin límite y el algoritmo se detiene cuando la devianza deja de cambiar:
-el estimador **no existe**. Se reporta «0 de 600». Es la separación de la semana 10 en el
+coeficiente baja sin límite (la curva sube hacia cero sin alcanzarlo) y el algoritmo se
+detiene en el punto rojo porque la devianza deja de cambiar: el estimador **no existe**. Se reporta «0 de 600». Es la separación de la semana 10 en el
 marco general.
 :::
 
@@ -344,14 +431,61 @@ D = 2\,\phi\,\big(\ell_s - \ell(\hat\beta)\big) = \sum_i d_i \geq 0 .
 $$
 :::
 
+::: {.chico}
 | Familia | $D$ |
 |---|---|
 | Normal | $\sum_i (y_i - \hat\mu_i)^2$ = SCR |
 | Poisson | $2\sum_i[y_i\log(y_i/\hat\mu_i) - (y_i - \hat\mu_i)]$ |
 | Binomial | $2\sum_i[s_i\log\frac{s_i}{\hat\mu_i} + (m_i - s_i)\log\frac{m_i - s_i}{m_i - \hat\mu_i}]$ |
 | Gamma | $2\sum_i[-\log(y_i/\hat\mu_i) + (y_i - \hat\mu_i)/\hat\mu_i]$ |
+:::
 
 Con la Normal, la devianza **es** la SCR de las semanas 2 y 3.
+
+## La devianza de los seis lotes
+
+:::: {.columns}
+::: {.column width="40%"}
+```{python}
+y_l, m_l = lotes["defect"], lotes["piezas"]
+mu_l = m_l * glm_l.fittedvalues
+d_l = 2 * (y_l * np.log(y_l / mu_l)
+           + (m_l - y_l) * np.log((m_l - y_l) / (m_l - mu_l)))
+r_d = np.sign(y_l - mu_l) * np.sqrt(np.maximum(d_l, 0))
+print(f"suma de d_i: {d_l.sum():.4f}")
+print(f"statsmodels: {glm_l.deviance:.4f}")
+```
+
+```{python}
+#| echo: false
+assert abs(d_l.sum() - glm_l.deviance) < 1e-8
+```
+
+**Lectura.** El saturado pasa por cada punto; el modelo ajusta una proporción por proveedor.
+La devianza suma los cuadrados de los residuales de devianza, las distancias verticales con
+signo.
+:::
+::: {.column width="60%"}
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(6.6, 4.6))
+for prov, x0, color in [(0, 0, "#1f4e79"), (1, 3, "#c0392b")]:
+    idx = lotes.index[lotes["b"] == prov]
+    p_aj = glm_l.fittedvalues[idx].iloc[0]
+    ax.plot([x0 - 0.3, x0 + 2.3], [p_aj, p_aj], color=color, lw=2)
+    for j, i in enumerate(idx):
+        xi = x0 + j
+        ax.plot([xi, xi], [p_aj, lotes.loc[i, "prop"]], color="0.5", lw=1)
+        ax.plot(xi, lotes.loc[i, "prop"], "o", color=color, ms=8)
+        et = "0,00" if abs(r_d[i]) < 0.005 else f"{r_d[i]:+.2f}".replace(".", ",").replace("-", "−")
+        ax.text(xi + 0.1, lotes.loc[i, "prop"] + 0.004, et, fontsize=11, va="bottom")
+ax.set_xticks(range(6))
+ax.set_xticklabels(["A1", "A2", "A3", "B1", "B2", "B3"])
+ax.set_ylabel("Proporción defectuosa")
+plt.tight_layout(); plt.show()
+```
+:::
+::::
 
 ## Devianza y modelos anidados
 
@@ -373,6 +507,58 @@ print(f"z de Wald al cuadrado {glm_l.tvalues['b']**2:.2f}")
 ```
 
 Con la Normal, esta $F$ es **exactamente** la $F$ de modelos anidados de la semana 3.
+
+## Cuándo vale la $\chi^2$
+
+2.000 repeticiones de los seis lotes **sin efecto del proveedor** (proporción común 78/1.200).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación y la figura"
+#| fig-width: 11
+#| fig-height: 2.95
+rng_d = np.random.default_rng(20261207)
+def dev_bin(k, n_, p_):
+    """Contribución binomial a la devianza, con 0 log 0 = 0."""
+    t1 = np.where(k > 0, k * np.log(np.where(k > 0, k, 1) / (n_ * p_)), 0)
+    t2 = np.where(k < n_, (n_ - k) * np.log(np.where(k < n_, n_ - k, 1) / (n_ * (1 - p_))), 0)
+    return 2 * (t1 + t2)
+dif_sim, dev_bern = [], []
+for r in range(2000):
+    k = rng_d.binomial(200, 78 / 1200, size=6)
+    pa, pb, p0 = k[:3].sum() / 600, k[3:].sum() / 600, k.sum() / 1200
+    dif_sim.append(dev_bin(k, 200, p0).sum()
+                   - dev_bin(k[:3], 200, pa).sum() - dev_bin(k[3:], 200, pb).sum())
+    ka, kb = k[:3].sum(), k[3:].sum()        # Bernoulli: una fila por pieza
+    dev_bern.append(-2 * (ka * np.log(pa) + (600 - ka) * np.log(1 - pa)
+                          + kb * np.log(pb) + (600 - kb) * np.log(1 - pb)))
+dif_sim, dev_bern = np.array(dif_sim), np.array(dev_bern)
+rech_dif = np.mean(dif_sim > stats.chi2.ppf(0.95, 1))
+rech_bern = np.mean(dev_bern > stats.chi2.ppf(0.95, 1198))
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.95))
+xs = np.linspace(0.02, 12, 300)
+axes[0].hist(dif_sim, bins=np.linspace(0, 12, 49), density=True, color="0.7")
+axes[0].plot(xs, stats.chi2.pdf(xs, 1), color="k")
+axes[0].axvline(lr, color="#c0392b", lw=2)
+axes[0].set_ylim(0, 1.2)
+axes[0].set_xlabel("Diferencia de devianzas")
+axes[0].set_title(f"rechaza al 5 %: {100 * rech_dif:.1f} %".replace(".", ","), fontsize=11)
+xb = np.linspace(400, 1350, 400)
+axes[1].hist(dev_bern, bins=30, density=True, color="0.7")
+axes[1].plot(xb, stats.chi2.pdf(xb, 1198), color="k")
+axes[1].set_xlabel("Devianza de la logística Bernoulli")
+axes[1].set_title(f"rechaza contra la χ² de 1.198 gl: {100 * rech_bern:.0f} %", fontsize=11)
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+#| echo: false
+assert 0.035 < rech_dif < 0.065 and rech_bern == 0
+```
+
+**Lectura.** La diferencia de devianzas sigue su $\chi^2_1$, y la de los datos (rojo) queda
+muy a la derecha. La devianza Bernoulli sola no se parece a su $\chi^2_{1198}$: depende solo de
+las dos proporciones ajustadas y no sirve como prueba de ajuste.
 
 ## Tiempos de reparación de inversores
 
@@ -410,6 +596,34 @@ km = np.exp(gam.params["dist"]) - 1
 
 **Lectura.** Una falla de potencia tarda **`{python} es(pot, 0, pct=True)`** más que una de
 comunicación a igual distancia; cada kilómetro agrega `{python} es(km, 2, pct=True)`.
+
+## Lineal en $\eta$, multiplicativo en horas
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-width: 11
+#| fig-height: 3.5
+malla_km = np.linspace(5, 120, 100)
+colores = {"comunicacion": "#1f4e79", "ventilador": "#d9822b", "potencia": "#c0392b"}
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.5))
+for tipo, color in colores.items():
+    mu_f = gam.predict(pd.DataFrame({"dist": malla_km, "falla": tipo}))
+    axes[0].plot(malla_km, np.log(mu_f), color=color,
+                 label=tipo.replace("comunicacion", "comunicación"))
+    axes[1].plot(malla_km, mu_f, color=color)
+    sub = rep[rep["falla"] == tipo]
+    axes[1].scatter(sub["dist"], sub["horas"], s=8, color=color, alpha=0.5)
+axes[0].set_xlabel("Distancia (km)"); axes[0].set_ylabel(r"$\hat\eta = \log\hat\mu$")
+axes[0].legend(frameon=False)
+axes[1].set_xlabel("Distancia (km)"); axes[1].set_ylabel("Horas")
+axes[1].set_ylim(0, rep["horas"].quantile(0.98))
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** En la escala del enlace las tres rectas son paralelas: la distancia entre tipos
+de falla es el coeficiente, igual a 5 y a 120 km. En horas se separan con la distancia,
+porque cada kilómetro multiplica las tres medias por el mismo factor.
 
 ## Residuales de Pearson y de devianza
 
@@ -540,10 +754,38 @@ $\delta + \gamma\kappa$, y
 $\operatorname{E}[Y(1)\mid\mathbf{x}]/\operatorname{E}[Y(0)\mid\mathbf{x}] = e^{\delta + \gamma\kappa}$.
 :::
 
-- En el centro de datos, $\delta = 0$: todo el efecto pasa por la temperatura.
-- Agregar una columna **nunca** sube la devianza, sea un confusor o un mediador.
-- La devianza y el AIC miden ajuste; qué coeficiente responde la decisión lo dice el
-  **diseño**, que no está en los datos.
+
+:::: {.columns}
+::: {.column width="42%"}
+- En el centro de datos, $\delta = 0$: todo el efecto pasa por la temperatura, que el
+  sistema corre unos 3,5 °C (arriba).
+- A igual temperatura, las curvas del modelo C casi coinciden (abajo): ese es el efecto
+  que C reporta.
+- Agregar una columna **nunca** sube la devianza, sea un confusor o un mediador. Qué
+  coeficiente responde la decisión lo dice el **diseño**.
+:::
+::: {.column width="58%"}
+```{python}
+#| echo: false
+fig, axes = plt.subplots(2, 1, figsize=(6.4, 4.1), sharex=True,
+                         gridspec_kw={"height_ratios": [1, 1.5]})
+bordes_t = np.linspace(racks["temp"].min(), racks["temp"].max(), 26)
+malla_t = np.linspace(racks["temp"].min(), racks["temp"].max(), 100)
+rng_j = np.random.default_rng(1)
+for valor, color, nombre in [(0, "#1f4e79", "sin sistema"), (1, "#c0392b", "con sistema")]:
+    sub = racks[racks["nuevo"] == valor]
+    axes[0].hist(sub["temp"], bins=bordes_t, color=color, alpha=0.55, label=nombre)
+    axes[1].scatter(sub["temp"], sub["fallas"] + rng_j.uniform(-0.15, 0.15, len(sub)),
+                    s=6, color=color, alpha=0.45)
+    curva = mC.predict(pd.DataFrame({"nuevo": valor, "carga": racks["carga"].mean(),
+                                     "temp": malla_t}))
+    axes[1].plot(malla_t, curva, color=color, lw=2.5)
+axes[0].legend(frameon=False, fontsize=10); axes[0].set_ylabel("Racks")
+axes[1].set_xlabel("Temperatura de entrada (°C)"); axes[1].set_ylabel("Fallas")
+plt.tight_layout(); plt.show()
+```
+:::
+::::
 
 ## Un modelo por pregunta
 
