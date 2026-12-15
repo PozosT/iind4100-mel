@@ -1,6 +1,7 @@
 ---
 title: "Regresión logística"
 subtitle: "S10 · Teoría formal"
+jupyter: python3
 number-sections: true
 bibliography: [../../referencias.bib, refs.bib]
 ---
@@ -10,6 +11,25 @@ sus demostraciones. La notación sigue a @agresti2013, capítulos 4 y 5, y a @ho
 usan la probabilidad de la nivelación N1, el álgebra matricial de N3 y N5, y la optimización
 y el método de Newton de N6. Los vectores son columnas; $\mathbf{x}_i' = (1, x_{i1}, \dots,
 x_{ik})$ es la fila $i$ de la matriz de diseño $\mathbf{X}$, de $n \times p$ con $p = k + 1$.
+
+```{python}
+#| echo: false
+import numpy as np
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+
+def logistica(eta):
+    return 1 / (1 + np.exp(-eta))
+```
 
 ## La respuesta binaria
 
@@ -89,6 +109,23 @@ para $\eta \in \mathbb{R}$.
 La tercera propiedad explica la forma de S: la pendiente es más grande donde la
 probabilidad está cerca de 0,5 y se anula hacia los extremos.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, la función logística $\\Lambda(\\eta)$, simétrica alrededor de $(0, 1/2)$. Derecha, su derivada $\\Lambda(\\eta)(1 - \\Lambda(\\eta))$, con máximo $1/4$ en $\\eta = 0$; una pendiente $\\beta_j$ en la escala del logit mueve la probabilidad a lo sumo $\\beta_j/4$ por unidad."
+eta = np.linspace(-7, 7, 300)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
+axes[0].plot(eta, logistica(eta), color="#1f4e79", lw=2)
+axes[0].axhline(0.5, color="0.7", lw=0.8); axes[0].axvline(0, color="0.7", lw=0.8)
+axes[0].set_xlabel(r"$\eta$ (logit)"); axes[0].set_ylabel(r"$\Lambda(\eta)$")
+axes[1].plot(eta, logistica(eta) * (1 - logistica(eta)), color="#c0392b", lw=2)
+axes[1].axhline(0.25, color="0.7", lw=0.8, ls=":")
+axes[1].text(-6.8, 0.255, "1/4", fontsize=10)
+axes[1].set_xlabel(r"$\eta$ (logit)"); axes[1].set_ylabel(r"$\Lambda'(\eta)$")
+plt.tight_layout()
+plt.show()
+```
+
 ## El modelo logístico
 
 ::: {#def-logistico}
@@ -157,6 +194,21 @@ En palabras, la razón de probabilidades siempre está más cerca de 1 que la ra
 Leer la razón de momios como razón de probabilidades exagera el efecto, y la exageración crece
 con la probabilidad base. Solo cuando el evento es raro las dos se pueden confundir sin
 consecuencias.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La razón de probabilidades que corresponde a cinco razones de momios, según $p_0$. Todas parten de RM cuando $p_0 \\to 0$ y bajan hacia 1; las razones menores que 1 suben hacia 1."
+p0 = np.linspace(0.001, 0.99, 300)
+fig, ax = plt.subplots(figsize=(7.5, 3.6))
+for rm_k, color in [(0.5, "#2f855a"), (1.5, "0.6"), (2, "0.4"), (3, "#1f4e79"), (5, "#c0392b")]:
+    ax.plot(p0, rm_k / (1 - p0 + rm_k * p0), color=color, label=f"RM = {rm_k}".replace(".", ","))
+    ax.axhline(rm_k, color=color, ls=":", lw=0.8)
+ax.axhline(1, color="k", lw=0.8)
+ax.set_xlabel("$p_0$"); ax.set_ylabel("Razón de probabilidades")
+ax.legend(frameon=False, ncol=5, fontsize=9, loc="upper center", bbox_to_anchor=(0.5, 1.12))
+plt.show()
+```
 
 ::: {#prp-efecto-marginal}
 ## Efecto marginal
@@ -345,6 +397,69 @@ puntos iniciales razonables y lo hace con rapidez cerca de la solución (converg
 cuadrática). Esa propiedad se enuncia sin demostración y no se evalúa
 [@agresti2013, sección 4.6].
 
+La figura muestra el primer paso sobre el ejemplo de la lectura con dos proveedores, A con 20
+rechazos en 200 carcasas y B con 50 en 200, donde $\beta = (\beta_0, \beta_1)$ tiene dos
+coordenadas. Las curvas grises son las de $\ell$; las rojas, las de su aproximación cuadrática
+alrededor del origen, que es una elipse porque la Hessiana es definida negativa
+(@cor-concava). El paso de Newton va al centro de esa elipse.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Curvas de nivel de la log-verosimilitud de las carcasas (gris) y de su aproximación cuadrática en $\\beta^{(0)} = \\mathbf{0}$ (rojo). El primer paso de Newton lleva al máximo de la aproximación; los siguientes (puntos negros) repiten la construcción y llegan al máximo de $\\ell$, marcado con una cruz."
+grupos = [(20, 200), (50, 200)]                    # (rechazos, inspecciones) de A y B
+X_g = np.array([[1.0, 0.0], [1.0, 1.0]])
+
+def logver(b0, b1):
+    total = 0
+    for (k, m), (u, v) in zip(grupos, X_g):
+        eta_g = u * b0 + v * b1
+        total = total + k * eta_g - m * np.log(1 + np.exp(eta_g))
+    return total
+
+def gradiente_hessiana(b):
+    g, H = np.zeros(2), np.zeros((2, 2))
+    for (k, m), x in zip(grupos, X_g):
+        pr = logistica(x @ b)
+        g += x * (k - m * pr)
+        H -= m * pr * (1 - pr) * np.outer(x, x)
+    return g, H
+
+iterados = [np.zeros(2)]
+for t in range(6):
+    g, H = gradiente_hessiana(iterados[-1])
+    iterados.append(iterados[-1] - np.linalg.solve(H, g))
+iterados = np.array(iterados)
+
+g0, H0 = gradiente_hessiana(np.zeros(2))
+B0, B1 = np.meshgrid(np.linspace(-3.5, 0.8, 200), np.linspace(-1.2, 2.6, 200))
+L = logver(B0, B1)
+D = np.stack([B0, B1], axis=-1)
+Q = logver(0, 0) + D @ g0 + 0.5 * np.einsum("...i,ij,...j->...", D, H0, D)
+fig, ax = plt.subplots(figsize=(6.6, 4.4))
+niveles_L = L.max() - np.array([120, 60, 25, 10, 3])
+ax.contour(B0, B1, L, levels=niveles_L, colors="0.55", linewidths=0.9)
+ax.contour(B0, B1, Q, levels=Q.max() - np.array([120, 60, 25, 10, 3]), colors="#c0392b",
+           linewidths=0.9, linestyles="--")
+ax.plot(iterados[:, 0], iterados[:, 1], "o-", color="k", ms=4, lw=1)
+ax.plot(*iterados[0], "o", color="#c0392b", ms=6)
+ax.plot(np.log(1 / 9), np.log(3), "+", color="k", ms=14, mew=2)
+ax.set_xlabel(r"$\beta_0$"); ax.set_ylabel(r"$\beta_1$")
+plt.show()
+```
+
+```{python}
+#| echo: false
+centro_q = -np.linalg.solve(H0, g0)
+assert np.allclose(centro_q, iterados[1])
+assert np.allclose(iterados[-1], [np.log(1 / 9), np.log(3)], atol=1e-10)
+```
+
+El primer iterado, `{python} f"({es(iterados[1][0], 2)}; {es(iterados[1][1], 2)})"`, es el
+centro de la elipse roja. Desde ahí la aproximación cuadrática se rehace en cada punto, y como
+$\ell$ se parece cada vez más a su aproximación cerca del máximo, los pasos se acortan muy
+rápido.
+
 ::: {#prp-irls}
 ## Newton como mínimos cuadrados ponderados
 Sea $\mathbf{z}^{(t)} = \mathbf{X}\beta^{(t)} + (\mathbf{W}^{(t)})^{-1}(\mathbf{y} - \mathbf{p}^{(t)})$,
@@ -405,6 +520,24 @@ enuncia sin demostración y no se evalúa. En la práctica, el optimizador avanz
 de $\mathbf{b}$ hasta que la mejora es menor que su tolerancia y reporta un coeficiente grande
 con un error estándar enorme, porque $\hat p_i(1 - \hat p_i) \approx 0$ en esas observaciones
 y $\mathbf{X}'\mathbf{W}\mathbf{X}$ queda casi singular.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, la log-verosimilitud de un grupo de 150 observaciones sin eventos, en función de su coeficiente (con el intercepto fijo): crece siempre y se acerca a 0 sin alcanzarlo. Derecha, el peso $\\hat p(1 - \\hat p)$ de esas observaciones en $\\mathbf{X}'\\mathbf{W}\\mathbf{X}$, que se va a cero, y con él la información sobre el coeficiente."
+b0_fijo = np.log(1 / 9)
+coef = np.linspace(-25, 3, 400)
+pr = logistica(b0_fijo + coef)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
+axes[0].plot(coef, -150 * np.log(1 + np.exp(b0_fijo + coef)), color="#c0392b", lw=2)
+axes[0].axhline(0, color="k", lw=0.8, ls=":")
+axes[0].set_xlabel("Coeficiente del grupo sin eventos"); axes[0].set_ylabel(r"$\ell$ del grupo")
+axes[1].plot(coef, 150 * pr * (1 - pr), color="#1f4e79", lw=2)
+axes[1].set_yscale("log")
+axes[1].set_xlabel("Coeficiente del grupo sin eventos"); axes[1].set_ylabel(r"$150\,\hat p(1 - \hat p)$")
+plt.tight_layout()
+plt.show()
+```
 
 ## Propiedades asintóticas e inferencia {#sec-asintotica}
 
@@ -629,6 +762,26 @@ corresponde a $c_{FP} = c_{FN}$. Si fallar en detectar un evento cuesta cuarenta
 una falsa alarma, el umbral es $1/41$. El teorema supone que $\hat p$ es la probabilidad
 verdadera: con un modelo mal calibrado, el umbral teórico queda mal puesto, y la calibración se
 vuelve un requisito de la decisión [@elkan2001].
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Costo esperado de marcar, $c_{FP}(1 - p)$, y de no marcar, $c_{FN}\\,p$, con los costos del banco de la lectura (15 y 600 mil pesos). La regla óptima toma en cada $p$ el menor de los dos (línea gruesa); las rectas se cruzan en $c^* = 15/615$."
+c_fp, c_fn = 15, 600
+pp = np.linspace(0, 0.08, 300)
+fig, ax = plt.subplots(figsize=(7.5, 3.6))
+ax.plot(pp, c_fp * (1 - pp), color="#1f4e79", label="marcar: $c_{FP}(1 - p)$")
+ax.plot(pp, c_fn * pp, color="#c0392b", label="no marcar: $c_{FN}\\,p$")
+ax.plot(pp, np.minimum(c_fp * (1 - pp), c_fn * pp), color="k", lw=3, alpha=0.35, label="regla óptima")
+c_est = c_fp / (c_fp + c_fn)
+ax.axvline(c_est, color="k", ls=":", lw=1)
+ax.text(c_est + 0.001, 40, f"$c^*$ = {c_est:.4f}".replace(".", ","), fontsize=10)
+ax.set_ylim(0, 48)
+ax.set_xlabel("$p$, probabilidad de que el caso sea un evento")
+ax.set_ylabel("Costo esperado (miles de pesos)")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
+```
 
 ## Referencias
 

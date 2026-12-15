@@ -224,6 +224,45 @@ por $e^{\beta_j}$, la **razón de momios**, igual en todos los perfiles.
 Sin término de error sumado: la Bernoulli describe la variación. La semana 12 generaliza las
 tres piezas.
 
+## El modelo de abandono en las dos escalas
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.4))
+malla = np.linspace(0, 800, 200)
+b = modelo.params
+curva = {}
+for v, col, nom in [(0, "#1f4e79", "sin cierre"), (1, "#c0392b", "con cierre")]:
+    sub = usuarios[usuarios.cierre == v].sort_values("minutos")
+    res = sub.groupby(np.arange(len(sub)) * 8 // len(sub))[["minutos", "abandona"]].mean()
+    eta_m = b["Intercept"] + b["minutos"] * malla + b["cierre"] * v
+    curva[v] = 1 / (1 + np.exp(-eta_m))
+    axes[0].scatter(res.minutos, res.abandona, color=col, s=16)
+    axes[0].plot(malla, curva[v], color=col, label=nom)
+    axes[1].plot(malla, eta_m, color=col, label=nom)
+for m0 in [60, 400]:
+    k = np.argmin(np.abs(malla - m0))
+    axes[0].annotate("", xy=(m0, curva[1][k]), xytext=(m0, curva[0][k]),
+                     arrowprops={"arrowstyle": "<->", "lw": 1.2})
+    axes[0].text(m0 + 12, curva[1][k] + 0.04,
+                 f"+{100 * (curva[1][k] - curva[0][k]):.0f} puntos", fontsize=11)
+    e0 = b["Intercept"] + b["minutos"] * m0
+    axes[1].annotate("", xy=(m0, e0 + b["cierre"]), xytext=(m0, e0),
+                     arrowprops={"arrowstyle": "<->", "lw": 1.2})
+axes[1].text(415, b["Intercept"] + b["minutos"] * 400 + b["cierre"] / 2,
+             f"+{b['cierre']:.2f} en las dos".replace(".", ","), fontsize=11, va="center")
+axes[0].set_ylabel("P(abandonar)"); axes[1].set_ylabel("Logit de abandonar")
+for ax in axes:
+    ax.set_xlabel("Minutos de práctica")
+axes[0].legend(frameon=False)
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** En el logit el cierre suma lo mismo en todo el rango, y por eso la razón de
+momios es una sola. En probabilidad suma mucho más a quien practica 60 minutos que a quien
+practica 400: la curva se aplana cerca de cero.
+
 ## Ejemplo a mano: inspección visual de carcasas
 
 Una cámara rechaza 20 de 200 carcasas del proveedor A y 50 de 200 del B.
@@ -295,6 +334,47 @@ for t in range(1, 11):
 print(f"{t} iteraciones")
 ```
 
+## Newton sobre las carcasas, desde el origen
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+Xc = np.column_stack([np.ones(400), (carcasas.proveedor == "B").astype(float)])
+yc = carcasas.rechazo.to_numpy()
+it = [np.zeros(2)]
+for _ in range(6):
+    pc = 1 / (1 + np.exp(-Xc @ it[-1]))
+    it.append(it[-1] + np.linalg.solve(Xc.T @ ((pc * (1 - pc))[:, None] * Xc),
+                                       Xc.T @ (yc - pc)))
+it = np.array(it)
+B0, B1 = np.meshgrid(np.linspace(-3.6, 0.6, 200), np.linspace(-1.2, 3, 200))
+L = 0
+for eta_g, k, m in [(B0, 20, 200), (B0 + B1, 50, 200)]:
+    L = L + k * eta_g - m * np.log(1 + np.exp(eta_g))
+bu, lu = np.zeros(3), []
+for _ in range(7):
+    lu.append(np.sum(y * (X @ bu) - np.log(1 + np.exp(X @ bu))))
+    pu = 1 / (1 + np.exp(-X @ bu))
+    bu = bu + np.linalg.solve(X.T @ ((pu * (1 - pu))[:, None] * X), X.T @ (y - pu))
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
+axes[0].contour(B0, B1, L, levels=L.max() - np.array([150, 60, 25, 10, 3, 1]),
+                colors="0.55", linewidths=0.9)
+axes[0].plot(it[:, 0], it[:, 1], "o-", color="#c0392b", ms=5)
+axes[0].plot(np.log(1 / 9), np.log(3), "+", color="k", ms=16, mew=2)
+axes[0].set_xlabel(r"$\beta_0$ (logit de A)"); axes[0].set_ylabel(r"$\beta_1$ (log RM)")
+axes[1].plot(range(len(lu)), lu, "o-", color="#1f4e79")
+axes[1].set_xlabel("Iteración"); axes[1].set_ylabel("Log-verosimilitud, usuarios")
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.allclose(it[-1], [np.log(1 / 9), np.log(3)], atol=1e-8)
+```
+
+**Lectura.** La log-verosimilitud cóncava tiene un solo máximo, $(\log(1/9), \log 3)$; Newton
+llega en pocos pasos. Con los usuarios, casi todo el avance ocurre en los dos primeros.
+
 ## Newton contra `smf.logit`
 
 ```{python}
@@ -348,15 +428,36 @@ momios: falta traducir a probabilidades.
 está entre 1 y RM, y se acerca a RM solo si $p_0 \to 0$.
 :::
 
+:::: {.columns}
+::: {.column width="45%"}
 ```{python}
 p_con = modelo.predict(usuarios.assign(cierre=1))
 p_sin = modelo.predict(usuarios.assign(cierre=0))
 tuvo = usuarios.cierre == 1
 p1, p0 = p_con[tuvo].mean(), p_sin[tuvo].mean()
-print(f"p con cierre {p1:.3f}   p sin cierre {p0:.3f}")
-print(f"RP = {p1 / p0:.2f}  (RM = {rm:.2f})   retenidos/100 = "
-      f"{100 * (p1 - p0):.1f}")
+print(f"p con {p1:.3f}  p sin {p0:.3f}")
+print(f"RP = {p1 / p0:.2f}  (RM = {rm:.2f})")
+print(f"retenidos/100 = {100 * (p1 - p0):.1f}")
 ```
+:::
+::: {.column width="55%"}
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+p0m = np.linspace(0.001, 0.95, 300)
+fig, ax = plt.subplots(figsize=(5.8, 3.3))
+for r, col, nom in [(3.0, "#1f4e79", "carcasas, RM = 3"),
+                    (rm, "#c0392b", f"cierre, RM = {rm:.2f}".replace(".", ","))]:
+    ax.plot(p0m, r / (1 - p0m + r * p0m), color=col, label=nom)
+    ax.axhline(r, color=col, ls=":", lw=1)
+ax.plot(0.10, 2.5, "o", color="#1f4e79", ms=7)
+ax.plot(p0, p1 / p0, "o", color="#c0392b", ms=7)
+ax.axhline(1, color="k", lw=0.8)
+ax.set_xlabel("$p_0$"); ax.set_ylabel("RP")
+ax.legend(frameon=False, fontsize=10); plt.show()
+```
+:::
+::::
 
 ## Resolución del voto
 
@@ -393,6 +494,33 @@ assert b_ls < 120 < benef
 **`{python} es(b_c, 0)` millones** (`{python} es(b_li, 0)` a `{python} es(b_ls, 0)`), por debajo
 de los 120 del proyecto. La retención sola no lo justifica.
 
+## El efecto del cierre en cada usuario
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+ef_ind = 100 * (p_con - p_sin)
+perfil = pd.DataFrame({"minutos": [60.0, 300.0], "cierre": [0, 0]})
+ef_perfil = 100 * (modelo.predict(perfil.assign(cierre=1)) - modelo.predict(perfil)).to_numpy()
+fig, ax = plt.subplots(figsize=(11, 3.6))
+ax.hist(ef_ind, bins=50, color="0.65")
+ax.axvspan(100 * a_li, 100 * a_ls, color="k", alpha=0.15)
+ax.axvline(100 * a_c, color="k", lw=2, label="promedio, con su IC 95 %")
+ax.axvline(ef_perfil[0], color="#c0392b", lw=2, label="perfil de 60 minutos")
+ax.axvline(ef_perfil[1], color="#2f855a", lw=2, label="perfil de 300 minutos")
+ax.set_xlabel("Efecto del cierre sobre P(abandonar), en puntos"); ax.set_ylabel("Usuarios")
+ax.legend(frameon=False, loc="upper left"); plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(ef_ind.mean() - 100 * a_c) < 1e-8
+```
+
+**Lectura.** El efecto va de `{python} es(ef_ind.min(), 1)` a `{python} es(ef_ind.max(), 1)`
+puntos según la práctica de cada usuario. Un perfil da el efecto en ese punto: 60 minutos da
+casi el promedio, 300 da `{python} es(ef_perfil[1], 1)`. El presupuesto se hace con el promedio.
+
 ## Wald y razón de verosimilitudes
 
 ::: {.teorema}
@@ -428,15 +556,59 @@ La verosimilitud crece sin límite al bajar el coeficiente de C: **el EMV no exi
 software declara convergencia y no avisa. Se reporta la tabla (0 de 150); para un coeficiente
 finito, una penalización como la de la semana 9.
 
-## Calibración por deciles
+## La verosimilitud de C no tiene máximo
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+coef_c = aj.params["C(proveedor)[T.C]"]
+mb = np.linspace(min(-45, coef_c - 3), 4, 500)
+def perfil_g(cf, k, m):
+    e = np.log(1 / 9) + cf
+    return k * e - m * np.log(1 + np.exp(e))
+pb = perfil_g(mb, 50, 200)
+fig, ax = plt.subplots(figsize=(11, 3.3))
+ax.plot(mb, pb - pb.max(), color="#1f4e79", label="proveedor B (50 de 200)")
+ax.plot(mb, perfil_g(mb, 0, 150), color="#c0392b", label="proveedor C (0 de 150)")
+ax.axvline(np.log(3), color="#1f4e79", ls=":", lw=1)
+ax.plot(coef_c, perfil_g(coef_c, 0, 150), "o", color="#c0392b", ms=8)
+ax.annotate("aquí paró el optimizador", (coef_c, 0), textcoords="offset points",
+            xytext=(12, -28), color="#c0392b", fontsize=12)
+ax.set_ylim(-40, 3)
+ax.set_xlabel("Coeficiente del proveedor frente a A")
+ax.set_ylabel("Log-verosimilitud perfilada")
+ax.legend(frameon=False, loc="center left"); plt.show()
+```
+
+**Lectura.** La curva de B tiene su máximo en $\log 3$. La de C sube siempre hacia su
+asíntota: cada paso hacia la izquierda mejora menos, pero mejora. El
+`{python} es(coef_c, 1)` que reporta `statsmodels` dice dónde dejó de buscar.
+
+## Calibración por deciles
+
+:::: {.columns}
+::: {.column width="48%"}
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
 usuarios["p_hat"] = modelo.predict(usuarios)
 usuarios["decil"] = pd.qcut(usuarios.p_hat, 10, labels=False) + 1
 cal = usuarios.groupby("decil").agg(obs=("abandona", "sum"),
                                     esp=("p_hat", "sum"))
-print(cal.T.round(1).to_string())
+fig, ax = plt.subplots(figsize=(5.2, 3.9))
+ax.plot([-0.2, 1], [-0.2, 1], ls=":", color="k", lw=1)
+for pred, col, nom in [(usuarios.p_hat, "#1f4e79", "logística"),
+                       (mlp.fittedvalues, "0.5", "lineal de probabilidad")]:
+    g = pd.DataFrame({"pred": pred, "obs": usuarios.abandona}).groupby(
+        pd.qcut(pred, 10, labels=False))
+    mp, po, tm = g.pred.mean(), g.obs.mean(), g.size()
+    ax.errorbar(mp, po, yerr=2 * np.sqrt(po * (1 - po) / tm), fmt="o", ms=4,
+                capsize=2, color=col, label=nom)
+ax.set_xlabel("Predicha media del decil"); ax.set_ylabel("Observada")
+ax.legend(frameon=False, fontsize=10); plt.show()
 ```
+:::
+::: {.column width="52%"}
 
 ```{python}
 #| echo: false
@@ -444,10 +616,14 @@ cal["n"] = 300
 hl = (((cal.obs - cal.esp) ** 2) / (cal.esp * (1 - cal.esp / cal.n))).sum()
 ```
 
-- Observados y esperados coinciden en cada decil; en total, **exactamente**, porque con
-  intercepto $\sum_i \hat p_i = \sum_i y_i$ (condición de primer orden).
+- La logística queda sobre la diagonal en los diez deciles; la recta predice
+  probabilidades negativas en el más bajo.
+- En total coinciden **exactamente**, porque con intercepto
+  $\sum_i \hat p_i = \sum_i y_i$ (condición de primer orden).
 - Hosmer-Lemeshow = `{python} es(hl, 2)`, valor $p$ = `{python} es(stats.chi2.sf(hl, 8), 3)`.
-  Con $n$ enorme rechaza por nada; la tabla dice más que el valor $p$.
+  Con $n$ enorme rechaza por nada; la figura dice más que el valor $p$.
+:::
+::::
 
 ## Fraude: exactitud contra tasa base
 
@@ -574,6 +750,38 @@ vpp_c = np.sum(mc & (yp == 1)) / mc.sum()
 **Lectura.** Solo el `{python} es(vpp_c, 1, pct=True)` de las marcadas es fraude, y aun así el
 umbral de costos baja el costo de `{python} es(costos['0,5'], 1)` a
 `{python} es(costos['costos'], 1)` millones. Juzgar por la exactitud habría escogido 0,5.
+
+## Dónde caen los fraudes y cuánto cuesta cada umbral
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+bordes = np.logspace(-4.5, 0, 46)
+us = np.logspace(-3.5, np.log10(0.95), 120)
+cu = []
+for u in us:
+    m = (prueba.p_hat >= u).to_numpy()
+    cu.append((15_000 * np.sum(m & (yp == 0)) + 600_000 * np.sum(~m & (yp == 1))) / 1e6)
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.7))
+for v, col, nom in [(0, "0.5", "legítimas"), (1, "#c0392b", "fraudes")]:
+    d = prueba.p_hat[prueba.fraude == v]
+    axes[0].hist(d, bins=bordes, weights=np.full(len(d), 100 / len(d)), color=col,
+                 alpha=0.6, label=nom)
+for u, col, nom in [(0.5, "#1f4e79", "0,5"), (umbral, "#2f855a", "costos")]:
+    axes[0].axvline(u, color=col, lw=2, label=f"umbral {nom}")
+    axes[1].axvline(u, color=col, lw=2)
+axes[1].plot(us, cu, color="k")
+axes[1].axhline(600_000 * yp.sum() / 1e6, color="0.5", ls="--", lw=1)
+axes[0].set_xscale("log"); axes[1].set_xscale("log")
+axes[0].set_xlabel("Probabilidad predicha"); axes[0].set_ylabel("% de su clase")
+axes[1].set_xlabel("Umbral"); axes[1].set_ylabel("Costo en la prueba (M)")
+axes[0].legend(frameon=False, fontsize=9, loc="upper left")
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** Casi ningún fraude pasa de 0,5, así que esa regla casi no marca nada. El costo
+tiene su mínimo junto al umbral de costos (verde) y sube a los dos lados; la línea punteada
+es no revisar nada.
 
 ## Lo que la herramienta no resuelve
 

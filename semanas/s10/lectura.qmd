@@ -212,6 +212,59 @@ momios** ([proposición](teoria.qmd#prp-razon-momios)). La razón de momios no d
 de los demás regresores ni del valor inicial de $x_j$, siempre que $x_j$ no entre en
 interacciones ni en términos no lineales. La probabilidad, en cambio, sí depende de ellos.
 
+La figura lo muestra con el modelo ajustado a los usuarios de la aplicación, que se lee en
+detalle en el ejemplo 2.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, la probabilidad ajustada de abandono contra los minutos de práctica, con y sin cierre, sobre los mismos ocho grupos de usuarios de la figura anterior; las flechas son la distancia entre las curvas en 60 y en 400 minutos. Derecha, las mismas curvas en la escala del logit: dos rectas paralelas, a la misma distancia en todo el rango."
+malla = np.linspace(0, 800, 200)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
+curvas_p = {}
+for valor, color, nombre in [(0, "#1f4e79", "sin cierre"), (1, "#c0392b", "con cierre")]:
+    sub = usuarios[usuarios["cierre"] == valor].sort_values("minutos")
+    grupos = np.arange(len(sub)) * 8 // len(sub)
+    resumen = sub.groupby(grupos)[["minutos", "abandona"]].mean()
+    eta_malla = (modelo.params["Intercept"] + modelo.params["minutos"] * malla
+                 + modelo.params["cierre"] * valor)
+    curvas_p[valor] = 1 / (1 + np.exp(-eta_malla))
+    axes[0].scatter(resumen["minutos"], resumen["abandona"], color=color, s=18)
+    axes[0].plot(malla, curvas_p[valor], color=color, label=nombre)
+    axes[1].plot(malla, eta_malla, color=color, label=nombre)
+distancias = {}
+for m0 in [60, 400]:
+    k = np.argmin(np.abs(malla - m0))
+    distancias[m0] = curvas_p[1][k] - curvas_p[0][k]
+    axes[0].annotate("", xy=(malla[k], curvas_p[1][k]), xytext=(malla[k], curvas_p[0][k]),
+                     arrowprops={"arrowstyle": "<->", "color": "k", "lw": 1.2})
+    axes[0].text(malla[k] + 12, curvas_p[1][k] + 0.04,
+                 f"+{100 * distancias[m0]:.0f} puntos", fontsize=9, va="center")
+    eta0 = modelo.params["Intercept"] + modelo.params["minutos"] * malla[k]
+    axes[1].annotate("", xy=(malla[k], eta0 + modelo.params["cierre"]), xytext=(malla[k], eta0),
+                     arrowprops={"arrowstyle": "<->", "color": "k", "lw": 1.2})
+axes[1].text(410, modelo.params["Intercept"] + modelo.params["minutos"] * 400 + 0.5 * modelo.params["cierre"],
+             f"+{modelo.params['cierre']:.2f} en las dos".replace(".", ","), fontsize=9, va="center")
+axes[0].set_ylabel("Probabilidad de abandonar")
+axes[1].set_ylabel("Logit de abandonar")
+for ax in axes:
+    ax.set_xlabel("Minutos de práctica")
+axes[0].legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert distancias[60] > distancias[400] + 0.05
+```
+
+En la escala del logit el cierre suma la misma cantidad en cualquier punto, y por eso
+multiplica los momios por el mismo factor. En la escala de la probabilidad el cierre suma
+`{python} es(100 * distancias[60], 0)` puntos a un usuario de 60 minutos y
+`{python} es(100 * distancias[400], 0)` a uno de 400, porque la curva se aplana a medida que la
+probabilidad se acerca a cero.
+
 ## Ejemplo 1. Una inspección visual, a mano
 
 Una planta de autopartes usa una cámara con visión artificial para aprobar o rechazar
@@ -346,6 +399,68 @@ la logística es $\mathbf{X}'\mathbf{W}\mathbf{X}$
 evalúa. De él salen las pruebas $z$ y los intervalos de la salida de `statsmodels`, que por
 eso dicen `z` y no `t`.
 
+La figura muestra las dos cosas que garantiza la concavidad. A la izquierda, la
+log-verosimilitud de las carcasas del ejemplo 1, que tiene solo dos parámetros y por eso se
+puede dibujar en el plano: sus curvas de nivel rodean un solo máximo, en $(\log(1/9), \log 3)$,
+y los pasos de Newton desde el origen llegan a él en pocas iteraciones. A la derecha, la
+log-verosimilitud de los usuarios en cada iteración de la celda anterior.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, curvas de nivel de la log-verosimilitud de las carcasas en el plano $(\\beta_0, \\beta_1)$, con los iterados de Newton desde el origen (rojo) y el máximo (cruz). Derecha, la log-verosimilitud de los usuarios en cada iteración de Newton, desde $\\beta = \\mathbf{0}$."
+def logver_carcasas(b0, b1):
+    """Log-verosimilitud de las carcasas: 20 de 200 en A y 50 de 200 en B."""
+    total = 0
+    for eta_g, k, m in [(b0, 20, 200), (b0 + b1, 50, 200)]:
+        total = total + k * eta_g - m * np.log(1 + np.exp(eta_g))
+    return total
+
+# 1) Iterados de Newton sobre las carcasas, desde el origen.
+Xc = carcasas.assign(b=(carcasas["proveedor"] == "B").astype(float))
+Xc = np.column_stack([np.ones(len(Xc)), Xc["b"]])
+yc = carcasas["rechazo"].to_numpy()
+iterados = [np.zeros(2)]
+for t in range(8):
+    pc = 1 / (1 + np.exp(-Xc @ iterados[-1]))
+    paso = np.linalg.solve(Xc.T @ ((pc * (1 - pc))[:, None] * Xc), Xc.T @ (yc - pc))
+    iterados.append(iterados[-1] + paso)
+iterados = np.array(iterados)
+
+# 2) La log-verosimilitud de los usuarios en cada iteración.
+beta_u, logver_u = np.zeros(3), [np.sum(y * 0 - np.log(2))]
+for t in range(iteraciones):
+    pu = 1 / (1 + np.exp(-X @ beta_u))
+    beta_u = beta_u + np.linalg.solve(X.T @ ((pu * (1 - pu))[:, None] * X), X.T @ (y - pu))
+    logver_u.append(np.sum(y * (X @ beta_u) - np.log(1 + np.exp(X @ beta_u))))
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.9))
+B0, B1 = np.meshgrid(np.linspace(-4, 0.6, 200), np.linspace(-1.2, 3.2, 200))
+L = logver_carcasas(B0, B1)
+niveles = L.max() - np.array([200, 100, 50, 20, 8, 3, 1])
+cs = axes[0].contour(B0, B1, L, levels=niveles, colors="0.5", linewidths=0.8)
+axes[0].plot(iterados[:, 0], iterados[:, 1], "o-", color="#c0392b", ms=4, lw=1.2)
+axes[0].plot(np.log(1 / 9), np.log(3), "+", color="k", ms=14, mew=2)
+axes[0].set_xlabel(r"$\beta_0$ (logit del proveedor A)")
+axes[0].set_ylabel(r"$\beta_1$ (log de la razón de momios)")
+axes[1].plot(range(len(logver_u)), logver_u, "o-", color="#1f4e79")
+axes[1].set_xlabel("Iteración"); axes[1].set_ylabel("Log-verosimilitud de los usuarios")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.allclose(iterados[-1], [np.log(1 / 9), np.log(3)], atol=1e-8)
+assert np.all(np.diff(logver_u) > -1e-9) and abs(logver_u[-1] - modelo.llf) < 1e-6
+n_pasos_c = int(np.argmax(np.abs(iterados - [np.log(1 / 9), np.log(3)]).max(axis=1) < 1e-3))
+```
+
+Desde el origen, los iterados de Newton quedan a menos de 0,001 del máximo en
+`{python} n_pasos_c` pasos. Con los usuarios, la log-verosimilitud sube de
+`{python} es(logver_u[0], 1)` en $\beta = \mathbf{0}$ a `{python} es(modelo.llf, 1)` y casi todo
+el avance ocurre en los dos primeros pasos.
+
 ### Cuando el máximo no existe: separación
 
 En la misma semana la cámara inspeccionó 150 carcasas de un tercer proveedor, C, y no
@@ -379,6 +494,36 @@ así que hay que reconocer la separación por los síntomas: coeficientes de mag
 errores estándar absurdos y una celda de la tabla cruzada en cero. Lo que sí se puede decir
 es que con C no hubo rechazos en 150 carcasas. Si hace falta un coeficiente finito, una
 penalización como la de la semana 9 lo produce, a cambio de un sesgo hacia cero.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Log-verosimilitud perfilada del coeficiente de cada proveedor frente a A, medida desde su valor más alto. La de B tiene un máximo en $\\log 3$. La de C crece sin parar hacia su asíntota a medida que el coeficiente baja; la marca roja es el punto en que se detuvo el optimizador."
+# Con indicadoras de proveedor, el intercepto lo fija A y cada coeficiente solo toca a su grupo.
+b0_a = np.log(1 / 9)
+malla_b = np.linspace(min(-45, coef_c - 3), 4, 500)
+def perfil_grupo(coef, k, m):
+    eta_g = b0_a + coef
+    return k * eta_g - m * np.log(1 + np.exp(eta_g))
+perfil_b = perfil_grupo(malla_b, 50, 200)
+perfil_c = perfil_grupo(malla_b, 0, 150)
+fig, ax = plt.subplots(figsize=(7.5, 3.6))
+ax.plot(malla_b, perfil_b - perfil_b.max(), color="#1f4e79", label="proveedor B (50 de 200)")
+ax.plot(malla_b, perfil_c - 0, color="#c0392b", label="proveedor C (0 de 150)")
+ax.axvline(np.log(3), color="#1f4e79", ls=":", lw=1)
+ax.plot(coef_c, perfil_grupo(coef_c, 0, 150), "o", color="#c0392b", ms=7)
+ax.annotate("aquí paró el optimizador", (coef_c, 0), textcoords="offset points", xytext=(10, -28),
+            fontsize=9, color="#c0392b")
+ax.set_ylim(-40, 3)
+ax.set_xlabel("Coeficiente del proveedor frente a A")
+ax.set_ylabel("Log-verosimilitud perfilada")
+ax.legend(frameon=False, loc="center left")
+plt.show()
+```
+
+La curva de C nunca llega a un máximo: cada unidad que baja el coeficiente mejora la
+verosimilitud un poco menos, pero la mejora siempre es positiva. El número que reporta
+`statsmodels` depende de cuándo dejó de buscar.
 
 ## Ejemplo 2. El abandono, leído en unidades
 
@@ -448,6 +593,33 @@ mayor, no `{python} es(rm, 2)`, y el cierre explica unos
 `{python} es(tasa_con_cierre, 0, pct=True)` entre la razón de momios, que es dividir momios
 por momios y llamar probabilidad al resultado.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Razón de probabilidades $p_1/p_0$ que corresponde a una razón de momios fija, según la probabilidad sin el factor, $p_0$. Las líneas punteadas son las razones de momios. El punto azul es el caso de las carcasas (B frente a A). El rojo es la razón entre las probabilidades medias de los usuarios con cierre: un promedio de las razones de cada usuario ponderado por su $p_0$, que por eso queda bajo la curva evaluada en el $p_0$ medio."
+p0_malla = np.linspace(0.001, 0.95, 300)
+fig, ax = plt.subplots(figsize=(7.5, 3.8))
+for rm_k, color, nombre in [(3.0, "#1f4e79", "carcasas, RM = 3"),
+                            (rm, "#c0392b", f"cierre, RM = {rm:.2f}".replace(".", ","))]:
+    ax.plot(p0_malla, rm_k / (1 - p0_malla + rm_k * p0_malla), color=color, label=nombre)
+    ax.axhline(rm_k, color=color, ls=":", lw=1)
+ax.plot(0.10, 3 / (1 - 0.10 + 3 * 0.10), "o", color="#1f4e79", ms=7)
+ax.plot(p0_medio, p1_medio / p0_medio, "o", color="#c0392b", ms=7)
+razones_ind = (p_con[tuvo] / p_sin[tuvo]).to_numpy()
+assert np.isclose(np.average(razones_ind, weights=p_sin[tuvo]), p1_medio / p0_medio)
+ax.axhline(1, color="k", lw=0.8)
+ax.set_xlabel("$p_0$, probabilidad sin el factor")
+ax.set_ylabel("Razón de probabilidades")
+ax.legend(frameon=False)
+plt.show()
+```
+
+Con el rechazo de las carcasas, un evento poco frecuente ($p_0 = 0{,}10$), la razón de
+probabilidades es 2,5 y la de momios 3: leer una por otra exagera poco. Con el abandono, que
+le pasa a `{python} es(p0_medio, 0, pct=True)` de los usuarios sin cierre, la curva ya bajó mucho
+y la distancia entre las dos razones es la que llevó al jefe de producto a triplicar su
+estimación.
+
 ### Efecto marginal en un punto y efecto marginal promedio
 
 En la logística la pendiente de la probabilidad cambia de un usuario a otro. Para un regresor
@@ -504,6 +676,37 @@ representan `{python} es(benef_modelo / 1e6, 0)` millones de margen al año, ent
 del efecto. Incluso el extremo superior queda por debajo de los 120 millones del proyecto.
 La retención no basta para justificarlo; si se aprueba, tiene que ser por otras razones (las
 calificaciones en la tienda, el costo de soporte), que el cálculo tendría que sumar.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El efecto del cierre en cada uno de los 3.000 usuarios: la probabilidad ajustada con cierre menos sin cierre, con sus minutos reales. La línea negra es el efecto marginal promedio y la franja su intervalo del 95 %; la roja, el efecto en el perfil de 60 minutos."
+efecto_individual = 100 * (p_con - p_sin)
+fig, ax = plt.subplots(figsize=(7.5, 3.4))
+ax.hist(efecto_individual, bins=50, color="0.65")
+ax.axvspan(100 * ame_li, 100 * ame_ls, color="k", alpha=0.15)
+ax.axvline(100 * ame_cie, color="k", lw=2, label="efecto marginal promedio")
+ax.axvline(100 * d_cie_perfil, color="#c0392b", lw=2, label="perfil de 60 minutos")
+ax.set_xlabel("Efecto del cierre sobre la probabilidad de abandonar (puntos)")
+ax.set_ylabel("Usuarios")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(efecto_individual.mean() - 100 * ame_cie) < 1e-8
+perfil_300 = pd.DataFrame({"minutos": [300.0], "cierre": [0]})
+efecto_300 = 100 * (modelo.predict(perfil_300.assign(cierre=1)).iloc[0] - modelo.predict(perfil_300).iloc[0])
+assert efecto_300 < 0.6 * 100 * ame_cie
+```
+
+El efecto del cierre va de `{python} es(efecto_individual.min(), 1)` puntos, en los usuarios que
+más practican, a `{python} es(efecto_individual.max(), 1)`, en los que tienen una probabilidad de
+abandono cercana a 0,5. Aquí el perfil de 60 minutos da casi lo mismo que el promedio, pero un
+perfil de 300 minutos daría `{python} es(efecto_300, 1)` puntos: el efecto en un punto depende
+del punto que se escoja, y el promedio sobre los usuarios reales es el que responde cuántos se
+retendrían.
 
 ### La prueba $z$ y la razón de verosimilitudes
 
@@ -570,6 +773,38 @@ tabla y aquí no rechaza. Hay que leerlo con cuidado en las dos direcciones: con
 casi nunca rechaza, y con cientos de miles rechaza por desajustes que no importan. La tabla
 dice más que su valor $p$. La calibración, además, se revisa mejor en datos que el modelo no
 vio, como en el ejemplo siguiente.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Proporción observada de abandono contra la probabilidad media predicha en cada decil, para la logística (azul) y para el modelo lineal de probabilidad (gris). Las barras son $\\pm 2$ errores estándar binomiales. Un modelo calibrado queda sobre la diagonal."
+fig, ax = plt.subplots(figsize=(5.6, 4.6))
+ax.plot([-0.2, 1], [-0.2, 1], color="k", ls=":", lw=1)
+for pred, color, nombre in [(usuarios["p_hat"], "#1f4e79", "logística"),
+                            (mlp.fittedvalues, "0.5", "lineal de probabilidad")]:
+    deciles = pd.qcut(pred, 10, labels=False)
+    agrupa = pd.DataFrame({"pred": pred, "obs": usuarios["abandona"]}).groupby(deciles)
+    media_pred, prop_obs, tam = agrupa["pred"].mean(), agrupa["obs"].mean(), agrupa.size()
+    barra = 2 * np.sqrt(prop_obs * (1 - prop_obs) / tam)
+    ax.errorbar(media_pred, prop_obs, yerr=barra, fmt="o", color=color, ms=5, capsize=2, label=nombre)
+ax.set_xlabel("Probabilidad media predicha en el decil")
+ax.set_ylabel("Proporción observada")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
+```
+
+```{python}
+#| echo: false
+dec_mlp = pd.qcut(mlp.fittedvalues, 10, labels=False)
+pred_mlp_bajo = mlp.fittedvalues.groupby(dec_mlp).mean().iloc[0]
+obs_mlp_bajo = usuarios["abandona"].groupby(dec_mlp).mean().iloc[0]
+assert pred_mlp_bajo < 0 < obs_mlp_bajo
+```
+
+La logística queda sobre la diagonal en los diez deciles. El modelo lineal de probabilidad se
+aparta en los extremos: en su decil más bajo predice en promedio
+`{python} es(pred_mlp_bajo, 2)`, una probabilidad negativa, y abandona el
+`{python} es(obs_mlp_bajo, 0, pct=True)` de esos usuarios.
 
 ## Ejemplo 3. Fraude en transacciones: del modelo a una regla
 
@@ -715,6 +950,51 @@ assert cco < 0.65 * c05 and vpp_co < 0.15
 ```
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, la distribución de la probabilidad predicha en las 10.000 transacciones de prueba, por separado para fraudes y legítimas (cada una suma 100 %), en escala logarítmica; a la derecha de cada línea vertical quedan las transacciones que esa regla marca. Derecha, el costo total en la muestra de prueba según el umbral, con la línea del costo de no revisar nada."
+bordes_p = np.logspace(-4.5, 0, 46)
+cortes_c = np.logspace(-3.5, np.log10(0.95), 120)
+costo_c = []
+for u in cortes_c:
+    m_u = prueba["p_hat"].to_numpy() >= u
+    costo_c.append((np.sum(m_u & (y_prueba == 0)) * c_fp + np.sum(~m_u & (y_prueba == 1)) * c_fn) / 1e6)
+costo_c = np.array(costo_c)
+
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.8))
+for valor, color, nombre in [(0, "0.5", "legítimas"), (1, "#c0392b", "fraudes")]:
+    datos = prueba.loc[prueba["fraude"] == valor, "p_hat"]
+    axes[0].hist(datos, bins=bordes_p, weights=np.full(len(datos), 100 / len(datos)),
+                 color=color, alpha=0.6, label=nombre)
+for u, color, nombre in [(0.5, "#1f4e79", "umbral 0,5"), (umbral, "#2f855a", "umbral de costos")]:
+    axes[0].axvline(u, color=color, lw=2, label=nombre)
+    axes[1].axvline(u, color=color, lw=2)
+axes[0].set_xscale("log"); axes[0].set_xlabel("Probabilidad predicha de fraude")
+axes[0].set_ylabel("% de su clase"); axes[0].legend(frameon=False, fontsize=8, loc="upper left")
+axes[1].plot(cortes_c, costo_c, color="k")
+axes[1].axhline(costo_nada, color="0.5", ls="--", lw=1)
+axes[1].text(0.0005, costo_nada * 1.02, "no revisar nada", fontsize=9, color="0.4", va="bottom")
+axes[1].set_xscale("log"); axes[1].set_xlabel("Umbral")
+axes[1].set_ylabel("Costo en la prueba (millones)")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+u_min = cortes_c[np.argmin(costo_c)]
+assert 0.3 * umbral < u_min < 3 * umbral
+frac_fraude_sobre_05 = (p_fraudes >= 0.5).mean()
+```
+
+Las dos distribuciones se traslapan mucho: los fraudes tienden a probabilidades más altas,
+pero casi ninguno pasa de 0,5 (el `{python} es(frac_fraude_sobre_05, 0, pct=True)`), y por eso
+la regla de 0,5 casi no marca nada. La curva de costo baja a medida que el umbral se aleja de
+0,5 hacia la izquierda, tiene su mínimo en la muestra de prueba cerca de
+`{python} es(u_min, 3)`, junto al umbral de costos, y vuelve a subir cuando el umbral es tan
+bajo que se revisan demasiadas legítimas.
+
+```{python}
 #| fig-cap: "Curva ROC del modelo de fraude en la muestra de prueba. Los puntos marcan los umbrales de 0,5 y de costos. La diagonal es un modelo que ordena al azar."
 fpr, tpr, cortes = roc_curve(y_prueba, prueba["p_hat"])
 fig, ax = plt.subplots(figsize=(4.8, 4.2))
@@ -744,6 +1024,91 @@ predictivo positivo**, VPP), y aun así la regla es la mejor de las dos: revisar
 `{python} es((1 - vpp_co) / vpp_co * c_fp / 1000, 0)` mil pesos, menos que los 600.000 de dejarlo
 pasar. Juzgar el modelo por la exactitud habría llevado a
 escoger el umbral de 0,5.
+
+La interactiva mueve el umbral y los dos costos sobre las mismas 10.000 transacciones. La curva
+ROC y el AUC no cambian con los costos, porque solo dependen del orden de las probabilidades;
+lo que cambia es dónde está el mínimo del costo, que es el umbral que conviene a ese banco.
+
+```{python}
+#| echo: false
+ojs_define(fr_datos=pd.DataFrame({"p": prueba["p_hat"].to_numpy(), "y": y_prueba}),
+           fr_roc=pd.DataFrame({"fpr": fpr[::max(1, len(fpr) // 400)], "tpr": tpr[::max(1, len(tpr) // 400)]}),
+           fr_bordes=list(bordes_p))
+```
+
+```{ojs}
+//| echo: false
+viewof fr_u = Inputs.range([0.001, 0.9], {label: "Umbral", value: 0.024, step: 0.001, transform: Math.log})
+viewof fr_cfp = Inputs.range([5000, 100000], {label: "Costo de revisar (pesos)", value: 15000, step: 5000})
+viewof fr_cfn = Inputs.range([100000, 1500000], {label: "Costo de un fraude (pesos)", value: 600000, step: 50000})
+```
+
+```{ojs}
+//| echo: false
+fr_fmt = (v, d) => v.toLocaleString("es-CO", {minimumFractionDigits: d, maximumFractionDigits: d})
+fr_d = transpose(fr_datos)
+fr_nf = fr_d.filter(d => d.y === 1).length
+fr_nl = fr_d.length - fr_nf
+fr_conteo = u => {
+  let vp = 0, fp = 0;
+  for (const d of fr_d) { if (d.p >= u) { if (d.y === 1) vp++; else fp++; } }
+  return {vp, fp, fn: fr_nf - vp, vn: fr_nl - fp};
+}
+fr_c = fr_conteo(fr_u)
+fr_costo = u => { const c = fr_conteo(u); return (c.fp * fr_cfp + c.fn * fr_cfn) / 1e6; }
+fr_uopt = fr_cfp / (fr_cfp + fr_cfn)
+fr_curva = d3.range(0, 100).map(i => { const u = Math.exp(Math.log(0.0005) + i * (Math.log(0.95) - Math.log(0.0005)) / 99); return {u, costo: fr_costo(u)}; })
+fr_hist = {
+  const filas = [];
+  for (const clase of [0, 1]) {
+    const sub = fr_d.filter(d => d.y === clase);
+    for (let k = 0; k < fr_bordes.length - 1; k++) {
+      const a = fr_bordes[k], b = fr_bordes[k + 1];
+      const n = sub.filter(d => d.p >= a && d.p < b).length;
+      filas.push({x1: a, x2: b, y: 100 * n / sub.length, clase: clase === 1 ? "fraudes" : "legítimas"});
+    }
+  }
+  return filas;
+}
+fr_g1 = Plot.plot({
+  width: 330, height: 260, marginLeft: 45, marginBottom: 40,
+  x: {type: "log", label: "Probabilidad predicha", labelArrow: "none", labelAnchor: "center"},
+  y: {label: "% de su clase", labelArrow: "none"},
+  color: {domain: ["legítimas", "fraudes"], range: ["#999", "#c0392b"], legend: true},
+  marks: [
+    Plot.rectY(fr_hist, {x1: "x1", x2: "x2", y: "y", fill: "clase", fillOpacity: 0.55}),
+    Plot.ruleX([fr_u], {stroke: "black", strokeWidth: 2}),
+    Plot.ruleX([fr_uopt], {stroke: "#2f855a", strokeWidth: 2, strokeDasharray: "4,3"})
+  ]
+})
+fr_g2 = Plot.plot({
+  width: 330, height: 260, marginLeft: 50, marginBottom: 40,
+  x: {type: "log", label: "Umbral", labelArrow: "none", labelAnchor: "center"},
+  y: {label: "Costo (millones)", labelArrow: "none", zero: true},
+  marks: [
+    Plot.line(fr_curva, {x: "u", y: "costo", stroke: "black"}),
+    Plot.ruleY([fr_nf * fr_cfn / 1e6], {stroke: "#888", strokeDasharray: "4,3"}),
+    Plot.ruleX([fr_uopt], {stroke: "#2f855a", strokeWidth: 2, strokeDasharray: "4,3"}),
+    Plot.dot([{u: fr_u, costo: fr_costo(fr_u)}], {x: "u", y: "costo", r: 5, fill: "black"})
+  ]
+})
+fr_g3 = Plot.plot({
+  width: 260, height: 260, marginLeft: 45, marginBottom: 40,
+  x: {domain: [0, 1], label: "1 − especificidad", labelArrow: "none", labelAnchor: "center"},
+  y: {domain: [0, 1], label: "Sensibilidad", labelArrow: "none"},
+  marks: [
+    Plot.line(transpose(fr_roc), {x: "fpr", y: "tpr", stroke: "#1f4e79"}),
+    Plot.line([[0, 0], [1, 1]], {stroke: "#999", strokeDasharray: "3,3"}),
+    Plot.dot([{x: fr_c.fp / fr_nl, y: fr_c.vp / fr_nf}], {x: "x", y: "y", r: 5, fill: "black"})
+  ]
+})
+htl.html`<div style="display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end">${fr_g1}${fr_g2}${fr_g3}</div>`
+```
+
+```{ojs}
+//| echo: false
+md`Con el umbral en ${fr_fmt(fr_u, 3)}, la regla marca ${fr_fmt(fr_c.vp + fr_c.fp, 0)} transacciones: detecta ${fr_c.vp} de los ${fr_nf} fraudes y revisa ${fr_fmt(fr_c.fp, 0)} legítimas. El costo en la muestra de prueba es de ${fr_fmt(fr_costo(fr_u), 1)} millones, contra ${fr_fmt(fr_nf * fr_cfn / 1e6, 1)} de no revisar nada. Con estos costos el umbral de costos (línea verde) es ${fr_fmt(fr_uopt, 4)}.`
+```
 
 El umbral de costos supone que las probabilidades están calibradas. Si el modelo dijera 0,02
 donde la frecuencia real es 0,06, el umbral quedaría mal puesto aunque el AUC fuera el mismo,
