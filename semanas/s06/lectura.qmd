@@ -21,6 +21,42 @@ def es(x, d=1, signo=False, pct=False):
 import statsmodels.formula.api as smf
 import matplotlib.pyplot as plt
 plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
+    """Dibuja un diagrama causal en ax, con los límites xlim y ylim.
+
+    nodos: {clave: (x, y, texto, tipo)}, con tipo "trat", "res", "otra", "oculta" (no medida,
+    borde punteado) o "control" (la variable que se controla, recuadro grueso).
+    flechas: [(origen, destino, opciones)], con opciones color, lw, ls, curva, punta,
+    rotulo y rotulo_xy (posición del rótulo).
+    """
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.axis("off")
+    relleno = {"trat": "#d6e4f0", "res": "#d6e4f0", "otra": "#fdebd0",
+               "oculta": "white", "control": "#fdebd0"}
+    cajas = {}
+    for clave, (x, y, texto, tipo) in nodos.items():
+        caja = dict(boxstyle="round,pad=0.4", fc=relleno[tipo], ec="0.3", lw=1)
+        if tipo == "oculta":
+            caja.update(ls="--")
+        if tipo == "control":
+            caja.update(boxstyle="square,pad=0.45", ec="k", lw=2.2)
+        cajas[clave] = ax.text(x, y, texto, ha="center", va="center", fontsize=tam,
+                               bbox=caja, zorder=3)
+    # Las flechas se dibujan encima de las cajas y se recortan en su borde (patchA y patchB).
+    for origen, destino, op in flechas:
+        ax.annotate("", xy=nodos[destino][:2], xytext=nodos[origen][:2], zorder=4,
+                    arrowprops=dict(arrowstyle="-|>" if op.get("punta", True) else "-",
+                                    color=op.get("color", "0.25"), lw=op.get("lw", 1.4),
+                                    ls=op.get("ls", "-"), mutation_scale=14,
+                                    shrinkA=2, shrinkB=2,
+                                    patchA=cajas[origen].get_bbox_patch(),
+                                    patchB=cajas[destino].get_bbox_patch(),
+                                    connectionstyle=f"arc3,rad={op.get('curva', 0)}"))
+        if "rotulo" in op:
+            ax.text(*op["rotulo_xy"], op["rotulo"], ha="center", va="center",
+                    fontsize=tam - 1, color=op.get("color", "0.25"))
 ```
 
 ## Una cifra para decidir
@@ -139,7 +175,10 @@ la experiencia a inscribirse (en los datos, 0,3 en la escala logística por año
 cuánto sube la productividad con cada año de experiencia (en los datos, 0,5 instalaciones por
 semana). Los técnicos son los mismos 600 sorteos y solo cambian esos dos números. Python ajusta
 el modelo corto, el largo y la regresión auxiliar en cada combinación, y la página dibuja el
-resultado.
+resultado sobre el diagrama causal. Las dos flechas rojas forman el **camino trasero**
+curso ← experiencia → instalaciones, cada una con su valor estimado y un grosor proporcional
+a él, y su producto es el sesgo. La flecha verde es el efecto del curso a igual experiencia.
+Debajo, la barra parte el coeficiente corto en esos dos pedazos.
 
 ```{python}
 #| echo: false
@@ -152,7 +191,6 @@ dist_s = rng_s.uniform(1, 50, 600)
 u_s = rng_s.uniform(size=600)
 z_rep = rng_s.normal(0, 0.6, 600)
 z_ins = rng_s.normal(0, 1.8, 600)
-muestra_s = np.arange(0, 600, 4)
 combinaciones = []
 for empuje in np.linspace(-0.3, 0.3, 9):
     for pend in np.linspace(-0.5, 0.5, 9):
@@ -166,9 +204,7 @@ for empuje in np.linspace(-0.3, 0.3, 9):
             "corto": smf.ols("y ~ d", data=d_s).fit().params["d"],
             "largo": largo_s.params["d"], "b2": largo_s.params["x"],
             "delta": smf.ols("x ~ d", data=d_s).fit().params["d"],
-            "b0": largo_s.params["Intercept"],
-            "x": ex_s[muestra_s].round(2).tolist(), "y": ins_s[muestra_s].round(2).tolist(),
-            "d": curso_s[muestra_s].tolist()})
+            "b0": largo_s.params["Intercept"]})
 tabla_sesgo = pd.DataFrame(combinaciones)
 assert np.allclose(tabla_sesgo["corto"], tabla_sesgo["largo"] + tabla_sesgo["b2"] * tabla_sesgo["delta"])
 ojs_define(sesgo_datos=combinaciones)
@@ -186,18 +222,43 @@ sesgo_sel = sesgo_datos.reduce((m, d) =>
   Math.abs(d.empuje - sesgo_empuje) + Math.abs(d.pend - sesgo_pend) <
   Math.abs(m.empuje - sesgo_empuje) + Math.abs(m.pend - sesgo_pend) ? d : m)
 sesgo_fmt = v => (v < 0 ? "−" : "+") + Math.abs(v).toFixed(2).replace(".", ",")
-sesgo_puntos = sesgo_sel.x.map((x, i) => ({x, y: sesgo_sel.y[i], grupo: sesgo_sel.d[i] ? "con curso" : "sin curso"}))
-Plot.plot({
-  width: 760, height: 300, marginLeft: 50, marginBottom: 40,
-  color: {domain: ["sin curso", "con curso"], range: ["#9aa5b1", "#1f4e79"], legend: true},
-  x: {label: "Experiencia (años)", labelAnchor: "center", labelArrow: "none"},
-  y: {label: "Instalaciones por semana"},
-  marks: [
-    Plot.dot(sesgo_puntos, {x: "x", y: "y", fill: "grupo", r: 2.5}),
-    Plot.line([0, 15].map(x => ({x, y: sesgo_sel.b0 + sesgo_sel.b2 * x})), {x: "x", y: "y", stroke: "#9aa5b1", strokeWidth: 2}),
-    Plot.line([0, 15].map(x => ({x, y: sesgo_sel.b0 + sesgo_sel.largo + sesgo_sel.b2 * x})), {x: "x", y: "y", stroke: "#1f4e79", strokeWidth: 2})
-  ]
-})
+sesgo_grafo = {
+  const W = 760, H = 250, cw = 150, ch = 40;
+  const P = {x: [380, 36], d: [150, 205], y: [610, 205]};
+  const rojo = "#c0392b", verde = "#2f855a";
+  // Punto del borde de la caja de a, en la dirección de b.
+  const borde = (a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const t = Math.min((cw / 2 + 5) / Math.max(Math.abs(dx), 1e-9), (ch / 2 + 5) / Math.max(Math.abs(dy), 1e-9));
+    return [a[0] + t * dx, a[1] + t * dy];
+  };
+  const flecha = (a, b, color, ancho, marca) => {
+    const p = borde(P[a], P[b]), q = borde(P[b], P[a]);
+    return htl.svg`<line x1=${p[0]} y1=${p[1]} x2=${q[0]} y2=${q[1]} stroke=${color} stroke-width=${ancho} marker-end="url(#${marca})"/>`;
+  };
+  const grosor = (v, escala) => 1 + 6 * Math.min(Math.abs(v) / escala, 1);
+  const nodo = (k, texto) => htl.svg`<g>
+    <rect x=${P[k][0] - cw / 2} y=${P[k][1] - ch / 2} width=${cw} height=${ch} rx="9" fill=${k === "x" ? "#fdebd0" : "#d6e4f0"} stroke="#4d4d4d"/>
+    <text x=${P[k][0]} y=${P[k][1] + 5} text-anchor="middle">${texto}</text></g>`;
+  const s = sesgo_sel;
+  return htl.svg`<svg width=${W} height=${H} viewBox="0 0 ${W} ${H}" style="font: 14px sans-serif; max-width: 100%">
+    <defs>
+      <marker id="punta-roja" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill=${rojo} /></marker>
+      <marker id="punta-verde" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill=${verde} /></marker>
+    </defs>
+    ${flecha("x", "d", rojo, grosor(s.delta, 4), "punta-roja")}
+    ${flecha("x", "y", rojo, grosor(s.b2, 0.5), "punta-roja")}
+    ${flecha("d", "y", verde, grosor(s.largo, 1.5), "punta-verde")}
+    ${nodo("x", "Experiencia")}${nodo("d", "Curso")}${nodo("y", "Instalaciones")}
+    <text x="250" y="102" text-anchor="end" fill=${rojo}>diferencia de experiencia</text>
+    <text x="250" y="120" text-anchor="end" fill=${rojo}>${sesgo_fmt(s.delta)} años</text>
+    <text x="510" y="102" text-anchor="start" fill=${rojo}>${sesgo_fmt(s.b2)} instalaciones</text>
+    <text x="510" y="120" text-anchor="start" fill=${rojo}>por año de experiencia</text>
+    <text x="380" y="140" text-anchor="middle" fill=${rojo} font-weight="bold">camino trasero</text>
+    <text x="380" y="158" text-anchor="middle" fill=${rojo} font-weight="bold">${sesgo_fmt(s.b2)} × ${sesgo_fmt(s.delta)} = ${sesgo_fmt(s.b2 * s.delta)}</text>
+    <text x="380" y="243" text-anchor="middle" fill=${verde}>efecto del curso a igual experiencia: ${sesgo_fmt(s.largo)}</text>
+  </svg>`;
+}
 ```
 
 ```{ojs}
@@ -553,42 +614,20 @@ que tendría si el curso no dependiera de la experiencia
 ([corolario](teoria.qmd#cor-varianza-fwl)). Controlar elimina el sesgo y, a la vez, reduce
 la variación con que se estima el efecto.
 
-Cada control que explica algo del curso le quita variación propia. La figura compara el curso
-limpio de experiencia con el curso limpio de experiencia y de distancia a la sede, una variable
-que solo mueve la inscripción.
-
 ```{python}
-#| code-fold: true
-#| code-summary: "Código de la figura"
-#| fig-cap: "El curso residualizado con la experiencia sola (azul) y con la experiencia y la distancia a la sede (gris). En la leyenda, la fracción de la variación del curso que queda, 1 − R² de cada regresión auxiliar."
+#| echo: false
 res_dist = smf.ols("curso ~ exper + dist_sede", data=tec).fit()
 frac_exp = var_propia / var_total
 frac_dist = (res_dist.resid ** 2).sum() / var_total
-fig, ax = plt.subplots(figsize=(7, 3))
-bordes = np.linspace(-1, 1, 41)
-ax.hist(tec["curso_res"], bins=bordes, color="#1f4e79", histtype="step", lw=2,
-        label=f"con experiencia: queda {es(frac_exp, 1, pct=True)}")
-ax.hist(res_dist.resid, bins=bordes, color="0.45", histtype="step", lw=2, ls="--",
-        label=f"con experiencia y distancia: queda {es(frac_dist, 1, pct=True)}")
-ax.set_xlabel("Curso residualizado")
-ax.set_ylabel("Técnicos")
-ax.legend(frameon=False, fontsize=9, loc="upper left")
-ax.set_ylim(0, 60)
-plt.show()
-```
-
-```{python}
-#| echo: false
 assert np.isclose(frac_dist, 1 - res_dist.rsquared) and frac_dist < frac_exp
-assert res_dist.resid.std() < tec["curso_res"].std()
 ```
 
-Con la distancia, los residuales se concentran más cerca de cero: la distancia predice quién se
-inscribe, y lo que predice deja de servir para estimar el efecto. Queda el
-`{python} es(frac_dist, 1, pct=True)` de la variación, contra el
-`{python} es(frac_exp, 1, pct=True)` con la experiencia sola, así que el error estándar del
-coeficiente del curso crece en un factor cercano a
-`{python} es(np.sqrt(frac_exp / frac_dist), 2)`, la raíz del cociente de las dos fracciones. La sección siguiente mide ese costo en 500
+Cada control que explica algo del curso le quita variación propia. Si además de la
+experiencia se controla la distancia a la sede, una variable que solo mueve la inscripción,
+queda el `{python} es(frac_dist, 1, pct=True)` de la variación del curso, contra el
+`{python} es(frac_exp, 1, pct=True)` con la experiencia sola, y el error estándar del
+coeficiente crece en un factor cercano a `{python} es(np.sqrt(frac_exp / frac_dist), 2)`, la
+raíz del cociente de las dos fracciones. La sección siguiente mide ese costo en 500
 repeticiones.
 
 **El gráfico de regresión parcial.** Dibujar los residuales de la productividad contra los
@@ -722,24 +761,42 @@ print(resumen.round(3))
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "El coeficiente del curso en las 500 repeticiones, por especificación. La línea continua es el efecto total verdadero; la punteada, el umbral de 2. Verde: buenos controles; gris: neutro; rojo: malos controles o ninguno."
-clase = {"sin controles": "#c0392b", "+ experiencia (confusor)": "#2f855a",
-         "+ km entre órdenes (solo de Y)": "#2f855a", "+ distancia a la sede (solo de D)": "0.5",
-         "+ reprocesos (mediador)": "#c0392b", "+ puntaje (colisionador)": "#c0392b"}
+#| fig-cap: "Qué hace cada control en el diagrama (izquierda) y en el coeficiente del curso a lo largo de las 500 repeticiones (derecha). El recuadro grueso es la variable que se controla; de la tercera fila en adelante también se controla la experiencia. Rojo: el camino que contamina la comparación. Gris claro: el camino que el control cierra. Línea punteada roja: la asociación que abre el colisionador. A la derecha, la línea continua es el efecto total verdadero y la punteada el umbral de 2."
+rojo, cerrado = dict(color="#c0392b", lw=2.2), dict(color="0.8", lw=1.4)
+filas_grafo = [
+    ("Experiencia", "otra", [("V", "D", rojo), ("V", "Y", rojo)]),
+    ("Experiencia", "control", [("V", "D", cerrado), ("V", "Y", cerrado)]),
+    ("Km entre órdenes", "control", [("V", "Y", {})]),
+    ("Distancia a la sede", "control", [("V", "D", {})]),
+    ("Reprocesos", "control", [("D", "V", cerrado), ("V", "Y", cerrado)]),
+    ("Puntaje", "control", [("D", "V", {}), ("Y", "V", {}),
+                            ("D", "Y", dict(color="#c0392b", ls=":", lw=2, punta=False, curva=0.45))]),
+]
 nombres_esp = list(especificaciones)
-fig, ax = plt.subplots(figsize=(8, 3.8))
-violines = ax.violinplot([coefs[k] for k in nombres_esp], positions=range(6), vert=False,
-                         showmedians=True, widths=0.8)
-for cuerpo, k in zip(violines["bodies"], nombres_esp):
-    cuerpo.set_facecolor(clase[k])
-    cuerpo.set_alpha(0.6)
-for parte in ["cbars", "cmins", "cmaxes", "cmedians"]:
-    violines[parte].set_color("0.3")
-ax.axvline(EFECTO_TOTAL, color="k")
-ax.axvline(UMBRAL, color="k", ls=":")
-ax.set_yticks(range(6), nombres_esp)
-ax.invert_yaxis()
-ax.set_xlabel("Coeficiente del curso (instalaciones por semana)")
+fig = plt.figure(figsize=(10, 8.4))
+rejilla = fig.add_gridspec(6, 2, width_ratios=[1.25, 3], hspace=0.55)
+eje_x = None
+for i, ((texto, tipo, flechas), nombre) in enumerate(zip(filas_grafo, nombres_esp)):
+    # 1) El diagrama de la fila.
+    ax_g = fig.add_subplot(rejilla[i, 0])
+    nodos = {"D": (0, 0, "Curso", "trat"), "Y": (2, 0, "Instal.", "res"), "V": (1, 1, texto, tipo)}
+    dibujar_grafo(ax_g, nodos, [("D", "Y", {})] + flechas, (-0.45, 2.45), (-0.75, 1.45), tam=8)
+    # 2) La distribución del coeficiente en esa especificación.
+    ax_v = fig.add_subplot(rejilla[i, 1], sharex=eje_x)
+    eje_x = eje_x or ax_v
+    violin = ax_v.violinplot(coefs[nombre], vert=False, showmedians=True, widths=0.9)
+    violin["bodies"][0].set_facecolor("#1f4e79")
+    violin["bodies"][0].set_alpha(0.55)
+    for parte in ["cbars", "cmins", "cmaxes", "cmedians"]:
+        violin[parte].set_color("0.3")
+    ax_v.axvline(EFECTO_TOTAL, color="k")
+    ax_v.axvline(UMBRAL, color="k", ls=":")
+    ax_v.set_yticks([])
+    ax_v.spines["left"].set_visible(False)
+    ax_v.set_title(f"{nombre}: media {es(np.mean(coefs[nombre]), 2)}", loc="left", fontsize=9)
+    if i < 5:
+        ax_v.tick_params(labelbottom=False)
+ax_v.set_xlabel("Coeficiente del curso (instalaciones por semana)")
 plt.show()
 ```
 
@@ -790,7 +847,7 @@ puntaje, y se compara su productividad a igual experiencia.
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "Izquierda: puntaje contra instalaciones de los 600 técnicos, con curso (azul) y sin él (gris); la franja es la de puntaje a menos de 3 puntos de la mediana. Derecha: las instalaciones a igual experiencia (residuales sobre la experiencia) de los técnicos de la franja, con la media de cada grupo."
+#| fig-cap: "Izquierda: el curso y la productividad causan el puntaje; tomar solo a los técnicos con un puntaje parecido (recuadro) crea entre el curso y la productividad la asociación punteada, que el mecanismo no tiene. Derecha: las instalaciones a igual experiencia (residuales sobre la experiencia) de los técnicos de la franja, con la media de cada grupo."
 # 1) La franja de puntaje y las instalaciones limpias de experiencia.
 med_p = tec["puntaje"].median()
 en_franja = (tec["puntaje"] - med_p).abs() < 3
@@ -798,14 +855,17 @@ franja = tec[en_franja]
 dif_franja = franja.groupby("curso")["inst_res"].mean().diff().iloc[-1]
 dif_toda = tec.groupby("curso")["inst_res"].mean().diff().iloc[-1]
 
-fig, axs = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [3, 2]})
-axs[0].axhspan(med_p - 3, med_p + 3, color="#f6e3b4")
-for valor, color, nombre in [(0, "0.6", "sin curso"), (1, "#1f4e79", "con curso")]:
-    grupo = tec[tec["curso"] == valor]
-    axs[0].scatter(grupo["instalaciones"], grupo["puntaje"], s=7, color=color, alpha=0.6, label=nombre)
-axs[0].set_xlabel("Instalaciones por semana")
-axs[0].set_ylabel("Puntaje de la evaluación")
-axs[0].legend(frameon=False, fontsize=9)
+fig, axs = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1, 1]})
+# 2) El diagrama: el puntaje es hijo del curso y de la productividad.
+nodos = {"D": (0, 0, "Curso", "trat"), "Y": (2, 0, "Instalaciones", "res"),
+         "P": (1, 1, "Puntaje\n(franja)", "control")}
+flechas = [("D", "P", dict(rotulo="+4 puntos", rotulo_xy=(0.3, 0.62))),
+           ("Y", "P", dict(rotulo="+2,5 por\ninstalación", rotulo_xy=(1.78, 0.62))),
+           ("D", "Y", dict(rotulo=f"efecto total: {es(EFECTO_TOTAL, 1, signo=True)}", rotulo_xy=(1, 0.12))),
+           ("D", "Y", dict(color="#c0392b", ls=":", lw=2.2, punta=False, curva=0.45,
+                           rotulo=f"en la franja: {es(dif_franja, 2, signo=True)}", rotulo_xy=(1, -0.68)))]
+dibujar_grafo(axs[0], nodos, flechas, (-0.5, 2.5), (-0.85, 1.4))
+# 3) Las instalaciones a igual experiencia dentro de la franja.
 jit_f = np.random.default_rng(20260615).uniform(-0.12, 0.12, len(franja))
 axs[1].scatter(franja["curso"] + jit_f, franja["inst_res"], s=9,
                color=np.where(franja["curso"] == 1, "#1f4e79", "0.6"))
@@ -891,10 +951,10 @@ reduce la latencia menos de lo que exige la regla, y la decisión se invierte.
 
 La [proposición del sustituto ruidoso](teoria.qmd#prp-sustituto) dice que, en un modelo lineal,
 el sesgo que queda está entre cero y el sesgo de la comparación directa, y que crece con la
-varianza del ruido de la medición. La figura lo muestra con muestras grandes.
+varianza del ruido de la medición. La figura dibuja el problema y lo mide con muestras grandes.
 
 ```{python}
-#| fig-cap: "Coeficiente del caché al controlar por un sustituto de la carga, según la desviación estándar del ruido de medición (200.000 servidores por punto). Con ruido cero el sustituto es la carga; con mucho ruido, controlar por él equivale a no controlar."
+#| fig-cap: "Izquierda: la carga no se midió (borde punteado) y abre el camino trasero en rojo; se controla la CPU (recuadro), que es la carga más ruido, y el camino queda cerrado solo en parte. Derecha: el coeficiente del caché al controlar por la CPU, según la desviación estándar del ruido de medición (200.000 servidores por punto). Con ruido cero la CPU es la carga; con mucho ruido, controlar por ella equivale a no controlar."
 rng_p = np.random.default_rng(20260612)
 N = 200_000
 carga_g = rng_p.uniform(1, 9, N)
@@ -908,11 +968,17 @@ for sd in ruidos:
     coef_g.append(np.linalg.lstsq(X, lat_g, rcond=None)[0][1])
 sin_ctrl_g = lat_g[cache_g == 1].mean() - lat_g[cache_g == 0].mean()
 
-fig, ax = plt.subplots(figsize=(6.5, 3.4))
+fig, (ax_g, ax) = plt.subplots(1, 2, figsize=(10, 3.6), gridspec_kw={"width_ratios": [1, 1.25]})
+nodos = {"C": (0, 0, "Caché", "trat"), "L": (2, 0, "Latencia", "res"),
+         "U": (1, 1, "Carga real\n(no medida)", "oculta"), "Z": (2, 1.35, "CPU", "control")}
+flechas = [("C", "L", dict(rotulo="−8 ms", rotulo_xy=(1, -0.22))),
+           ("U", "C", dict(color="#c0392b", lw=2.2)), ("U", "L", dict(color="#c0392b", lw=2.2)),
+           ("U", "Z", dict(rotulo="+ ruido", rotulo_xy=(1.38, 1.42)))]
+dibujar_grafo(ax_g, nodos, flechas, (-0.4, 2.5), (-0.45, 1.7))
 ax.plot(ruidos, coef_g, marker="o", color="#1f4e79", label="con el sustituto")
 ax.axhline(-8, ls="--", color="k", label="efecto verdadero")
 ax.axhline(sin_ctrl_g, ls=":", color="#c0392b", label="sin controles")
-ax.set_xlabel("Desviación estándar del ruido de la CPU (miles de solicitudes/s)")
+ax.set_xlabel("Desv. est. del ruido de la CPU (miles de solicitudes/s)")
 ax.set_ylabel("Coeficiente del caché (ms)")
 ax.legend(frameon=False, fontsize=9)
 plt.show()

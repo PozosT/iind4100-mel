@@ -35,6 +35,42 @@ import statsmodels.formula.api as smf
 import matplotlib.pyplot as plt
 plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
                      "font.size": 12})
+
+def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
+    """Dibuja un diagrama causal en ax, con los límites xlim y ylim.
+
+    nodos: {clave: (x, y, texto, tipo)}, con tipo "trat", "res", "otra", "oculta" (no medida,
+    borde punteado) o "control" (la variable que se controla, recuadro grueso).
+    flechas: [(origen, destino, opciones)], con opciones color, lw, ls, curva, punta,
+    rotulo y rotulo_xy (posición del rótulo).
+    """
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.axis("off")
+    relleno = {"trat": "#d6e4f0", "res": "#d6e4f0", "otra": "#fdebd0",
+               "oculta": "white", "control": "#fdebd0"}
+    cajas = {}
+    for clave, (x, y, texto, tipo) in nodos.items():
+        caja = dict(boxstyle="round,pad=0.4", fc=relleno[tipo], ec="0.3", lw=1)
+        if tipo == "oculta":
+            caja.update(ls="--")
+        if tipo == "control":
+            caja.update(boxstyle="square,pad=0.45", ec="k", lw=2.2)
+        cajas[clave] = ax.text(x, y, texto, ha="center", va="center", fontsize=tam,
+                               bbox=caja, zorder=3)
+    # Las flechas se dibujan encima de las cajas y se recortan en su borde (patchA y patchB).
+    for origen, destino, op in flechas:
+        ax.annotate("", xy=nodos[destino][:2], xytext=nodos[origen][:2], zorder=4,
+                    arrowprops=dict(arrowstyle="-|>" if op.get("punta", True) else "-",
+                                    color=op.get("color", "0.25"), lw=op.get("lw", 1.4),
+                                    ls=op.get("ls", "-"), mutation_scale=14,
+                                    shrinkA=2, shrinkB=2,
+                                    patchA=cajas[origen].get_bbox_patch(),
+                                    patchB=cajas[destino].get_bbox_patch(),
+                                    connectionstyle=f"arc3,rad={op.get('curva', 0)}"))
+        if "rotulo" in op:
+            ax.text(*op["rotulo_xy"], op["rotulo"], ha="center", va="center",
+                    fontsize=tam - 1, color=op.get("color", "0.25"))
 ```
 
 ```{python}
@@ -67,7 +103,7 @@ tec = generar_tecnicos(np.random.default_rng(20260602))
 
 1. Un curso para técnicos y una cifra equivocada
 2. El sesgo por variable omitida y su signo
-3. Seis técnicos a mano, con el sesgo dibujado
+3. Seis técnicos a mano, con el camino trasero dibujado
 4. El teorema de Frisch–Waugh–Lovell, con dos demostraciones
 5. Voto
 :::
@@ -223,42 +259,34 @@ experiencia**.
 ::: {.column width="60%"}
 ```{python}
 #| echo: false
-b0_6 = largo6.params["Intercept"]
-media0 = seis[seis.curso == 0][["exper", "inst"]].mean()
-media1 = seis[seis.curso == 1][["exper", "inst"]].mean()
-x_rec = np.array([0, 10])
-fig, ax = plt.subplots(figsize=(6.4, 4.2))
-ax.plot(x_rec, b0_6 + b2_6 * x_rec, color="0.5", lw=1.5, label="sin curso")
-ax.plot(x_rec, b0_6 + b1_6 + b2_6 * x_rec, color="#1f4e79", lw=1.5, label="con curso")
-for i, letra in enumerate("ABCDEF"):
-    color = "#1f4e79" if seis["curso"][i] == 1 else "0.5"
-    ax.plot(seis["exper"][i], seis["inst"][i], "o", color=color)
-    ax.annotate(letra, (seis["exper"][i], seis["inst"][i]), xytext=(-14, -4),
-                textcoords="offset points", fontsize=11)
-ax.plot(*media0, "X", ms=11, color="0.3")
-ax.plot(*media1, "X", ms=11, color="#1f4e79")
-x_fin = media0["exper"] + d_6
-ax.plot([media0["exper"], x_fin], [media0["inst"], b0_6 + b2_6 * x_fin], color="#c0392b", lw=3.5)
-ax.plot([x_fin, x_fin], [b0_6 + b2_6 * x_fin, media1["inst"]], color="#2f855a", lw=3.5)
-ax.annotate("", xy=(x_fin, 10.4), xytext=(media0["exper"], 10.4), arrowprops=dict(arrowstyle="<->", color="0.3"))
-ax.text((media0["exper"] + x_fin) / 2, 10.55, rf"$\hat\delta$ = {es(d_6, 0)} años", ha="center", fontsize=11)
-ax.text(5.3, 12.0, rf"$\hat\beta_2\hat\delta$ = {es(b2_6 * d_6, 1)}", color="#c0392b", fontsize=12)
-ax.text(x_fin + 0.2, 13.7, rf"$\hat\beta_1$ = {es(b1_6, 1)}", color="#2f855a", fontsize=12)
-ax.set_xlabel("Experiencia (años)")
-ax.set_ylabel("Instalaciones por semana")
-ax.set_ylim(10, 17)
-ax.legend(frameon=False, fontsize=10, loc="upper left")
-plt.show()
-assert np.isclose(b0_6 + b2_6 * media0["exper"], media0["inst"])
+corto_6 = corto6.params["curso"]
+fig, (ax_g, ax_b) = plt.subplots(2, 1, figsize=(6.4, 4.3), gridspec_kw={"height_ratios": [2.4, 1]})
+rojo6 = dict(color="#c0392b", lw=2.6)
+nodos = {"D": (0, 0, "Curso", "trat"), "Y": (2, 0, "Instalaciones", "res"),
+         "X": (1, 1, "Experiencia", "otra")}
+flechas = [("X", "D", dict(rojo6, rotulo=f"los del curso tienen\n{es(d_6, 0)} años más", rotulo_xy=(0.22, 0.68))),
+           ("X", "Y", dict(rojo6, rotulo=f"+{es(b2_6, 1)} instalaciones\npor año", rotulo_xy=(1.82, 0.7))),
+           ("D", "Y", dict(color="#2f855a", lw=2.6, rotulo=f"a igual experiencia: +{es(b1_6, 1)}",
+                           rotulo_xy=(1, -0.2)))]
+dibujar_grafo(ax_g, nodos, flechas, (-0.35, 2.35), (-0.35, 1.2), tam=12)
+# La comparación cruda, partida en las dos contribuciones.
+ax_b.barh(0, b1_6, color="#2f855a", height=0.5)
+ax_b.barh(0, b2_6 * d_6, left=b1_6, color="#c0392b", height=0.5)
+ax_b.text(b1_6 / 2, 0, "curso", ha="center", va="center", color="white", fontsize=11)
+ax_b.text(b1_6 + b2_6 * d_6 / 2, 0, f"camino trasero: {es(b2_6, 1)} × {es(d_6, 0)} = {es(b2_6 * d_6, 1)}", ha="center", va="center", color="white", fontsize=11)
+ax_b.set_xlim(0, 3.4); ax_b.set_yticks([]); ax_b.spines["left"].set_visible(False)
+ax_b.set_xlabel(f"Diferencia cruda entre grupos: {es(corto_6, 1)} instalaciones por semana")
+plt.tight_layout(); plt.show()
+assert np.isclose(b1_6 + b2_6 * d_6, corto_6)
 ```
 :::
 ::: {.column width="40%"}
-- Las rectas son el modelo largo; las cruces, las medias de cada grupo. El corto compara las
-  cruces: `{python} es(corto6.params['curso'], 1)`.
-- **Rojo:** avanzar $\hat\delta$ = `{python} es(d_6, 0)` años sobre la recta sin curso sube
-  $\hat\beta_2\hat\delta$ = `{python} es(b2_6 * d_6, 1)`. Es experiencia.
-- **Verde:** saltar a la recta con curso sube $\hat\beta_1$ = `{python} es(b1_6, 1)`. Es el curso.
-- Con la misma experiencia media en los dos grupos, el tramo rojo no existiría.
+- La comparación cruda de los dos grupos, `{python} es(corto_6, 1)`, recorre **dos caminos**.
+- **Verde:** el efecto del curso a igual experiencia, $\hat\beta_1$ = `{python} es(b1_6, 1)`.
+- **Rojo:** el camino trasero por la experiencia. Quien tomó el curso tiene
+  $\hat\delta$ = `{python} es(d_6, 0)` años más, y cada año suma $\hat\beta_2$ =
+  `{python} es(b2_6, 1)`: `{python} es(b2_6 * d_6, 1)` instalaciones que no son del curso.
+- Si los dos grupos tuvieran la misma experiencia media, el camino rojo no aportaría nada.
 :::
 ::::
 
@@ -316,55 +344,6 @@ $\hat\Gamma = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{X}_1$.
 
 El coeficiente de $\mathbf{X}_2$, $\hat\beta_2 + \hat\Gamma\hat\beta_1$, es el de la regresión
 corta sobre $\mathbf{X}_2$: **FWL y el sesgo por variable omitida son el mismo hecho**.
-
-## La geometría, en una figura
-
-:::: {.columns}
-::: {.column width="55%"}
-```{python}
-#| echo: false
-x2v = np.array([1.0, 0.0, 0.0]); x1v = np.array([1.2, 0.9, 0.0]); yv = np.array([2.5, 1.8, 2.2])
-def proy(A):
-    A = A.reshape(3, -1)
-    return A @ np.linalg.solve(A.T @ A, A.T)
-Zv = x1v - proy(x2v) @ x1v
-y_aj = proy(np.column_stack([x1v, x2v])) @ yv
-pz_y, p2_y = proy(Zv) @ yv, proy(x2v) @ yv
-assert np.allclose(y_aj, pz_y + p2_y)
-fig = plt.figure(figsize=(6, 4.5))
-ax = fig.add_subplot(projection="3d")
-pu, pv = np.meshgrid([-0.3, 3.0], [-0.3, 2.3])
-ax.plot_surface(pu, pv, 0 * pu, color="#d6e4f0", alpha=0.5)
-for v, color in [(pz_y, "#2f855a"), (p2_y, "#1f4e79")]:
-    ax.quiver(0, 0, 0, *v, color=color, lw=5, alpha=0.3, arrow_length_ratio=0.06)
-for v, color, etq, dz in [(x2v, "#1f4e79", r"$\mathbf{x}_2$", [0, -0.3, 0]),
-                          (x1v, "#1f4e79", r"$\mathbf{x}_1$", [0.1, 0.05, 0.05]),
-                          (Zv, "#2f855a", r"$\mathbf{Z} = \mathbf{M}_2\mathbf{x}_1$", [-1.3, 0, 0.08]),
-                          (yv, "k", r"$\mathbf{y}$", [0.05, 0, 0.1]),
-                          (y_aj, "#c0392b", r"$\hat{\mathbf{y}}$", [0.12, 0, 0])]:
-    ax.quiver(0, 0, 0, *v, color=color, lw=2, arrow_length_ratio=0.08)
-    ax.text(*(v + dz), etq, color=color, fontsize=12)
-ax.plot(*zip(yv, y_aj), color="0.4", ls="--")
-ax.plot(*zip(y_aj, pz_y), color="0.4", ls=":")
-ax.plot(*zip(y_aj, p2_y), color="0.4", ls=":")
-ax.plot(*zip(x1v, Zv), color="0.6", ls=":")
-ax.text(*(pz_y + [-0.6, 0.1, 0.05]), r"$\mathbf{P}_\mathbf{Z}\mathbf{y}$", fontsize=12, color="#2f855a")
-ax.text(*(p2_y + [0.1, -0.35, 0]), r"$\mathbf{P}_2\mathbf{y}$", fontsize=12, color="#1f4e79")
-ax.set_axis_off()
-ax.view_init(elev=35, azim=-120)
-plt.show()
-```
-:::
-::: {.column width="45%"}
-- El plano es el espacio columna de $[\mathbf{x}_1\;\mathbf{x}_2]$; $\mathbf{Z}$ es la parte de
-  $\mathbf{x}_1$ perpendicular a $\mathbf{x}_2$ (paso 1).
-- $\hat{\mathbf{y}} = \mathbf{P}_\mathbf{Z}\mathbf{y} + \mathbf{P}_2\mathbf{y}$ (pasos 2 y 3):
-  la parte sobre $\mathbf{Z}$ mide $\hat\beta_1$ veces $\mathbf{Z}$.
-- La punteada de $\mathbf{x}_1$ a $\mathbf{Z}$ es lo que residualizar le quita a
-  $\mathbf{x}_1$.
-- Es un esquema en $\mathbb{R}^3$; con $n$ datos, el argumento es el mismo.
-:::
-::::
 
 ## Frisch–Waugh–Lovell con los seis técnicos
 
@@ -462,20 +441,15 @@ propia = (tec["d_res"] ** 2).sum()
 res_dist = smf.ols("curso ~ exper + dist_sede", data=tec).fit()
 frac_dist = (res_dist.resid ** 2).sum() / total
 assert np.isclose(propia / total, 1 - r2) and frac_dist < 1 - r2
-fig, ax = plt.subplots(figsize=(10, 2.1))
-bordes = np.linspace(-1, 1, 41)
-ax.hist(tec["d_res"], bins=bordes, color="#1f4e79", histtype="step", lw=2,
-        label=f"con experiencia: queda {es(1 - r2, 1, pct=True)} (VIF {es(1 / (1 - r2), 2)})")
-ax.hist(res_dist.resid, bins=bordes, color="0.45", histtype="step", lw=2, ls="--",
-        label=f"con experiencia y distancia a la sede: queda {es(frac_dist, 1, pct=True)}")
-ax.set_xlabel("Curso residualizado"); ax.set_ylabel("Técnicos"); ax.set_ylim(0, 60)
-ax.legend(frameon=False, fontsize=10, loc="upper left")
-plt.show()
 ```
 
-El coeficiente se estima solo con la **variación propia**. La distancia a la sede, que solo
-mueve la inscripción, le quita más: el error estándar sube en un factor cercano a
-`{python} es(np.sqrt((1 - r2) / frac_dist), 2)`.
+- El coeficiente del curso se estima solo con la **variación propia**: la parte de la
+  inscripción que la experiencia no predice.
+- Con la experiencia como control queda el `{python} es(1 - r2, 1, pct=True)` de la variación
+  del curso; el VIF es `{python} es(1 / (1 - r2), 2)`.
+- Al agregar la distancia a la sede, que solo mueve la inscripción, queda el
+  `{python} es(frac_dist, 1, pct=True)`. El error estándar sube en un factor cercano a
+  `{python} es(np.sqrt((1 - r2) / frac_dist), 2)` sin que el sesgo cambie.
 
 ## El gráfico de regresión parcial
 
@@ -591,27 +565,47 @@ for r in range(500):
 mc = pd.DataFrame({"media": {k: np.mean(v) for k, v in coefs.items()},
                    "desv. est.": {k: np.std(v) for k, v in coefs.items()},
                    "cobertura IC 95 %": {k: cubre[k] / 500 for k in esp}})
-clase = ["#c0392b", "#2f855a", "#2f855a", "0.5", "#c0392b", "#c0392b"]
-fig, ax = plt.subplots(figsize=(10, 3))
-vio = ax.violinplot([coefs[k] for k in esp], positions=range(6), vert=False, showmedians=True, widths=0.8)
-for cuerpo, color in zip(vio["bodies"], clase):
-    cuerpo.set_facecolor(color); cuerpo.set_alpha(0.6)
-for parte in ["cbars", "cmins", "cmaxes", "cmedians"]:
-    vio[parte].set_color("0.3")
-ax.axvline(EFECTO_TOTAL, color="k"); ax.axvline(UMBRAL, color="k", ls=":")
-ax.set_yticks(range(6), list(esp)); ax.invert_yaxis()
-ax.set_xlabel("Coeficiente del curso (instalaciones por semana)")
+rojo, cerrado = dict(color="#c0392b", lw=2.2), dict(color="0.8", lw=1.4)
+filas_grafo = [
+    ("Experiencia", "otra", [("V", "D", rojo), ("V", "Y", rojo)]),
+    ("Experiencia", "control", [("V", "D", cerrado), ("V", "Y", cerrado)]),
+    ("Km", "control", [("V", "Y", {})]),
+    ("Distancia", "control", [("V", "D", {})]),
+    ("Reprocesos", "control", [("D", "V", cerrado), ("V", "Y", cerrado)]),
+    ("Puntaje", "control", [("D", "V", {}), ("Y", "V", {}),
+                            ("D", "Y", dict(color="#c0392b", ls=":", lw=2, punta=False, curva=0.5))]),
+]
+fig = plt.figure(figsize=(12, 3.55))
+rejilla = fig.add_gridspec(2, 6, height_ratios=[1, 1.55], hspace=0.12, wspace=0.08)
+eje_y = None
+for i, ((texto, tipo, flechas), nombre) in enumerate(zip(filas_grafo, esp)):
+    ax_g = fig.add_subplot(rejilla[0, i])
+    nodos = {"D": (0, 0, "Curso", "trat"), "Y": (2, 0, "Instal.", "res"), "V": (1, 1, texto, tipo)}
+    dibujar_grafo(ax_g, nodos, [("D", "Y", {})] + flechas, (-0.5, 2.5), (-0.8, 1.4), tam=9)
+    ax_g.set_title(nombre, fontsize=10)
+    ax_v = fig.add_subplot(rejilla[1, i], sharey=eje_y)
+    eje_y = eje_y or ax_v
+    vio = ax_v.violinplot(coefs[nombre], showmedians=True, widths=0.8)
+    vio["bodies"][0].set_facecolor("#1f4e79"); vio["bodies"][0].set_alpha(0.55)
+    for parte in ["cbars", "cmins", "cmaxes", "cmedians"]:
+        vio[parte].set_color("0.3")
+    ax_v.axhline(EFECTO_TOTAL, color="k"); ax_v.axhline(UMBRAL, color="k", ls=":")
+    ax_v.set_xticks([])
+    ax_v.set_xlabel(f"media {es(np.mean(coefs[nombre]), 2)}", fontsize=10)
+    if i > 0:
+        ax_v.tick_params(labelleft=False)
+    else:
+        ax_v.set_ylabel("Coef. del curso")
 plt.show()
 ```
 
-Línea continua: efecto total verdadero, `{python} es(EFECTO_TOTAL, 1)`; punteada: umbral de 2.
+Recuadro grueso: lo que se controla (desde la tercera columna, además de la experiencia).
+Rojo: el camino que contamina; gris: el que se cierra. Continua: efecto total,
+`{python} es(EFECTO_TOTAL, 1)`; punteada: umbral de 2.
 
-- **Buenos:** experiencia (centra en `{python} es(mc.loc['+ experiencia', 'media'], 2)`); km entre
-  órdenes (baja la desv. est. a `{python} es(mc.loc['+ km entre órdenes', 'desv. est.'], 3)`).
-- **Neutro:** distancia a la sede (sube la desv. est. a
-  `{python} es(mc.loc['+ distancia a la sede', 'desv. est.'], 3)`).
-- **Malos:** reprocesos (`{python} es(mc.loc['+ reprocesos', 'media'], 2)`, el efecto directo) y
-  puntaje (`{python} es(mc.loc['+ puntaje', 'media'], 2)`).
+**Buenos:** experiencia y km (desv. est. `{python} es(mc.loc['+ km entre órdenes', 'desv. est.'], 3)`).
+**Neutro:** distancia (desv. est. `{python} es(mc.loc['+ distancia a la sede', 'desv. est.'], 3)`).
+**Malos:** reprocesos (el efecto directo) y puntaje.
 
 ## El colisionador por dentro
 
@@ -624,13 +618,15 @@ franja = tec[en_franja]
 dif_franja = franja.groupby("curso")["y_res"].mean().diff().iloc[-1]
 dif_toda = tec.groupby("curso")["y_res"].mean().diff().iloc[-1]
 assert dif_franja < 0 < dif_toda
-fig, axs = plt.subplots(1, 2, figsize=(11, 3.3), gridspec_kw={"width_ratios": [3, 2]})
-axs[0].axhspan(med_p - 3, med_p + 3, color="#f6e3b4")
-for valor, color, nombre in [(0, "0.6", "sin curso"), (1, "#1f4e79", "con curso")]:
-    g = tec[tec["curso"] == valor]
-    axs[0].scatter(g["instalaciones"], g["puntaje"], s=6, color=color, alpha=0.6, label=nombre)
-axs[0].set_xlabel("Instalaciones por semana"); axs[0].set_ylabel("Puntaje")
-axs[0].legend(frameon=False, fontsize=10)
+fig, axs = plt.subplots(1, 2, figsize=(11, 3.4), gridspec_kw={"width_ratios": [1.15, 1]})
+nodos = {"D": (0, 0, "Curso", "trat"), "Y": (2, 0, "Instalaciones", "res"),
+         "P": (1, 1, "Puntaje\n(franja)", "control")}
+flechas = [("D", "P", dict(rotulo="+4 puntos", rotulo_xy=(0.3, 0.62))),
+           ("Y", "P", dict(rotulo="+2,5 por\ninstalación", rotulo_xy=(1.78, 0.62))),
+           ("D", "Y", dict(rotulo=f"efecto total: {es(EFECTO_TOTAL, 1, signo=True)}", rotulo_xy=(1, 0.12))),
+           ("D", "Y", dict(color="#c0392b", ls=":", lw=2.2, punta=False, curva=0.45,
+                           rotulo=f"en la franja: {es(dif_franja, 2, signo=True)}", rotulo_xy=(1, -0.86)))]
+dibujar_grafo(axs[0], nodos, flechas, (-0.5, 2.5), (-1.0, 1.4), tam=11)
 jit_f = np.random.default_rng(20260615).uniform(-0.12, 0.12, len(franja))
 axs[1].scatter(franja["curso"] + jit_f, franja["y_res"], s=8, color=np.where(franja["curso"] == 1, "#1f4e79", "0.6"))
 medias_f = franja.groupby("curso")["y_res"].mean()
@@ -686,6 +682,8 @@ Un caché se activó sobre todo en los servidores con **poca carga**. La carga r
 registró; hay una medición de CPU de una hora, con ruido. Es rentable si baja la latencia
 **10 ms** o más.
 
+:::: {.columns}
+::: {.column width="62%"}
 ```{python}
 rng = np.random.default_rng(20260611)
 carga = rng.uniform(1, 9, 500)                  # no observada
@@ -700,6 +698,22 @@ for extra in ["", " + cpu", " + carga"]:
     b = m.params["cache"]
     print(f"{extra:9s} {b:7.2f}  [{lo:6.2f}, {hi:6.2f}]")
 ```
+:::
+::: {.column width="38%"}
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(4.3, 3.2))
+nodos = {"C": (0, 0, "Caché", "trat"), "L": (2, 0, "Latencia", "res"),
+         "U": (1, 1, "Carga real\n(no medida)", "oculta"), "Z": (2, 1.4, "CPU", "control")}
+flechas = [("C", "L", dict(rotulo="−8 ms", rotulo_xy=(1, -0.22))),
+           ("U", "C", dict(color="#c0392b", lw=2.2)), ("U", "L", dict(color="#c0392b", lw=2.2)),
+           ("U", "Z", dict(rotulo="+ ruido", rotulo_xy=(1.2, 1.45)))]
+dibujar_grafo(ax, nodos, flechas, (-0.45, 2.5), (-0.45, 1.75), tam=13)
+plt.show()
+```
+Controlar la CPU cierra el camino rojo solo en parte: la CPU es la carga más ruido.
+:::
+::::
 
 ## El sustituto ruidoso
 
