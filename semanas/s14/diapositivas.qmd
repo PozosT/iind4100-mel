@@ -187,10 +187,30 @@ $$
 sel = m.loc[1, "antes"] - m.loc[0, "antes"]
 ```
 
-| Cifra | Valor | ATT | Lo que se suma |
-|---|---|---|---|
-| Antes y después | `{python} es(ad, 0)` | `{python} es(dd, 0)` | la mejora de toda la ciudad, `{python} es(m.loc[0, "cambio"], 0)` |
-| Con y sin, después | `{python} es(cs, 0, signo=True)` | `{python} es(dd, 0)` | A–D ya eran más lentas, `{python} es(sel, 0, signo=True)` |
+```{python}
+#| echo: false
+contraf = m.loc[1, "antes"] + m.loc[0, "cambio"]
+fig, ax = plt.subplots(figsize=(10.5, 3.0))
+ax.plot([0, 1], m.loc[0, ["antes", "despues"]], "o-", color="#1f4e79", label="sin sistema (E–H)")
+ax.plot([0, 1], m.loc[1, ["antes", "despues"]], "o-", color="#c0392b", label="con sistema (A–D)")
+ax.plot([0, 1], [m.loc[1, "antes"], contraf], ":", color="#c0392b", label="A–D con el cambio de E–H")
+ax.plot([1], [contraf], "o", mfc="white", mec="#c0392b", ms=9)
+y11, y01 = m.loc[1, "despues"], m.loc[0, "despues"]
+ax.plot([-0.12, 1], [y11, y11], color="0.7", lw=0.8, ls="--")
+ax.annotate("", xy=(-0.12, y11), xytext=(-0.12, m.loc[1, "antes"]), arrowprops=dict(arrowstyle="<->"))
+ax.text(-0.16, (y11 + m.loc[1, "antes"]) / 2, f"antes y después: {es(ad, 0)}\n= ATT + mejora común",
+        ha="right", va="center", fontsize=11)
+ax.annotate("", xy=(1.08, y11), xytext=(1.08, y01), arrowprops=dict(arrowstyle="<->", color="#1f4e79"))
+ax.text(1.12, (y11 + y01) / 2, f"con y sin, después: {es(cs, 0, signo=True)}\n= ATT + diferencia de partida",
+        va="center", fontsize=11, color="#1f4e79")
+ax.annotate("", xy=(1.08, y11), xytext=(1.08, contraf), arrowprops=dict(arrowstyle="<->", color="#c0392b"))
+ax.text(1.12, (y11 + contraf) / 2, f"diferencia en diferencias: {es(dd, 0)} = ATT",
+        va="center", fontsize=11, color="#c0392b")
+ax.set_xticks([0, 1], ["año anterior", "año posterior"])
+ax.set_xlim(-1.0, 2.1); ax.set_ylabel("Minutos")
+ax.legend(frameon=False, fontsize=10, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=3)
+plt.show()
+```
 
 ## Resolución del voto
 
@@ -254,10 +274,8 @@ curvas van paralelas antes y se acercan después.
 
 ```{python}
 #| echo: false
-#| fig-width: 7
-#| fig-height: 2.5
 medias = panel.groupby(["trimestre", "tratada"])["minutos"].mean().unstack()
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(10.5, 2.6))
 ax.plot(medias.index, medias[1], "o-", color="#c0392b", label="adoptan (las 10 más lentas)")
 ax.plot(medias.index, medias[0], "o-", color="#1f4e79", label="no adoptan")
 ax.axvline(ini - 0.5, color="k", ls=":")
@@ -300,8 +318,6 @@ $$
 
 ```{python}
 #| echo: false
-#| fig-width: 7
-#| fig-height: 2.5
 relativos = [-4, -3, -2, 0, 1, 2, 3]
 nombres = []
 for k in relativos:
@@ -311,7 +327,7 @@ for k in relativos:
 f_ev = "minutos ~ " + " + ".join(nombres) + " + C(zona) + C(trimestre)"
 m_ev = smf.ols(f_ev, data=panel).fit(cov_type="cluster", cov_kwds={"groups": panel["zona"]})
 coef = np.array([m_ev.params[c] for c in nombres]); ic = m_ev.conf_int().loc[nombres]
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(10.5, 2.6))
 ax.errorbar(relativos, coef, yerr=[coef - ic[0], ic[1] - coef], fmt="o", color="#1f4e79", capsize=3)
 ax.plot([-1], [0], "o", color="0.5"); ax.axhline(0, color="k", lw=0.8)
 ax.axhline(efecto, color="#c0392b", ls="--", lw=1); ax.axvline(-0.5, color="k", ls=":")
@@ -349,9 +365,9 @@ para que la prueba la vea?
 ```{python}
 #| echo: false
 rng_mc = np.random.default_rng(20261409)
-filas = []
+filas, guarda = [], {}
 for tend in [0.0, -0.15]:
-    rech, est = 0, []
+    rech, est, cf, ee, pv = 0, [], [], [], []
     for r in range(300):
         a = rng_mc.normal(11, 2.0, nz)
         ad_z = np.zeros(nz, dtype=int); ad_z[np.argsort(-a)[:10]] = 1
@@ -366,21 +382,38 @@ for tend in [0.0, -0.15]:
         for k, nombre in zip(relativos, nombres):
             dat[nombre] = ((ad_z[zona] == 1) & (trim - ini == k)).astype(int)
         ev = smf.ols(f_ev, data=dat).fit(cov_type="cluster", cov_kwds={"groups": dat["zona"]})
-        rech += float(ev.f_test("k_m4 = 0, k_m3 = 0, k_m2 = 0").pvalue) < 0.05
+        pv.append(float(ev.f_test("k_m4 = 0, k_m3 = 0, k_m2 = 0").pvalue))
+        rech += pv[-1] < 0.05
+        cf.append(ev.params[nombres].to_numpy()); ee.append(ev.bse[nombres].to_numpy())
         est.append(smf.ols("minutos ~ D + C(zona) + C(trimestre)", data=dat).fit().params["D"])
+    guarda[tend] = (np.array(est), np.array(cf), np.array(ee), np.array(pv))
     filas.append({"tendencia propia (min/trim.)": tend, "estimación promedio": np.mean(est),
                   "la prueba previa rechaza": rech / 300})
 tabla = pd.DataFrame(filas)
-print(tabla.round(3).to_string(index=False))
 pot = tabla.loc[1, "la prueba previa rechaza"]
 assert pot < 0.5
+est_t, cf_t, ee_t, pv_t = guarda[-0.15]
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.6))
+ax = axes[0]
+ax.errorbar(relativos, cf_t.mean(axis=0), yerr=1.96 * ee_t.mean(axis=0), fmt="o", color="#c0392b", capsize=3)
+ax.plot([-1], [0], "o", color="0.5")
+ax.plot(range(-4, 4), [0] * 4 + [efecto] * 4, "--", color="k", lw=1)
+ax.axhline(0, color="0.6", lw=0.8); ax.axvline(-0.5, color="k", ls=":")
+ax.set_xlabel("Trimestres desde la adopción"); ax.set_ylabel("Coeficiente promedio")
+ax = axes[1]
+b = np.linspace(-3.4, -0.4, 31)
+ax.hist(guarda[0.0][0], bins=b, color="0.75", label="tendencias paralelas")
+ax.hist(est_t[pv_t >= 0.05], bins=b, color="#c0392b", alpha=0.75, label="tendencia propia, pasan la prueba")
+ax.axvline(efecto, color="k", ls="--", lw=1)
+ax.set_xlabel("Estimación de dos vías"); ax.legend(frameon=False, fontsize=10, loc="upper left")
+plt.tight_layout(); plt.show()
 ```
 
-300 paneles simulados. En la segunda fila, las zonas tratadas mejoran 0,15 minutos por
-trimestre por su cuenta: la diferencia en diferencias se sesga en $0{,}15 \times 4 = 0{,}6$
-minutos, **un tercio del efecto**.
+300 paneles en que las zonas tratadas mejoran 0,15 minutos por trimestre por su cuenta: la
+diferencia en diferencias se sesga en $0{,}15 \times 4 = 0{,}6$ minutos, **un tercio del efecto**.
 
-- La prueba detecta esa tendencia solo el `{python} es(pot, 0, pct=True)` de las veces.
+- Los coeficientes previos caben en el intervalo de un estudio típico, y la prueba detecta la
+  tendencia solo el `{python} es(pot, 0, pct=True)` de las veces. Los que pasan siguen sesgados.
 - Sirve para descartar violaciones grandes. El supuesto se defiende con **cómo se escogieron**
   las unidades tratadas [@roth2022].
 
@@ -420,6 +453,8 @@ El error agrupado es asintótico en el número de grupos: con **3 tratados** que
 ## Inferencia por permutación
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la permutación"
 energia["post"] = (energia["mes"] >= ini_m).astype(int)
 pr = energia.groupby(["municipio", "post"])["kwh"].mean().unstack()
 cambio = (pr[1] - pr[0]).to_numpy()
@@ -435,6 +470,13 @@ print(f"{len(estad)} tríos; valor p = {p_perm:.4f}")
 ```{python}
 #| echo: false
 assert p_perm > 10 * m_en.pvalues["D"] and p_perm < 0.05
+estad = np.array(estad); ext = np.abs(estad) >= abs(obs) - 1e-12
+fig, ax = plt.subplots(figsize=(10.5, 2.7))
+b = np.linspace(estad.min() - 0.1, estad.max() + 0.1, 41)
+ax.hist(estad[~ext], bins=b, color="0.75"); ax.hist(estad[ext], bins=b, color="#c0392b")
+ax.axvline(obs, color="#c0392b", lw=1.5)
+ax.set_xlabel("Diferencia en diferencias de cada trío posible (kWh)"); ax.set_ylabel("Tríos")
+plt.show()
 ```
 
 **Lectura.** `{python} int(round(p_perm * len(estad)))` de los `{python} len(estad)` tríos dan
@@ -476,8 +518,18 @@ for r in range(400):
         asg = np.zeros(nm, dtype=bool); asg[list(trio)] = True
         ext += abs(cc[asg].mean() - cc[~asg].mean()) >= abs(o) - 1e-12
     rp += ext / len(trios) <= 0.05
-print(f"Sin efecto, 400 paneles. Rechaza al 5 %:  agrupado {ra / 400:.1%}   permutación {rp / 400:.1%}")
 assert ra / 400 > 0.10 and rp / 400 < 0.08
+fig, ax = plt.subplots(figsize=(10, 1.8))
+tasas = [rp / 400, ra / 400]
+ax.barh([0, 1], tasas, color=["#1f4e79", "#c0392b"], height=0.55, zorder=2)
+banda = 1.96 * np.sqrt(0.05 * 0.95 / 400)
+ax.axvspan(0.05 - banda, 0.05 + banda, color="0.85", zorder=0); ax.axvline(0.05, color="k", ls="--", lw=1, zorder=3)
+for i, t in enumerate(tasas):
+    ax.text(t + 0.003, i, es(t, 1, pct=True), va="center", fontsize=11)
+ax.set_yticks([0, 1], ["permutación", "error agrupado"])
+ax.set_xlabel("Rechaza sin efecto, al 5 %, en 400 paneles (banda: error de simulación)")
+ax.set_xlim(0, max(tasas) + 0.04)
+plt.show()
 ```
 
 Con pocos grupos tratados, el valor $p$ que se reporta es el de **permutación**.
@@ -526,12 +578,31 @@ assert limpia < 0 < contam
 ```
 
 El coeficiente de dos vías promedia todas las comparaciones de dos por dos
-[@goodmanbacon2021]:
+[@goodmanbacon2021]. La
+temprana contra la tardía (control aún sin tarifa) da `{python} es(limpia, 2)` kWh; la tardía
+contra la temprana (control **ya con tarifa**) da `{python} es(contam, 2, signo=True)` kWh.
 
-| Comparación | Control | Resultado |
-|---|---|---|
-| Temprana contra tardía, meses 1–18 | aún sin tarifa | `{python} es(limpia, 2)` kWh |
-| Tardía contra temprana, meses 3–24 | **ya con tarifa** | `{python} es(contam, 2, signo=True)` kWh |
+```{python}
+#| echo: false
+mm = np.arange(1, 25)
+fe = np.where(mm >= 3, -0.4 * (mm - 2), 0.0); fl = np.where(mm >= 19, -0.4 * (mm - 18), 0.0)
+a0, a1, l1 = fe[2:18].mean(), fe[18:].mean(), fl[18:].mean()
+fig, ax = plt.subplots(figsize=(11, 1.7))
+ax.axvspan(2.5, 18.5, color="0.93"); ax.axvspan(18.5, 24.5, color="#f6dcd8")
+ax.plot(mm, fe, color="#c0392b", lw=1, label="efecto de la temprana")
+ax.plot(mm, fl, color="#1f4e79", lw=1, label="efecto de la tardía")
+ax.hlines(a0, 3, 18, color="#c0392b", lw=3); ax.hlines(a1, 19, 24, color="#c0392b", lw=3)
+ax.hlines(l1, 19, 24, color="#1f4e79", lw=3)
+ax.text(3.3, a0 - 1.3, f"{es(a0, 1)}", color="#c0392b", fontsize=11)
+ax.text(18.2, a1, f"{es(a1, 1)}", color="#c0392b", fontsize=11, ha="right", va="center")
+ax.text(18.2, l1, f"{es(l1, 1)}", color="#1f4e79", fontsize=11, ha="right", va="center")
+ax.text(10.5, 0.5, "«antes»", ha="center", fontsize=11); ax.text(21.5, 0.5, "«después»", ha="center", fontsize=11)
+ax.text(25, -4.5, f"{es(l1, 1)} − ({es(a1 - a0, 1)}) = {es(l1 - (a1 - a0), 1, signo=True)}",
+        fontsize=12, va="center")
+ax.set_ylim(-9.5, 1.6); ax.set_xlim(0, 33); ax.set_xlabel("Mes"); ax.set_ylabel("kWh")
+ax.legend(frameon=False, fontsize=9, loc="upper right")
+plt.show()
+```
 
 ::: {.resultado}
 **Proposición.** Bajo tendencias paralelas, la comparación de la tardía $\ell$ contra la
@@ -540,8 +611,8 @@ $\text{ATT}_\ell(W_1) - [\text{ATT}_e(W_1) - \text{ATT}_e(W_0)]$: resta el **cre
 del efecto de la temprana.
 :::
 
-Con adopción escalonada, mirar las comparaciones antes de reportar el coeficiente. Hay
-estimadores que solo usan controles limpios [@callaway2021]; el curso no los desarrolla.
+Con adopción escalonada, las comparaciones se miran antes de reportar el coeficiente; el
+estimador de @callaway2021 usa solo controles limpios y el curso no lo desarrolla.
 
 ## Cuando no hay grupo de comparación
 
@@ -573,6 +644,16 @@ con el cuidado mezclado.
 
 ## Relevancia, exclusión y el estimador de Wald
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código del estimador de Wald"
+e1 = smf.ols("curso ~ invitacion", data=buses).fit()
+rf = smf.ols("consumo ~ invitacion", data=buses).fit()
+wald = rf.params["invitacion"] / e1.params["invitacion"]
+```
+
+::: {.columns}
+::: {.column width="50%"}
 ::: {.definicion}
 **Instrumento.** $Z$ con **relevancia**, $\operatorname{Cov}(Z, D) \neq 0$, y **exclusión**,
 $\operatorname{Cov}(Z, u) = 0$ en $Y = \beta_0 + \beta_1 D + u$.
@@ -586,13 +667,25 @@ $$
 $$
 :::
 
+**Lectura.** La pendiente entre los dos grupos del sorteo es el salto en el consumo
+dividido por el salto en la inscripción ($F$ = `{python} es(e1.fvalue, 0)`).
+:::
+::: {.column width="50%"}
 ```{python}
-e1 = smf.ols("curso ~ invitacion", data=buses).fit()
-rf = smf.ols("consumo ~ invitacion", data=buses).fit()
-wald = rf.params["invitacion"] / e1.params["invitacion"]
-print(f"{rf.params['invitacion']:+.3f} / {e1.params['invitacion']:+.3f}")
-print(f"Wald = {wald:+.3f}   F de la primera etapa = {e1.fvalue:.0f}")
+#| echo: false
+q0 = e1.params["Intercept"]; q1 = q0 + e1.params["invitacion"]
+v0 = rf.params["Intercept"]; v1 = v0 + rf.params["invitacion"]
+n0 = buses.loc[buses.curso == 0, "consumo"].mean(); n1 = buses.loc[buses.curso == 1, "consumo"].mean()
+fig, ax = plt.subplots(figsize=(5.6, 3.6))
+ax.plot([0, 1], [v0 + wald * (0 - q0), v0 + wald * (1 - q0)], "--", color="#1f4e79", lw=1)
+ax.plot([q0, q1], [v0, v1], "o-", color="#1f4e79", ms=8, label=f"no invitados e invitados: pendiente {es(wald, 2)} (Wald)")
+ax.plot([0, 1], [n0, n1], "o-", color="0.55", ms=8, label=f"no inscritos e inscritos: pendiente {es(n1 - n0, 2)} (MCO)")
+ax.set_xlabel("Proporción inscrita"); ax.set_ylabel("L/100 km")
+ax.legend(frameon=False, fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.2))
+plt.show()
 ```
+:::
+:::
 
 ## Dos etapas con dos regresiones
 
@@ -627,7 +720,7 @@ constante de −2,5 litros.
 ```{python}
 #| echo: false
 rng_d = np.random.default_rng(20261407)
-filas = []
+filas, todas = [], {}
 for nombre, fuerza in [("fuerte", 2.0), ("débil", 0.15)]:
     est, efes, mc = [], [], []
     for r in range(2000):
@@ -639,14 +732,23 @@ for nombre, fuerza in [("fuerte", 2.0), ("débil", 0.15)]:
         p1, p0 = d[z == 1].mean(), d[z == 0].mean()
         rs = d - np.where(z == 1, p1, p0); s2 = (rs**2).sum() / (n - 2)
         efes.append((p1 - p0)**2 / (s2 * (1 / (z == 1).sum() + 1 / (z == 0).sum())))
-    est = np.array(est)
+    est = np.array(est); todas[nombre] = est
     filas.append({"invitación": nombre, "F mediana": np.median(efes), "mediana IV": np.median(est),
                   "mediana MCO": np.median(mc), "IV p5": np.percentile(est, 5),
                   "IV p95": np.percentile(est, 95)})
 debil = pd.DataFrame(filas).set_index("invitación")
-print(debil.round(2))
 assert debil.loc["débil", "F mediana"] < 10 < debil.loc["fuerte", "F mediana"]
 assert debil.loc["débil", "mediana MCO"] < debil.loc["débil", "mediana IV"] < -2.5
+b = np.linspace(-15, 10, 101)
+fig, ax = plt.subplots(figsize=(10.5, 2.7))
+ax.hist(todas["fuerte"], bins=b, density=True, color="#1f4e79", alpha=0.75,
+        label=f"fuerte (F mediano {es(debil.loc['fuerte', 'F mediana'], 0)})")
+ax.hist(todas["débil"], bins=b, density=True, color="#c0392b", alpha=0.6,
+        label=f"débil (F mediano {es(debil.loc['débil', 'F mediana'], 1)})")
+ax.axvline(-2.5, color="k", ls="--", lw=1); ax.axvline(debil.loc["débil", "mediana MCO"], color="0.4", ls=":", lw=1.5)
+ax.set_xlim(-15, 10); ax.set_xlabel("Estimación (L/100 km); verdad −2,5, mediana de MCO punteada")
+ax.set_ylabel("Densidad"); ax.legend(frameon=False, fontsize=10)
+plt.show()
 ```
 
 - Con F bajo, el 90 % de las estimaciones va de
@@ -670,8 +772,18 @@ demostración y no se evalúa.
 ```{python}
 #| echo: false
 cumple = (-1.9 + 2.0 + 1.2 * cuidado + impulso > 0) & ~(-1.9 + 1.2 * cuidado + impulso > 0)
-print(f"ATE {tau.mean():+.2f}   ATT {tau[curso == 1].mean():+.2f}   "
-      f"LATE {tau[cumple].mean():+.2f}   Wald {wald:+.2f}   MCO {mco.params['curso']:+.2f}")
+siem = -1.9 + 1.2 * cuidado + impulso > 0
+tipos = {"siempre inscritos": siem, "cumplidores": cumple, "nunca inscritos": ~(siem | cumple)}
+fig, ax = plt.subplots(figsize=(11, 1.7))
+ax.boxplot([tau[f] for f in tipos.values()], vert=False, whis=(5, 95), showfliers=False, widths=0.5,
+           tick_labels=[f"{k} ({es(f.mean(), 0, pct=True)})" for k, f in tipos.items()],
+           medianprops={"color": "k"})
+for i, (et, v, col, estilo) in enumerate([("ATE", tau.mean(), "k", "-"), ("ATT", tau[curso == 1].mean(), "0.5", "-"),
+                                    ("LATE", tau[cumple].mean(), "#c0392b", "-"), ("Wald", wald, "#c0392b", ":")]):
+    ax.axvline(v, color=col, ls=estilo, lw=1.4, label=f"{et} {es(v, 2)}")
+ax.legend(frameon=False, fontsize=10, loc="center left", bbox_to_anchor=(1.01, 0.5))
+ax.set_xlabel("Efecto individual del curso (L/100 km)")
+plt.show()
 ```
 
 El curso rinde menos en los más cuidadosos, y los cumplidores no son un grupo cualquiera.
