@@ -23,6 +23,7 @@ def es(x, d=1, signo=False, pct=False):
     s = s.replace("-", "−").replace(".", ",")
     return s + (" %" if pct else "")
 import statsmodels.formula.api as smf
+import statsmodels.api as sm
 from statsmodels.stats.diagnostic import (linear_reset, het_breuschpagan, het_white,
                                           acorr_breusch_godfrey)
 from statsmodels.stats.stattools import jarque_bera, durbin_watson
@@ -216,6 +217,35 @@ residual más grande, `{python} es(e_mal.iloc[3], 1)`, aparece en D, una pieza q
 bien. La pendiente pasó de `{python} es(m_imp.params['masa'], 0)` a
 `{python} es(m_mal.params['masa'], 1)` minutos por cada 10 g. Mirar el residual más grande
 habría llevado a revisar la pieza equivocada.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, las cinco piezas con la recta correcta (gris) y la recta ajustada con el tiempo de E mal anotado en 65 minutos (roja); los segmentos son los residuales de la segunda. El error está en E y el residual más largo queda en D. Derecha, las cinco palancas: E sostiene sola el extremo derecho."
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), gridspec_kw={"width_ratios": [1.6, 1]})
+ax = axes[0]
+malla = np.array([0, 11])
+ax.plot(malla, m_imp.params["Intercept"] + m_imp.params["masa"] * malla, color="0.6", lw=2,
+        label="recta con los datos correctos")
+ax.plot(malla, m_mal.params["Intercept"] + m_mal.params["masa"] * malla, color="#c0392b", lw=2,
+        label="recta con E en 65 min")
+ajust_mal = m_mal.fittedvalues
+for i in range(5):
+    ax.plot([piezas_mal["masa"][i]] * 2, [piezas_mal["minutos"][i], ajust_mal[i]], color="#c0392b", lw=1.5)
+    ax.annotate(piezas["pieza"][i], (piezas_mal["masa"][i], piezas_mal["minutos"][i]),
+                textcoords="offset points", xytext=(-12, 4), fontsize=9)
+ax.plot(piezas_mal["masa"], piezas_mal["minutos"], "o", color="k", ms=6)
+ax.plot(10, 85, "o", mfc="white", mec="0.4", ms=7)
+ax.annotate("valor correcto (85)", (10, 85), textcoords="offset points", xytext=(-110, 0), fontsize=9)
+ax.set_xlabel("Masa (decenas de gramos)"); ax.set_ylabel("Minutos")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+axes[1].bar(piezas["pieza"], piezas["h"], color=["0.6"] * 4 + ["#1f4e79"])
+axes[1].axhline(2 / 5, color="k", ls=":", lw=1)
+axes[1].text(-0.4, 0.42, "promedio p/n = 0,4", fontsize=9)
+axes[1].set_ylabel("Palanca $h_{ii}$")
+plt.tight_layout()
+plt.show()
+```
 
 ## Eliminar una observación: residuales estudentizados e influencia
 
@@ -660,6 +690,32 @@ print((100 * tasas).round(0).to_string())
 ```
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Tasa de rechazo al 5 % de cada prueba (columnas) en 300 muestras de cada situación (filas). Los recuadros marcan la prueba que corresponde a cada situación. Las celdas encendidas fuera de los recuadros son la falta de especificidad."
+propia = {"curvatura": "RESET", "abanico": "BP", "colas pesadas": "JB", "atípico en y": "Bonf",
+          "serial": "BG", "palanca inconsistente": "RESET"}
+fig, ax = plt.subplots(figsize=(8, 4.4))
+im = ax.imshow(100 * tasas.to_numpy(), cmap="Reds", vmin=0, vmax=100, aspect="auto")
+for i in range(tasas.shape[0]):
+    for j in range(tasas.shape[1]):
+        valor = 100 * tasas.iloc[i, j]
+        ax.text(j, i, f"{valor:.0f}", ha="center", va="center", fontsize=9,
+                color="white" if valor > 60 else "black")
+for i, sit in enumerate(tasas.index):
+    if sit in propia:
+        j = list(tasas.columns).index(propia[sit])
+        ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec="#1f4e79", lw=2.5))
+ax.set_xticks(range(tasas.shape[1]), tasas.columns)
+ax.set_yticks(range(tasas.shape[0]), tasas.index)
+ax.tick_params(length=0)
+for lado in ["left", "bottom"]:
+    ax.spines[lado].set_visible(False)
+fig.colorbar(im, ax=ax, label="% de rechazos", shrink=0.8)
+plt.show()
+```
+
+```{python}
 #| echo: false
 tz = tasas
 assert tz.loc["referencia"].max() < 0.1
@@ -724,6 +780,64 @@ en el `{python} es(bp_grande, 0, pct=True)` de las muestras, aunque el error est
 y el clásico difieren en `{python} es(abs(razon_grande - 1), 2, pct=True)`. El
 supuesto falla, pero la falla no cambia ninguna lectura del modelo.
 
+La figura siguiente extiende las tres corridas a una malla de tamaños, de 20 a 20.000 pedidos,
+con 300 muestras por punto hasta 2.000 pedidos y 100 desde ahí (subsemillas
+`[20260512, k, j]`). Para ganar velocidad usa `sm.OLS` sobre arreglos, que da los mismos
+estimadores que la interfaz de fórmulas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación y de la figura"
+#| fig-cap: "Tasa de rechazo de Breusch–Pagan al 5 % según el número de pedidos (escala logarítmica), para un abanico marcado y uno casi imperceptible. La línea punteada es el 5 %, la tasa que tendría la prueba si la varianza fuera constante."
+tamanos = [20, 40, 60, 100, 200, 500, 1000, 2000, 5000, 20000]
+abanicos = [(0.12, "abanico marcado", "#c0392b"), (0.004, "abanico casi imperceptible", "#1f4e79")]
+curvas = {}
+for j, (a, nombre, color) in enumerate(abanicos):
+    rech, razon = [], []
+    for k, n_k in enumerate(tamanos):
+        rng_k = np.random.default_rng([20260512, k, j + 1])
+        reps = 300 if n_k <= 2000 else 100
+        r_k, q_k = 0, []
+        for r in range(reps):
+            x = rng_k.uniform(2, 30, n_k)
+            y = 4 + 0.9 * x + rng_k.normal(0, 3 * (1 + a * (x - 2)))
+            X = sm.add_constant(x)
+            m = sm.OLS(y, X).fit()
+            r_k += het_breuschpagan(m.resid, X)[1] < 0.05
+            q_k.append(np.sqrt(m.cov_HC1[1, 1]) / m.bse[1])
+        rech.append(r_k / reps)
+        razon.append(np.mean(q_k))
+    curvas[nombre] = (rech, razon, color)
+
+fig, ax = plt.subplots(figsize=(7, 3.6))
+for nombre, (rech, razon, color) in curvas.items():
+    ax.plot(tamanos, 100 * np.array(rech), "o-", color=color, label=nombre)
+ax.axhline(5, color="k", ls=":", lw=1)
+ax.set_xscale("log"); ax.set_xlabel("Número de pedidos")
+ax.set_ylabel("% de muestras en que BP rechaza")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
+
+```{python}
+#| echo: false
+rech_f, razon_f, _ = curvas["abanico marcado"]
+rech_d, razon_d, _ = curvas["abanico casi imperceptible"]
+assert rech_f[0] < 0.5 and rech_f[3] > 0.9 and rech_d[-1] > 0.9 and abs(razon_d[-1] - 1) < 0.01
+assert razon_f[-1] > 1.03 and rech_d[2] < 0.15
+```
+
+**Lectura.** Las dos curvas cuentan lo mismo que las tres corridas, a lo largo de todos los
+tamaños. El abanico marcado multiplica la desviación del error por
+`{python} es(1 + 0.12 * 28, 1)` y con 20 pedidos la prueba lo detecta solo en el
+`{python} es(rech_f[0], 0, pct=True)` de las muestras; desde 100 pedidos lo detecta casi siempre.
+El casi imperceptible pasa inadvertido con 60 pedidos (`{python} es(rech_d[2], 0, pct=True)` de
+rechazos) y con 20.000 la prueba lo rechaza en el `{python} es(rech_d[-1], 0, pct=True)` de las
+muestras. Con 20.000 pedidos, el error estándar HC1 de la pendiente es
+`{python} es(razon_f[-1] - 1, 1, pct=True)` mayor que el clásico con el abanico marcado y
+`{python} es(abs(razon_d[-1] - 1), 2, pct=True)` con el casi imperceptible: la prueba rechaza en
+los dos casos y solo en el primero hay algo que corregir.
+
 La regla que se desprende es mirar las dos cosas y preguntar por la consecuencia. Un gráfico
 que muestra un patrón claro con una prueba que no rechaza indica una muestra pequeña, y el
 patrón se toma en serio. Una prueba que rechaza con un gráfico limpio y una muestra enorme
@@ -756,6 +870,7 @@ este mecanismo son los correctos.
 rng_mcp = np.random.default_rng(20260511)
 pend_mco, ee_clas, ee_hc1, pend_mcp, ee_mcp = [], [], [], [], []
 cubre_clas, cubre_hc1, cubre_mcp = 0, 0, 0
+ic_clas, ic_hc1 = [], []                                   # para la figura
 for r in range(1000):
     d = generar_pedidos("abanico", rng_mcp)
     mco = smf.ols("minutos ~ lineas", data=d).fit()
@@ -769,6 +884,8 @@ for r in range(1000):
     cubre_clas += mco.conf_int().loc["lineas", 0] < 0.9 < mco.conf_int().loc["lineas", 1]
     cubre_hc1 += rob.conf_int().loc["lineas", 0] < 0.9 < rob.conf_int().loc["lineas", 1]
     cubre_mcp += mcp.conf_int().loc["lineas", 0] < 0.9 < mcp.conf_int().loc["lineas", 1]
+    ic_clas.append(mco.conf_int().loc["lineas"].to_numpy())
+    ic_hc1.append(rob.conf_int().loc["lineas"].to_numpy())
 
 remedios = pd.DataFrame({
     "media de la pendiente": [np.mean(pend_mco), np.mean(pend_mco), np.mean(pend_mcp)],
@@ -794,6 +911,37 @@ sin cambiar la estimación. MCP cambia la estimación y la hace más precisa: su
 `{python} es(rm.iloc[2, 1], 4)`, un `{python} es(1 - rm.iloc[2, 1] / rm.iloc[0, 1], 0, pct=True)`
 menor. MCP depende de conocer la forma de la varianza; con pesos equivocados sigue siendo
 insesgado pero pierde esa ventaja, y por eso lo habitual es usar MCP con errores robustos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, la pendiente estimada por MCO y por MCP en las 1.000 muestras del abanico; la línea es el 0,9 verdadero. Derecha, los intervalos del 95 % de MCO de las primeras 40 muestras con el error estándar clásico (izquierda de cada par) y con HC1 (derecha); en rojo, los que no cubren el 0,9."
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), gridspec_kw={"width_ratios": [1, 1.3]})
+bordes = np.linspace(min(pend_mco), max(pend_mco), 45)
+axes[0].hist(pend_mco, bins=bordes, color="0.6", alpha=0.7, label="MCO")
+axes[0].hist(pend_mcp, bins=bordes, color="#1f4e79", alpha=0.6, label="MCP")
+axes[0].axvline(0.9, color="k", ls="--")
+axes[0].set_xlabel("Pendiente estimada (min por línea)"); axes[0].set_ylabel("Muestras")
+axes[0].legend(frameon=False, fontsize=9)
+for r in range(40):
+    for desplaza, ic in [(-0.18, ic_clas[r]), (0.18, ic_hc1[r])]:
+        cubre = ic[0] < 0.9 < ic[1]
+        axes[1].plot([r + desplaza] * 2, ic, color="0.5" if cubre else "#c0392b", lw=1.6)
+axes[1].axhline(0.9, color="k", ls="--", lw=1)
+axes[1].set_xlabel("Muestra"); axes[1].set_ylabel("IC 95 % de la pendiente")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+fallan_clas = sum(not (ic[0] < 0.9 < ic[1]) for ic in ic_clas[:40])
+fallan_hc1 = sum(not (ic[0] < 0.9 < ic[1]) for ic in ic_hc1[:40])
+```
+
+En las primeras 40 muestras, el intervalo clásico deja fuera el 0,9 en
+`{python} str(fallan_clas)` y el HC1 en `{python} str(fallan_hc1)`; con un nivel del 95 % se
+esperarían 2.
 
 ## Ejemplo 3: el diagnóstico completo del compresor {#sec-compresor}
 
@@ -926,6 +1074,23 @@ y en el `{python} es(np.mean(pend_rep < 0), 1, pct=True)` de ellas sale con el s
 La muestra de la sección [-@sec-cifra] es una de esas: se escogió a propósito para mostrar a qué
 decisión lleva leer el coeficiente sin diagnosticarlo.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El coeficiente de la presión de descarga en 1.000 registros de 72 horas generados con el mismo mecanismo. La línea discontinua es la verdad (6 kW/bar); la roja, la estimación del analista; la zona sombreada, las muestras con el signo al revés."
+fig, ax = plt.subplots(figsize=(7, 3.4))
+ax.axvspan(pend_rep.min() - 1, 0, color="#f6dcd8")
+ax.hist(pend_rep, bins=50, color="0.55")
+ax.axvline(6, color="k", ls="--", lw=1.2)
+ax.axvline(b_desc, color="#c0392b", lw=2)
+ax.annotate("verdad", (6, ax.get_ylim()[1] * 0.92), textcoords="offset points", xytext=(5, 0), fontsize=9)
+ax.annotate("el analista", (b_desc, ax.get_ylim()[1] * 0.8), textcoords="offset points", xytext=(5, 0),
+            fontsize=9, color="#c0392b")
+ax.set_xlim(pend_rep.min() - 1, pend_rep.max() + 1)
+ax.set_xlabel("Coeficiente de la descarga (kW por bar)"); ax.set_ylabel("Muestras")
+plt.show()
+```
+
 La colinealidad tampoco daña las predicciones dentro del rango de los datos. La celda
 siguiente predice la potencia en una hora típica (descarga de 10 bar, succión de 2,6 bar) y
 en la hora que pide el control flotante (descarga de 8 bar con la misma succión).
@@ -1018,6 +1183,163 @@ consigna 2 bar reduce la potencia en `{python} es(ahorro, 1)` kW (entre
 decía que la aumentaba en `{python} es(cambio_2bar, 1)`. Con esta estimación el control
 flotante se justifica si su costo se recupera con ese ahorro durante las horas en que el
 ambiente permite bajar la consigna.
+
+La figura siguiente muestra lo que cambió. A la izquierda, el plano de las dos presiones: las
+72 horas forman una franja angosta, y la hora del control flotante queda lejos de ella; las 48
+horas sorteadas llenan el plano. En el centro y a la derecha, la región de confianza conjunta del 95 % de los
+dos coeficientes de presión, $\{\mathbf{b} : (\mathbf{b} - \hat{\mathbf{b}})'\,\hat V^{-1}(\mathbf{b} - \hat{\mathbf{b}}) \le 2F_{2,\,n-p;\,0{,}95}\}$,
+la que en la semana 3 da la prueba $F$ conjunta.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, presión de succión contra presión de descarga en las 72 horas (gris) y en las 48 horas con consigna sorteada (azul); el rombo negro es la hora típica y el rojo, la del control flotante. Centro, región de confianza conjunta del 95 % de $(\\beta_{\\text{desc}}, \\beta_{\\text{succ}})$ con las 72 horas (gris) y con las 120 (azul); la cruz es la verdad. Derecha, acercamiento a la región de las 120 horas."
+def elipse(modelo, nombres, nivel=0.95, puntos=200):
+    """Contorno de la región de confianza conjunta de dos coeficientes."""
+    centro = modelo.params[nombres].to_numpy()
+    V = modelo.cov_params().loc[nombres, nombres].to_numpy()
+    c = 2 * stats.f.ppf(nivel, 2, modelo.df_resid)
+    L = np.linalg.cholesky(V)
+    ang = np.linspace(0, 2 * np.pi, puntos)
+    return centro[:, None] + np.sqrt(c) * L @ np.vstack([np.cos(ang), np.sin(ang)])
+
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.8))
+ax = axes[0]
+ax.scatter(comp["p_desc"], comp["p_succ"], s=12, color="0.5", label="72 horas de operación")
+ax.scatter(prueba["p_desc"], prueba["p_succ"], s=12, color="#1f4e79", label="48 horas sorteadas")
+ax.plot(10, 2.6, "D", color="k", ms=8)
+ax.plot(8, 2.6, "D", color="#c0392b", ms=8)
+ax.annotate("hora típica", (10, 2.6), textcoords="offset points", xytext=(6, -12), fontsize=9)
+ax.annotate("control flotante", (8, 2.6), textcoords="offset points", xytext=(-20, 10), fontsize=9,
+            color="#c0392b")
+ax.set_xlabel("Presión de descarga (bar)"); ax.set_ylabel("Presión de succión (bar)")
+ax.legend(frameon=False, fontsize=8, loc="lower right")
+pares = ["p_desc", "p_succ"]
+contorno_72 = elipse(m_comp, pares)
+contorno_120 = elipse(m_todo, pares)
+# 2) Las 72 horas: la elipse completa, larga y delgada.
+ax = axes[1]
+ax.fill(contorno_72[0], contorno_72[1], color="0.5", alpha=0.35, label="72 horas")
+ax.fill(contorno_120[0], contorno_120[1], color="#1f4e79", alpha=0.8, label="120 horas")
+ax.plot(6, -8, "+", color="k", ms=12, mew=2)
+ax.axvline(0, color="0.8", lw=0.8); ax.axhline(0, color="0.8", lw=0.8)
+ax.set_xlabel(r"$\beta_{\mathrm{desc}}$ (kW/bar)"); ax.set_ylabel(r"$\beta_{\mathrm{succ}}$ (kW/bar)")
+ax.set_title("Las dos regiones", fontsize=10)
+ax.legend(frameon=False, fontsize=8, loc="upper right")
+# 3) Acercamiento a la región de las 120 horas.
+ax = axes[2]
+ax.fill(contorno_72[0], contorno_72[1], color="0.5", alpha=0.35)
+ax.fill(contorno_120[0], contorno_120[1], color="#1f4e79", alpha=0.5)
+ax.plot(6, -8, "+", color="k", ms=12, mew=2)
+ax.annotate("verdad (6, −8)", (6, -8), textcoords="offset points", xytext=(8, 8), fontsize=9)
+ax.set_xlim(contorno_120[0].min() - 1, contorno_120[0].max() + 1)
+ax.set_ylim(contorno_120[1].min() - 3, contorno_120[1].max() + 3)
+ax.set_xlabel(r"$\beta_{\mathrm{desc}}$ (kW/bar)")
+ax.set_title("Acercamiento a las 120 horas", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+**Lectura.** Con las 72 horas la región es una elipse larga y delgada: los datos no distinguen
+entre una descarga que sube la potencia y una que la baja, siempre que la succión compense.
+Lo que sí fijan es la dirección angosta de la elipse, que es la combinación
+$\beta_{\text{desc}} + b\,\beta_{\text{succ}}$ con $b =$ `{python} es(b_mov, 3)`, la que se movía junto
+en la operación. La hora del control flotante está fuera de la franja de los datos, y por eso
+su predicción tenía un error estándar tan grande. Con las 48 horas sorteadas la elipse se
+encoge alrededor de la verdad.
+
+La interactiva repite el ajuste cambiando dos cosas del diseño del registro: cuánto se mueve
+la presión de descarga por su cuenta, sin seguir a la temperatura ambiente (en el registro
+original, una desviación de 0,05 bar), y cuántas de las horas sorteadas se agregan. Las
+semillas son las mismas de la lectura, de modo que con 0,05 bar y ninguna hora sorteada se
+recupera el modelo del analista.
+
+```{python}
+#| echo: false
+ruidos = [0.02, 0.05, 0.1, 0.2, 0.4, 0.8]
+horas_s = [0, 6, 12, 24, 48]
+contornos, resumen_c, puntos_c = [], [], []
+for sd in ruidos:
+    # 1) El registro de 72 horas con el mismo sorteo y otra desviación propia de la descarga.
+    rng_b = np.random.default_rng(20260869)
+    hora_b = np.arange(72)
+    t_b = 24 + 5 * np.sin(2 * np.pi * (hora_b - 9) / 24) + rng_b.normal(0, 1.2, 72)
+    carga_b = rng_b.uniform(2, 8, 72)
+    z_d, z_s, z_e = rng_b.normal(0, 1, 72), rng_b.normal(0, 1, 72), rng_b.normal(0, 1, 72)
+    pd_b = 10 + 0.30 * (t_b - 24) + sd * z_d
+    ps_b = 2.6 + 0.075 * (t_b - 24) + 0.012 * z_s
+    base_b = pd.DataFrame({"carga": carga_b, "p_desc": pd_b, "p_succ": ps_b,
+                           "potencia": 40 + 6 * pd_b - 8 * ps_b + 1.5 * carga_b + 2.5 * z_e})
+    if sd == 0.05:
+        assert np.allclose(base_b["potencia"], comp["potencia"])
+    for j in range(72):
+        puntos_c.append({"sd": sd, "p_desc": pd_b[j], "p_succ": ps_b[j], "tipo": "operación"})
+    for k in horas_s:
+        d_k = pd.concat([base_b, prueba.iloc[:k]], ignore_index=True)
+        m_k = smf.ols("potencia ~ p_desc + p_succ + carga", data=d_k).fit()
+        cont = elipse(m_k, ["p_desc", "p_succ"], puntos=80)
+        for j in range(cont.shape[1]):
+            contornos.append({"sd": sd, "k": k, "orden": j, "bd": cont[0, j], "bs": cont[1, j]})
+        aux = smf.ols("p_desc ~ p_succ + carga", data=d_k).fit()
+        x0 = pd.DataFrame({"p_desc": [8.0], "p_succ": [2.6], "carga": [5.0]})
+        resumen_c.append({"sd": sd, "k": k, "bd": m_k.params["p_desc"], "ee_bd": m_k.bse["p_desc"],
+                          "vif": 1 / (1 - aux.rsquared),
+                          "ee_pred": m_k.get_prediction(x0).summary_frame()["mean_se"].iloc[0]})
+for j in range(48):
+    puntos_c.append({"sd": -1, "p_desc": prueba["p_desc"][j], "p_succ": prueba["p_succ"][j], "tipo": str(j)})
+resumen_c = pd.DataFrame(resumen_c)
+fila_c = lambda sd, k: resumen_c[(np.isclose(resumen_c.sd, sd)) & (resumen_c.k == k)].iloc[0]
+assert np.isclose(fila_c(0.05, 0)["bd"], b_desc) and np.isclose(fila_c(0.05, 48)["bd"], b_todo)
+assert fila_c(0.8, 0)["vif"] < fila_c(0.05, 0)["vif"] / 20
+ojs_define(cl_cont=pd.DataFrame(contornos), cl_res=resumen_c, cl_pts=pd.DataFrame(puntos_c))
+```
+
+```{ojs}
+//| echo: false
+viewof cl_sd = Inputs.radio([0.02, 0.05, 0.1, 0.2, 0.4, 0.8], {label: "Desviación propia de la descarga (bar)", value: 0.05, format: v => String(v).replace(".", ",")})
+viewof cl_k = Inputs.radio([0, 6, 12, 24, 48], {label: "Horas con consigna sorteada", value: 0})
+```
+
+```{ojs}
+//| echo: false
+cl_fmt = (v, d) => v.toFixed(d).replace(".", ",").replace("-", "−")
+cl_c = transpose(cl_cont).filter(d => Math.abs(d.sd - cl_sd) < 1e-9 && d.k === cl_k)
+cl_r = transpose(cl_res).find(d => Math.abs(d.sd - cl_sd) < 1e-9 && d.k === cl_k)
+cl_p = transpose(cl_pts).filter(d => Math.abs(d.sd - cl_sd) < 1e-9 || (d.sd === -1 && +d.tipo < cl_k))
+cl_g1 = Plot.plot({
+  width: 380, height: 320, marginLeft: 50, marginBottom: 40,
+  x: {domain: [6.5, 13], label: "Presión de descarga (bar)", labelAnchor: "center", labelArrow: "none"},
+  y: {domain: [2.1, 3.1], label: "Presión de succión (bar)", labelArrow: "none"},
+  marks: [
+    Plot.dot(cl_p, {x: "p_desc", y: "p_succ", r: 2.5, fill: d => d.sd === -1 ? "#1f4e79" : "#888"}),
+    Plot.dot([{x: 10, y: 2.6}], {x: "x", y: "y", symbol: "diamond", r: 6, fill: "black"}),
+    Plot.dot([{x: 8, y: 2.6}], {x: "x", y: "y", symbol: "diamond", r: 6, fill: "#c0392b"})
+  ]
+})
+cl_g2 = Plot.plot({
+  width: 380, height: 320, marginLeft: 50, marginBottom: 40, clip: true,
+  x: {domain: [-25, 25], label: "β desc (kW/bar)", labelAnchor: "center", labelArrow: "none"},
+  y: {domain: [-90, 110], label: "β succ (kW/bar)", labelArrow: "none"},
+  marks: [
+    Plot.line(cl_c, {x: "bd", y: "bs", fill: "#1f4e79", fillOpacity: 0.3, stroke: "#1f4e79"}),
+    Plot.dot([{x: 6, y: -8}], {x: "x", y: "y", symbol: "plus", r: 7, stroke: "black", strokeWidth: 2})
+  ]
+})
+htl.html`<div style="display:flex; gap:12px; flex-wrap:wrap">${cl_g1}${cl_g2}</div>`
+```
+
+```{ojs}
+//| echo: false
+md`Con una desviación propia de ${String(cl_sd).replace(".", ",")} bar y ${cl_k} horas sorteadas, el VIF de la descarga es ${cl_fmt(cl_r.vif, 1)}, su coeficiente ${cl_fmt(cl_r.bd, 2)} kW/bar con error estándar ${cl_fmt(cl_r.ee_bd, 2)}, y la predicción en la hora del control flotante tiene un error estándar de ${cl_fmt(cl_r.ee_pred, 2)} kW. La cruz es la verdad, (6, −8).`
+```
+
+**Lectura.** Al aumentar la variación propia de la descarga, el VIF cae y la elipse se
+encoge: es la fórmula $\operatorname{Var}(\hat\beta_j) = \sigma^2/[S_{jj}(1 - R_j^2)]$, con
+$S_{jj}(1 - R_j^2)$ creciendo. Con 0,8 bar de variación propia y ninguna hora sorteada, el
+VIF de la descarga es `{python} es(fila_c(0.8, 0)["vif"], 1)`, contra
+`{python} es(fila_c(0.05, 0)["vif"], 0)` en el registro original. Agregar horas sorteadas
+produce el mismo efecto sin cambiar la operación del resto del registro: con solo 12 horas el
+VIF baja a `{python} es(fila_c(0.05, 12)["vif"], 1)`.
 
 Hay otras medidas cuando no se puede experimentar. **Combinar variables** que miden lo mismo
 (sesiones y usuarios en una sola tasa de sesiones por usuario, por ejemplo) cambia la

@@ -220,9 +220,37 @@ $$
 Luego $\operatorname{Var}(\mathbf{e}) = \mathbf{M}\,\sigma^2\mathbf{I}\,\mathbf{M}' = \sigma^2\mathbf{M}^2 = \sigma^2\mathbf{M}$,
 porque $\mathbf{M}$ es simétrica e idempotente, y $\mathbf{M} = \mathbf{I} - \mathbf{P}$. $\blacksquare$
 
-**Lectura.** El error $\varepsilon_i$ no se observa; el residual $e_i$ sí. Aunque los errores
-tengan la misma varianza, los residuales **no**: el de una fila con $h_{ii}$ alto es pequeño
-por construcción.
+
+:::: {.columns}
+::: {.column width="40%"}
+**Lectura.** Los errores tienen la misma varianza; los residuales **no**. A la derecha, las
+piezas del ejemplo siguiente en 2.000 muestras: errores en gris, residuales en azul y
+$\pm\sigma\sqrt{1 - h_{ii}}$ en rombos.
+:::
+::: {.column width="60%"}
+```{python}
+#| echo: false
+masa_5 = np.array([1, 2, 3, 4, 10])
+X_5 = np.column_stack([np.ones(5), masa_5])
+M_5 = np.eye(5) - X_5 @ np.linalg.inv(X_5.T @ X_5) @ X_5.T
+h_5 = 1 - np.diag(M_5)
+err_5 = np.random.default_rng(20260513).normal(0, 3, size=(2000, 5))
+res_5 = err_5 @ M_5.T
+fig, ax = plt.subplots(figsize=(7.2, 2.7))
+pos = np.arange(5)
+ax.boxplot(err_5, positions=pos - 0.18, widths=0.3, showfliers=False, patch_artist=True,
+           boxprops={"facecolor": "0.85"}, medianprops={"color": "k"})
+ax.boxplot(res_5, positions=pos + 0.18, widths=0.3, showfliers=False, patch_artist=True,
+           boxprops={"facecolor": "#9db7d1"}, medianprops={"color": "k"})
+ax.plot(pos + 0.18, 3 * np.sqrt(1 - h_5), "D", color="#1f4e79", ms=4)
+ax.plot(pos + 0.18, -3 * np.sqrt(1 - h_5), "D", color="#1f4e79", ms=4)
+ax.set_xticks(pos, [f"{p}  h = {v:.2f}".replace(".", ",") for p, v in zip("ABCDE", h_5)], fontsize=9)
+ax.set_ylabel("Minutos")
+plt.show()
+assert np.all(np.abs(res_5.std(axis=0) / (3 * np.sqrt(1 - h_5)) - 1) < 0.05)
+```
+:::
+::::
 
 ## La palanca
 
@@ -275,11 +303,32 @@ E se anota con 65 minutos en lugar de 85 ($\Delta = -20$). Como $\mathbf{e} = \m
 el residual de E cambia en $(1 - h_{EE})\Delta$ y el de otra pieza $j$ en $-h_{jE}\Delta$.
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
 piezas_mal = piezas[["pieza", "masa", "minutos"]].copy()
 piezas_mal.loc[4, "minutos"] = 65
 m_mal = smf.ols("minutos ~ masa", data=piezas_mal).fit()
-print(pd.DataFrame({"pieza": piezas["pieza"], "e_correcto": piezas["e"],
-                    "e_con_error": m_mal.resid}).round(2).to_string(index=False))
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.1), gridspec_kw={"width_ratios": [1.7, 1]})
+ax = axes[0]
+malla = np.array([0, 11])
+ax.plot(malla, m_imp.params["Intercept"] + m_imp.params["masa"] * malla, color="0.6", lw=2,
+        label="datos correctos")
+ax.plot(malla, m_mal.params["Intercept"] + m_mal.params["masa"] * malla, color="#c0392b", lw=2,
+        label="E anotado en 65 min")
+for i in range(5):
+    ax.plot([piezas_mal["masa"][i]] * 2, [piezas_mal["minutos"][i], m_mal.fittedvalues[i]],
+            color="#c0392b", lw=1.5)
+    ax.annotate(piezas["pieza"][i], (piezas_mal["masa"][i], piezas_mal["minutos"][i]),
+                textcoords="offset points", xytext=(-12, 4), fontsize=10)
+ax.plot(piezas_mal["masa"], piezas_mal["minutos"], "o", color="k")
+ax.plot(10, 85, "o", mfc="white", mec="0.4")
+ax.set_xlabel("Masa (decenas de gramos)"); ax.set_ylabel("Minutos")
+ax.legend(frameon=False, fontsize=10, loc="upper left")
+axes[1].bar(piezas["pieza"], piezas["h"], color=["0.6"] * 4 + ["#1f4e79"])
+axes[1].axhline(0.4, color="k", ls=":", lw=1)
+axes[1].set_ylabel("Palanca $h_{ii}$")
+plt.tight_layout()
+plt.show()
 ```
 
 ```{python}
@@ -311,10 +360,9 @@ t_i = r_i\sqrt{\frac{n-p-1}{n-p-r_i^2}} .
 $$
 :::
 
-Se demuestra en la teoría formal con la fórmula de Sherman–Morrison. Con errores normales,
-$t_i \sim t_{n-p-1}$; ese resultado se enuncia sin demostración y no se evalúa.
-
-**Lectura.** Todo lo que se calcula «sin la fila $i$» sale de **una** regresión.
+Se demuestra en la teoría formal (Sherman–Morrison). Con errores normales,
+$t_i \sim t_{n-p-1}$, enunciado sin demostración y no evaluable. **Lectura.** Todo lo que se
+calcula «sin la fila $i$» sale de **una** regresión.
 
 ## Medidas de influencia
 
@@ -385,7 +433,7 @@ def cuatro_graficos(modelo, unidad="min"):
     aj, e = modelo.fittedvalues, modelo.resid
     r, t, h = (inf.resid_studentized_internal, inf.resid_studentized_external,
                inf.hat_matrix_diag)
-    fig, ax = plt.subplots(1, 4, figsize=(12, 3.2))
+    fig, ax = plt.subplots(1, 4, figsize=(12, 2.85))
     ax[0].scatter(aj, e, s=12, color="#1f4e79"); ax[0].axhline(0, color="k", lw=0.8)
     ax[0].set(xlabel=f"Ajustado ({unidad})", ylabel=f"Residual ({unidad})",
               title="Residuales contra ajustados")
@@ -409,10 +457,16 @@ def cuatro_graficos(modelo, unidad="min"):
 cuatro_graficos(modelos["referencia"])
 ```
 
+:::: {.columns}
+::: {.column width="50%"}
 - **Residuales contra ajustados:** forma funcional y varianza.
 - **Q-Q** de los $t_i$ contra la normal: colas.
+:::
+::: {.column width="50%"}
 - **Escala-ubicación**, $\sqrt{|r_i|}$ contra ajustados: varianza.
 - **Residuales contra palanca**, con las curvas de Cook 0,5 y 1: influencia.
+:::
+::::
 
 En la referencia, el modelo es correcto y ninguno muestra patrón.
 
@@ -617,12 +671,17 @@ assert np.isclose(min(1, n * p_sin), m.outlier_test(method="bonf")["bonf(p)"].mi
 
 ## Qué prueba se enciende en cada situación
 
+:::: {.columns}
+::: {.column width="55%"}
+
 ```{python}
 #| echo: false
 claves = ["RESET", "BP", "White", "JB", "BG", "Bonf"]
 ```
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de las 300 réplicas y de la figura"
 tasas = {}
 for k, sit in enumerate(situaciones):
     rng_r = np.random.default_rng([20260504, k])
@@ -633,7 +692,24 @@ for k, sit in enumerate(situaciones):
         rechazos.append([res[c] < 0.05 for c in claves])
     tasas[sit] = np.mean(rechazos, axis=0)
 tasas = pd.DataFrame(tasas, index=claves).T
-print((100 * tasas).round(0).to_string())
+propia = {"curvatura": "RESET", "abanico": "BP", "colas pesadas": "JB", "atípico en y": "Bonf",
+          "serial": "BG", "palanca inconsistente": "RESET"}
+fig, ax = plt.subplots(figsize=(6.6, 4.4))
+ax.imshow(100 * tasas.to_numpy(), cmap="Reds", vmin=0, vmax=100, aspect="auto")
+for i in range(tasas.shape[0]):
+    for j in range(tasas.shape[1]):
+        v = 100 * tasas.iloc[i, j]
+        ax.text(j, i, f"{v:.0f}", ha="center", va="center", fontsize=10,
+                color="white" if v > 60 else "black")
+for i, sit in enumerate(tasas.index):
+    if sit in propia:
+        j = claves.index(propia[sit])
+        ax.add_patch(plt.Rectangle((j - 0.5, i - 0.5), 1, 1, fill=False, ec="#1f4e79", lw=2.5))
+ax.set_xticks(range(6), claves); ax.set_yticks(range(8), tasas.index)
+ax.tick_params(length=0)
+for lado in ["left", "bottom"]:
+    ax.spines[lado].set_visible(False)
+plt.show()
 ```
 
 ```{python}
@@ -644,69 +720,80 @@ assert tz.loc["curvatura", "RESET"] > 0.8 and tz.loc["serial", "BG"] > 0.9
 assert tz.loc["colas pesadas", "Bonf"] > 0.3 and tz.loc["abanico", "JB"] > 0.2
 assert tz.loc["palanca inconsistente", ["RESET", "BP", "White"]].min() > 0.9
 ```
+:::
+::: {.column width="45%"}
+Rechazos al 5 % en 300 muestras de cada situación; el recuadro marca la prueba propia.
 
-## Las pruebas no son específicas
-
-- En la referencia cada prueba rechaza cerca del 5 % de las veces, su nivel.
-- Cada prueba detecta lo suyo: RESET la curvatura en el
-  `{python} es(tz.loc['curvatura', 'RESET'], 0, pct=True)` de las muestras; BG la serial en el
+- En la referencia, cerca del 5 %. Cada prueba detecta lo suyo: RESET la curvatura en el
+  `{python} es(tz.loc['curvatura', 'RESET'], 0, pct=True)`, BG la serial en el
   `{python} es(tz.loc['serial', 'BG'], 0, pct=True)`.
-- Las colas pesadas encienden Bonferroni en el
-  `{python} es(tz.loc['colas pesadas', 'Bonf'], 0, pct=True)`: una $t_3$ produce atípicos
-  legítimos.
-- El abanico enciende Jarque–Bera en el `{python} es(tz.loc['abanico', 'JB'], 0, pct=True)`:
-  mezclar varianzas distintas engorda las colas.
-- Un solo pedido inconsistente de palanca alta enciende RESET, BP y White casi siempre.
+- **No son específicas**: las colas pesadas encienden Bonferroni
+  (`{python} es(tz.loc['colas pesadas', 'Bonf'], 0, pct=True)`), el abanico Jarque–Bera
+  (`{python} es(tz.loc['abanico', 'JB'], 0, pct=True)`) y un pedido inconsistente de palanca
+  alta casi todas.
 
 ::: {.alerta}
-Una prueba que rechaza dice que **algo** falla; el gráfico dice **qué**. Correr seis pruebas
-y reaccionar a la que rechace aumenta los falsos rechazos.
+Una prueba que rechaza dice que **algo** falla; el gráfico dice **qué**.
 :::
+:::
+::::
 
 ## Cuando la prueba y el gráfico no coinciden
 
+:::: {.columns}
+::: {.column width="58%"}
 ```{python}
-#| echo: false
-def tasa_bp(n, a, replicas, semilla):
-    rng = np.random.default_rng(semilla)
-    rechazos, razones = 0, []
-    for r in range(replicas):
-        x = rng.uniform(2, 30, n)
-        y = 4 + 0.9 * x + rng.normal(0, 3 * (1 + a * (x - 2)))
-        m = smf.ols("y ~ x", data=pd.DataFrame({"x": x, "y": y})).fit()
-        rechazos += het_breuschpagan(m.resid, m.model.exog)[1] < 0.05
-        razones.append(m.HC1_se.iloc[1] / m.bse.iloc[1])
-    return rechazos / replicas, np.mean(razones)
-
-bp20, r20 = tasa_bp(20, 0.12, 500, 20260507)
-bp60, r60 = tasa_bp(60, 0.12, 500, 20260508)
-bp_grande, razon_grande = tasa_bp(20000, 0.004, 100, 20260509)
-potencia = pd.DataFrame({
-    "pedidos": [20, 60, 20000],
-    "desviación del error": [f"de 3 a {es(3 * (1 + 0.12 * 28), 1)}",
-                             f"de 3 a {es(3 * (1 + 0.12 * 28), 1)}",
-                             f"de 3 a {es(3 * (1 + 0.004 * 28), 2)}"],
-    "BP rechaza": [es(bp20, 0, pct=True), es(bp60, 0, pct=True), es(bp_grande, 0, pct=True)],
-    "ee HC1 / ee clásico": [es(r20, 3), es(r60, 3), es(razon_grande, 4)],
-})
-assert bp20 < 0.5 < bp60 and bp_grande > 0.95 and abs(razon_grande - 1) < 0.01
+#| code-fold: true
+#| code-summary: "Código de la simulación y de la figura"
+import statsmodels.api as sm
+tamanos = [20, 40, 60, 100, 200, 500, 1000, 2000, 5000, 20000]
+curvas = {}
+for j, (a, nombre) in enumerate([(0.12, "marcado"), (0.004, "casi imperceptible")]):
+    rech, razon = [], []
+    for k, n_k in enumerate(tamanos):
+        rng_k = np.random.default_rng([20260512, k, j + 1])
+        reps = 300 if n_k <= 2000 else 100
+        r_k, q_k = 0, []
+        for r in range(reps):
+            x = rng_k.uniform(2, 30, n_k)
+            y = 4 + 0.9 * x + rng_k.normal(0, 3 * (1 + a * (x - 2)))
+            X = sm.add_constant(x)
+            m = sm.OLS(y, X).fit()
+            r_k += het_breuschpagan(m.resid, X)[1] < 0.05
+            q_k.append(np.sqrt(m.cov_HC1[1, 1]) / m.bse[1])
+        rech.append(r_k / reps); razon.append(np.mean(q_k))
+    curvas[nombre] = (rech, razon)
+fig, ax = plt.subplots(figsize=(6.8, 3.6))
+for nombre, color in [("marcado", "#c0392b"), ("casi imperceptible", "#1f4e79")]:
+    ax.plot(tamanos, 100 * np.array(curvas[nombre][0]), "o-", color=color, label=f"abanico {nombre}")
+ax.axhline(5, color="k", ls=":", lw=1)
+ax.set_xscale("log"); ax.set_xlabel("Número de pedidos")
+ax.set_ylabel("% de muestras en que BP rechaza")
+ax.legend(frameon=False, fontsize=10)
+plt.show()
 ```
 
-Abanicos simulados con la recta de la bodega; 500 muestras por fila (100 en la última).
-
 ```{python}
 #| echo: false
-print(potencia.to_string(index=False))
+rech_f, razon_f = curvas["marcado"]
+rech_d, razon_d = curvas["casi imperceptible"]
+assert rech_f[0] < 0.5 and rech_f[3] > 0.9 and rech_d[-1] > 0.9 and abs(razon_d[-1] - 1) < 0.01
+assert razon_f[-1] > 1.03 and rech_d[2] < 0.15
 ```
+:::
+::: {.column width="42%"}
+El abanico marcado lleva la desviación del error de 3 a `{python} es(3 * (1 + 0.12 * 28), 1)`
+minutos; el casi imperceptible, de 3 a `{python} es(3 * (1 + 0.004 * 28), 2)`.
 
-- Con **pocos datos**, un patrón visible no rechaza: la prueba no tiene potencia. El patrón
-  se toma en serio.
-- Con **muchos datos**, un abanico invisible rechaza en el
-  `{python} es(bp_grande, 0, pct=True)` de las muestras, y el error estándar robusto difiere
-  del clásico en `{python} es(abs(razon_grande - 1), 2, pct=True)`.
+- Con **20 pedidos**, el marcado rechaza solo en el `{python} es(rech_f[0], 0, pct=True)`: falta
+  potencia, y el patrón del gráfico se toma en serio.
+- Con **20.000**, el casi imperceptible rechaza en el `{python} es(rech_d[-1], 0, pct=True)`, y
+  el error estándar HC1 difiere del clásico en `{python} es(abs(razon_d[-1] - 1), 2, pct=True)`
+  (en el marcado, `{python} es(razon_f[-1] - 1, 1, pct=True)`).
 
-**La decisión depende de la consecuencia**: cuánto cambian los errores estándar o las bandas
-que se van a usar.
+**Decide la consecuencia**: cuánto cambian los errores estándar o las bandas.
+:::
+::::
 
 ## Medidas remediales para la varianza
 
@@ -731,6 +818,7 @@ y $\lVert\mathbf{W}^{1/2}(\mathbf{y} - \mathbf{X}\beta)\rVert^2 = \sum_i w_i(y_i
 rng_mcp = np.random.default_rng(20260511)
 pend_mco, ee_clas, ee_hc1, pend_mcp, ee_mcp = [], [], [], [], []
 cubre = np.zeros(3)
+ic_40 = []
 for r in range(1000):
     d = generar_pedidos("abanico", rng_mcp)
     mco = smf.ols("minutos ~ lineas", data=d).fit()
@@ -742,6 +830,8 @@ for r in range(1000):
     for j, mod in enumerate([mco, rob, mcp]):
         li, ls = mod.conf_int().loc["lineas"]
         cubre[j] += li < 0.9 < ls
+    if r < 40:
+        ic_40.append([mco.conf_int().loc["lineas"].to_numpy(), rob.conf_int().loc["lineas"].to_numpy()])
 rm = pd.DataFrame({
     "media de la pendiente": [np.mean(pend_mco), np.mean(pend_mco), np.mean(pend_mcp)],
     "desv. real": [np.std(pend_mco), np.std(pend_mco), np.std(pend_mcp)],
@@ -751,11 +841,25 @@ rm = pd.DataFrame({
 assert rm.iloc[0, 3] < 0.94 and rm.iloc[1, 3] > rm.iloc[0, 3] and rm.iloc[2, 1] < rm.iloc[0, 1]
 ```
 
-Repetido 1.000 veces (semilla 20260511), con la verdad de 0,9 minutos por línea:
+Repetido 1.000 veces (semilla 20260511), con la verdad de 0,9 minutos por línea. Izquierda, la
+pendiente por MCO y por MCP; derecha, los intervalos de MCO de las primeras 40 muestras con el
+error clásico y con HC1 (en rojo, los que no cubren el 0,9).
 
 ```{python}
 #| echo: false
-print(rm.round(4).to_string())
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.9), gridspec_kw={"width_ratios": [1, 1.4]})
+bordes = np.linspace(min(pend_mco), max(pend_mco), 45)
+axes[0].hist(pend_mco, bins=bordes, color="0.6", alpha=0.7, label="MCO")
+axes[0].hist(pend_mcp, bins=bordes, color="#1f4e79", alpha=0.6, label="MCP")
+axes[0].axvline(0.9, color="k", ls="--")
+axes[0].set_xlabel("Pendiente estimada"); axes[0].legend(frameon=False, fontsize=10)
+for r in range(40):
+    for desplaza, ic in [(-0.18, ic_40[r][0]), (0.18, ic_40[r][1])]:
+        axes[1].plot([r + desplaza] * 2, ic, color="0.5" if ic[0] < 0.9 < ic[1] else "#c0392b", lw=1.5)
+axes[1].axhline(0.9, color="k", ls="--", lw=1)
+axes[1].set_xlabel("Muestra (clásico a la izquierda, HC1 a la derecha)")
+plt.tight_layout()
+plt.show()
 ```
 
 **Lectura.** Ninguno tiene sesgo. El clásico cubre la verdad en el
@@ -836,28 +940,23 @@ los datos casi no traen horas en que lo haga. La carga se estima con precisión.
 
 ## Número de condición y valores singulares
 
+:::: {.columns}
+::: {.column width="50%"}
 ::: {.resultado}
-**Proposición.** Con la descomposición en valores singulares de la nivelación N5,
-$\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$, se tiene
+**Proposición.** Con $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ (nivelación N5),
 $\operatorname{Var}(\hat\beta) = \sigma^2\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$ y
 $\operatorname{Var}(\mathbf{v}_k'\hat\beta) = \sigma^2/d_k^2$. El **número de condición**
 $\kappa = d_1/d_p$ es el cociente de las desviaciones de la combinación peor y mejor estimadas.
 :::
 
-*Demostración.* $\mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}\mathbf{U}'\mathbf{U}\mathbf{D}\mathbf{V}' = \mathbf{V}\mathbf{D}^2\mathbf{V}'$,
-con inversa $\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$, y $\mathbf{V}'\mathbf{v}_k$ es el vector canónico $k$. $\blacksquare$
-
-**Lectura.** Un $d_k$ pequeño señala una combinación de columnas casi repetida, y
-$\mathbf{v}_k$ dice cuál. El VIF mira un coeficiente; $\kappa$, la matriz completa. Se
-calcula con las columnas escaladas a longitud uno, para que no dependa de las unidades.
-
-## El número de condición del compresor
+*Demostración.* $\mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}^2\mathbf{V}'$, con inversa
+$\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$, y $\mathbf{V}'\mathbf{v}_k$ es el vector canónico $k$. $\blacksquare$
 
 ```{python}
 X_esc = X_comp / np.linalg.norm(X_comp, axis=0)      # columnas de longitud uno
 U, d_sing, Vt = np.linalg.svd(X_esc, full_matrices=False)
-print(f"Número de condición: {d_sing[0] / d_sing[-1]:.0f}")
-print("Dirección peor estimada (const, p_desc, p_succ, carga):", Vt[-1].round(3))
+print(f"kappa = {d_sing[0] / d_sing[-1]:.0f}")
+print("v_peor (const, desc, succ, carga):", Vt[-1].round(2))
 ```
 
 ```{python}
@@ -866,28 +965,66 @@ kappa_comp = d_sing[0] / d_sing[-1]
 v_peor = Vt[-1]
 assert kappa_comp > 100 and abs(v_peor[3]) < 0.05 and v_peor[1] * v_peor[2] < 0
 ```
+:::
+::: {.column width="50%"}
+```{python}
+#| echo: false
+from scipy import stats as st
+def elipse(modelo, nombres, nivel=0.95, puntos=200):
+    """Contorno de la región de confianza conjunta de dos coeficientes."""
+    centro = modelo.params[nombres].to_numpy()
+    V = modelo.cov_params().loc[nombres, nombres].to_numpy()
+    c = 2 * st.f.ppf(nivel, 2, modelo.df_resid)
+    ang = np.linspace(0, 2 * np.pi, puntos)
+    return centro[:, None] + np.sqrt(c) * np.linalg.cholesky(V) @ np.vstack([np.cos(ang), np.sin(ang)])
+cont_72 = elipse(m_comp, ["p_desc", "p_succ"])
+fig, ax = plt.subplots(figsize=(5.4, 3.3))
+ax.fill(cont_72[0], cont_72[1], color="0.5", alpha=0.4)
+ax.plot(6, -8, "+", color="k", ms=12, mew=2)
+ax.annotate("verdad (6, −8)", (6, -8), textcoords="offset points", xytext=(8, -4), fontsize=10)
+ax.axvline(0, color="0.8", lw=0.8)
+ax.set_xlabel(r"$\beta_{\mathrm{desc}}$ (kW/bar)"); ax.set_ylabel(r"$\beta_{\mathrm{succ}}$ (kW/bar)")
+ax.set_title("Región de confianza del 95 % con las 72 horas", fontsize=10)
+plt.show()
+```
 
 **Lectura.** $\kappa$ = `{python} es(kappa_comp, 0)`, muy por encima de 30 [@belsley1980]. La
-dirección peor estimada sube una presión y baja la otra: la que pide el control flotante.
+región es larga a lo largo de la dirección peor estimada, que sube una presión y baja la otra:
+la que pide el control flotante.
+:::
+::::
 
 ## Qué hace la colinealidad: varianza, no sesgo
 
 El registro de 72 horas, repetido 1.000 veces con el mismo mecanismo:
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de las 1.000 réplicas"
 pend_rep = []
 for r in range(1000):
     d = generar_compresor(np.random.default_rng([20260506, r]))
     m = smf.ols("potencia ~ p_desc + p_succ + carga", data=d).fit()
     pend_rep.append(m.params["p_desc"])
 pend_rep = np.array(pend_rep)
-print(f"Media: {pend_rep.mean():.2f} kW/bar (verdad: 6)")
-print(f"90 % entre {np.percentile(pend_rep, 5):.1f} y "
-      f"{np.percentile(pend_rep, 95):.1f}")
-print(f"Signo negativo en el {np.mean(pend_rep < 0):.1%} de las muestras")
 ```
 
-**Lectura.** El coeficiente se centra en la verdad, pero varía tanto que en el
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(9, 2.6))
+ax.axvspan(pend_rep.min() - 1, 0, color="#f6dcd8")
+ax.hist(pend_rep, bins=50, color="0.55")
+ax.axvline(6, color="k", ls="--", lw=1.2)
+ax.axvline(m_comp.params["p_desc"], color="#c0392b", lw=2)
+ax.text(6.3, ax.get_ylim()[1] * 0.85, "verdad", fontsize=10)
+ax.text(m_comp.params["p_desc"] + 0.3, ax.get_ylim()[1] * 0.85, "el analista", fontsize=10, color="#c0392b")
+ax.set_xlim(pend_rep.min() - 1, pend_rep.max() + 1)
+ax.set_xlabel("Coeficiente de la descarga en 1.000 registros de 72 horas (kW por bar)")
+plt.show()
+```
+
+**Lectura.** El coeficiente se centra en `{python} es(pend_rep.mean(), 1)` kW/bar, cerca del 6
+verdadero, pero varía tanto que en el
 `{python} es(np.mean(pend_rep < 0), 1, pct=True)` de las muestras sale con el signo al revés.
 La muestra del analista es una de esas; se escogió para mostrar a qué decisión lleva leerla
 sin diagnóstico.
@@ -967,12 +1104,11 @@ assert b_sin > 0 and abs(b_sin - comb_val) < 1 and b_sin < 6
 
 ## Recolectar la variación que falta
 
-48 horas en que la consigna de descarga se sortea cada hora: 1,5 bar abajo, igual o 1 bar
-arriba de la del control actual.
+48 horas con la consigna de descarga sorteada cada hora: 1,5 bar abajo, igual o 1 bar arriba.
 
 ```{python}
 #| code-fold: true
-#| code-summary: "Código de la prueba sorteada"
+#| code-summary: "Código de la prueba sorteada y del modelo con las 120 horas"
 rng_p = np.random.default_rng(20260505)
 hora = np.arange(48)
 t_amb = 24 + 5 * np.sin(2 * np.pi * (hora - 9) / 24) + rng_p.normal(0, 1.2, 48)
@@ -985,13 +1121,8 @@ potencia = (40 + 6.0 * p_desc - 8.0 * p_succ + 1.5 * carga
 prueba = pd.DataFrame({"carga": carga, "p_desc": p_desc,
                        "p_succ": p_succ, "potencia": potencia})
 todo = pd.concat([comp[prueba.columns], prueba], ignore_index=True)
-```
-
-```{python}
 m_todo = smf.ols("potencia ~ p_desc + p_succ + carga", data=todo).fit()
-print(m_todo.summary().tables[1])
 vif_todo = [variance_inflation_factor(m_todo.model.exog, j) for j in range(1, 4)]
-print("VIF:", np.round(vif_todo, 1))
 ```
 
 ```{python}
@@ -1000,22 +1131,46 @@ b_todo = m_todo.params["p_desc"]
 li_todo, ls_todo = m_todo.conf_int().loc["p_desc"]
 ahorro, ahorro_li, ahorro_ls = 2 * b_todo, 2 * li_todo, 2 * ls_todo
 assert li_todo < 6 < ls_todo and li_todo > 0 and vif_todo[0] < 10
+cont_120 = elipse(m_todo, ["p_desc", "p_succ"])
 ```
 
-## La cifra corregida
-
-- Con las `{python} str(len(todo))` horas, el VIF de la descarga baja a
-  `{python} es(vif_todo[0], 1)`.
-- A igual succión y carga, un bar de descarga sube la potencia en `{python} es(b_todo, 2)` kW
-  (IC 95 %: `{python} es(li_todo, 2)` a `{python} es(ls_todo, 2)`), que contiene el 6
-  verdadero.
+:::: {.columns}
+::: {.column width="55%"}
+```{python}
+#| echo: false
+fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.1))
+ax = axes[0]
+ax.scatter(comp["p_desc"], comp["p_succ"], s=10, color="0.5", label="72 horas")
+ax.scatter(prueba["p_desc"], prueba["p_succ"], s=10, color="#1f4e79", label="48 sorteadas")
+ax.plot(8, 2.6, "D", color="#c0392b", ms=7)
+ax.annotate("control\nflotante", (8, 2.6), textcoords="offset points", xytext=(-8, 10), fontsize=9,
+            color="#c0392b")
+ax.set_xlabel("Descarga (bar)"); ax.set_ylabel("Succión (bar)")
+ax.legend(frameon=False, fontsize=8, loc="lower right")
+ax = axes[1]
+ax.fill(cont_72[0], cont_72[1], color="0.5", alpha=0.3, label="72 horas")
+ax.fill(cont_120[0], cont_120[1], color="#1f4e79", alpha=0.6, label="120 horas")
+ax.plot(6, -8, "+", color="k", ms=10, mew=2)
+ax.set_xlim(cont_120[0].min() - 2, cont_120[0].max() + 2)
+ax.set_ylim(cont_120[1].min() - 6, cont_120[1].max() + 6)
+ax.set_xlabel(r"$\beta_{\mathrm{desc}}$"); ax.set_ylabel(r"$\beta_{\mathrm{succ}}$")
+ax.legend(frameon=False, fontsize=8)
+plt.tight_layout()
+plt.show()
+```
+:::
+::: {.column width="45%"}
+- Con `{python} str(len(todo))` horas, el VIF de la descarga baja a
+  `{python} es(vif_todo[0], 1)` y la región se encoge alrededor de la verdad.
+- Un bar de descarga sube la potencia `{python} es(b_todo, 2)` kW
+  (IC 95 %: `{python} es(li_todo, 2)` a `{python} es(ls_todo, 2)`).
 - Bajar la consigna 2 bar **reduce** la potencia en `{python} es(ahorro, 1)` kW (entre
   `{python} es(ahorro_li, 1)` y `{python} es(ahorro_ls, 1)`), contra el aumento de
-  `{python} es(cambio_2bar, 1)` que decía la cifra inicial.
+  `{python} es(cambio_2bar, 1)` de la cifra inicial.
 
-Otras medidas cuando no se puede experimentar: **combinar variables** (cambia la pregunta por
-una que los datos responden), **quitar un regresor** (cambia lo que mide el otro; semana 6) y
-la **regularización** de la semana 9, que sirve para predecir.
+Sin experimento: combinar variables, quitar un regresor o regularizar.
+:::
+::::
 
 ## Lo que el diagnóstico no resuelve
 

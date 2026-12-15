@@ -1,6 +1,7 @@
 ---
 title: "Diagnóstico del modelo lineal"
 subtitle: "S05 · Teoría formal"
+jupyter: python3
 number-sections: true
 bibliography: [../../referencias.bib, refs.bib]
 ---
@@ -11,6 +12,24 @@ $\mathbf{M} = \mathbf{I} - \mathbf{P}$ y sus propiedades), en la semana 3 (la va
 estimador y la prueba $F$ de modelos anidados) y en la descomposición en valores singulares de
 la nivelación N5. Las referencias generales son @belsley1980, @kutner2005 (capítulos 10 y 11)
 y @wooldridge2019 (capítulos 3, 8 y 12).
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.formula.api as smf
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
 
 ## Errores y residuales
 
@@ -60,6 +79,57 @@ Aunque los errores tengan todos la misma varianza y no estén correlacionados, l
 residuales tienen varianzas distintas y están correlacionados. Un residual crudo pequeño
 puede venir de un error pequeño o de una palanca alta, y por eso los residuales se escalan
 antes de compararlos (@sec-eliminacion).
+
+La figura repite el ejemplo de las cinco piezas de la impresora de la lectura (masas 1, 2, 3, 4
+y 10 decenas de gramos) con la matriz $\mathbf{X}$ fija: se generan 2.000 vectores de errores
+normales con $\sigma = 3$ minutos, se ajusta la recta en cada uno y se guardan los cinco
+residuales.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación y de la figura"
+#| fig-cap: "Distribución de los errores (gris) y de los residuales (azul) de las cinco piezas en 2.000 muestras con $\\sigma = 3$. Los rombos marcan $\\pm\\sigma\\sqrt{1 - h_{ii}}$, la desviación que da el teorema. Los errores tienen la misma dispersión en las cinco piezas; el residual de E casi no se mueve."
+masa = np.array([1, 2, 3, 4, 10])
+X = np.column_stack([np.ones(5), masa])
+P = X @ np.linalg.inv(X.T @ X) @ X.T
+M = np.eye(5) - P
+h = np.diag(P)
+rng = np.random.default_rng(20260513)
+errores = rng.normal(0, 3, size=(2000, 5))
+residuales = errores @ M.T                     # e = M epsilon, fila por fila
+teorica = 3 * np.sqrt(1 - h)
+
+fig, ax = plt.subplots(figsize=(8, 3.6))
+pos = np.arange(5)
+ax.boxplot(errores, positions=pos - 0.18, widths=0.3, showfliers=False,
+           patch_artist=True, boxprops={"facecolor": "0.85"}, medianprops={"color": "k"})
+ax.boxplot(residuales, positions=pos + 0.18, widths=0.3, showfliers=False,
+           patch_artist=True, boxprops={"facecolor": "#9db7d1"}, medianprops={"color": "k"})
+ax.plot(pos + 0.18, teorica, "D", color="#1f4e79", ms=5)
+ax.plot(pos + 0.18, -teorica, "D", color="#1f4e79", ms=5)
+ax.set_xticks(pos, [f"{p}\nh = {v:.2f}".replace(".", ",") for p, v in zip("ABCDE", h)])
+ax.set_ylabel("Minutos")
+ax.plot([], [], "s", color="0.85", ms=9, label=r"error $\varepsilon_i$")
+ax.plot([], [], "s", color="#9db7d1", ms=9, label=r"residual $e_i$")
+ax.legend(frameon=False, fontsize=9, loc="lower center", ncol=2, bbox_to_anchor=(0.5, 1.0))
+plt.show()
+```
+
+```{python}
+#| echo: false
+desv_sim = residuales.std(axis=0)
+assert np.all(np.abs(desv_sim / teorica - 1) < 0.05)
+corr_DE = np.corrcoef(residuales[:, 3], residuales[:, 4])[0, 1]
+corr_DE_teo = -P[3, 4] / np.sqrt((1 - h[3]) * (1 - h[4]))
+assert abs(corr_DE - corr_DE_teo) < 0.05
+```
+
+**Lectura.** La desviación simulada del residual de cada pieza queda a menos del 5 % de
+$\sigma\sqrt{1 - h_{ii}}$: para E es `{python} es(desv_sim[4], 2)` minutos contra
+`{python} es(teorica[4], 2)` del teorema, y para D, `{python} es(desv_sim[3], 2)` contra
+`{python} es(teorica[3], 2)`. Los residuales tampoco son independientes: la correlación
+simulada entre los de D y E es `{python} es(corr_DE, 2)`, y la que da
+$-h_{DE}/\sqrt{(1 - h_{DD})(1 - h_{EE})}$ es `{python} es(corr_DE_teo, 2)`.
 
 ## La palanca
 
@@ -562,6 +632,70 @@ $\operatorname{Var}(\mathbf{c}'\hat\beta) = \sigma^2\sum_k a_k^2/d_k^2$, un prom
 ponderado de los $\sigma^2/d_k^2$.
 :::
 
+La figura aplica la proposición a las dos presiones del compresor de la lectura, centradas,
+para que el intercepto quede aparte y la matriz de $2 \times 2$ sea la que importa. Con
+$\mathbf{X}$ fija se generan 1.000 vectores de errores con $\sigma = 2{,}5$ kW y se estiman
+los dos coeficientes en cada uno.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación y de la figura"
+#| fig-cap: "Las 1.000 estimaciones de $(\\beta_{\\text{desc}}, \\beta_{\\text{succ}})$ con las presiones del compresor fijas. Izquierda, la nube con las direcciones de los vectores singulares $\\mathbf{v}_1$ y $\\mathbf{v}_2$ de las presiones centradas. Derecha, la proyección de cada estimación sobre las dos direcciones: a lo largo de $\\mathbf{v}_1$ la dispersión cabe en una sola barra, y a lo largo de $\\mathbf{v}_2$, la del valor singular pequeño, va de un extremo al otro."
+# 1) Las presiones del registro de 72 horas, con el generador y la semilla de la lectura.
+rng_c = np.random.default_rng(20260869)
+hora = np.arange(72)
+t_amb = 24 + 5 * np.sin(2 * np.pi * (hora - 9) / 24) + rng_c.normal(0, 1.2, 72)
+carga = rng_c.uniform(2, 8, 72)
+p_desc = 10 + 0.30 * (t_amb - 24) + rng_c.normal(0, 0.05, 72)
+p_succ = 2.6 + 0.075 * (t_amb - 24) + rng_c.normal(0, 0.012, 72)
+Xc = np.column_stack([p_desc - p_desc.mean(), p_succ - p_succ.mean()])
+
+# 2) Descomposición en valores singulares de las presiones centradas.
+U, d, Vt = np.linalg.svd(Xc, full_matrices=False)
+V = Vt.T
+
+# 3) Mil estimaciones con X fija: beta + (X'X)^{-1} X' epsilon.
+rng_e = np.random.default_rng(20260514)
+eps = rng_e.normal(0, 2.5, size=(1000, 72))
+estim = np.array([6.0, -8.0]) + eps @ Xc @ np.linalg.inv(Xc.T @ Xc)
+
+proy = (estim - [6, -8]) @ V                    # coordenadas en v1 y v2
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.8))
+ax = axes[0]
+ax.scatter(estim[:, 0], estim[:, 1], s=4, color="0.6", alpha=0.6)
+for k, color, largo in [(0, "#c0392b", 6), (1, "#1f4e79", 45)]:
+    ax.plot([6 - largo * V[0, k], 6 + largo * V[0, k]], [-8 - largo * V[1, k], -8 + largo * V[1, k]],
+            color=color, lw=1.5, label=f"dirección de $\\mathbf{{v}}_{k + 1}$")
+ax.plot(6, -8, "+", color="k", ms=12, mew=2)
+ax.set_xlabel(r"$\hat\beta_{\mathrm{desc}}$ (kW/bar)"); ax.set_ylabel(r"$\hat\beta_{\mathrm{succ}}$ (kW/bar)")
+ax.legend(frameon=False, fontsize=9)
+ax = axes[1]
+bordes = np.linspace(-70, 70, 141)
+ax.hist(proy[:, 1], bins=bordes, color="#1f4e79", alpha=0.7,
+        label=f"$\\mathbf{{v}}_2'(\\hat\\beta - \\beta)$, $d_2$ = {d[1]:.2f}".replace(".", ","))
+ax.hist(proy[:, 0], bins=bordes, color="#c0392b", alpha=0.8,
+        label=f"$\\mathbf{{v}}_1'(\\hat\\beta - \\beta)$, $d_1$ = {d[0]:.2f}".replace(".", ","))
+ax.set_xlabel("Desviación a lo largo de la dirección (kW/bar)")
+ax.set_ylabel("Estimaciones")
+ax.legend(frameon=False, fontsize=9)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+desv_v = proy.std(axis=0)
+assert np.all(np.abs(desv_v / (2.5 / d) - 1) < 0.06)
+assert d[0] / d[1] > 15
+```
+
+**Lectura.** La desviación de las estimaciones a lo largo de $\mathbf{v}_1$ es
+`{python} es(desv_v[0], 2)` kW/bar y a lo largo de $\mathbf{v}_2$ es `{python} es(desv_v[1], 1)`,
+cerca de los valores $\sigma/d_1 =$ `{python} es(2.5 / d[0], 2)` y $\sigma/d_2 =$
+`{python} es(2.5 / d[1], 1)` de la proposición. El cociente $d_1/d_2$ es
+`{python} es(d[0] / d[1], 0)`: la dirección en que las dos presiones se mueven juntas está
+bien informada, y la dirección en que se separan, $\mathbf{v}_2$, casi nada.
+
 ::: {#def-condicion}
 ## Número de condición
 El **número de condición** de $\mathbf{X}$ es $\kappa(\mathbf{X}) = d_1/d_p$. Como los valores
@@ -660,6 +794,47 @@ Cuando los pesos son incorrectos, $\hat\beta_W$ sigue siendo insesgado, porque e
 solo usa $\operatorname{E}[\varepsilon] = \mathbf{0}$, pero su varianza ya no es
 $\sigma^2(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}$. Por eso en la práctica se acompaña de
 errores estándar robustos (semana 3).
+
+La figura muestra la transformación de la demostración sobre 200 pedidos de la bodega de la
+lectura, con desviación del error $0{,}25 \times$ líneas y pesos $w_i = 1/\text{líneas}_i^2$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, los residuales de mínimos cuadrados contra el número de líneas: la dispersión crece con las líneas. Derecha, los residuales del modelo transformado, $\\sqrt{w_i}\\,(y_i - \\mathbf{x}_i'\\hat\\beta_W)$: la dispersión es la misma en todo el rango, como pide la demostración."
+rng_w = np.random.default_rng(20260515)
+lineas = rng_w.uniform(2, 30, 200)
+minutos = 4 + 0.9 * lineas + rng_w.normal(0, 0.25 * lineas)
+pedidos = pd.DataFrame({"lineas": lineas, "minutos": minutos})
+mco = smf.ols("minutos ~ lineas", data=pedidos).fit()
+mcp = smf.wls("minutos ~ lineas", data=pedidos, weights=1 / lineas**2).fit()
+res_transf = np.sqrt(1 / lineas**2) * (minutos - mcp.fittedvalues)
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
+axes[0].scatter(lineas, mco.resid, s=10, color="0.45")
+axes[0].set_ylabel("Residual (min)")
+axes[0].set_title("Mínimos cuadrados", fontsize=10)
+axes[1].scatter(lineas, res_transf, s=10, color="#1f4e79")
+axes[1].set_ylabel("Residual transformado")
+axes[1].set_title(r"Modelo multiplicado por $\mathbf{W}^{1/2}$", fontsize=10)
+for ax in axes:
+    ax.axhline(0, color="k", lw=0.8); ax.set_xlabel("Líneas del pedido")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+bajo, alto = lineas < 10, lineas > 22
+razon_mco = mco.resid[alto].std() / mco.resid[bajo].std()
+razon_w = res_transf[alto].std() / res_transf[bajo].std()
+assert razon_mco > 2 and 0.75 < razon_w < 1.33
+```
+
+**Lectura.** Entre los pedidos de más de 22 líneas y los de menos de 10, la desviación de los
+residuales de mínimos cuadrados es `{python} es(razon_mco, 1)` veces mayor; la de los residuales
+transformados, `{python} es(razon_w, 2)` veces. Multiplicar por $\sqrt{w_i}$ devuelve el modelo
+a la varianza constante, y mínimos cuadrados sobre ese modelo es MCP.
 
 ::: {#prp-reparametrizacion}
 ## Reparametrizar: combinar regresores
