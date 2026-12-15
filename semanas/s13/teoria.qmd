@@ -1,9 +1,68 @@
 ---
 title: "Datos de panel y efectos fijos"
 subtitle: "S13 · Teoría formal"
+jupyter: python3
 number-sections: true
 bibliography: [../../referencias.bib, refs.bib]
 ---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
+    """Dibuja un diagrama causal en ax, con los límites xlim y ylim.
+
+    nodos: {clave: (x, y, texto, tipo)}, con tipo "trat", "res", "otra" o "control"
+    (la variable que se controla, recuadro grueso).
+    flechas: [(origen, destino, opciones)], con opciones color, lw, ls, curva,
+    rotulo y rotulo_xy (posición del rótulo).
+    """
+    ax.set_xlim(*xlim)
+    ax.set_ylim(*ylim)
+    ax.axis("off")
+    relleno = {"trat": "#d6e4f0", "res": "#d6e4f0", "otra": "#fdebd0", "control": "#fdebd0"}
+    cajas = {}
+    for clave, (x, y, texto, tipo) in nodos.items():
+        caja = dict(boxstyle="round,pad=0.4", fc=relleno[tipo], ec="0.3", lw=1)
+        if tipo == "control":
+            caja.update(boxstyle="square,pad=0.45", ec="k", lw=2.2)
+        cajas[clave] = ax.text(x, y, texto, ha="center", va="center", fontsize=tam,
+                               bbox=caja, zorder=3)
+    for origen, destino, op in flechas:
+        ax.annotate("", xy=nodos[destino][:2], xytext=nodos[origen][:2], zorder=4,
+                    arrowprops=dict(arrowstyle="-|>", color=op.get("color", "0.25"),
+                                    lw=op.get("lw", 1.4), ls=op.get("ls", "-"), mutation_scale=14,
+                                    shrinkA=2, shrinkB=2,
+                                    patchA=cajas[origen].get_bbox_patch(),
+                                    patchB=cajas[destino].get_bbox_patch(),
+                                    connectionstyle=f"arc3,rad={op.get('curva', 0)}"))
+        if "rotulo" in op:
+            ax.text(*op["rotulo_xy"], op["rotulo"], ha="center", va="center",
+                    fontsize=tam - 1, color=op.get("color", "0.25"))
+```
+
+```{python}
+#| echo: false
+# Los tres buses de la lectura: efecto verdadero −1 y efectos propios 6, 13 y 20.
+jug = pd.DataFrame({"bus": list("AAABBBCCC"), "x": np.arange(1, 10),
+                    "y": [5, 4, 3, 9, 9, 6, 14, 11, 11]})
+jug["x_media"] = jug.groupby("bus")["x"].transform("mean")
+jug["y_media"] = jug.groupby("bus")["y"].transform("mean")
+colores = {"A": "#1f4e79", "B": "#c0392b", "C": "#2e7d32"}
+```
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con sus
 demostraciones. La notación sigue a @wooldridge2010, capítulo 10, y a @baltagi2021. Se usa el
@@ -61,6 +120,38 @@ $W_{xx}$ mide cuánto cambia cada unidad a lo largo del tiempo y $B_{xx}$ cuánt
 unidades en promedio. Una variable constante en el tiempo, como el tipo de bus o el fabricante,
 tiene $W_{xx} = 0$: toda su variación es entre unidades. La fracción $W_{xx}/T_{xx}$ dice qué
 parte de la variación de $x$ podrá usar un estimador que compare a cada unidad consigo misma.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La descomposición en los tres buses de la lectura. Cada punto es un mes; la raya de color es la media del bus y la línea gris, la media global. El segmento de color de cada punto es $x_{it} - \\bar x_i$, la parte dentro; el segmento negro de cada bus es $\\bar x_i - \\bar x$, la parte entre, que cuenta una vez por mes."
+fig, ax = plt.subplots(figsize=(7.5, 3.6))
+x_global = jug["x"].mean()
+ax.axhline(x_global, color="0.6", lw=1)
+for k, (bus, datos) in enumerate(jug.groupby("bus")):
+    xb_k = datos["x"].mean()
+    posiciones = 3 * k + np.array([0, 0.5, 1.0])
+    ax.plot([3 * k - 0.2, 3 * k + 1.2], [xb_k, xb_k], color=colores[bus], lw=2)
+    ax.plot([3 * k + 1.5, 3 * k + 1.5], [x_global, xb_k], color="k", lw=2.5)
+    for pos, xv in zip(posiciones, datos["x"]):
+        ax.plot([pos, pos], [xb_k, xv], color=colores[bus], lw=1.2)
+        ax.plot(pos, xv, "o", color=colores[bus])
+ax.set_xticks([0.5, 3.5, 6.5]); ax.set_xticklabels(["bus A", "bus B", "bus C"])
+ax.set_ylabel("Horas de preventivo $x_{it}$")
+plt.show()
+```
+
+```{python}
+#| echo: false
+W_xx = ((jug["x"] - jug["x_media"]) ** 2).sum()
+B_xx = ((jug["x_media"] - jug["x"].mean()) ** 2).sum()
+assert W_xx == 6 and B_xx == 54 and W_xx + B_xx == ((jug["x"] - jug["x"].mean()) ** 2).sum()
+```
+
+Los segmentos de color miden una hora cada uno, salvo los de los meses centrales, que miden
+cero: $W_{xx} =$ `{python} es(W_xx, 0)`. Los segmentos negros miden 3, 0 y 3 horas y cada uno
+cuenta tres veces: $B_{xx} = 3(9 + 0 + 9) =$ `{python} es(B_xx, 0)`. La suma es
+$T_{xx} = 60$, y solo una décima parte de la variación del preventivo ocurre dentro de los buses.
 
 La descomposición tiene una forma matricial que simplifica las demostraciones siguientes.
 
@@ -235,6 +326,34 @@ misma: las mezcla, con pesos que dependen de dónde vive la variación del regre
 mayor parte es entre unidades y el efecto propio está relacionado con el regresor, la mezcla puede
 tener incluso el signo contrario al efecto, como en los tres buses de la lectura.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La pendiente agrupada como función del peso $w = W_{xx}/T_{xx}$, con las pendientes dentro ($-4/3$) y entre ($4/3$) de los tres buses. La recta une las dos; el punto negro es la agrupada de los datos, $16/15$ con $w = 0{,}1$, y la línea punteada es el efecto verdadero, $-1$."
+b_W, b_B = -4 / 3, 4 / 3
+malla_w = np.linspace(0, 1, 50)
+fig, ax = plt.subplots(figsize=(6.8, 3.5))
+ax.plot(malla_w, malla_w * b_W + (1 - malla_w) * b_B, color="0.4")
+ax.plot(0, b_B, "o", color="#c0392b", ms=9); ax.text(0.02, b_B + 0.12, "entre", color="#c0392b")
+ax.plot(1, b_W, "o", color="#1f4e79", ms=9); ax.text(0.97, b_W + 0.05, "dentro", color="#1f4e79", ha="right")
+ax.plot(0.1, 0.1 * b_W + 0.9 * b_B, "D", color="k", ms=8)
+ax.axhline(-1, color="0.5", ls=":")
+ax.axhline(0, color="0.85", lw=0.8)
+ax.set_xlabel("Peso de la variación dentro, w"); ax.set_ylabel("Pendiente agrupada")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.isclose(0.1 * b_W + 0.9 * b_B, 16 / 15)
+w_cero = b_B / (b_B - b_W)
+assert np.isclose(w_cero, 0.5)
+```
+
+Con estos datos la agrupada cambia de signo en $w =$ `{python} es(w_cero, 1)`: haría falta que la
+mitad de la variación del preventivo ocurriera dentro de los buses para que la regresión agrupada
+dejara de decir que el preventivo aumenta la varada.
+
 ## El estimador dentro, o de efectos fijos
 
 ::: {#def-dentro}
@@ -344,6 +463,42 @@ regresión con indicadoras estima $N + K$ parámetros con $n$ filas y deja $n - 
 libertad, los correctos, así que su error estándar clásico no necesita la corrección del
 @cor-grados-libertad. Cada $\hat a_i$ usa solo los $T_i$ periodos de su unidad y no mejora al
 agregar unidades; la pendiente $\hat\beta_W$ sí.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Lo que hace $\\mathbf{M}_D$ con los tres buses. Izquierda, el modelo con indicadoras: tres rectas paralelas de pendiente $-4/3$, una por bus. Derecha, los mismos puntos centrados por bus (las flechas grises llevan cada punto a su versión centrada): caen alrededor del origen sobre una sola recta sin constante, con la misma pendiente."
+indic = smf.ols("y ~ x + C(bus)", data=jug).fit()
+b_ind = indic.params["x"]
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.9))
+for bus, datos in jug.groupby("bus"):
+    xs = np.array([datos["x"].min() - 0.4, datos["x"].max() + 0.4])
+    axes[0].plot(xs, datos["y"].mean() + b_ind * (xs - datos["x"].mean()), color=colores[bus])
+    axes[0].plot(datos["x"], datos["y"], "o", color=colores[bus], label=f"bus {bus}")
+    xc, yc = datos["x"] - datos["x_media"], datos["y"] - datos["y_media"]
+    axes[1].plot(datos["x"], datos["y"], "o", color=colores[bus], alpha=0.25)
+    for x0, y0, x1, y1 in zip(datos["x"], datos["y"], xc, yc):
+        axes[1].annotate("", xy=(x1, y1), xytext=(x0, y0),
+                         arrowprops=dict(arrowstyle="->", color="0.75", lw=0.8))
+    axes[1].plot(xc, yc, "o", color=colores[bus])
+xs = np.array([-1.5, 1.5])
+axes[1].plot(xs, b_ind * xs, color="k")
+axes[1].axhline(0, color="0.85", lw=0.8); axes[1].axvline(0, color="0.85", lw=0.8)
+for ax in axes:
+    ax.set_xlabel("Preventivo"); ax.set_ylabel("Varada")
+axes[0].legend(frameon=False, fontsize=9)
+axes[0].set_title("con indicadoras de bus", fontsize=10)
+axes[1].set_title("centrado por bus", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+cent = smf.ols("yc ~ xc - 1", data=jug.assign(xc=jug["x"] - jug["x_media"],
+                                              yc=jug["y"] - jug["y_media"])).fit()
+assert np.isclose(cent.params["xc"], b_ind) and np.isclose(b_ind, -4 / 3)
+```
 
 ## Primeras diferencias
 
@@ -485,6 +640,43 @@ para $\mathbf{z}$ depende de decisiones arbitrarias, como la codificación de $\
 unidad queda como referencia, y su error estándar y su estadístico $t$ no tienen interpretación.
 El coeficiente de $\mathbf{X}$ sí es el de efectos fijos, por el punto 3.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las soluciones del punto 2 en los tres buses, con $z_i = (0, 1, 1)$, una característica que solo tienen B y C. Para cada $c$, los coeficientes $(\\hat\\beta, \\hat\\gamma + c, \\hat a_A, \\hat a_B - c, \\hat a_C - c)$ dan los mismos ajustados. La suma de cuadrados residual (abajo) no cambia con $c$; $\\hat\\gamma$ y los interceptos de B y C sí, y la pendiente queda fija."
+X_full = np.column_stack([jug["x"], (jug["bus"] != "A").astype(float),
+                          (jug["bus"] == "A").astype(float), (jug["bus"] == "B").astype(float),
+                          (jug["bus"] == "C").astype(float)])
+sol0 = np.linalg.pinv(X_full) @ jug["y"].to_numpy()
+malla_c = np.linspace(-4, 4, 41)
+coefs, scr = [], []
+for c in malla_c:
+    sol = sol0 + c * np.array([0, 1, 0, -1, -1])
+    coefs.append(sol)
+    scr.append(((jug["y"].to_numpy() - X_full @ sol) ** 2).sum())
+coefs = np.array(coefs)
+fig, axes = plt.subplots(2, 1, figsize=(7.5, 4.6), sharex=True, gridspec_kw={"height_ratios": [2.2, 1]})
+nombres = ["pendiente β", "γ de z", "a_A", "a_B", "a_C"]
+tonos = ["k", "#d9822b", "#1f4e79", "#c0392b", "#2e7d32"]
+for j in range(5):
+    axes[0].plot(malla_c, coefs[:, j], color=tonos[j], label=nombres[j], lw=2 if j < 2 else 1.2)
+axes[0].legend(frameon=False, fontsize=9, ncol=5, loc="lower left", bbox_to_anchor=(0, 1.0))
+axes[0].set_ylabel("Coeficiente")
+axes[1].plot(malla_c, scr, color="0.3")
+axes[1].set_ylim(0, 2 * max(scr))
+axes[1].set_xlabel("c"); axes[1].set_ylabel("SCR")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.ptp(scr) < 1e-9 and np.ptp(coefs[:, 0]) < 1e-12 and np.isclose(coefs[0, 0], -4 / 3)
+```
+
+La seudoinversa escoge el punto de la recta con menor norma, uno entre infinitos; cualquier otro
+punto de la figura ajusta igual de bien.
+
 ## Cuando falla la exogeneidad estricta
 
 Con un regresor, $\sum_t \ddot x_{it}\bar\varepsilon_i = 0$, así que el estimador dentro cumple
@@ -549,6 +741,37 @@ numerador y una cantidad fija al denominador, y el sesgo no se achica. Con $\gam
 $\beta < 0$, los dos estimadores exageran el efecto. El mismo fenómeno, con la respuesta rezagada
 como regresor, es el sesgo de @nickell1981.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El sesgo de los dos estimadores, calculado como cociente de esperanzas, con los valores de la simulación de la lectura: $\\gamma = 0{,}5$, $\\sigma = 1{,}5$ y una desviación de 1,5 en $u_{it}$. El de efectos fijos baja como $1/T$; el de primeras diferencias se queda cerca de $-\\gamma\\sigma^2/(2\\operatorname{Var}(x_{it} - c_i))$."
+gam_r, sig, sig_u = 0.5, 1.5, 1.5
+var_v = gam_r ** 2 * sig ** 2 + sig_u ** 2       # varianza de x_it − c_i para t ≥ 2
+malla_T = np.arange(2, 41)
+# Efectos fijos: numerador −γσ²(T−1)/T; denominador (T−1)/T · [σ_u² + (T−1) var_v].
+sesgo_ef = -gam_r * sig ** 2 / (sig_u ** 2 + (malla_T - 1) * var_v)
+# Primeras diferencias: T−1 filas; la primera con varianza σ_u² + var_v y las demás 2 var_v.
+sesgo_pd = -gam_r * sig ** 2 * (malla_T - 1) / ((sig_u ** 2 + var_v) + (malla_T - 2) * 2 * var_v)
+fig, ax = plt.subplots(figsize=(7, 3.5))
+ax.plot(malla_T, sesgo_ef, color="#1f4e79", label="efectos fijos")
+ax.plot(malla_T, sesgo_pd, color="#c0392b", label="primeras diferencias")
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xlabel("Periodos del registro, T"); ax.set_ylabel("Sesgo (cociente de esperanzas)")
+ax.legend(frameon=False)
+plt.show()
+```
+
+```{python}
+#| echo: false
+s_ef4 = sesgo_ef[malla_T == 4][0]; s_ef36 = sesgo_ef[malla_T == 36][0]
+s_pd36 = sesgo_pd[malla_T == 36][0]
+assert -0.12 < s_ef4 < -0.09 and -0.02 < s_ef36 < 0 and -0.21 < s_pd36 < -0.19
+```
+
+Con 4 periodos el sesgo de efectos fijos es `{python} es(s_ef4, 3)` y con 36 es
+`{python} es(s_ef36, 3)`; el de primeras diferencias es `{python} es(s_pd36, 3)` con 36 periodos.
+Son las cifras que la simulación de la lectura encuentra por repetición.
+
 Si se cumple la exogeneidad estricta, $\operatorname{E}[y_{it} \mid \mathbf{x}_{i1}, \dots, \mathbf{x}_{iT}, a_i] = \mathbf{x}_{it}'\beta + a_i$,
 que no depende de $\mathbf{x}_{i,t+1}$. Al agregar el regresor del periodo siguiente a la regresión
 de efectos fijos, su coeficiente poblacional es cero. Un coeficiente estimado claramente distinto
@@ -575,6 +798,29 @@ Es la fórmula del sesgo por variable omitida de la semana 6 aplicada a los dato
 $z$ es constante en el tiempo, $\ddot z_{it} = 0$ y el sesgo desaparece: esa es la parte que los
 efectos fijos resuelven. Si $z$ cambia y se mueve con $x$ dentro de las unidades, el sesgo queda,
 y la única corrección es medir $z$ e incluirlo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Los dos caminos traseros del preventivo a la varada en los buses. El desgaste $a_i$ no cambia en el tiempo y el centrado por bus lo elimina (camino gris punteado). La ruta de ladera $z_{it}$ cambia de un mes a otro: sobrevive al centrado y su camino queda abierto (rojo) hasta que se mide y se incluye."
+fig, ax = plt.subplots(figsize=(7.5, 3.8))
+nodos = {"x": (0, 0, "Preventivo\n$x_{it}$", "trat"),
+         "y": (2, 0, "Varada\n$y_{it}$", "res"),
+         "a": (1, 1.0, "Desgaste $a_i$\n(constante)", "otra"),
+         "z": (1, -1.0, "Ruta de ladera\n$z_{it}$ (cambia)", "otra")}
+gris = dict(color="0.65", ls="--")
+rojo = dict(color="#c0392b", lw=2.4)
+flechas = [("x", "y", dict(rotulo="β = −0,8", rotulo_xy=(1, 0.13))),
+           ("a", "x", dict(**gris)), ("a", "y", dict(**gris)),
+           ("z", "x", dict(rotulo="1,5", rotulo_xy=(0.38, -0.62), **rojo)),
+           ("z", "y", dict(rotulo="3", rotulo_xy=(1.62, -0.62), **rojo))]
+dibujar_grafo(ax, nodos, flechas, (-0.45, 2.45), (-1.5, 1.5), tam=10)
+plt.show()
+```
+
+Los coeficientes de las flechas rojas son los de la simulación de la ruta de ladera en la
+lectura. Con $\delta = 3 > 0$ y $\ddot x$ y $\ddot z$ correlacionados positivamente, el sesgo de
+la @prp-confusor es positivo, y el estimador dentro queda más cerca de cero que $-0{,}8$.
 
 ## Errores estándar agrupados
 

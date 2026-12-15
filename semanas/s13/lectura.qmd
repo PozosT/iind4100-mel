@@ -116,6 +116,29 @@ buses. El resto es la diferencia entre buses, y es justo la parte que está cont
 desgaste, porque el taller asigna el preventivo según el desgaste. La regresión agrupada usa las
 dos partes, y la segunda pesa `{python} es((1 - frac_x) / frac_x, 1)` veces la primera.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, el preventivo de los 60 buses, ordenados por su media: cada columna son los 24 meses de un bus y la raya negra es su media. La dispersión de cada columna es la variación dentro; la escalera de las rayas, la variación entre. Derecha, la suma de cuadrados total del preventivo partida en esas dos piezas."
+orden = flota.groupby("bus")["preventivo"].mean().sort_values().index
+posicion = {bus: k for k, bus in enumerate(orden)}
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), gridspec_kw={"width_ratios": [5, 1]})
+axes[0].scatter(flota["bus"].map(posicion), flota["preventivo"], s=4, color="#1f4e79", alpha=0.35)
+media_ord = flota.groupby("bus")["preventivo"].mean()[orden]
+axes[0].scatter(range(n_buses), media_ord, marker="_", s=90, color="k", lw=2)
+axes[0].set_xlabel("Buses, ordenados por su preventivo medio")
+axes[0].set_ylabel("Horas de preventivo en el mes")
+axes[0].set_xticks([])
+sc_dentro = partes.loc["preventivo", "dentro"]
+sc_entre = partes.loc["preventivo", "entre"]
+axes[1].bar([0], [sc_entre], color="#c0392b", width=0.6, label="entre")
+axes[1].bar([0], [sc_dentro], bottom=[sc_entre], color="#1f4e79", width=0.6, label="dentro")
+axes[1].set_xticks([]); axes[1].set_ylabel("Suma de cuadrados")
+axes[1].legend(frameon=False, fontsize=9, loc="upper center", bbox_to_anchor=(0.5, 1.15))
+plt.tight_layout()
+plt.show()
+```
+
 ## Ejemplo a mano: tres buses y tres meses
 
 El fenómeno se ve completo en un panel de tres buses (A, B y C) y tres meses. Los datos salen de
@@ -272,6 +295,115 @@ comparación dentro de los buses el `{python} es(w, 0, pct=True)` restante. El r
 desgaste; es una mezcla con pesos que dependen de cómo el taller repartió las horas.
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las pendientes sobre una recta numérica, en los tres buses (arriba) y en la flota (abajo). La agrupada (negro) queda en el segmento que une la dentro (azul) y la entre (rojo), a una fracción $w$ del camino desde la entre; la línea gris punteada es la verdad, −1 en los tres buses y −0,8 en la flota."
+filas_recta = [("tres buses", b_dentro_j, b_entre_j, b_agrup_j, w_j, -1.0),
+               ("flota", b_ef, b_entre, agrupado.params["preventivo"], w, beta_verdad)]
+fig, ax = plt.subplots(figsize=(8.5, 2.8))
+for k, (nombre, bd, be, ba, peso, verdad_k) in enumerate(filas_recta):
+    yk = 1 - k
+    ax.plot([bd, be], [yk, yk], color="0.75", lw=6, solid_capstyle="round")
+    ax.plot(bd, yk, "o", color="#1f4e79", ms=10)
+    ax.plot(be, yk, "o", color="#c0392b", ms=10)
+    ax.plot(ba, yk, "D", color="k", ms=8)
+    ax.plot([verdad_k, verdad_k], [yk - 0.25, yk + 0.25], color="0.4", ls=":", lw=1.5)
+    ax.text(bd, yk + 0.18, f"dentro {es(bd, 2)}", ha="center", fontsize=9, color="#1f4e79")
+    ax.text(be, yk + 0.18, f"entre {es(be, 2)}", ha="center", fontsize=9, color="#c0392b")
+    ax.text(ba, yk - 0.3, f"agrupada {es(ba, 2)}\n(w = {es(peso, 2)})", ha="center", fontsize=9)
+ax.set_yticks([1, 0]); ax.set_yticklabels([f[0] for f in filas_recta])
+ax.set_ylim(-0.75, 1.45)
+ax.set_xlabel("Pendiente de la varada sobre el preventivo")
+ax.spines["left"].set_visible(False)
+plt.show()
+```
+
+La posición de la agrupada sobre el segmento la fija $w$, que depende de cuánto varía el
+preventivo dentro de cada bus frente a cuánto varía entre buses. La interactiva regenera la
+flota con la misma semilla y deja mover las dos reglas con que el taller reparte el
+preventivo: cuánto más le da a un bus por cada desviación estándar de desgaste (2 horas en la
+flota original) y cuánto varía el preventivo de un mes a otro dentro de un mismo bus (1,5
+horas).
+
+```{python}
+#| echo: false
+malla_a = np.round(np.arange(0, 3.01, 0.25), 2)
+malla_s = np.round(np.arange(0.5, 3.01, 0.25), 2)
+filas_int = []
+for a_int in malla_a:
+    for s_int in malla_s:
+        rng_i = np.random.default_rng(20261302)
+        des_i = rng_i.normal(0, 1, n_buses)
+        art_i = (rng_i.uniform(size=n_buses) < 0.4).astype(int)
+        efe_i = 10 + 4 * des_i + 2 * art_i
+        xs_i, ys_i = [], []
+        for i in range(n_buses):
+            x_i = 8 + a_int * des_i[i] + s_int * rng_i.standard_normal(n_meses)
+            y_i = efe_i[i] + beta_verdad * x_i + rng_i.normal(0, 1.5, n_meses)
+            xs_i.append(x_i); ys_i.append(y_i)
+        X_i, Y_i = np.array(xs_i), np.array(ys_i)
+        xc, yc = X_i - X_i.mean(1, keepdims=True), Y_i - Y_i.mean(1, keepdims=True)
+        xm, ym = X_i.mean(1) - X_i.mean(), Y_i.mean(1) - Y_i.mean()
+        Wxx, Wxy = (xc ** 2).sum(), (xc * yc).sum()
+        Bxx, Bxy = n_meses * (xm ** 2).sum(), n_meses * (xm * ym).sum()
+        filas_int.append({"a": a_int, "s": s_int, "dentro": Wxy / Wxx, "entre": Bxy / Bxx,
+                          "w": Wxx / (Wxx + Bxx), "agrupada": (Wxy + Bxy) / (Wxx + Bxx)})
+recta_int = pd.DataFrame(filas_int)
+fila_orig = recta_int[(recta_int["a"] == 2) & (recta_int["s"] == 1.5)].iloc[0]
+assert abs(fila_orig["agrupada"] - agrupado.params["preventivo"]) < 1e-10
+assert abs(fila_orig["dentro"] - b_ef) < 1e-10
+ojs_define(recta_int=recta_int)
+```
+
+```{ojs}
+//| echo: false
+viewof rp_a = Inputs.range([0, 3], {label: "Horas extra por desviación de desgaste", value: 2, step: 0.25})
+viewof rp_s = Inputs.range([0.5, 3], {label: "Desviación del preventivo dentro del bus (h)", value: 1.5, step: 0.25})
+```
+
+```{ojs}
+//| echo: false
+rp_f = transpose(recta_int).find(d => Math.abs(d.a - rp_a) < 1e-6 && Math.abs(d.s - rp_s) < 1e-6)
+rp_fmt = v => v.toLocaleString("es-CO", {minimumFractionDigits: 2, maximumFractionDigits: 2}).replace("-", "−")
+Plot.plot({
+  width: 680, height: 170, marginLeft: 20, marginRight: 20,
+  x: {domain: [-1.5, 3], label: "Pendiente de la varada sobre el preventivo", labelArrow: "none", labelAnchor: "center"},
+  y: {axis: null, domain: [-1, 1]},
+  marks: [
+    Plot.ruleX([-0.8], {stroke: "#999", strokeDasharray: "3,3"}),
+    Plot.link([rp_f], {x1: "dentro", x2: "entre", y1: 0, y2: 0, stroke: "#ccc", strokeWidth: 8}),
+    Plot.dot([rp_f], {x: "dentro", y: 0, r: 7, fill: "#1f4e79"}),
+    Plot.dot([rp_f], {x: "entre", y: 0, r: 7, fill: "#c0392b"}),
+    Plot.dot([rp_f], {x: "agrupada", y: 0, r: 6, fill: "black", symbol: "diamond"}),
+    Plot.text([rp_f], {x: "dentro", y: 0.55, text: d => "dentro " + rp_fmt(d.dentro), fill: "#1f4e79"}),
+    Plot.text([rp_f], {x: "entre", y: 0.55, text: d => "entre " + rp_fmt(d.entre), fill: "#c0392b"}),
+    Plot.text([rp_f], {x: "agrupada", y: -0.6, text: d => "agrupada " + rp_fmt(d.agrupada)})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Con estas reglas, el ${(100 * rp_f.w).toFixed(0)} % de la variación del preventivo ocurre dentro de los buses, y ese es el peso de la pendiente dentro en la agrupada. La agrupada vale ${rp_fmt(rp_f.agrupada)}, contra ${rp_fmt(rp_f.dentro)} de la comparación dentro y −0,80 de la verdad.`
+```
+
+```{python}
+#| echo: false
+f_00 = recta_int[(recta_int["a"] == 0) & (recta_int["s"] == 1.5)].iloc[0]
+f_35 = recta_int[(recta_int["a"] == 3) & (recta_int["s"] == 0.5)].iloc[0]
+assert f_00["w"] > 0.95 and abs(f_00["agrupada"] - f_00["dentro"]) < 0.1
+assert f_35["w"] < 0.05 and abs(f_35["agrupada"] - f_35["entre"]) < 0.05
+```
+
+Si el taller reparte el preventivo sin mirar el desgaste (cero horas extra), las medias de los
+buses casi no difieren, el `{python} es(f_00['w'], 0, pct=True)` de la variación queda dentro de
+los buses y la agrupada, `{python} es(f_00['agrupada'], 2)`, queda cerca de la dentro. La
+pendiente entre sigue lejos de la verdad, pero ya casi no pesa. Con 3 horas extra por
+desviación de desgaste y 0,5 horas de variación dentro, $w$ baja a
+`{python} es(f_35['w'], 2)` y la agrupada, `{python} es(f_35['agrupada'], 2)`, es prácticamente
+la comparación entre buses.
+
+```{python}
 #| fig-cap: "La flota completa. A la izquierda, las medias de los 60 buses: entre buses, más preventivo acompaña más varada. A la derecha, cada bus-mes como desviación de la media de su bus: dentro del bus, más preventivo acompaña menos varada."
 fig, ejes = plt.subplots(1, 2, figsize=(7.5, 3.4), sharey=False)
 ejes[0].scatter(medias["preventivo"], medias["varada"], s=14, color="#c0392b")
@@ -322,6 +454,31 @@ significa algo: la comparación dentro de los buses no tiene información sobre 
 característica que ningún bus cambia ([proposición](teoria.qmd#prp-constante)). El coeficiente
 del preventivo, en cambio, es el mismo en las dos salidas. La única señal de alarma está al pie
 del `summary()`, que reporta un valor propio de la matriz de diseño cercano a cero.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Los coeficientes del modelo con indicadoras de bus cuando la columna de articulado se desplaza en una constante $c$, que no cambia nada de los datos. El de la columna desplazada (rojo) se mueve con $c$; el del preventivo (azul) queda fijo."
+desplazamientos = np.arange(0, 10.5, 1.0)
+coef_art, coef_prev = [], []
+for c in desplazamientos:
+    m_c = smf.ols("varada ~ preventivo + art_c + C(bus)",
+                  data=flota.assign(art_c=flota["articulado"] + c)).fit()
+    coef_art.append(m_c.params["art_c"])
+    coef_prev.append(m_c.params["preventivo"])
+fig, ax = plt.subplots(figsize=(7, 3.4))
+ax.plot(desplazamientos, coef_art, "o-", color="#c0392b", label="coeficiente de articulado + c")
+ax.plot(desplazamientos, coef_prev, "o-", color="#1f4e79", label="coeficiente del preventivo")
+ax.axhline(0, color="0.7", lw=0.8)
+ax.set_xlabel("Desplazamiento c"); ax.set_ylabel("Coeficiente")
+ax.legend(frameon=False)
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.ptp(coef_prev) < 1e-8 and np.ptp(coef_art) > 0.5
+```
 
 **El error estándar agrupado.** En la regresión agrupada, el error de cada fila incluye el
 efecto propio del bus, que se repite en sus 24 meses. Los 24 meses de un bus no son 24
@@ -434,6 +591,30 @@ varada por hora de preventivo, con un intervalo de `{python} es(li_dos, 2)` a
 `{python} es(ls_dos, 2)` que contiene la verdad. Para esta segunda flota, recortar una hora de
 preventivo agrega entre `{python} es(-ls_dos, 2)` y `{python} es(-li_dos, 2)` horas de varada.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Arriba, el preventivo medio y la varada media de la segunda flota en los 36 meses, con los meses de lluvia sombreados: las dos suben juntas en los mismos meses. Abajo, el coeficiente del preventivo en los tres modelos con su intervalo del 95 %; la línea punteada es la verdad, −0,8."
+por_mes = flota2.groupby("mes")[["preventivo", "varada"]].mean()
+fig, axes = plt.subplots(2, 1, figsize=(8.5, 5.4), gridspec_kw={"height_ratios": [1.3, 1]})
+for t in range(n_m):
+    if lluvia[t]:
+        axes[0].axvspan(t + 0.5, t + 1.5, color="#d6e4f0")
+axes[0].plot(por_mes.index, por_mes["preventivo"], "o-", color="#1f4e79", ms=3, label="preventivo")
+axes[0].plot(por_mes.index, por_mes["varada"], "o-", color="#c0392b", ms=3, label="varada")
+axes[0].set_xlabel("Mes"); axes[0].set_ylabel("Horas (media de la flota)")
+axes[0].legend(frameon=False, ncol=2, loc="lower left", bbox_to_anchor=(0, 1.0))
+for k, (nombre, fila) in enumerate(c2.iterrows()):
+    axes[1].plot([fila["IC inf"], fila["IC sup"]], [k, k], color="k", lw=2)
+    axes[1].plot(fila["coef"], k, "o", color="k")
+axes[1].axvline(beta_verdad, color="0.4", ls=":")
+axes[1].set_yticks(range(3)); axes[1].set_yticklabels(c2.index)
+axes[1].invert_yaxis()
+axes[1].set_xlabel("Coeficiente del preventivo (horas de varada por hora)")
+plt.tight_layout()
+plt.show()
+```
+
 Los errores persistentes cambian la inferencia, no el coeficiente.
 
 ```{python}
@@ -463,6 +644,7 @@ rng_cob = np.random.default_rng(20261304)
 n_c, t_c, repeticiones = 50, 12, 500
 bus_c = np.repeat(np.arange(n_c), t_c)
 cubre_clasico, cubre_agrupado = 0, 0
+guardados = []          # estimación y los dos errores estándar de cada repetición
 
 for r in range(repeticiones):
     # 1) Un panel nuevo con persistencia 0,7 en el preventivo y en el error.
@@ -488,6 +670,7 @@ for r in range(repeticiones):
     b = clas.params["x"]
     cubre_clasico += abs(b - beta_verdad) <= 1.96 * ee_c
     cubre_agrupado += abs(b - beta_verdad) <= 1.96 * agr.bse["x"]
+    guardados.append([b, ee_c, agr.bse["x"]])
 
 print(f"Cobertura del intervalo clásico:  {cubre_clasico / repeticiones:.1%}")
 print(f"Cobertura del intervalo agrupado: {cubre_agrupado / repeticiones:.1%}")
@@ -505,6 +688,43 @@ assert cob_c < 0.9 and cob_a > 0.92
 del preventivo con más precisión de la que tiene. Con pocos grupos, del orden de una o dos
 decenas, el error agrupado también se queda corto [@cameron2015].
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Los primeros 100 intervalos del 95 % de la simulación, ordenados por la estimación, con el error clásico (izquierda) y el agrupado (centro); en rojo los que no contienen −0,8. Derecha, la correlación de los residuales de un mismo bus entre meses separados por 1 a 6 meses, en la última repetición."
+g = np.array(guardados[:100])
+orden_g = np.argsort(g[:, 0])
+fig, axes = plt.subplots(1, 3, figsize=(11, 4), gridspec_kw={"width_ratios": [2, 2, 1.4]})
+for ax, col, titulo in [(axes[0], 1, "clásico"), (axes[1], 2, "agrupado por bus")]:
+    fallan = 0
+    for k, j in enumerate(orden_g):
+        li_k, ls_k = g[j, 0] - 1.96 * g[j, col], g[j, 0] + 1.96 * g[j, col]
+        cubre = li_k <= beta_verdad <= ls_k
+        fallan += not cubre
+        ax.plot([li_k, ls_k], [k, k], color="0.7" if cubre else "#c0392b", lw=1.2)
+    ax.axvline(beta_verdad, color="k", lw=1)
+    ax.set_title(f"{titulo}: {fallan} de 100 no cubren", fontsize=10)
+    ax.set_yticks([]); ax.set_xlabel("Coeficiente")
+residual = (sim["y"] - b * sim["x"]).to_numpy().reshape(n_c, t_c)
+rezagos = range(1, 7)
+correl = [np.corrcoef(residual[:, :-k].ravel(), residual[:, k:].ravel())[0, 1] for k in rezagos]
+axes[2].bar(rezagos, correl, color="#1f4e79")
+axes[2].axhline(0, color="k", lw=0.8)
+axes[2].set_xlabel("Meses de separación"); axes[2].set_ylabel("Correlación")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert correl[0] > 0.3 and correl[1] > 0 and correl[5] < 0
+```
+
+Los residuales de un mismo bus están correlacionados: `{python} es(correl[0], 2)` a un mes y
+`{python} es(correl[1], 2)` a dos. A más distancia la correlación se vuelve negativa, porque al
+restar la media del bus los residuales de cada bus suman cero. El error clásico supone que todas
+esas correlaciones valen cero, y por eso sus intervalos son demasiado angostos.
+
 ## Lo que los efectos fijos no corrigen
 
 Los efectos fijos eliminan lo que es constante en cada unidad. Su validez descansa en la
@@ -514,14 +734,14 @@ situaciones frecuentes la rompen, y las dos se pueden ver con una simulación de
 
 **Retroalimentación.** Después de un mes con muchas fallas, el taller aumenta el preventivo del
 mes siguiente. Entonces el error de un mes, que movió la varada, mueve también el preventivo
-del mes siguiente. La simulación repite 300 veces un panel de 60 buses con esa regla para tres
-longitudes del registro y promedia las estimaciones de efectos fijos y de primeras diferencias.
+del mes siguiente. La simulación repite 300 veces un panel de 60 buses con esa regla para cinco
+longitudes del registro, de 4 a 36 meses, y promedia las estimaciones de efectos fijos y de primeras diferencias.
 
 ```{python}
 rng_rf = np.random.default_rng(20261305)
 gamma = 0.5                  # horas de preventivo extra por hora de error del mes anterior
 resultados = []
-for n_t in [4, 12, 36]:
+for n_t in [4, 8, 12, 24, 36]:
     est_ef, est_pd = [], []
     for r in range(300):
         d = rng_rf.normal(0, 1, 60)
@@ -626,6 +846,35 @@ print(f"Efectos fijos con la ruta: {np.mean(con_ruta):+.3f}   (verdad: {beta_ver
 ```{python}
 #| echo: false
 assert np.mean(sin_ruta) - beta_verdad > 0.08 and abs(np.mean(con_ruta) - beta_verdad) < 0.02
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, el sesgo promedio de los efectos fijos y de las primeras diferencias con retroalimentación, según la longitud del registro; la curva es $c/T$ ajustada al sesgo de los efectos fijos. Derecha, las 300 estimaciones de efectos fijos con y sin la ruta de ladera como regresor, con la verdad marcada."
+sesgo_ef = rt["efectos fijos"] - beta_verdad
+sesgo_pdv = rt["primeras diferencias"] - beta_verdad
+c_ajuste = np.sum(sesgo_ef / rt.index) / np.sum(1 / rt.index ** 2)
+malla_T = np.linspace(4, 36, 100)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.7))
+axes[0].plot(rt.index, sesgo_ef, "o", color="#1f4e79", label="efectos fijos")
+axes[0].plot(malla_T, c_ajuste / malla_T, color="#1f4e79", lw=1)
+axes[0].plot(rt.index, sesgo_pdv, "s-", color="#c0392b", label="primeras diferencias")
+axes[0].axhline(0, color="k", lw=0.8)
+axes[0].set_xlabel("Meses de registro (T)"); axes[0].set_ylabel("Sesgo promedio (h)")
+axes[0].legend(frameon=False)
+bordes = np.linspace(min(min(sin_ruta), min(con_ruta)), max(max(sin_ruta), max(con_ruta)), 35)
+axes[1].hist(sin_ruta, bins=bordes, color="#c0392b", alpha=0.6, label="sin la ruta")
+axes[1].hist(con_ruta, bins=bordes, color="#1f4e79", alpha=0.6, label="con la ruta")
+axes[1].axvline(beta_verdad, color="k", ls=":")
+axes[1].set_xlabel("Estimación de efectos fijos"); axes[1].legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert sesgo_ef.abs().is_monotonic_decreasing
 ```
 
 **Lectura.** Sin la ruta, los efectos fijos se centran en `{python} es(np.mean(sin_ruta), 2)`

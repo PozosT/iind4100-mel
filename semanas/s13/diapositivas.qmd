@@ -150,12 +150,34 @@ El desgaste del bus solo contamina la primera.
 *Demostración.* Se suma y resta $\bar x_i$; el término cruzado tiene
 $\sum_t (x_{it} - \bar x_i) = 0$. $\blacksquare$
 
+$W_{xx}$ mide cuánto cambia cada bus de un mes a otro; $B_{xx}$, cuánto difieren los buses en
+promedio. Una variable constante en el tiempo tiene $W_{xx} = 0$.
+
+## La variación del preventivo en la flota
+
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la descomposición y la figura"
+#| fig-width: 11
+#| fig-height: 2.9
 media_bus = flota.groupby("bus")["preventivo"].transform("mean")
 W = ((flota["preventivo"] - media_bus) ** 2).sum()
 B = ((media_bus - flota["preventivo"].mean()) ** 2).sum()
 print(f"Dentro {W:.0f}  Entre {B:.0f}  Fracción dentro {W/(W+B):.3f}")
+orden = flota.groupby("bus")["preventivo"].mean().sort_values().index
+pos = {bus: k for k, bus in enumerate(orden)}
+fig, ax = plt.subplots(figsize=(11, 2.9))
+ax.scatter(flota["bus"].map(pos), flota["preventivo"], s=4, color="#1f4e79", alpha=0.35)
+ax.scatter(range(n_buses), flota.groupby("bus")["preventivo"].mean()[orden],
+           marker="_", s=90, color="k", lw=2)
+ax.set_xticks([]); ax.set_xlabel("Buses, ordenados por su preventivo medio")
+ax.set_ylabel("Preventivo (h)")
+plt.tight_layout(); plt.show()
 ```
+
+**Lectura.** Cada columna son los 24 meses de un bus y la raya, su media. La escalera de las
+rayas es la variación entre buses y pesa `{python} es(B / W, 1)` veces la dispersión de
+cada columna: solo el `{python} es(W / (W + B), 0, pct=True)` del preventivo varía dentro de los buses.
 
 ## Tres buses a mano
 
@@ -241,8 +263,7 @@ $\hat\beta_{\text{agr}} = T_{xy}/T_{xx} = (W_{xy} + B_{xy})/(W_{xx} + B_{xx})$. 
 $W_{xy} = W_{xx}\hat\beta_W$ y $B_{xy} = B_{xx}\hat\beta_B$. $\blacksquare$
 
 En los tres buses: $w =$ `{python} es(w_j, 1)` y
-
-$$\hat\beta_{\text{agr}} = 0{,}1 \times \left(-\tfrac{4}{3}\right) + 0{,}9 \times \tfrac{4}{3} = \tfrac{16}{15}.$$
+$\hat\beta_{\text{agr}} = 0{,}1 \times \left(-\tfrac{4}{3}\right) + 0{,}9 \times \tfrac{4}{3} = \tfrac{16}{15}$.
 
 **Lectura.** La agrupada no escoge entre comparar buses distintos y comparar cada bus consigo
 mismo: las mezcla, y aquí el `{python} es(1 - w_j, 0, pct=True)` del peso va a la comparación contaminada.
@@ -280,16 +301,46 @@ $\hat a_i = \bar y_i - \bar{\mathbf{x}}_i'\hat\beta_W$ y los mismos residuales.
 $\mathbf{M}_D\mathbf{X}$, y $\mathbf{M}_D$ resta la media de cada unidad. $\blacksquare$
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la comprobación en la flota"
 g = flota.groupby("bus")
 flota["x_c"] = flota["preventivo"] - g["preventivo"].transform("mean")
 flota["y_c"] = flota["varada"] - g["varada"].transform("mean")
 centrado = smf.ols("y_c ~ x_c - 1", data=flota).fit()
 indic = smf.ols("varada ~ preventivo + C(bus)", data=flota).fit()
-print(f"Centrado {centrado.params['x_c']:.6f}  "
-      f"Indicadoras {indic.params['preventivo']:.6f}")
+print(f"Flota: centrado {centrado.params['x_c']:.6f}  "
+      f"indicadoras {indic.params['preventivo']:.6f}")
 ```
 
 Centrar a mano divide entre $n - K$ y no entre $n - N - K$: el error clásico sale pequeño.
+
+## Centrar es trasladar
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-width: 11
+#| fig-height: 3.3
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.3))
+for b, d in jug.groupby("bus"):
+    xs = np.array([d["x"].min() - .4, d["x"].max() + .4])
+    axes[0].plot(xs, d["y"].mean() + bw * (xs - d["x"].mean()), color=col[b])
+    axes[0].plot(d["x"], d["y"], "o", color=col[b])
+    xc_b, yc_b = d["x"] - d["x"].mean(), d["y"] - d["y"].mean()
+    for x0, y0, x1, y1 in zip(d["x"], d["y"], xc_b, yc_b):
+        axes[1].annotate("", xy=(x1, y1), xytext=(x0, y0),
+                         arrowprops=dict(arrowstyle="->", color="0.8", lw=0.8))
+    axes[1].plot(d["x"], d["y"], "o", color=col[b], alpha=0.25)
+    axes[1].plot(xc_b, yc_b, "o", color=col[b])
+axes[1].plot([-1.5, 1.5], [-1.5 * bw, 1.5 * bw], color="k")
+axes[0].set_title("con indicadoras: tres rectas paralelas", fontsize=11)
+axes[1].set_title("centrado: una recta por el origen", fontsize=11)
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** Los tres buses de la figura anterior. Centrar traslada cada bus al origen (flechas
+grises) y deja la pendiente intacta: las tres rectas paralelas pasan a ser una sola, de pendiente
+`{python} es(bw, 3)`.
 
 ## La flota con efectos fijos
 
@@ -317,6 +368,36 @@ assert li_ef < beta_verdad < ls_ef < 0
 La cifra del memorando: `{python} es(w_f, 2)` × (`{python} es(b_ef, 2)`) +
 `{python} es(1 - w_f, 2)` × `{python} es(b_entre, 2)` =
 `{python} es(w_f * b_ef + (1 - w_f) * b_entre, 2)`.
+
+## La cifra del memorando en la recta de pendientes
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-width: 11
+#| fig-height: 3
+filas_r = [("tres buses", bw, bb, ba, w_j, -1.0),
+           ("flota", b_ef, b_entre, agrupado.params["preventivo"], w_f, beta_verdad)]
+fig, ax = plt.subplots(figsize=(11, 3))
+for k, (nom, bd, be, bag, peso, ver) in enumerate(filas_r):
+    yk = 1 - k
+    ax.plot([bd, be], [yk, yk], color="0.75", lw=6, solid_capstyle="round")
+    ax.plot(bd, yk, "o", color="#1f4e79", ms=11)
+    ax.plot(be, yk, "o", color="#c0392b", ms=11)
+    ax.plot(bag, yk, "D", color="k", ms=9)
+    ax.plot([ver, ver], [yk - 0.25, yk + 0.25], color="0.4", ls=":", lw=1.5)
+    ax.text(bd, yk + 0.2, f"dentro {es(bd, 2)}", ha="center", color="#1f4e79")
+    ax.text(be, yk + 0.2, f"entre {es(be, 2)}", ha="center", color="#c0392b")
+    ax.text(bag, yk - 0.38, f"agrupada {es(bag, 2)} (w = {es(peso, 2)})", ha="center")
+ax.set_yticks([1, 0]); ax.set_yticklabels([f[0] for f in filas_r])
+ax.set_ylim(-0.75, 1.45); ax.spines["left"].set_visible(False)
+ax.set_xlabel("Pendiente de la varada sobre el preventivo")
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** La agrupada (rombo) es un punto del segmento entre la dentro y la entre, a una
+fracción $w$ del camino desde la entre. La verdad (punteada) está junto a la dentro. Que el
+rombo caiga en un lugar u otro lo decide cómo el taller repartió el preventivo, no el efecto.
 
 ## Resolución del voto
 
@@ -357,13 +438,27 @@ caminata aleatoria: primeras diferencias.
 `articulado` es igual en los 24 meses de cada bus: es una suma de indicadoras.
 
 ```{python}
-f1 = "varada ~ preventivo + articulado + C(bus)"
-flota["art5"] = flota["articulado"] + 5
-f2 = "varada ~ preventivo + art5 + C(bus)"
-for f, z in [(f1, "articulado"), (f2, "art5")]:
-    m = smf.ols(f, data=flota).fit()
-    print(f"{z:>10}: {m.params[z]:+.3f} (t = {m.tvalues[z]:+.1f})   "
-          f"preventivo: {m.params['preventivo']:+.4f}")
+#| code-fold: true
+#| code-summary: "Código: el modelo con articulado + c, para c de 0 a 10"
+#| fig-width: 11
+#| fig-height: 2.5
+cs = np.arange(0, 10.5, 1.0)
+c_art, c_prev = [], []
+for c in cs:
+    m = smf.ols("varada ~ preventivo + art_c + C(bus)",
+                data=flota.assign(art_c=flota["articulado"] + c)).fit()
+    c_art.append(m.params["art_c"]); c_prev.append(m.params["preventivo"])
+fig, ax = plt.subplots(figsize=(11, 2.5))
+ax.plot(cs, c_art, "o-", color="#c0392b", label="coeficiente de articulado + c")
+ax.plot(cs, c_prev, "o-", color="#1f4e79", label="coeficiente del preventivo")
+ax.axhline(0, color="0.7", lw=0.8)
+ax.set_xlabel("Desplazamiento c (no cambia los datos)"); ax.legend(frameon=False)
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.ptp(c_prev) < 1e-8 and np.ptp(c_art) > 0.5
 ```
 
 - Rango incompleto: $(\gamma + c,\ \mathbf{a} - c\,\bar{\mathbf{z}})$ ajusta igual para todo $c$.
@@ -398,12 +493,30 @@ flota2 = pd.DataFrame({"bus": np.repeat(np.arange(1, n_b + 1), n_m),
 ```
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de los tres modelos y la figura"
+#| fig-width: 11
+#| fig-height: 3.1
 cl = {"cov_type": "cluster", "cov_kwds": {"groups": flota2["bus"]}}
-for f in ["C(bus)", "C(bus) + C(mes)"]:
-    m = smf.ols("varada ~ preventivo + " + f, data=flota2).fit(**cl)
-    li, ls = m.conf_int().loc["preventivo"]
-    b = m.params["preventivo"]
-    print(f"{f:<16} {b:+.4f}  IC [{li:+.3f}, {ls:+.3f}]")
+coef_ll = {}
+for nom, f in [("agrupada", ""), ("bus", " + C(bus)"), ("bus y mes", " + C(bus) + C(mes)")]:
+    m = smf.ols("varada ~ preventivo" + f, data=flota2).fit(**cl)
+    coef_ll[nom] = (m.params["preventivo"], *m.conf_int().loc["preventivo"])
+por_mes = flota2.groupby("mes")[["preventivo", "varada"]].mean()
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.1), gridspec_kw={"width_ratios": [1.6, 1]})
+for t in range(n_m):
+    if lluvia[t]:
+        axes[0].axvspan(t + 0.5, t + 1.5, color="#d6e4f0")
+axes[0].plot(por_mes.index, por_mes["preventivo"], "o-", ms=3, color="#1f4e79", label="preventivo")
+axes[0].plot(por_mes.index, por_mes["varada"], "o-", ms=3, color="#c0392b", label="varada")
+axes[0].set_xlabel("Mes (lluvia sombreada)"); axes[0].set_ylabel("Media de la flota (h)")
+axes[0].legend(frameon=False, ncol=2, loc="lower left", bbox_to_anchor=(0, 1.0))
+for k, (nom, (b, li, ls)) in enumerate(coef_ll.items()):
+    axes[1].plot([li, ls], [k, k], color="k", lw=2); axes[1].plot(b, k, "o", color="k")
+axes[1].axvline(beta_verdad, color="0.4", ls=":")
+axes[1].set_yticks(range(3)); axes[1].set_yticklabels(list(coef_ll)); axes[1].invert_yaxis()
+axes[1].set_xlabel("Coeficiente del preventivo")
+plt.tight_layout(); plt.show()
 ```
 
 ## Dos vías: la lectura
@@ -465,6 +578,7 @@ rng_cob = np.random.default_rng(20261304)
 n_c, t_c, rep = 50, 12, 500
 bus_c = np.repeat(np.arange(n_c), t_c)
 cc, ca = 0, 0
+guardados = []
 for r in range(rep):
     d = rng_cob.normal(0, 1, n_c)
     u = np.empty((n_c, t_c)); e = np.empty((n_c, t_c))
@@ -482,17 +596,30 @@ for r in range(rep):
     b = clas.params["x"]
     cc += abs(b - beta_verdad) <= 1.96 * ee_c
     ca += abs(b - beta_verdad) <= 1.96 * agr.bse["x"]
+    guardados.append([b, ee_c, agr.bse["x"]])
 cob_c, cob_a = cc / rep, ca / rep
 assert cob_c < 0.9 and cob_a > 0.92
 ```
 
-**Simulación.** `{python} rep` paneles de `{python} n_c` buses y `{python} t_c` meses, preventivo
-y error con persistencia 0,7, efectos fijos. Cobertura del intervalo del 95 %:
+```{python}
+#| echo: false
+#| fig-width: 11
+#| fig-height: 2.35
+gg = np.array(guardados[:100]); ordg = np.argsort(gg[:, 0])
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.35))
+for ax, col_g, tit, cob in [(axes[0], 1, "clásico", cob_c), (axes[1], 2, "agrupado por bus", cob_a)]:
+    for k, j in enumerate(ordg):
+        li_k, ls_k = gg[j, 0] - 1.96 * gg[j, col_g], gg[j, 0] + 1.96 * gg[j, col_g]
+        ax.plot([li_k, ls_k], [k, k], lw=1.1,
+                color="0.75" if li_k <= beta_verdad <= ls_k else "#c0392b")
+    ax.axvline(beta_verdad, color="k", lw=1); ax.set_yticks([])
+    ax.set_title(f"{tit}: cobertura en 500 paneles {es(cob, 1, pct=True)}", fontsize=11)
+plt.tight_layout(); plt.show()
+```
 
-| Error estándar | Cobertura |
-|---|---|
-| Clásico (con $n - N - K$ grados de libertad) | `{python} es(cob_c, 1, pct=True)` |
-| Agrupado por bus | `{python} es(cob_a, 1, pct=True)` |
+`{python} rep` paneles de `{python} n_c` buses y `{python} t_c` meses con preventivo y error
+persistentes (0,7); se muestran los primeros 100 intervalos del 95 %, en rojo los que no cubren
+−0,8. El clásico usa $n - N - K$ grados de libertad.
 
 Con pocos grupos (unas decenas o menos) el agrupado también se queda corto.
 
@@ -506,7 +633,7 @@ $x_{it} = c_i + \gamma\,\varepsilon_{i,t-1} + u_{it}$. Falla la exogeneidad estr
 rng_rf = np.random.default_rng(20261305)
 gamma = 0.5
 filas_rf = []
-for n_t in [4, 12, 36]:
+for n_t in [4, 8, 12, 24, 36]:
     est_ef, est_pd = [], []
     for r in range(300):
         d = rng_rf.normal(0, 1, 60)
@@ -522,8 +649,22 @@ for n_t in [4, 12, 36]:
         est_pd.append((dx_ * dy_).sum() / (dx_ ** 2).sum())
     filas_rf.append([n_t, np.mean(est_ef), np.mean(est_pd)])
 retro = pd.DataFrame(filas_rf, columns=["meses", "efectos fijos", "primeras dif."])
-print(f"Promedio de 300 réplicas, γ = {gamma}, verdad {beta_verdad}")
-print(retro.round(3).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+#| fig-width: 11
+#| fig-height: 2.6
+fig, ax = plt.subplots(figsize=(11, 2.6))
+ax.plot(retro["meses"], retro["efectos fijos"] - beta_verdad, "o-", color="#1f4e79",
+        label="efectos fijos")
+ax.plot(retro["meses"], retro["primeras dif."] - beta_verdad, "s-", color="#c0392b",
+        label="primeras diferencias")
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xlabel("Meses de registro (T)"); ax.set_ylabel("Sesgo promedio (h)")
+ax.set_title(f"300 réplicas por longitud, γ = 0,5, verdad {es(beta_verdad, 1)}", fontsize=11)
+ax.legend(frameon=False)
+plt.tight_layout(); plt.show()
 ```
 
 ::: {.resultado}
@@ -601,11 +742,21 @@ $\operatorname{E}[\hat\beta_W] = \beta + \delta\,\dfrac{\sum\ddot x_{it}\ddot z_
 el sesgo por variable omitida de la semana 6 sobre los datos centrados.
 :::
 
-| Efectos fijos, promedio de 300 réplicas | Coeficiente |
-|---|---|
-| Sin la ruta | `{python} es(np.mean(sin_r), 3)` |
-| Con la ruta como regresor | `{python} es(np.mean(con_r), 3)` |
-| Verdad | `{python} es(beta_verdad, 1)` |
+```{python}
+#| echo: false
+#| fig-width: 11
+#| fig-height: 2.4
+fig, ax = plt.subplots(figsize=(11, 2.4))
+bordes = np.linspace(min(sin_r + con_r), max(sin_r + con_r), 40)
+ax.hist(sin_r, bins=bordes, color="#c0392b", alpha=0.6,
+        label=f"sin la ruta: media {es(np.mean(sin_r), 3)}")
+ax.hist(con_r, bins=bordes, color="#1f4e79", alpha=0.6,
+        label=f"con la ruta: media {es(np.mean(con_r), 3)}")
+ax.axvline(beta_verdad, color="k", ls=":")
+ax.set_xlabel("Estimación de efectos fijos en 300 réplicas (verdad −0,8, punteada)")
+ax.legend(frameon=False)
+plt.tight_layout(); plt.show()
+```
 
 Los efectos fijos resuelven lo que **no cambia**; lo que cambia hay que medirlo.
 
