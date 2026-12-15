@@ -14,6 +14,23 @@ complemento $\mathbf{M} = \mathbf{I} - \mathbf{P}$, los ajustados $\hat{\mathbf 
 los residuales $\mathbf e = \mathbf{M}\mathbf y$. La referencia general es @hastie2009,
 capítulo 7, y @islp2023, capítulos 5 y 6.
 
+```{python}
+#| echo: false
+import numpy as np
+from numpy.polynomial import polynomial as P
+from scipy import stats
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
+
 ## Riesgo de predicción {#sec-riesgo}
 
 Se observa una muestra $\mathcal D = \{(x_i, y_i)\}_{i=1}^n$ de pares independientes con la
@@ -149,6 +166,54 @@ entrenamiento se acerca a cero y el error frente a respuestas nuevas se acerca a
 El teorema mide el error en los mismos puntos $x_i$; en puntos nuevos el optimismo es, en
 general, mayor, porque se agrega la extrapolación.
 
+La figura comprueba el teorema con un modelo que contiene la media. Se fija una matriz de 30
+filas con 25 columnas (una constante y 24 regresores normales), la media verdadera usa solo
+las dos primeras, y para cada $p$ de 2 a 25 se ajustan las primeras $p$ columnas en 4.000
+réplicas del ruido con $\sigma = 1$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Error de entrenamiento y error frente a respuestas nuevas en los mismos 30 puntos, promediados sobre 4.000 réplicas, cuando el modelo contiene la media ($\\sigma^2 = 1$). Las líneas son las esperanzas del teorema, $\\sigma^2(1 - p/n)$ y $\\sigma^2(1 + p/n)$; la franja entre ellas es el optimismo, $2p\\sigma^2/n$."
+rng = np.random.default_rng(20260708)
+n, p_max, R = 30, 25, 4000
+X = np.column_stack([np.ones(n), rng.normal(size=(n, p_max - 1))])
+mu = X[:, :2] @ np.array([5.0, 2.0])               # la media usa dos columnas
+eps = rng.normal(size=(R, n))
+eps_nuevo = rng.normal(size=(R, n))
+ps = np.arange(2, p_max + 1)
+err_ent, err_nue = [], []
+for p in ps:
+    Xp = X[:, :p]
+    P_x = Xp @ np.linalg.solve(Xp.T @ Xp, Xp.T)
+    ajust = (mu + eps) @ P_x                         # P es simétrica
+    err_ent.append(np.mean((mu + eps - ajust) ** 2))
+    err_nue.append(np.mean((mu + eps_nuevo - ajust) ** 2))
+err_ent, err_nue = np.array(err_ent), np.array(err_nue)
+
+fig, ax = plt.subplots(figsize=(7, 3.4))
+ax.fill_between(ps, 1 - ps / n, 1 + ps / n, color="#c0392b", alpha=0.12)
+ax.plot(ps, 1 - ps / n, color="0.4", lw=1)
+ax.plot(ps, 1 + ps / n, color="#c0392b", lw=1)
+ax.plot(ps, err_ent, "o", color="0.4", ms=4, label="entrenamiento")
+ax.plot(ps, err_nue, "o", color="#c0392b", ms=4, label="respuestas nuevas")
+ax.axhline(1, color="k", ls=":", lw=1)
+ax.set_xlabel("Columnas $p$ (de $n$ = 30)")
+ax.set_ylabel("Error cuadrático medio")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.all(np.abs(err_ent - (1 - ps / n)) < 0.02) and np.all(np.abs(err_nue - (1 + ps / n)) < 0.03)
+```
+
+Con $p = 2$ las dos columnas bastan y los dos errores quedan cerca de $\sigma^2 = 1$. Cada
+columna que se agrega sin hacer falta baja el error de entrenamiento y sube el error frente a
+respuestas nuevas en $\sigma^2/n$; con 25 columnas el primero vale
+`{python} es(err_ent[-1], 2)` y el segundo `{python} es(err_nue[-1], 2)`.
+
 ## Sesgo, varianza y ruido {#sec-sesgo-varianza}
 
 ::: {#thm-sesgo-varianza}
@@ -189,6 +254,56 @@ que compara un estimador con un parámetro. El tercero, la **varianza**, mide cu
 el pronóstico en el mismo punto cuando cambia la muestra. Para el error en toda la población
 se promedia además sobre la distribución de $X_0$; la lectura lo aproxima con una malla
 uniforme de temperaturas.
+
+La figura separa los dos términos punto por punto en el consumo eléctrico de la lectura, con
+1.000 muestras de 40 días y $\sigma = 60$ kWh. La distancia entre la curva promedio y la
+verdadera es el sesgo; el ancho de la franja, la desviación estándar del pronóstico.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Pronóstico promedio (azul) y franja de ±2 desviaciones estándar sobre 1.000 muestras de 40 días, contra la esperanza condicional verdadera (negro), para polinomios de grado 1 y 9."
+def consumo_medio(T):
+    """Esperanza condicional verdadera del consumo (kWh/día) dada la temperatura (°C)."""
+    return 900 + 2.0 * (T - 18) ** 2 + 300 / (1 + np.exp(-(T - 26) / 1.5))
+
+rng = np.random.default_rng(20260703)
+malla = np.linspace(10, 30, 81)
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3.3), sharey=True)
+resumen_bv = {}
+for ax, g in zip(ejes, [1, 9]):
+    pred = np.empty((1000, len(malla)))
+    for r in range(1000):
+        T = rng.uniform(10, 30, 40)
+        y = consumo_medio(T) + rng.normal(0, 60, 40)
+        pred[r] = P.polyval((malla - 20) / 10, P.polyfit((T - 20) / 10, y, g))
+    media, de = pred.mean(axis=0), pred.std(axis=0)
+    resumen_bv[g] = (np.abs(media - consumo_medio(malla)).max(), de.min(), de.max())
+    ax.fill_between(malla, media - 2 * de, media + 2 * de, color="#1f4e79", alpha=0.2)
+    ax.plot(malla, media, color="#1f4e79", lw=2, label="pronóstico promedio")
+    ax.plot(malla, consumo_medio(malla), color="k", lw=1.5, label="esperanza verdadera")
+    ax.set_title(f"Grado {g}")
+    ax.set_xlabel("Temperatura exterior (°C)")
+    ax.set_ylim(650, 1700)
+ejes[0].set_ylabel("Consumo (kWh/día)")
+ejes[0].legend(frameon=False, fontsize=9, loc="upper left")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+s1, d1_min, d1_max = resumen_bv[1]
+s9, d9_min, d9_max = resumen_bv[9]
+assert s1 > 5 * s9 and d9_max > 3 * d1_max
+```
+
+Con grado 1 la franja es angosta, `{python} es(d1_max, 0)` kWh de desviación en el peor
+punto, pero la recta promedio se aleja hasta `{python} es(s1, 0)` kWh de la curva verdadera:
+domina el sesgo. Con grado 9 la curva promedio casi coincide con la verdadera (a lo sumo
+`{python} es(s9, 0)` kWh), y la franja se abre en los extremos de temperatura, donde hay pocos
+días que sostengan el polinomio: la desviación va de `{python} es(d9_min, 0)` kWh en el centro
+a `{python} es(d9_max, 0)` en los bordes. Domina la varianza.
 
 ::: {#cor-varianza-ajustados}
 ## Sesgo y varianza de los ajustados de mínimos cuadrados
@@ -459,6 +574,34 @@ la suma, sobre las $n$ observaciones, de la probabilidad de que cada una aparezc
 Una remuestra contiene en promedio una fracción cercana a $1 - e^{-1}$ de las observaciones
 originales, algunas repetidas. Eso es lo que distingue una remuestra de una muestra nueva.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Veces que aparece una observación dada en una remuestra de $n$ = 150, en 20.000 remuestras (barras), contra la probabilidad binomial con 150 extracciones y probabilidad 1/150 (puntos)."
+rng = np.random.default_rng(20260709)
+n_b, R_b = 150, 20000
+veces = np.array([np.bincount(rng.integers(0, n_b, n_b), minlength=n_b)[0] for _ in range(R_b)])
+k = np.arange(0, 7)
+frec = np.array([np.mean(veces == j) for j in k])
+fig, ax = plt.subplots(figsize=(6.5, 3))
+ax.bar(k, frec, color="#1f4e79", alpha=0.6, label="remuestras")
+ax.plot(k, stats.binom.pmf(k, n_b, 1 / n_b), "o", color="k", label="binomial")
+ax.set_xlabel("Veces que aparece la observación")
+ax.set_ylabel("Fracción de remuestras")
+ax.legend(frameon=False)
+plt.show()
+```
+
+```{python}
+#| echo: false
+ausente_teo = (1 - 1 / n_b) ** n_b
+assert abs(frec[0] - ausente_teo) < 0.01
+```
+
+La observación no aparece en el `{python} es(frec[0], 1, pct=True)` de las remuestras, contra
+$(1 - 1/150)^{150}$ = `{python} es(ausente_teo, 3)` y $e^{-1}$ = `{python} es(np.exp(-1), 3)`.
+Aparece una vez en el `{python} es(frec[1], 1, pct=True)` y dos o más en el resto.
+
 ::: {#prp-bootstrap-media}
 ## Bootstrap de la media
 Si $T$ es la media, $\operatorname{E}^*[\bar z^*] = \bar z$ y
@@ -642,6 +785,34 @@ prueba más significativa es $1 - (1 - \alpha)^m$.
 El mínimo supera $u$ si y solo si cada $p_j$ supera $u$. Por independencia,
 $P(\min_j p_j > u) = \prod_j P(p_j > u) = (1 - u)^m$.
 :::
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El menor de 20 valores $p$ uniformes e independientes en 20.000 simulaciones (histograma), con la densidad de la proposición, $20(1 - u)^{19}$ (curva). La franja marca $u < 0{,}05$."
+rng = np.random.default_rng(20260710)
+m_p = 20
+minimos = rng.uniform(size=(20000, m_p)).min(axis=1)
+u = np.linspace(0, 0.3, 200)
+fig, ax = plt.subplots(figsize=(6.5, 3))
+ax.axvspan(0, 0.05, color="#c0392b", alpha=0.15)
+ax.hist(minimos, bins=np.linspace(0, 0.3, 61), density=True, color="#1f4e79", alpha=0.6)
+ax.plot(u, m_p * (1 - u) ** (m_p - 1), color="k")
+ax.set_xlabel("Menor de los 20 valores $p$")
+ax.set_ylabel("Densidad")
+plt.show()
+```
+
+```{python}
+#| echo: false
+frac_min = np.mean(minimos < 0.05)
+assert abs(frac_min - (1 - 0.95 ** m_p)) < 0.01
+```
+
+Con 20 pruebas sin ningún efecto, el menor valor $p$ queda por debajo de 0,05 en el
+`{python} es(frac_min, 1, pct=True)` de las simulaciones; la proposición da
+$1 - 0{,}95^{20}$ = `{python} es(1 - 0.95 ** m_p, 3)`. Una prueba fijada de antemano lo haría
+en el 5 %.
 
 El valor $p$ del ganador no tiene distribución uniforme bajo la hipótesis nula, y compararlo
 con $\alpha$ como si viniera de una prueba fijada de antemano no controla el error tipo I. Con

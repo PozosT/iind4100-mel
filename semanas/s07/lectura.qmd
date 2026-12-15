@@ -166,6 +166,74 @@ que su error de entrenamiento se queda corto, en promedio, en una cantidad del m
 el propio error de entrenamiento. El $R^2$ de `{python} es(grande.rsquared, 3)` no dice nada
 sobre el mes siguiente, y el pronóstico necesita otra medida.
 
+El teorema se puede ver en números con un mecanismo conocido, el consumo eléctrico diario de un
+edificio de oficinas según la temperatura exterior, que la sección siguiente describe completo.
+Se fijan 40 temperaturas, se simulan 20.000 juegos de consumos observados con ellas, y en cada
+juego se ajustan polinomios con $p$ de 1 a 10 columnas. Cada ajuste se compara con los consumos
+de la muestra y con consumos nuevos en las mismas 40 temperaturas.
+
+```{python}
+#| fig-cap: "Izquierda: error de entrenamiento y error frente a consumos nuevos en las mismas 40 temperaturas, promediados sobre 20.000 muestras, según el número de columnas $p$. Derecha: la diferencia entre los dos (barras) y el optimismo del teorema, $2p\\sigma^2/n$ (línea)."
+from numpy.polynomial import polynomial as P
+
+def consumo_medio(T):
+    """Esperanza condicional verdadera del consumo (kWh/día) dada la temperatura (°C)."""
+    return 900 + 2.0 * (T - 18) ** 2 + 300 / (1 + np.exp(-(T - 26) / 1.5))
+
+# 1) Cuarenta temperaturas fijas y 20.000 juegos de consumos observados y nuevos.
+rng_o = np.random.default_rng(20260707)
+sigma_ed, n_ed, R_o = 60, 40, 20000
+T_fijo = np.sort(rng_o.uniform(10, 30, n_ed))
+z_fijo = (T_fijo - 20) / 10
+y_obs = consumo_medio(T_fijo) + rng_o.normal(0, sigma_ed, (R_o, n_ed))
+y_nue = consumo_medio(T_fijo) + rng_o.normal(0, sigma_ed, (R_o, n_ed))
+
+# 2) Polinomios con p = 1 a 10 columnas: los ajustados son P y, con P la matriz de proyección.
+ps = np.arange(1, 11)
+err_ent, err_nue = [], []
+for p in ps:
+    X = np.vander(z_fijo, p, increasing=True)
+    P_x = X @ np.linalg.solve(X.T @ X, X.T)
+    ajustados = y_obs @ P_x                         # P es simétrica
+    err_ent.append(np.mean((y_obs - ajustados) ** 2))
+    err_nue.append(np.mean((y_nue - ajustados) ** 2))
+err_ent, err_nue = np.array(err_ent), np.array(err_nue)
+brecha = err_nue - err_ent
+teorico = 2 * ps * sigma_ed ** 2 / n_ed
+
+# 3) Los dos errores y su diferencia.
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3.4))
+ejes[0].plot(ps, err_ent, "o-", color="0.5", label="entrenamiento")
+ejes[0].plot(ps, err_nue, "o-", color="#c0392b", label="consumos nuevos")
+ejes[0].fill_between(ps, err_ent, err_nue, color="#c0392b", alpha=0.15)
+ejes[0].set_yscale("log")
+ejes[0].set_xlabel("Columnas $p$")
+ejes[0].set_ylabel("Error cuadrático medio (kWh²)")
+ejes[0].legend(frameon=False)
+ejes[1].bar(ps, brecha, color="#c0392b", alpha=0.5, label="diferencia simulada")
+ejes[1].plot(ps, teorico, "k-", label=r"$2p\sigma^2/n$")
+ejes[1].set_xlabel("Columnas $p$")
+ejes[1].set_ylabel("Optimismo (kWh²)")
+ejes[1].legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.all(np.abs(brecha - teorico) < 60)
+p_mejor_nue = ps[err_nue.argmin()]
+assert err_ent.argmin() == 9 and 1 < p_mejor_nue < 10 and err_nue[-1] > err_nue.min()
+```
+
+**Lectura.** Con una o dos columnas los dos errores son grandes, porque el polinomio no sigue
+la U del consumo, y los dos cargan ese sesgo. La diferencia entre ellos no depende del sesgo:
+crece en línea recta, `{python} es(2 * sigma_ed ** 2 / n_ed, 0)` kWh² por columna
+($2\sigma^2/n = 2 \times 3600/40$). Con 10 columnas el error de entrenamiento queda
+`{python} es(brecha[-1], 0)` kWh² por debajo del error frente a consumos nuevos, y es el más
+bajo de todos; el error frente a consumos nuevos tuvo su mínimo con `{python} p_mejor_nue`
+columnas y ya volvió a subir.
+
 ## Sesgo, varianza y ruido
 
 ¿Por qué un modelo más flexible puede pronosticar peor? La respuesta exige mirar la regla
@@ -198,12 +266,7 @@ ajustan polinomios de grado 1 a 9. El experimento se repite 1.000 veces y se mid
 malla de temperaturas, el sesgo, la varianza y el error frente a un consumo nuevo.
 
 ```{python}
-from numpy.polynomial import polynomial as P
-
-def consumo_medio(T):
-    """Esperanza condicional verdadera del consumo (kWh/día) dada la temperatura (°C)."""
-    return 900 + 2.0 * (T - 18) ** 2 + 300 / (1 + np.exp(-(T - 26) / 1.5))
-
+# consumo_medio es la esperanza condicional definida en la sección anterior.
 sigma_ed, n_ed, R_ed = 60, 40, 1000
 malla = np.linspace(10, 30, 41)
 grados = [1, 2, 3, 4, 6, 9]
@@ -288,6 +351,118 @@ frecuente pero no es una ley: en otras familias de modelos o con otros tamaños 
 varianza puede no crecer en cada paso. Lo que sí vale siempre es la identidad de los tres
 términos, y que el error de entrenamiento no ve la varianza.
 
+Las barras separan el error frente a un consumo nuevo en sus tres términos, grado por grado.
+
+```{python}
+#| fig-cap: "El error frente a un consumo nuevo, con 40 días por muestra, separado en ruido, sesgo al cuadrado y varianza. Los puntos son el error simulado. El eje se corta en 20.000 kWh²."
+fig, ax = plt.subplots(figsize=(6.5, 3.4))
+pos = np.arange(len(grados))
+ruido = np.full(len(grados), sigma_ed ** 2)
+ax.bar(pos, ruido, color="0.75", label="ruido")
+ax.bar(pos, bv["sesgo²"], bottom=ruido, color="#c0392b", label="sesgo²")
+ax.bar(pos, bv["varianza"], bottom=ruido + bv["sesgo²"], color="#1f4e79", label="varianza")
+ax.plot(pos, bv["error nuevo (simulado)"], "o", color="k", label="error nuevo simulado")
+total_9 = bv.loc[9, "ruido + sesgo² + var."]
+ax.annotate(f"{total_9:,.0f} ↑".replace(",", "."), (pos[-1], 18600), ha="center", fontsize=9, color="white")
+ax.set_ylim(0, 20000)
+ax.set_xticks(pos, grados)
+ax.set_xlabel("Grado del polinomio")
+ax.set_ylabel("Error (kWh²)")
+ax.legend(frameon=False, fontsize=9, loc="upper center")
+plt.show()
+```
+
+**Lectura.** En el grado 1 domina el sesgo y en el grado 9 la varianza; el grado
+`{python} mejor_g` deja los dos pequeños a la vez. El ruido, la franja gris, es el mismo en
+todos los grados.
+
+El grado que equilibra los dos términos depende de cuántos datos hay. En el interactivo se
+escoge el número de días de cada muestra y el grado del polinomio. Arriba se ven doce de los
+ajustes; abajo, los tres términos de todos los grados con ese número de días, y la barra del
+grado escogido en color pleno.
+
+```{python}
+#| echo: false
+# Datos del interactivo: 1.000 muestras de 160 días. Las de 20 y 40 días son sus primeros días.
+rng_i = np.random.default_rng(20260708)
+R_i, malla_i = 1000, np.linspace(10, 30, 21)
+T_i = rng_i.uniform(10, 30, (R_i, 160))
+y_i = consumo_medio(T_i) + rng_i.normal(0, sigma_ed, (R_i, 160))
+terminos, curvas_i = [], []
+for n_i in [20, 40, 160]:
+    for g in range(1, 10):
+        pred = np.empty((R_i, len(malla_i)))
+        for r in range(R_i):
+            coef = P.polyfit((T_i[r, :n_i] - 20) / 10, y_i[r, :n_i], g)
+            pred[r] = P.polyval((malla_i - 20) / 10, coef)
+        terminos.append({"n": n_i, "g": g,
+                         "sesgo2": float(np.mean((pred.mean(axis=0) - consumo_medio(malla_i)) ** 2)),
+                         "varianza": float(np.mean(pred.var(axis=0)))})
+        for k in range(12):
+            for T_k, y_k in zip(malla_i, pred[k]):
+                curvas_i.append({"n": n_i, "g": g, "k": k, "T": float(T_k), "y": round(float(y_k), 1)})
+ter = pd.DataFrame(terminos)
+ter["total"] = sigma_ed ** 2 + ter["sesgo2"] + ter["varianza"]
+optimo = ter.loc[ter.groupby("n")["total"].idxmin()].set_index("n")["g"]
+assert optimo[40] == mejor_g and optimo[160] > optimo[40] >= optimo[20]
+assert ter.loc[(ter.n == 160) & (ter.g == 9), "varianza"].item() < ter.loc[(ter.n == 40) & (ter.g == 9), "varianza"].item() / 10
+verdad_i = [{"T": float(t), "y": float(consumo_medio(t))} for t in np.linspace(10, 30, 81)]
+ojs_define(sv_terminos=terminos, sv_curvas=curvas_i, sv_verdad=verdad_i)
+```
+
+```{ojs}
+//| echo: false
+viewof sv_n = Inputs.radio([20, 40, 160], {label: "Días en cada muestra", value: 40})
+viewof sv_g = Inputs.range([1, 9], {label: "Grado del polinomio", step: 1, value: 2})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  width: 760, height: 260, marginLeft: 55, marginBottom: 40, clip: true,
+  x: {label: "Temperatura exterior (°C)", labelAnchor: "center", labelArrow: "none"},
+  y: {label: "Consumo (kWh/día)", domain: [700, 1700]},
+  marks: [
+    Plot.line(sv_curvas.filter(d => d.n === sv_n && d.g === sv_g), {x: "T", y: "y", z: "k", stroke: "#1f4e79", strokeOpacity: 0.4}),
+    Plot.line(sv_verdad, {x: "T", y: "y", stroke: "black", strokeWidth: 2})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+sv_fmt = v => Math.round(v).toLocaleString("es-CO")
+sv_fila = sv_terminos.filter(d => d.n === sv_n)
+sv_barras = sv_fila.flatMap(d => [
+  {g: d.g, parte: "ruido", valor: 3600},
+  {g: d.g, parte: "sesgo²", valor: d.sesgo2},
+  {g: d.g, parte: "varianza", valor: d.varianza}])
+sv_mejor = sv_fila.reduce((m, d) => d.sesgo2 + d.varianza < m.sesgo2 + m.varianza ? d : m)
+sv_actual = sv_fila.find(d => d.g === sv_g)
+Plot.plot({
+  width: 760, height: 230, marginLeft: 55, marginBottom: 40, clip: true,
+  x: {label: "Grado del polinomio", labelAnchor: "center", labelArrow: "none"},
+  y: {label: "Error (kWh²)", domain: [0, 20000]},
+  color: {domain: ["ruido", "sesgo²", "varianza"], range: ["#bfbfbf", "#c0392b", "#1f4e79"], legend: true},
+  marks: [
+    Plot.barY(sv_barras, {x: "g", y: "valor", fill: "parte", order: ["ruido", "sesgo²", "varianza"],
+                          fillOpacity: d => d.g === sv_g ? 1 : 0.35}),
+    Plot.text(sv_fila.filter(d => 3600 + d.sesgo2 + d.varianza > 20000),
+              {x: "g", y: d => 19000, text: d => sv_fmt(3600 + d.sesgo2 + d.varianza) + " ↑", fontSize: 10})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Con ${sv_n} días y grado ${sv_g}: sesgo² ${sv_fmt(sv_actual.sesgo2)}, varianza ${sv_fmt(sv_actual.varianza)} y error frente a un consumo nuevo ${sv_fmt(3600 + sv_actual.sesgo2 + sv_actual.varianza)} kWh². Con ${sv_n} días, el menor error lo tiene el grado ${sv_mejor.g}.`
+```
+
+**Lectura.** Con 20 días el menor error lo tiene el grado `{python} optimo[20]`; con 40, el
+`{python} optimo[40]`; con 160, el `{python} optimo[160]`. Más datos bajan la varianza de cada
+grado y dejan el sesgo casi igual, así que el grado que equilibra los dos sube: la complejidad
+que un modelo puede sostener depende del tamaño de la muestra.
+
 ## Estimar el error fuera de muestra
 
 En la práctica no se conoce $m(x)$ ni se pueden sacar 1.000 muestras. El riesgo se estima con
@@ -364,6 +539,38 @@ cerrada y los cinco ajustes dan lo mismo. El error de entrenamiento,
 `{python} es(mse_loo, 1)` min², en un factor de `{python} es(mse_loo / mse_ent, 0)`. Para una
 ruta nueva de 10 km, la cifra honesta de precisión es la segunda.
 
+```{python}
+#| fig-cap: "Izquierda: las cinco rutas, la recta con todas (continua) y la recta sin la ruta de 10 km (punteada). En esa ruta, el residual (gris) y el error de pronosticarla sin ella (rojo). Derecha: la palanca de cada ruta."
+sin_larga = smf.ols("min ~ km", data=rutas.drop(index=4)).fit()
+x_l = np.array([0, 11])
+y_10, aj_10 = rutas.loc[4, "min"], rutas.loc[4, "ajustado"]
+pron_10 = sin_larga.predict(rutas.loc[[4]]).iloc[0]
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3.4), gridspec_kw={"width_ratios": [3, 2]})
+ax = ejes[0]
+ax.plot(x_l, m_bus.params["Intercept"] + m_bus.params["km"] * x_l, color="#1f4e79", label="con las cinco rutas")
+ax.plot(x_l, sin_larga.params["Intercept"] + sin_larga.params["km"] * x_l, color="#c0392b", ls="--",
+        label="sin la ruta de 10 km")
+ax.plot(rutas["km"], rutas["min"], "o", color="k")
+ax.plot([10.25, 10.25], [aj_10, y_10], color="0.4", lw=3)
+ax.plot([9.75, 9.75], [pron_10, y_10], color="#c0392b", lw=3)
+ax.text(10.45, (aj_10 + y_10) / 2, rf"$e_i$ = {es(rutas.loc[4, 'e'], 1)}", va="center", fontsize=10)
+ax.text(9.55, (pron_10 + y_10) / 2, rf"$e_i/(1-h_{{ii}})$ = {es(rutas.loc[4, 'e/(1-h)'], 1)}",
+        ha="right", va="center", fontsize=10, color="#c0392b")
+ax.set_xlabel("Distancia de la ruta (km)")
+ax.set_ylabel("Tiempo de recorrido (min)")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+colores_h = ["#c0392b" if k == 10 else "0.6" for k in rutas["km"]]
+ejes[1].bar([f"{k} km" for k in rutas["km"]], rutas["h"], color=colores_h)
+ejes[1].axhline(2 / 5, ls=":", color="k")
+ejes[1].set_ylabel("Palanca $h_{ii}$")
+plt.tight_layout()
+plt.show()
+```
+
+La línea punteada de la derecha es la palanca promedio, $p/n = 2/5$. La ruta de 10 km tiene una
+palanca de `{python} es(rutas.loc[4, 'h'], 2)`: arrastra la recta hacia sí y por eso su
+residual es pequeño. El cociente $e_i/(1 - h_{ii})$ deshace ese arrastre.
+
 ### Validación cruzada en el edificio
 
 Se toma una sola muestra de 40 días del edificio y se estima el error de cada grado con diez
@@ -415,6 +622,25 @@ de 10 a 30 °C, y una muestra concreta puede caer favorable); lo que la validaci
 con un error típico cercano a
 `{python} es(np.sqrt(cv_ed.loc[g_cv, '10 pliegues']), 0)` kWh, según los diez pliegues.
 
+```{python}
+#| fig-cap: "Error de entrenamiento, las dos validaciones y el riesgo verdadero según el grado, en una muestra de 40 días. El círculo marca el mínimo de cada curva."
+fig, ax = plt.subplots(figsize=(6.5, 3.6))
+estilos = {"entrenamiento": ("0.5", "o"), "10 pliegues": ("#1f4e79", "s"),
+           "dejar uno fuera": ("#2f855a", "^"), "riesgo verdadero": ("#c0392b", "D")}
+for columna, (color, marca) in estilos.items():
+    ax.plot(grados, cv_ed[columna], marker=marca, color=color, label=columna)
+    g_min = cv_ed[columna].idxmin()
+    ax.plot(g_min, cv_ed.loc[g_min, columna], "o", ms=14, mfc="none", mec=color, mew=1.5)
+ax.set_yscale("log")
+ax.set_xlabel("Grado del polinomio")
+ax.set_ylabel("Error cuadrático medio (kWh²)")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
+
+Las dos validaciones van por debajo del riesgo verdadero en todos los grados de esta muestra,
+y aun así tienen el mínimo en el mismo grado. El entrenamiento tiene el suyo en el grado 9.
+
 ## Cuando las filas no son intercambiables
 
 La validación cruzada al azar supone que cada fila es un caso independiente de la población
@@ -433,16 +659,24 @@ partición tiene que reproducir la situación de pronóstico.
   tiene a sus vecinas de grupo en el entrenamiento.
 
 ```{python}
-#| fig-cap: "Cuatro ventanas que avanzan sobre los 150 días de desarrollo: cada ajuste se entrena con los días anteriores (azul) y se evalúa en los 15 siguientes (naranja). Los últimos 30 días, la prueba, quedan fuera."
+#| fig-cap: "Tres maneras de partir los 150 días de desarrollo. En las dos primeras filas, el color dice en cuál de los cinco pliegues se evalúa cada día. Abajo, cuatro ventanas que avanzan: cada ajuste se entrena con los días anteriores (azul) y se evalúa en los 15 siguientes (naranja). Los últimos 30 días, la prueba, quedan fuera."
 from sklearn.model_selection import TimeSeriesSplit, GroupKFold
+al_azar = list(KFold(n_splits=5, shuffle=True, random_state=7).split(desarrollo))
+semanal = list(GroupKFold(n_splits=5).split(desarrollo, groups=desarrollo["semana"]))
 ventanas = list(TimeSeriesSplit(n_splits=4, test_size=15).split(desarrollo))
-fig, ax = plt.subplots(figsize=(7, 2.4))
+
+colores = ["#1f4e79", "#e69f00", "#2f855a", "#c0392b", "#7f5aa6"]
+fig, ax = plt.subplots(figsize=(8, 3.2))
+# 1) Pliegues al azar y por semana: cada día pintado con el color de su pliegue.
+for fila, particion in enumerate([al_azar, semanal]):
+    for k, (entren, valid) in enumerate(particion):
+        ax.bar(desarrollo["dia"].iloc[valid], 0.8, bottom=fila - 0.4, width=1, color=colores[k])
+# 2) Ventanas que avanzan: entrenamiento y validación de cada ventana.
 for k, (entren, valid) in enumerate(ventanas):
-    ax.barh(k, len(entren), color="#1f4e79")
-    ax.barh(k, len(valid), left=len(entren), color="#e69f00")
-ax.barh(len(ventanas), 30, left=150, color="0.6")
-ax.set_yticks(range(len(ventanas) + 1))
-ax.set_yticklabels([f"ventana {k + 1}" for k in range(len(ventanas))] + ["prueba"])
+    ax.barh(2 + k, len(entren), left=0.5, color="#1f4e79")
+    ax.barh(2 + k, len(valid), left=0.5 + len(entren), color="#e69f00")
+ax.barh(6, 30, left=150.5, color="0.6")
+ax.set_yticks(range(7), ["al azar", "por semana"] + [f"ventana {k + 1}" for k in range(4)] + ["prueba"])
 ax.set_xlabel("Día")
 ax.invert_yaxis()
 plt.show()
@@ -531,11 +765,8 @@ Para comparar, se calculan también cinco pliegues al azar y cinco pliegues por 
 tres esquemas, cada modelo se ajusta solo con las filas de entrenamiento de cada pliegue.
 
 ```{python}
-esquemas = {
-    "5 pliegues al azar": list(KFold(n_splits=5, shuffle=True, random_state=7).split(desarrollo)),
-    "5 pliegues por semana": list(GroupKFold(n_splits=5).split(desarrollo, groups=desarrollo["semana"])),
-    "ventanas que avanzan": ventanas,
-}
+esquemas = {"5 pliegues al azar": al_azar, "5 pliegues por semana": semanal,
+            "ventanas que avanzan": ventanas}
 filas = []
 for nombre, particion in esquemas.items():
     fila = {"esquema": nombre}
@@ -555,6 +786,19 @@ print(cv_bici.round(1).to_string())
 #| echo: false
 assert (cv_bici["simple"] < cv_bici["grande"]).all()
 assert cv_bici.loc["ventanas que avanzan", "grande"] == cv_bici["grande"].max()
+```
+
+```{python}
+#| fig-cap: "Raíz del error cuadrático medio de validación de los dos modelos con cada esquema."
+fig, ax = plt.subplots(figsize=(7, 2.6))
+pos = np.arange(len(cv_bici))
+ax.barh(pos - 0.2, cv_bici["simple"], height=0.4, color="#1f4e79", label="simple")
+ax.barh(pos + 0.2, cv_bici["grande"], height=0.4, color="#c0392b", label="grande")
+ax.set_yticks(pos, cv_bici.index)
+ax.invert_yaxis()
+ax.set_xlabel("Viajes por día")
+ax.legend(frameon=False, loc="upper right", bbox_to_anchor=(1, 1.12), ncol=2)
+plt.show()
 ```
 
 **Lectura.** La tabla reporta la raíz del error cuadrático medio, en viajes por día. Los tres
@@ -671,6 +915,28 @@ percentil por semanas va de `{python} es(li_s, 1)` a `{python} es(ls_s, 1)` viaj
 contiene el efecto del mecanismo, 55. Si el operador quiere ajustar la flota por una ola de
 calor, debe planear con el intervalo por semanas.
 
+```{python}
+#| fig-cap: "Las 2.000 réplicas del coeficiente de la temperatura, remuestreando días (izquierda) y semanas (derecha). La franja es el intervalo percentil del 95 %, la curva la normal con el error estándar HC1 y la línea punteada el efecto del mecanismo, 55."
+from scipy.stats import norm
+bordes = np.linspace(min(por_dia.min(), por_semana.min()), max(por_dia.max(), por_semana.max()), 50)
+x_n = np.linspace(bordes[0], bordes[-1], 300)
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3.2), sharex=True, sharey=True)
+for ax, replicas, titulo in zip(ejes, [por_dia, por_semana], ["Por días", "Por semanas"]):
+    li, ls = np.percentile(replicas, [2.5, 97.5])
+    ax.axvspan(li, ls, color="#e69f00", alpha=0.25)
+    ax.hist(replicas, bins=bordes, density=True, color="#1f4e79", alpha=0.6)
+    ax.plot(x_n, norm.pdf(x_n, simple.params["temp"], hc1.bse["temp"]), color="k", lw=1.5)
+    ax.axvline(55, ls=":", color="#c0392b", lw=2)
+    ax.set_title(titulo)
+    ax.set_xlabel("Viajes por °C")
+ejes[0].set_ylabel("Densidad")
+plt.tight_layout()
+plt.show()
+```
+
+Las réplicas por días se apilan sobre la normal del error HC1; las réplicas por semanas se
+reparten en un rango más ancho, y su franja es la que contiene el 55.
+
 ## Selección de variables
 
 Con $k$ variables candidatas hay $2^k$ modelos posibles. Los métodos clásicos son el **mejor
@@ -721,6 +987,35 @@ esperado cuando un modelo no tiene sesgo; los modelos más pequeños tienen $C_p
 señal de que les falta una variable importante. Con señales tan fuertes la selección es fácil.
 El problema aparece después, cuando se quiere hacer inferencia sobre lo escogido.
 
+```{python}
+#| fig-cap: "El mejor modelo de cada tamaño. Izquierda: su $C_p$ contra el número de columnas, con la recta $C_p = p$. Derecha: su AIC y su BIC. Los círculos marcan el mínimo."
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3.2))
+ejes[0].plot(mejores.index, mejores["Cp"], "o-", color="#1f4e79", label="$C_p$")
+ejes[0].plot(mejores.index, mejores.index, "k--", label="$C_p = p$")
+ejes[0].set_yscale("log")
+ejes[0].set_xlabel("Columnas $p$")
+ejes[0].legend(frameon=False)
+for criterio, color in [("AIC", "#2f855a"), ("BIC", "#c0392b")]:
+    ejes[1].plot(mejores.index, mejores[criterio], "o-", color=color, label=criterio)
+    p_min = mejores[criterio].idxmin()
+    ejes[1].plot(p_min, mejores.loc[p_min, criterio], "o", ms=14, mfc="none", mec=color, mew=1.5)
+ejes[1].set_xlabel("Columnas $p$")
+ejes[1].legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert (mejores["Cp"] > 0).all()
+assert mejores["AIC"].idxmin() == mejores["BIC"].idxmin() == 5
+```
+
+A la izquierda, el $C_p$ cae varios órdenes de magnitud hasta $p = 5$ y desde ahí sigue la
+recta $C_p = p$: agregar columnas sin información ya no quita sesgo. A la derecha, el AIC y el
+BIC tienen el mínimo en las mismas cinco columnas; el BIC castiga más cada columna y sube más
+rápido después.
+
 ### Valores p después de escoger
 
 Un valor $p$ se calcula suponiendo que la hipótesis se fijó antes de ver los datos. Si se
@@ -733,6 +1028,7 @@ simples, escoge el indicador con menor valor $p$ y reporta su prueba y su interv
 rng_s = np.random.default_rng(20260705)
 R_s, n_s, m_s = 4000, 50, 20
 p_escogido = np.empty(R_s)
+p_fijo = np.empty(R_s)
 cubre_cero = np.empty(R_s)
 for r in range(R_s):
     # 1) Veinte indicadores y una espera que no depende de ninguno.
@@ -744,6 +1040,7 @@ for r in range(R_s):
     j = int(np.argmin(valores_p))
     # 3) Lo que se reporta: su valor p y si su intervalo del 95 % contiene el cero.
     p_escogido[r] = valores_p[j]
+    p_fijo[r] = valores_p[0]          # el indicador 1, fijado antes de mirar los datos
     li, ls = ajustes[j].conf_int()[1]
     cubre_cero[r] = (li <= 0 <= ls)
 print(f"Valor p reportado menor que 0,05: {np.mean(p_escogido < 0.05):.1%} de las veces")
@@ -768,6 +1065,31 @@ problema, menos fácil de cuantificar porque las pruebas no son independientes. 
 inferencia sobre lo escogido hay que escoger con una parte de la muestra y probar con la otra,
 o declarar la hipótesis antes de mirar los datos; los métodos de inferencia selectiva
 [@berk2013] quedan fuera del curso.
+
+```{python}
+#| fig-cap: "Valores $p$ en las 4.000 simulaciones: el del indicador escogido por tener el menor (izquierda) y el del indicador 1, fijado antes de mirar los datos (derecha). La franja es la región $p < 0{,}05$."
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3.2), sharey=True)
+bordes_p = np.linspace(0, 1, 21)
+for ax, valores, titulo in zip(ejes, [p_escogido, p_fijo], ["Indicador escogido", "Indicador fijado de antemano"]):
+    ax.axvspan(0, 0.05, color="#c0392b", alpha=0.2)
+    ax.hist(valores, bins=bordes_p, color="#1f4e79", alpha=0.7)
+    ax.set_title(titulo)
+    ax.set_xlabel("Valor $p$")
+ejes[0].set_ylabel("Simulaciones")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+frac_fijo = np.mean(p_fijo < 0.05)
+assert abs(frac_fijo - 0.05) < 0.012
+```
+
+El indicador fijado de antemano tiene valores $p$ repartidos de manera pareja entre 0 y 1, y
+cae bajo 0,05 en el `{python} es(frac_fijo, 1, pct=True)` de las simulaciones, como debe ser
+cuando no hay efecto. Los del indicador escogido se amontonan cerca de cero sin que exista
+ningún efecto: escoger el menor de veinte valores $p$ los empuja hacia abajo.
 
 ## Lo que la herramienta no resuelve
 

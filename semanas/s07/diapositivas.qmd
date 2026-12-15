@@ -181,6 +181,41 @@ assert 2 * p * s2 / n > grande.ssr / n
 
 Cada columna agrega $2\sigma^2/n$ de optimismo, aun si el modelo contiene la media verdadera.
 
+## El optimismo, columna por columna
+
+```{python}
+#| echo: false
+rng_o = np.random.default_rng(20260708)
+n_o, p_max, R_o = 30, 25, 4000
+X_o = np.column_stack([np.ones(n_o), rng_o.normal(size=(n_o, p_max - 1))])
+mu_o = X_o[:, :2] @ np.array([5.0, 2.0])
+eps, eps_nuevo = rng_o.normal(size=(R_o, n_o)), rng_o.normal(size=(R_o, n_o))
+ps_o = np.arange(2, p_max + 1)
+ent_o, nue_o = [], []
+for p_k in ps_o:
+    Xp = X_o[:, :p_k]
+    ajust = (mu_o + eps) @ (Xp @ np.linalg.solve(Xp.T @ Xp, Xp.T))
+    ent_o.append(np.mean((mu_o + eps - ajust) ** 2))
+    nue_o.append(np.mean((mu_o + eps_nuevo - ajust) ** 2))
+ent_o, nue_o = np.array(ent_o), np.array(nue_o)
+assert np.all(np.abs(ent_o - (1 - ps_o / n_o)) < 0.02) and np.all(np.abs(nue_o - (1 + ps_o / n_o)) < 0.03)
+fig, ax = plt.subplots(figsize=(9, 3.1))
+ax.fill_between(ps_o, 1 - ps_o / n_o, 1 + ps_o / n_o, color="#c0392b", alpha=0.12)
+ax.plot(ps_o, 1 - ps_o / n_o, color="0.4", lw=1)
+ax.plot(ps_o, 1 + ps_o / n_o, color="#c0392b", lw=1)
+ax.plot(ps_o, ent_o, "o", color="0.4", ms=4, label=r"entrenamiento, $\sigma^2(1 - p/n)$")
+ax.plot(ps_o, nue_o, "o", color="#c0392b", ms=4, label=r"respuestas nuevas, $\sigma^2(1 + p/n)$")
+ax.axhline(1, color="k", ls=":", lw=1)
+ax.set_xlabel("Columnas $p$ (de $n$ = 30)"); ax.set_ylabel("ECM")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
+```
+
+Treinta observaciones, una media que usa dos columnas, $\sigma^2 = 1$ y 4.000 réplicas del
+ruido. Puntos: simulación; líneas: el teorema. Cada columna que sobra baja el error de
+entrenamiento y sube el de respuestas nuevas en $\sigma^2/n$: con 25 columnas,
+`{python} es(ent_o[-1], 2)` contra `{python} es(nue_o[-1], 2)`.
+
 ## Sesgo, varianza y ruido
 
 ::: {.teorema}
@@ -241,22 +276,31 @@ grado 1 a 9; ruido $\sigma = 60$.
 
 ```{python}
 #| echo: false
-print(bv.round(0).to_string())
 mejor_g = bv["nuevo"].idxmin()
 assert mejor_g == bv["suma"].idxmin() and bv["entren."].is_monotonic_decreasing
+pos = np.arange(len(grados))
+fig, ax = plt.subplots(figsize=(10, 2.25))
+ax.bar(pos, sigma_ed ** 2, color="0.75", label="ruido")
+ax.bar(pos, bv["sesgo²"], bottom=sigma_ed ** 2, color="#c0392b", label="sesgo²")
+ax.bar(pos, bv["varianza"], bottom=sigma_ed ** 2 + bv["sesgo²"], color="#1f4e79", label="varianza")
+ax.plot(pos, bv["nuevo"], "o", color="k", label="error nuevo simulado")
+ax.set_ylim(0, 20000)
+ax.annotate(f"{es(bv.loc[9, 'suma'], 0)} ↑", (pos[-1], 18600), ha="center", fontsize=10, color="white")
+ax.set_xticks(pos, [str(g) for g in grados]); ax.set_xlabel("Grado del polinomio")
+ax.set_ylabel("Error (kWh²)")
+ax.legend(frameon=False, ncol=2, loc="upper center", fontsize=10)
+plt.show()
 ```
 
-**Lectura.** «suma» = $3600$ + sesgo² + varianza coincide con el error simulado frente a
-consumos nuevos. El menor error nuevo es el del grado `{python} mejor_g`; el de entrenamiento
-escogería el 9.
+**Lectura.** Ruido + sesgo² + varianza coincide con el error simulado frente a consumos nuevos
+(puntos). El grado 1 pierde por sesgo y el 9 por varianza; el menor error nuevo es el del grado
+`{python} mejor_g`, y el de entrenamiento escogería el 9.
 
 ## Veinte ajustes por grado
 
 ```{python}
 #| echo: false
-#| fig-width: 11
-#| fig-height: 3.2
-fig, ejes = plt.subplots(1, 3, sharey=True)
+fig, ejes = plt.subplots(1, 3, sharey=True, figsize=(11, 2.8))
 for ax, g in zip(ejes, [1, 2, 9]):
     for curva in curvas[g]:
         ax.plot(malla, curva, color="#1f4e79", alpha=0.3, lw=1)
@@ -278,9 +322,7 @@ plt.show()
 
 ```{python}
 #| echo: false
-#| fig-width: 8
-#| fig-height: 3.2
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(8, 2.9))
 ax.plot(grados, bv["entren."], "o-", color="0.5", label="entrenamiento")
 ax.plot(grados, bv["nuevo"], "o-", color="#c0392b", label="datos nuevos")
 ax.axhline(sigma_ed ** 2, ls=":", color="k", label="ruido irreducible")
@@ -352,6 +394,8 @@ $\mathbf x_i'\hat\beta_{(-i)} = \hat y_i - h_{ii}e_i/(1 - h_{ii})$. $\blacksquar
 
 ## Cinco rutas de bus, a mano
 
+:::: {.columns}
+::: {.column width="58%"}
 ```{python}
 rutas = pd.DataFrame({"km": [1, 2, 3, 4, 10],
                       "min": [7, 8, 7, 9, 24]})
@@ -359,11 +403,35 @@ m_bus = smf.ols("min ~ km", data=rutas).fit()
 rutas["e"] = m_bus.resid
 rutas["h"] = m_bus.get_influence().hat_matrix_diag
 rutas["loo"] = rutas["e"] / (1 - rutas["h"])
-print(rutas.round(3).to_string(index=False))
 mse_ent = np.mean(rutas["e"] ** 2)
 mse_loo = np.mean(rutas["loo"] ** 2)
-print(f"Entrenamiento {mse_ent:.2f}   dejar uno fuera {mse_loo:.2f}")
+print(f"Entrenamiento   {mse_ent:.2f}")
+print(f"Dejar uno fuera {mse_loo:.2f}")
 ```
+:::
+::: {.column width="42%"}
+```{python}
+#| echo: false
+sin10 = smf.ols("min ~ km", data=rutas.iloc[:4]).fit()
+x_r = np.array([0, 11])
+fig, ax = plt.subplots(figsize=(5, 3.4))
+ax.plot(rutas["km"], rutas["min"], "o", color="k")
+ax.plot(x_r, m_bus.params["Intercept"] + m_bus.params["km"] * x_r, color="#1f4e79", label="con las cinco")
+ax.plot(x_r, sin10.params["Intercept"] + sin10.params["km"] * x_r, color="#c0392b", ls="--",
+        label="sin la de 10 km")
+y10, ajus10 = 24, m_bus.fittedvalues[4]
+ax.plot([10.2, 10.2], [ajus10, y10], color="0.4", lw=4)
+ax.plot([9.8, 9.8], [y10 - rutas.loc[4, "loo"], y10], color="#c0392b", lw=4)
+ax.text(10.4, (ajus10 + y10) / 2, f"$e_i$ = {es(rutas.loc[4, 'e'], 1)}", fontsize=10, va="center")
+ax.text(9.6, y10 - rutas.loc[4, "loo"] / 2, f"sin ella: {es(rutas.loc[4, 'loo'], 1)}",
+        fontsize=10, color="#c0392b", ha="right")
+ax.set_xlabel("Distancia (km)"); ax.set_ylabel("Minutos")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+assert np.isclose(y10 - (sin10.params["Intercept"] + 10 * sin10.params["km"]), rutas.loc[4, "loo"])
+plt.show()
+```
+:::
+::::
 
 **Lectura.** $\hat y = `{python} es(m_bus.params['Intercept'], 0)` + `{python} es(m_bus.params['km'], 0)`x$.
 La ruta de 10 km tiene $h =$ `{python} es(rutas.loc[4, 'h'], 2)` y residual de
@@ -402,36 +470,53 @@ cv_ed = pd.DataFrame(filas).set_index("grado")
 
 ```{python}
 #| echo: false
-print(cv_ed.round(0).to_string())
+fig, ax = plt.subplots(figsize=(9, 2.9))
+estilos = {"entren.": ("0.5", "o", "entrenamiento"), "10 pliegues": ("#1f4e79", "s", "10 pliegues"),
+           "dejar uno": ("#2f855a", "^", "dejar uno fuera"), "riesgo": ("#c0392b", "D", "riesgo verdadero")}
+for col, (color, marca, etq) in estilos.items():
+    ax.plot(grados, cv_ed[col], marker=marca, color=color, label=etq)
+    g_min = cv_ed[col].idxmin()
+    ax.plot(g_min, cv_ed.loc[g_min, col], "o", ms=16, mfc="none", mec=color)
+ax.set_yscale("log"); ax.set_xlabel("Grado del polinomio"); ax.set_ylabel("ECM (kWh²)")
+ax.legend(frameon=False, fontsize=10, ncol=2)
+plt.show()
 g_cv = cv_ed["10 pliegues"].idxmin()
 assert g_cv == cv_ed["dejar uno"].idxmin() == cv_ed["riesgo"].idxmin()
 ```
 
 **Lectura.** Con una sola muestra de 40 días, las dos validaciones escogen el grado
-`{python} g_cv`, el de menor riesgo verdadero. Quedan por debajo del riesgo en esta muestra:
+`{python} g_cv` (círculos), el de menor riesgo verdadero; el entrenamiento escoge el 9. Quedan
+por debajo del riesgo en esta muestra:
 la validación **ordena** bien los candidatos aunque su nivel tenga ruido.
 
 ## Datos en el tiempo y datos agrupados
 
 ```{python}
 #| echo: false
-#| fig-width: 9
-#| fig-height: 2.4
 ventanas = list(TimeSeriesSplit(n_splits=4, test_size=15).split(desarrollo))
-fig, ax = plt.subplots()
+colores_p = ["#1f4e79", "#e69f00", "#2f855a", "#c0392b", "#7d5ba6"]
+particiones = {"al azar": list(KFold(n_splits=5, shuffle=True, random_state=7).split(desarrollo)),
+               "por semana": list(GroupKFold(n_splits=5).split(desarrollo, groups=desarrollo["semana"]))}
+fig, ax = plt.subplots(figsize=(10, 2.9))
+for fila, (nombre, part) in enumerate(particiones.items()):
+    pliegue_de = np.empty(len(desarrollo), dtype=int)
+    for k, (_, valid) in enumerate(part):
+        pliegue_de[valid] = k
+    ax.bar(np.arange(1, 151), 0.8, bottom=fila - 0.4, width=1,
+           color=[colores_p[k] for k in pliegue_de])
 for k, (entren, valid) in enumerate(ventanas):
-    ax.barh(k, len(entren), color="#1f4e79")
-    ax.barh(k, len(valid), left=len(entren), color="#e69f00")
-ax.barh(len(ventanas), 30, left=150, color="0.6")
-ax.set_yticks(range(5))
-ax.set_yticklabels(["ventana 1", "ventana 2", "ventana 3", "ventana 4", "prueba"])
-ax.set_xlabel("Día")
-ax.invert_yaxis()
+    ax.barh(2 + k, len(entren), left=0.5, color="#1f4e79")
+    ax.barh(2 + k, len(valid), left=len(entren) + 0.5, color="#e69f00")
+ax.barh(6, 30, left=150.5, color="0.6")
+ax.set_yticks(range(7), ["al azar", "por semana", "ventana 1", "ventana 2", "ventana 3",
+                         "ventana 4", "prueba"])
+ax.set_xlabel("Día"); ax.invert_yaxis()
 plt.show()
 ```
 
-- **Ventanas que avanzan** (`TimeSeriesSplit`): entrenar con el pasado, validar con lo que
-  sigue. Con pliegues al azar el modelo interpola lo que en operación tendría que extrapolar.
+- Arriba, el color dice en cuál de los cinco pliegues se valida cada día.
+- **Ventanas que avanzan** (`TimeSeriesSplit`): entrenar con el pasado (azul), validar con lo
+  que sigue (naranja). Con pliegues al azar el modelo interpola lo que en operación tendría que extrapolar.
 - **Validación por grupos** (`GroupKFold`): si se pronostica para máquinas, clientes o
   semanas nuevas, cada grupo queda entero en un lado.
 
@@ -465,10 +550,18 @@ pliegues.
 
 ```{python}
 #| echo: false
-print(f"Selección con toda la base, luego validar:  ECM medio {con_fuga.mean():.2f}")
-print(f"Selección dentro de cada pliegue:          ECM medio {sin_fuga.mean():.2f}")
-print(f"Mejor pronóstico posible (la media):        ECM 1.00")
 assert con_fuga.mean() < 1 < sin_fuga.mean()
+fig, ax = plt.subplots(figsize=(9, 2.5))
+bordes = np.linspace(0.3, 2.3, 51)
+ax.hist(con_fuga, bins=bordes, color="#c0392b", alpha=0.7,
+        label=f"selección con toda la base (media {es(con_fuga.mean(), 2)})")
+ax.hist(sin_fuga, bins=bordes, color="#1f4e79", alpha=0.7,
+        label=f"selección dentro de cada pliegue (media {es(sin_fuga.mean(), 2)})")
+ax.axvline(1, color="k", ls=":")
+ax.set_xlabel("ECM de validación en 200 repeticiones (punteada: la media, ECM 1)")
+ax.set_ylabel("Repeticiones")
+ax.legend(frameon=False, fontsize=10)
+plt.show()
 ```
 
 **Lectura.** Con fuga, el modelo parece explicar
@@ -501,8 +594,14 @@ assert (cv_bici["simple"] < cv_bici["grande"]).all()
 
 ```{python}
 #| echo: false
-print("Raíz del ECM de validación, viajes por día")
-print(cv_bici.round(1).to_string())
+fig, ax = plt.subplots(figsize=(9, 2.3))
+pos_b = np.arange(3)
+ax.barh(pos_b - 0.2, cv_bici["simple"], height=0.4, color="#1f4e79", label="simple")
+ax.barh(pos_b + 0.2, cv_bici["grande"], height=0.4, color="#c0392b", label="grande")
+ax.set_yticks(pos_b, ["5 pliegues al azar", "5 pliegues por semana", "ventanas que avanzan"])
+ax.invert_yaxis(); ax.set_xlabel("Raíz del ECM de validación (viajes por día)")
+ax.legend(frameon=False, loc="lower right")
+plt.show()
 ```
 
 **Lectura.** Los tres esquemas prefieren el simple. Al azar el grande falla por
@@ -524,10 +623,8 @@ print(f"Grande (constancia):   {rmse['grande']:6.1f} viajes por día")
 
 ```{python}
 #| echo: false
-#| fig-width: 9
-#| fig-height: 2.6
 assert rmse["grande"] > 2 * rmse["simple"]
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(10, 2.3))
 ax.plot(prueba["dia"], prueba["viajes"], "o", color="k", ms=4, label="observados")
 ax.plot(prueba["dia"], simple.predict(prueba), color="#1f4e79", label="simple")
 ax.plot(prueba["dia"], grande.predict(prueba), color="#c0392b", ls="--", label="grande")
@@ -597,11 +694,23 @@ tab_b = pd.DataFrame({
     "superior": [hc1.conf_int().loc["temp", 1], np.percentile(por_dia, 97.5),
                  np.percentile(por_semana, 97.5)]},
     index=["HC1", "bootstrap por días", "bootstrap por semanas"])
-print(f"Coeficiente de la temperatura: {simple.params['temp']:.2f} viajes por °C")
-print(tab_b.round(2).to_string())
 ee_d, ee_s = por_dia.std(ddof=1), por_semana.std(ddof=1)
 assert ee_s > 1.2 * ee_d
+fig, ejes = plt.subplots(1, 2, figsize=(10, 2.3), sharex=True, sharey=True)
+malla_b = np.linspace(25, 72, 200)
+for ax, reps, titulo, fila in [(ejes[0], por_dia, "Por días", "bootstrap por días"),
+                               (ejes[1], por_semana, "Por semanas", "bootstrap por semanas")]:
+    ax.axvspan(tab_b.loc[fila, "inferior"], tab_b.loc[fila, "superior"], color="#f6e3b4")
+    ax.hist(reps, bins=50, density=True, color="#1f4e79", alpha=0.6)
+    ax.plot(malla_b, np.exp(-0.5 * ((malla_b - simple.params["temp"]) / hc1.bse["temp"]) ** 2)
+            / (hc1.bse["temp"] * np.sqrt(2 * np.pi)), color="k", lw=1.5)
+    ax.set_title(f"{titulo}: ee {es(reps.std(ddof=1), 2)}", fontsize=11)
+    ax.set_xlabel("Viajes por °C")
+plt.show()
 ```
+
+Coeficiente `{python} es(simple.params['temp'], 2)` viajes por °C. Franja: intervalo percentil
+del 95 %; curva: la normal con el error HC1, `{python} es(hc1.bse['temp'], 2)`.
 
 **Lectura.** Los días de una semana comparten un choque y una temperatura parecida. El
 bootstrap por semanas da un error estándar `{python} es(ee_s / ee_d, 2)` veces el de días: la
@@ -640,9 +749,19 @@ for k in range(len(cands) + 1):
                       "Cp": m.ssr / s2 - n + 2 * (k + 1), "BIC": m.bic, "SCR": m.ssr})
 todos = pd.DataFrame(filas)
 mejores = todos.loc[todos.groupby("p")["SCR"].idxmin()].set_index("p")
-print(mejores.drop(columns="SCR").iloc[2:].round({"R² aj.": 3, "Cp": 1, "BIC": 1}).to_string())
 gana = todos.loc[todos["BIC"].idxmin(), "variables"]
 assert gana == todos.loc[todos["Cp"].idxmin(), "variables"] == "dia, temp, lluvia, finde"
+fig, ejes = plt.subplots(1, 2, figsize=(10, 2.8))
+ejes[0].plot(mejores.index, mejores["Cp"], "o-", color="#1f4e79", label="$C_p$")
+ejes[0].plot(mejores.index, mejores.index, "k--", label="$C_p = p$")
+ejes[0].set_yscale("log")
+ejes[1].plot(mejores.index, mejores["BIC"], "o-", color="#c0392b")
+ejes[1].set_ylabel("BIC")
+for ax, col in [(ejes[0], "Cp"), (ejes[1], "BIC")]:
+    ax.plot(5, mejores.loc[5, col], "o", ms=15, mfc="none", mec="k")
+    ax.set_xlabel("Columnas $p$ del mejor modelo de cada tamaño")
+ejes[0].legend(frameon=False)
+plt.tight_layout(); plt.show()
 ```
 
 **Lectura.** $C_p$ y BIC escogen `{python} gana`, las cuatro del mecanismo, con
@@ -656,13 +775,14 @@ tienen $C_p$ de más de cien: les falta una variable importante.
 #| code-summary: "Código: 4.000 simulaciones, 20 indicadores sin efecto"
 rng_s = np.random.default_rng(20260705)
 R_s = 4000
-p_esc, cubre = np.empty(R_s), np.empty(R_s)
+p_esc, cubre, p_fijo = np.empty(R_s), np.empty(R_s), np.empty(R_s)
 for r in range(R_s):
     X = rng_s.normal(size=(50, 20))
     y = rng_s.normal(size=50)
     ajustes = [sm.OLS(y, sm.add_constant(X[:, j])).fit() for j in range(20)]
     j = int(np.argmin([a.pvalues[1] for a in ajustes]))
     p_esc[r] = ajustes[j].pvalues[1]
+    p_fijo[r] = ajustes[0].pvalues[1]             # el indicador 1, fijado de antemano
     li, ls = ajustes[j].conf_int()[1]
     cubre[r] = li <= 0 <= ls
 ```
@@ -672,15 +792,22 @@ el de menor valor $p$ y lo reporta. **Ninguno** afecta la espera.
 
 ```{python}
 #| echo: false
-print(f"Valor p reportado < 0,05:             {np.mean(p_esc < 0.05):.1%}")
-print(f"Intervalo del 95 % que contiene el 0: {np.mean(cubre):.1%}")
-print(f"1 − 0,95^20:                          {1 - 0.95 ** 20:.1%}")
 assert abs(np.mean(p_esc < 0.05) - (1 - 0.95 ** 20)) < 0.03
+fig, ejes = plt.subplots(1, 2, figsize=(10, 1.95), sharey=True)
+for ax, vals, titulo in [(ejes[0], p_esc, "Indicador escogido"),
+                         (ejes[1], p_fijo, "Indicador fijado de antemano")]:
+    ax.axvspan(0, 0.05, color="#c0392b", alpha=0.18)
+    ax.hist(vals, bins=np.linspace(0, 1, 21), color="#1f4e79", alpha=0.7)
+    ax.set_title(f"{titulo}: p < 0,05 en el {es(np.mean(vals < 0.05), 1, pct=True)}", fontsize=11)
+    ax.set_xlabel("Valor $p$")
+ejes[0].set_ylabel("Simulaciones")
+plt.show()
 ```
 
 ::: {.alerta}
-Con $m$ pruebas independientes, $P(\min_j p_j \le \alpha) = 1 - (1-\alpha)^m$. Para hacer
-inferencia sobre lo escogido: escoger con una parte de la muestra y probar con la otra.
+$P(\min_j p_j \le 0{,}05) = 1 - 0{,}95^{20}$ = `{python} es(1 - 0.95 ** 20, 3)`, y el intervalo
+del escogido contiene el cero solo en el `{python} es(np.mean(cubre), 1, pct=True)`. Para
+inferir sobre lo escogido: escoger con una parte de la muestra y probar con la otra.
 :::
 
 ## Lo que viene
