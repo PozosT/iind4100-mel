@@ -358,7 +358,7 @@ for _ in range(7):
     bu = bu + np.linalg.solve(X.T @ ((pu * (1 - pu))[:, None] * X), X.T @ (y - pu))
 fig, axes = plt.subplots(1, 2, figsize=(11, 3.8))
 axes[0].contour(B0, B1, L, levels=L.max() - np.array([150, 60, 25, 10, 3, 1]),
-                colors="0.55", linewidths=0.9)
+                colors="0.55", linewidths=0.9, linestyles="solid")
 axes[0].plot(it[:, 0], it[:, 1], "o-", color="#c0392b", ms=5)
 axes[0].plot(np.log(1 / 9), np.log(3), "+", color="k", ms=16, mew=2)
 axes[0].set_xlabel(r"$\beta_0$ (logit de A)"); axes[0].set_ylabel(r"$\beta_1$ (log RM)")

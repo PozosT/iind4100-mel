@@ -1,9 +1,27 @@
 ---
 title: "Datos de conteo: Poisson, exposición y sobredispersión"
 subtitle: "S11 · Teoría formal"
+jupyter: python3
 number-sections: true
 bibliography: [../../referencias.bib, refs.bib]
 ---
+
+```{python}
+#| echo: false
+import numpy as np
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
 sus demostraciones. Se usa la probabilidad de la [nivelación N1](../../nivelacion/n1-probabilidad.qmd),
@@ -92,6 +110,27 @@ exposición $t$ es de Poisson con media $\lambda t$: el doble de exposición, el
 eventos esperados. También explica cuándo la Poisson deja de servir: si la tasa cambia de una
 unidad a otra por causas que no se registran, o si un evento hace más probable el siguiente,
 fallan los supuestos 1 o 2.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Tres trayectorias de un proceso de Poisson con tasa $\\lambda = 3$ por cada 100 horas, con tiempos entre eventos exponenciales (semilla 20261107). Cada escalón es un evento. La recta punteada es la media $\\lambda t$ y la franja, $\\lambda t \\pm 2\\sqrt{\\lambda t}$: el conteo se aleja de la recta en proporción a la raíz de la exposición."
+rng = np.random.default_rng(20261107)
+lam, T = 0.03, 400
+t_malla = np.linspace(0, T, 300)
+fig, ax = plt.subplots(figsize=(8, 3.8))
+ax.fill_between(t_malla, lam * t_malla - 2 * np.sqrt(lam * t_malla),
+                lam * t_malla + 2 * np.sqrt(lam * t_malla), color="0.9")
+ax.plot(t_malla, lam * t_malla, ls=":", color="k")
+for color in ["#1f4e79", "#c0392b", "#2f855a"]:
+    llegadas = np.cumsum(rng.exponential(1 / lam, 60))
+    llegadas = llegadas[llegadas < T]
+    ax.step(np.r_[0, llegadas, T], np.r_[0, np.arange(1, len(llegadas) + 1), len(llegadas)],
+            where="post", color=color, lw=1.4)
+ax.set_xlabel("Exposición $t$ (horas)"); ax.set_ylabel("$N(t)$, eventos acumulados")
+ax.set_xlim(0, T); ax.set_ylim(bottom=0)
+plt.show()
+```
 
 ::: {#prp-media-varianza-poisson}
 ## Media y varianza de la Poisson
@@ -252,6 +291,62 @@ estrictamente cóncava y diferenciable tiene a lo sumo un máximo, y en él el g
 El máximo puede no existir. Si todas las unidades de un grupo definido por una indicadora
 tienen conteo cero, la verosimilitud crece sin límite cuando el coeficiente de esa indicadora
 tiende a $-\infty$; el programa reporta un coeficiente enorme y un error estándar absurdo.
+
+La figura dibuja $\ell$ para los seis lotes de soldadura de la lectura: el perfil A con 4, 6 y 10
+defectos en 10, 20 y 30 mil uniones, y el perfil B con 2, 5 y 1 en 10, 20 y 10 mil. Con dos
+coeficientes, $\beta_0$ (el logaritmo de la tasa de A) y $\beta_1$ (el logaritmo de la razón de
+tasas), la concavidad se ve como curvas de nivel cerradas alrededor de un solo máximo, y los
+pasos de Newton, $\beta^{(m+1)} = \beta^{(m)} + (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'(\mathbf{y} - \boldsymbol\mu)$,
+llegan a él desde el origen.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Curvas de nivel de la log-verosimilitud de los seis lotes en $(\\beta_0, \\beta_1)$, sin el término constante $-\\sum \\log y_i!$, y los pasos de Newton desde $(0, 0)$. La cruz es el máximo, $(\\log(20/60), \\log(8/40 \\cdot 60/20))$."
+perfil_b = np.array([0, 0, 0, 1, 1, 1])
+t_lote = np.array([10, 20, 30, 10, 20, 10])
+y_lote = np.array([4, 6, 10, 2, 5, 1])
+X_l = np.column_stack([np.ones(6), perfil_b])
+
+def logver(b0, b1):
+    total = 0
+    for x1, t, yy in zip(perfil_b, t_lote, y_lote):
+        eta = np.log(t) + b0 + b1 * x1
+        total = total + yy * eta - np.exp(eta)
+    return total
+
+pasos = [np.zeros(2)]
+for _ in range(6):
+    mu = t_lote * np.exp(X_l @ pasos[-1])
+    pasos.append(pasos[-1] + np.linalg.solve(X_l.T @ (mu[:, None] * X_l), X_l.T @ (y_lote - mu)))
+pasos = np.array(pasos)
+maximo = np.array([np.log(20 / 60), np.log((8 / 40) / (20 / 60))])
+
+B0, B1 = np.meshgrid(np.linspace(-3.2, 0.4, 250), np.linspace(-2.2, 1.4, 250))
+L = logver(B0, B1)
+fig, ax = plt.subplots(figsize=(6.8, 4.6))
+ax.contour(B0, B1, L, levels=L.max() - np.array([400, 150, 50, 15, 5, 1.5, 0.5]),
+           colors="0.55", linewidths=0.9, linestyles="solid")
+ax.plot(pasos[:, 0], pasos[:, 1], "o-", color="#c0392b", ms=5, lw=1.2)
+for m, (b0, b1) in enumerate(pasos[:4]):
+    ax.annotate(str(m), (b0, b1), textcoords="offset points", xytext=(6, 4), fontsize=9, color="#c0392b")
+ax.plot(*maximo, "+", color="k", ms=16, mew=2)
+ax.set_xlabel(r"$\beta_0$"); ax.set_ylabel(r"$\beta_1$")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.allclose(pasos[-1], maximo, atol=1e-8)
+dist_pasos = np.abs(pasos - maximo).max(axis=1)
+assert dist_pasos[3] < 0.05 and dist_pasos[1] > 0.3 and dist_pasos[5] < 1e-6
+```
+
+El primer paso lleva de $(0, 0)$ a `{python} f"({es(pasos[1][0], 2)}; {es(pasos[1][1], 2)})"`,
+todavía lejos; en el tercero la distancia al máximo ya es
+`{python} es(dist_pasos[3], 3)` en la coordenada más lejana, y del quinto en adelante es menor
+que $10^{-6}$. El máximo es el que da el @cor-dos-grupos: el logaritmo de la tasa de A
+y el logaritmo del cociente de las dos tasas.
 
 Las ecuaciones de puntaje tienen la misma forma que las ecuaciones normales de mínimos
 cuadrados, $\mathbf{X}'(\mathbf{y} - \mathbf{X}\hat\beta) = \mathbf{0}$, con la media
@@ -494,6 +589,45 @@ distribución completa tienda a la Poisson se enuncia sin demostración [@camero
 
 En `scipy`, la binomial negativa se parametriza con $n = 1/\alpha$ y
 $p = 1/(1 + \alpha\mu)$, que son los dos factores del teorema.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La mezcla con $\\alpha = 1$ y $\\mu = 5$. Izquierda, la densidad gamma del factor propio $\\nu$, con media 1 (línea punteada). Centro, la función de masa de la Poisson con media 5 y la de la binomial negativa con la misma media. Derecha, las dos funciones de distribución acumulada, con el percentil 95 de cada una."
+alfa_f, mu_f = 1.0, 5.0
+r_f, q_f = 1 / alfa_f, 1 / (1 + alfa_f * mu_f)
+v = np.linspace(0.001, 5, 300)
+y_v = np.arange(0, 26)
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.4))
+axes[0].plot(v, stats.gamma.pdf(v, a=1 / alfa_f, scale=alfa_f), color="0.3", lw=2)
+axes[0].axvline(1, color="k", ls=":", lw=1)
+axes[0].set_xlabel(r"Factor propio $\nu$"); axes[0].set_ylabel("Densidad")
+axes[1].bar(y_v - 0.2, stats.poisson.pmf(y_v, mu_f), width=0.4, color="#1f4e79", label="Poisson")
+axes[1].bar(y_v + 0.2, stats.nbinom.pmf(y_v, r_f, q_f), width=0.4, color="#c0392b", label="binomial negativa")
+axes[1].set_xlabel("$y$"); axes[1].set_ylabel("$P(Y = y)$"); axes[1].legend(frameon=False, fontsize=9)
+p95 = {}
+for nombre, acum, color in [("Poisson", stats.poisson.cdf(y_v, mu_f), "#1f4e79"),
+                            ("binomial negativa", stats.nbinom.cdf(y_v, r_f, q_f), "#c0392b")]:
+    axes[2].step(y_v, acum, where="post", color=color)
+    p95[nombre] = int(y_v[np.argmax(acum >= 0.95)])
+    axes[2].plot(p95[nombre], acum[p95[nombre]], "o", color=color, ms=6)
+axes[2].axhline(0.95, color="k", ls=":", lw=1)
+axes[2].set_xlabel("$y$"); axes[2].set_ylabel(r"$P(Y \leq y)$")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert p95["binomial negativa"] > p95["Poisson"] + 4
+cero_p, cero_nb = np.exp(-mu_f), (1 + alfa_f * mu_f) ** (-1 / alfa_f)
+```
+
+Con la misma media, la mezcla tiene varianza 30 en lugar de 5. El factor propio es menor que
+0,5 en buena parte de las unidades, y en ellas el conteo casi siempre es pequeño; es mayor que 2
+en otras, y en ellas el conteo se va a la cola. El cero tiene probabilidad
+`{python} es(cero_nb, 3)` en la mezcla y `{python} es(cero_p, 3)` en la Poisson, y el percentil
+95 pasa de `{python} p95['Poisson']` a `{python} p95['binomial negativa']` eventos.
 
 ::: {#cor-ceros}
 ## La mezcla tiene más ceros que la Poisson

@@ -184,17 +184,25 @@ Alarmas de un sensor de vibración: 3 por cada 100 horas, tiempos entre alarmas
 exponenciales.
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación y la figura"
 rng_s = np.random.default_rng(20261105)
 llegadas = np.cumsum(rng_s.exponential(100 / 3, size=20_000))
 llegadas = llegadas[llegadas < 400_000]
-for v in [50, 100, 400]:
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.1))
+for ax, v in zip(axes, [50, 100, 400]):
     c, _ = np.histogram(llegadas, bins=np.arange(0, 400_000 + v, v))
-    print(f"ventana {v:>3} h: λt = {0.03 * v:5.1f}"
-          f"  media {c.mean():6.2f}  varianza {c.var(ddof=1):6.2f}")
+    val = np.arange(c.max() + 1)
+    ax.bar(val, [(c == x).mean() for x in val], color="0.7")
+    ax.plot(val, stats.poisson.pmf(val, 0.03 * v), "o", color="#c0392b", ms=4)
+    ax.set_title(f"{v} h, λt = {0.03 * v:g}\nmedia {c.mean():.2f}, varianza {c.var(ddof=1):.2f}"
+                 .replace(".", ","), fontsize=11)
+    ax.set_xlabel("Alarmas en la ventana")
+plt.tight_layout(); plt.show()
 ```
 
-Media ≈ varianza ≈ $\lambda t$. Comparar dos conteos con exposición distinta compara
-exposiciones; lo que se compara es la **tasa**.
+Media ≈ varianza ≈ $\lambda t$: la distribución se corre y se ensancha con la ventana.
+Comparar conteos con exposición distinta compara exposiciones; se compara la **tasa**.
 
 ## El modelo de regresión de Poisson
 
@@ -271,6 +279,35 @@ for paso in range(1, 7):
 
 $e^{\hat\beta_1}$ = `{python} es(np.exp(beta[1]), 4)`: la razón de tasas de la cuenta a mano.
 
+## Newton sobre la log-verosimilitud de los seis lotes
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+B0, B1 = np.meshgrid(np.linspace(-3.2, 0.4, 250), np.linspace(-2.2, 1.4, 250))
+L = 0
+for x1, lt, yy in zip(X[:, 1], log_t, y):
+    e = lt + B0 + B1 * x1
+    L = L + yy * e - np.exp(e)
+camino = [np.zeros(2)]
+for _ in range(6):
+    mu_c = np.exp(log_t + X @ camino[-1])
+    camino.append(camino[-1] + np.linalg.solve(X.T @ (mu_c[:, None] * X), X.T @ (y - mu_c)))
+camino = np.array(camino)
+fig, ax = plt.subplots(figsize=(8, 3.9))
+ax.contour(B0, B1, L, levels=L.max() - np.array([400, 150, 50, 15, 5, 1.5, 0.5]),
+           colors="0.55", linewidths=0.9, linestyles="solid")
+ax.plot(camino[:, 0], camino[:, 1], "o-", color="#c0392b", ms=5)
+for m_, (b0, b1) in enumerate(camino[:4]):
+    ax.annotate(str(m_), (b0, b1), textcoords="offset points", xytext=(6, 4), color="#c0392b")
+ax.plot(*beta, "+", color="k", ms=16, mew=2)
+ax.set_xlabel(r"$\beta_0$ (log de la tasa de A)"); ax.set_ylabel(r"$\beta_1$ (log razón de tasas)")
+plt.show()
+```
+
+**Lectura.** Las curvas de nivel rodean un solo máximo (la hessiana $-\mathbf{X}'\mathbf{W}\mathbf{X}$
+es definida negativa); Newton llega desde el origen y del quinto paso en adelante ya no se mueve.
+
 ## La misma estimación con `statsmodels`
 
 ```{python}
@@ -335,16 +372,47 @@ srv["tasa"] = srv["incidentes"] / srv["miles_horas"]
 Incidentes de seguridad del año; los servidores expuestos a internet son recientes y suman
 menos horas en línea.
 
+:::: {.columns}
+::: {.column width="42%"}
 ```{python}
 top_conteo = srv.nlargest(10, "incidentes")
 top_tasa = srv.nlargest(10, "tasa")
-comunes = set(top_conteo["servidor"]) & set(top_tasa["servidor"])
-print("Expuestos, 10 más atacados:", top_conteo["expuesto"].sum())
-print("Expuestos, 10 de mayor tasa:", top_tasa["expuesto"].sum())
-print("Servidores en las dos listas:", len(comunes))
+comunes = (set(top_conteo["servidor"])
+           & set(top_tasa["servidor"]))
+print("Expuestos, 10 más atacados:",
+      top_conteo["expuesto"].sum())
+print("Expuestos, 10 de mayor tasa:",
+      top_tasa["expuesto"].sum())
+print("En las dos listas:", len(comunes))
 ```
 
-Ordenar por conteo premia las **horas en línea**, no el riesgo.
+Ordenar por conteo es ordenar por **altura**: premia las horas en línea. Ordenar por tasa es
+ordenar por la **pendiente** desde el origen.
+:::
+::: {.column width="58%"}
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+fig, ax = plt.subplots(figsize=(6, 4.1))
+for v, col, nom in [(0, "#1f4e79", "interno"), (1, "#c0392b", "expuesto")]:
+    sb = srv[srv["expuesto"] == v]
+    ax.scatter(sb["miles_horas"], sb["incidentes"], color=col, s=16, label=nom)
+y_top = srv["incidentes"].max() * 1.1
+for t_r in [1, 2, 4]:
+    hh = np.linspace(0, 9, 50)
+    ax.plot(hh, t_r * hh, color="0.6", lw=0.8, ls="--")
+    xt = min(9, 0.95 * y_top / t_r)
+    ax.text(xt + 0.1, t_r * xt, f"{t_r}/mil h", fontsize=9, color="0.4", va="top")
+ax.scatter(top_conteo["miles_horas"], top_conteo["incidentes"], s=130,
+           facecolors="none", edgecolors="k", label="10 por conteo")
+ax.scatter(top_tasa["miles_horas"], top_tasa["incidentes"], s=80, marker="x",
+           color="#2f855a", label="10 por tasa")
+ax.set_xlim(0, 10.3); ax.set_ylim(0, y_top)
+ax.set_xlabel("Miles de horas en línea"); ax.set_ylabel("Incidentes")
+ax.legend(frameon=False, fontsize=9, loc="upper left"); plt.show()
+```
+:::
+::::
 
 ## El desplazamiento dentro de la regresión
 
@@ -390,6 +458,33 @@ print(f"Rango entre servidores: {30 * b * mu_srv.min():.2f}"
 
 Un mismo porcentaje son muchos incidentes donde la tasa es alta y pocos donde es baja.
 
+## La misma razón de tasas, pendientes distintas
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+h_med = srv["miles_horas"].median()
+dd = np.linspace(0, 90, 200)
+cp = con_t.params
+fig, ax = plt.subplots(figsize=(10, 3.9))
+for v, col, nom in [(0, "#1f4e79", "interno"), (1, "#c0392b", "expuesto")]:
+    mu_d = h_med * np.exp(cp["Intercept"] + cp["expuesto"] * v + b * dd)
+    ax.plot(dd, mu_d, color=col, label=nom)
+    for d0 in [0, 60]:
+        mu0 = h_med * np.exp(cp["Intercept"] + cp["expuesto"] * v + b * d0)
+        tr = np.array([max(0, d0 - 15), d0 + 15])
+        ax.plot(tr, mu0 + b * mu0 * (tr - d0), color="k", lw=1.8)
+        ax.text(d0 + 2, mu0 - 0.08 * mu_d.max(), f"{30 * b * mu0:.2f} por mes".replace(".", ","),
+                fontsize=11)
+ax.set_xlabel("Días de atraso en parches (horas en línea en la mediana)")
+ax.set_ylabel("Incidentes esperados")
+ax.legend(frameon=False, loc="upper left"); plt.show()
+```
+
+**Lectura.** Las dos curvas suben `{python} es(np.exp(30 * b) - 1, 0, pct=True)` por mes de
+atraso: es la razón de tasas. Las tangentes, $\hat\beta\mu$, dicen cuántos incidentes agrega
+ese mes, y cambian de un punto a otro.
+
 ## Volver a la red: la mezcla gamma-Poisson
 
 Cada alimentador tiene un factor propio $\nu_i$ no registrado (aisladores, descargas,
@@ -408,6 +503,35 @@ $\blacksquare$
 
 La varianza supera a la media: **sobredispersión** (*overdispersion*). La parte $\alpha\mu^2$
 es la heterogeneidad entre unidades.
+
+## La mezcla con la misma media
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+mu_f, a_f = 5.0, 1.0
+yv = np.arange(0, 26)
+pm_p, pm_nb = stats.poisson.pmf(yv, mu_f), stats.nbinom.pmf(yv, 1 / a_f, 1 / (1 + a_f * mu_f))
+vv = np.linspace(0.001, 5, 300)
+fig, axes = plt.subplots(1, 3, figsize=(11, 3.4))
+axes[0].plot(vv, stats.gamma.pdf(vv, a=1 / a_f, scale=a_f), color="0.3", lw=2)
+axes[0].axvline(1, color="k", ls=":", lw=1); axes[0].set_xlabel(r"Factor propio $\nu$ ($\alpha$ = 1)")
+axes[1].bar(yv - 0.2, pm_p, width=0.4, color="#1f4e79", label="Poisson(5)")
+axes[1].bar(yv + 0.2, pm_nb, width=0.4, color="#c0392b", label="mezcla, media 5")
+axes[1].set_xlabel("y"); axes[1].legend(frameon=False, fontsize=10)
+for pm, col in [(pm_p, "#1f4e79"), (pm_nb, "#c0392b")]:
+    ac = np.cumsum(pm); k95 = int(np.argmax(ac >= 0.95))
+    axes[2].step(yv, ac, where="post", color=col); axes[2].plot(k95, ac[k95], "o", color=col)
+axes[2].axhline(0.95, ls=":", color="k", lw=1); axes[2].set_xlabel("y")
+axes[2].set_ylabel(r"$P(Y \leq y)$")
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** Con la misma media 5, la mezcla tiene varianza 30: pone
+`{python} es(pm_nb[0], 2)` de probabilidad en el cero, contra `{python} es(pm_p[0], 3)`, y su
+percentil 95 queda en `{python} int(np.argmax(np.cumsum(pm_nb) >= 0.95))` en lugar de
+`{python} int(np.argmax(np.cumsum(pm_p) >= 0.95))`. Más ceros y cola más larga son el mismo
+fenómeno.
 
 ## Detectarla: el estadístico de Pearson
 
@@ -467,6 +591,7 @@ curva $\mu + \hat\alpha\mu^2$, con $\hat\alpha$ =
 #| echo: false
 rng_mc = np.random.default_rng(20261106)
 rechazos = {"Poisson": 0, "cuasi-Poisson": 0, "robusto": 0, "binomial negativa": 0}
+z_p, z_n = [], []
 for r in range(500):
     km_r = rng_mc.gamma(3, 8, n) + 3
     veg_r = rng_mc.uniform(0, 1, n)
@@ -476,21 +601,39 @@ for r in range(500):
     d = pd.DataFrame({"y": y_r, "veg": veg_r, "semi": semi_r, "km": km_r})
     modelo = smf.glm("y ~ veg + semi", data=d, family=sm.families.Poisson(),
                      offset=np.log(d["km"]))
-    rechazos["Poisson"] += modelo.fit().pvalues["semi"] < 0.05
+    aj_p = modelo.fit()
+    rechazos["Poisson"] += aj_p.pvalues["semi"] < 0.05
+    z_p.append(aj_p.tvalues["semi"])
     rechazos["cuasi-Poisson"] += modelo.fit(scale="X2").pvalues["semi"] < 0.05
     rechazos["robusto"] += modelo.fit(cov_type="HC0").pvalues["semi"] < 0.05
     nb_r = smf.negativebinomial("y ~ veg + semi", data=d, exposure=d["km"]).fit(disp=0)
     rechazos["binomial negativa"] += nb_r.pvalues["semi"] < 0.05
+    z_n.append(nb_r.tvalues["semi"])
 tasa_rechazo = pd.Series(rechazos) / 500
-print("Rechazos al 5 % con efecto nulo (%):")
-print((100 * tasa_rechazo).round(1).to_string())
 assert tasa_rechazo["Poisson"] > 0.3
 ```
 
-**Lectura.** La regresión de Poisson encuentra un efecto que no existe en
-`{python} es(tasa_rechazo['Poisson'], 0, pct=True)` de las redes. Los coeficientes no están
-sesgados: lo que falla es el **error estándar**, que supone una varianza
-`{python} es(phi, 1)` veces menor que la real.
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+z_p, z_n = np.array(z_p), np.array(z_n)
+zz = np.linspace(-8, 8, 300)
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.9), sharey=True)
+for ax, z, nom in [(axes[0], z_p, "Poisson"), (axes[1], z_n, "binomial negativa")]:
+    ax.axvspan(-8, -1.96, color="0.9"); ax.axvspan(1.96, 8, color="0.9")
+    ax.hist(z, bins=np.linspace(-8, 8, 49), density=True, color="#1f4e79", alpha=0.6)
+    ax.plot(zz, stats.norm.pdf(zz), color="k")
+    ax.set_title(f"{nom}: rechaza {100 * tasa_rechazo[nom]:.1f} %, de(z) = {z.std():.2f}"
+                 .replace(".", ","), fontsize=11)
+    ax.set_xlim(-8, 8)
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** Los $z$ de Poisson tienen desviación estándar cerca de
+$\sqrt{\hat\phi}$ = `{python} es(np.sqrt(phi), 2)` y caen en las franjas grises
+(`{python} es(tasa_rechazo['Poisson'], 0, pct=True)`); cuasi-Poisson y robustos rechazan
+`{python} es(tasa_rechazo['cuasi-Poisson'], 1, pct=True)` y
+`{python} es(tasa_rechazo['robusto'], 1, pct=True)`. Falla el **error estándar**, no el coeficiente.
 
 ## Tres correcciones
 
@@ -557,7 +700,11 @@ reducción de `{python} es(1 - li_nb, 0, pct=True)` y con un aumento de `{python
 
 ## Los ceros
 
+:::: {.columns}
+::: {.column width="45%"}
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de los ceros esperados"
 mu_nb = nb_red.predict(red, exposure=red["km"])
 r = 1 / alfa_hat
 p_nb = 1 / (1 + alfa_hat * mu_nb)
@@ -579,20 +726,60 @@ assert abs(ceros["binomial negativa"] - ceros["observados"]) < 0.15 * ceros["obs
 desigualdad de Jensen.
 :::
 
-El exceso de ceros es otra cara de la heterogeneidad. Antes de un modelo **inflado en cero**
-[@lambert1992] se compara con lo que espera la binomial negativa; aquí no hace falta.
+Exceso de ceros: otra cara de la heterogeneidad. Antes de un modelo **inflado en cero**
+[@lambert1992], se compara con la binomial negativa.
+:::
+::: {.column width="55%"}
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+vals = np.arange(16)
+obs = [(red["fallas"] == v).sum() for v in vals[:-1]] + [(red["fallas"] >= 15).sum()]
+e_p = [stats.poisson.pmf(v, mu_red).sum() for v in vals[:-1]] + [stats.poisson.sf(14, mu_red).sum()]
+e_nb = [stats.nbinom.pmf(v, r, p_nb).sum() for v in vals[:-1]] + [stats.nbinom.sf(14, r, p_nb).sum()]
+fig, ax = plt.subplots(figsize=(5.6, 4))
+ax.bar(vals, obs, color="0.75", label="observados")
+ax.plot(vals, e_p, "o-", color="#1f4e79", ms=4, label="Poisson")
+ax.plot(vals, e_nb, "o-", color="#c0392b", ms=4, label="binomial negativa")
+ax.set_xticks([0, 5, 10, 15]); ax.set_xticklabels(["0", "5", "10", "15+"])
+ax.set_xlabel("Fallas en el año"); ax.set_ylabel("Alimentadores")
+ax.legend(frameon=False, fontsize=9); plt.show()
+```
+:::
+::::
 
 ## Umbrales de alerta para el año siguiente
 
 Inspección si un alimentador supera el percentil 95 de sus fallas: debería pasar en un 5 %.
 
+:::: {.columns}
+::: {.column width="45%"}
 ```{python}
 u_p = stats.poisson.ppf(0.95, mu_red)
 u_nb = stats.nbinom.ppf(0.95, r, p_nb)
 sig = red["fallas_sig"]
-print(f"Superan el umbral de Poisson:     {(sig > u_p).mean():.1%}")
-print(f"Superan el umbral binom. negativo: {(sig > u_nb).mean():.1%}")
+print(f"Superan Poisson: {(sig > u_p).mean():.1%}")
+print(f"Superan BN:      {(sig > u_nb).mean():.1%}")
 ```
+:::
+::: {.column width="55%"}
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+mm = np.linspace(mu_red.min(), mu_red.max(), 300)
+fig, ax = plt.subplots(figsize=(5.6, 3.1))
+sp, sn = sig > u_p, sig > u_nb
+ax.scatter(mu_red[~sp], sig[~sp], s=8, color="0.6")
+ax.scatter(mu_red[sp], sig[sp], s=12, color="#c0392b")
+ax.scatter(mu_red[sn], sig[sn], s=60, facecolors="none", edgecolors="k")
+ax.step(mm, stats.poisson.ppf(0.95, mm), where="post", color="#1f4e79", label="P95 Poisson")
+ax.step(mm, stats.nbinom.ppf(0.95, r, 1 / (1 + alfa_hat * mm)), where="post",
+        color="#c0392b", label="P95 binomial negativa")
+ax.set_xlabel("Fallas esperadas"); ax.set_ylabel("Año siguiente")
+ax.legend(frameon=False, fontsize=9, loc="upper left"); plt.show()
+```
+:::
+::::
 
 ```{python}
 #| echo: false

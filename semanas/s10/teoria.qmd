@@ -438,7 +438,7 @@ D = np.stack([B0, B1], axis=-1)
 Q = logver(0, 0) + D @ g0 + 0.5 * np.einsum("...i,ij,...j->...", D, H0, D)
 fig, ax = plt.subplots(figsize=(6.6, 4.4))
 niveles_L = L.max() - np.array([120, 60, 25, 10, 3])
-ax.contour(B0, B1, L, levels=niveles_L, colors="0.55", linewidths=0.9)
+ax.contour(B0, B1, L, levels=niveles_L, colors="0.55", linewidths=0.9, linestyles="solid")
 ax.contour(B0, B1, Q, levels=Q.max() - np.array([120, 60, 25, 10, 3]), colors="#c0392b",
            linewidths=0.9, linestyles="--")
 ax.plot(iterados[:, 0], iterados[:, 1], "o-", color="k", ms=4, lw=1)

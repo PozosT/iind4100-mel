@@ -182,6 +182,39 @@ exposición multiplica la media. Esa es la razón por la que el número de event
 no se compara directamente cuando su exposición es distinta; lo que se compara es la **tasa**,
 eventos por unidad de exposición.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Arriba, las alarmas de las primeras 400 horas, cada una como una marca vertical, con las ventanas de 50 horas sombreadas en alternancia. Abajo, la distribución de los conteos por ventana en todo el horizonte (barras) y la función de masa Poisson$(\\lambda t)$ (puntos), para ventanas de 50, 100 y 400 horas."
+fig = plt.figure(figsize=(10, 5.6))
+arriba = fig.add_subplot(2, 1, 1)
+primeras = llegadas[llegadas < 400]
+for inicio in range(0, 400, 100):
+    arriba.axvspan(inicio, inicio + 50, color="0.9")
+arriba.vlines(primeras, 0, 1, color="#1f4e79", lw=1.5)
+arriba.set_xlim(0, 400); arriba.set_yticks([])
+arriba.set_xlabel("Horas"); arriba.set_title(f"{len(primeras)} alarmas en 400 horas", fontsize=10)
+for j, ventana in enumerate([50, 100, 400]):
+    ax = fig.add_subplot(2, 3, 4 + j)
+    bordes_v = np.arange(0, horizonte + ventana, ventana)
+    conteos_v, _ = np.histogram(llegadas, bins=bordes_v)
+    valores = np.arange(0, conteos_v.max() + 1)
+    frecuencia = np.array([(conteos_v == v).mean() for v in valores])
+    ax.bar(valores, frecuencia, color="0.7", width=0.8)
+    ax.plot(valores, stats.poisson.pmf(valores, tasa_alarmas * ventana), "o", color="#c0392b", ms=4)
+    ax.set_title(f"ventana de {ventana} h, λt = {tasa_alarmas * ventana:g}".replace(".", ","), fontsize=10)
+    ax.set_xlabel("Alarmas en la ventana")
+    if j == 0:
+        ax.set_ylabel("Fracción de ventanas")
+plt.tight_layout()
+plt.show()
+```
+
+Al pasar de 50 a 400 horas, la distribución se corre a la derecha y se ensancha: la media pasa
+de 1,5 a 12 alarmas y la desviación estándar de $\sqrt{1{,}5} \approx 1{,}2$ a
+$\sqrt{12} \approx 3{,}5$. Con una ventana corta el cero es el valor más frecuente; con una
+larga casi nunca aparece.
+
 La **regresión de Poisson** supone que el conteo de la unidad $i$ es de Poisson con una media
 que combina la exposición $t_i$ y las variables explicativas,
 
@@ -374,6 +407,35 @@ encendido todo el año acumula incidentes por el solo paso del tiempo. La lista 
 a revisar servidores que tienen muchos incidentes porque han estado mucho tiempo expuestos al
 riesgo, y deja fuera servidores recientes con una tasa varias veces mayor.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Incidentes del año contra miles de horas en línea de los sesenta servidores. Las rectas que pasan por el origen son tasas constantes de 1, 2 y 4 incidentes por mil horas. Los aros marcan los diez primeros por conteo y las cruces los diez primeros por tasa."
+fig, ax = plt.subplots(figsize=(7.5, 4.6))
+for valor, color, nombre in [(0, "#1f4e79", "interno"), (1, "#c0392b", "expuesto a internet")]:
+    sub = srv[srv["expuesto"] == valor]
+    ax.scatter(sub["miles_horas"], sub["incidentes"], color=color, s=18, label=nombre)
+malla_h = np.linspace(0, 9, 50)
+y_tope = srv["incidentes"].max() * 1.1
+for tasa_r in [1, 2, 4]:
+    ax.plot(malla_h, tasa_r * malla_h, color="0.6", lw=0.8, ls="--")
+    x_texto = min(9, 0.95 * y_tope / tasa_r)
+    ax.text(x_texto + 0.1, tasa_r * x_texto, f"{tasa_r} por mil h", fontsize=8, color="0.4", va="top")
+ax.scatter(por_conteo["miles_horas"], por_conteo["incidentes"], s=130, facecolors="none",
+           edgecolors="k", lw=1.2, label="diez primeros por conteo")
+ax.scatter(por_tasa["miles_horas"], por_tasa["incidentes"], s=90, marker="x", color="#2f855a",
+           lw=1.6, label="diez primeros por tasa")
+ax.set_xlim(0, 10.2); ax.set_ylim(0, y_tope)
+ax.set_xlabel("Miles de horas en línea"); ax.set_ylabel("Incidentes en el año")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+plt.show()
+```
+
+Los aros quedan a la derecha, donde están los servidores con más horas, y las cruces arriba de
+las rectas más empinadas, aunque estén a la izquierda. Ordenar por conteo es ordenar por altura
+en la figura; ordenar por tasa es ordenar por la pendiente de la recta que une cada punto con el
+origen.
+
 El mismo error aparece dentro de una regresión. La siguiente celda ajusta dos modelos de
 Poisson, uno sin la exposición y otro con el logaritmo de las horas como desplazamiento.
 
@@ -433,6 +495,40 @@ muchos incidentes donde la tasa ya es alta y a pocos donde es baja. La última l
 la propiedad del ejemplo anterior: con constante, los ajustados suman los
 `{python} es(srv['incidentes'].sum(), 0)` incidentes observados.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Incidentes esperados en el año contra días de atraso en parches, con las horas en línea fijas en la mediana. Los segmentos son las tangentes en 0 y en 60 días: la pendiente es $\\hat\\beta\\,\\mu$, incidentes por día de atraso."
+h_med = srv["miles_horas"].median()
+dias = np.linspace(0, 90, 200)
+fig, ax = plt.subplots(figsize=(7.5, 4))
+pendientes = {}
+for valor, color, nombre in [(0, "#1f4e79", "interno"), (1, "#c0392b", "expuesto")]:
+    b = con_exposicion.params
+    mu_d = h_med * np.exp(b["Intercept"] + b["expuesto"] * valor + b["atraso"] * dias)
+    ax.plot(dias, mu_d, color=color, label=nombre)
+    for d0 in [0, 60]:
+        mu0 = h_med * np.exp(b["Intercept"] + b["expuesto"] * valor + b["atraso"] * d0)
+        pendientes[(valor, d0)] = b["atraso"] * mu0
+        tramo = np.array([max(0, d0 - 15), d0 + 15])
+        ax.plot(tramo, mu0 + b["atraso"] * mu0 * (tramo - d0), color="k", lw=1.6)
+        ax.text(d0 + 2, mu0 - 0.08 * mu_d.max(), f"{30 * b['atraso'] * mu0:.2f}/mes".replace(".", ","),
+                fontsize=9)
+ax.set_xlabel("Días de atraso en parches"); ax.set_ylabel("Incidentes esperados")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert pendientes[(1, 60)] > 3 * pendientes[(0, 0)]
+```
+
+Las dos curvas crecen en la misma proporción por cada día, `{python} es(rr_mes - 1, 0, pct=True)`
+por mes, porque comparten la razón de tasas. En incidentes, en cambio, un mes más de atraso
+agrega `{python} es(30 * pendientes[(0, 0)], 2)` a un servidor interno al día y
+`{python} es(30 * pendientes[(1, 60)], 2)` a uno expuesto con 60 días de atraso.
+
 ## Ejemplo: la sobredispersión en la red de distribución {#sec-ejemplo-red}
 
 En los dos ejemplos anteriores los conteos se generaron como Poisson puros, y el modelo
@@ -450,6 +546,64 @@ La varianza supera a la media, y la diferencia crece con el cuadrado de la media
 **sobredispersión** (*overdispersion*). La regresión de Poisson supone varianza igual a la
 media; cuando la varianza es mayor, sus errores estándar describen una precisión que los datos
 no tienen.
+
+La interactiva compara una Poisson con una mezcla gamma-Poisson de la misma media. La mezcla
+es la binomial negativa, cuya función de masa se calcula con la recurrencia
+$P(Y = y) = P(Y = y - 1)\cdot\frac{y - 1 + 1/\alpha}{y}\cdot\frac{\alpha\mu}{1 + \alpha\mu}$.
+Con $\alpha = 0$ las dos coinciden; al subir $\alpha$ con la media fija, la mezcla pone más
+masa en el cero y en la cola, y su percentil 95 se aleja.
+
+```{ojs}
+//| echo: false
+viewof mz_mu = Inputs.range([0.5, 20], {label: "Media μ", value: 5, step: 0.5})
+viewof mz_alfa = Inputs.range([0, 2], {label: "Varianza del factor α", value: 1, step: 0.05})
+```
+
+```{ojs}
+//| echo: false
+mz_fmt = (v, d) => v.toLocaleString("es-CO", {minimumFractionDigits: d, maximumFractionDigits: d})
+mz_k = 80
+mz_pois = {
+  const p = [Math.exp(-mz_mu)];
+  for (let y = 1; y <= mz_k; y++) p.push(p[y - 1] * mz_mu / y);
+  return p;
+}
+mz_nb = {
+  if (mz_alfa === 0) return mz_pois;
+  const r = 1 / mz_alfa, q = mz_alfa * mz_mu / (1 + mz_alfa * mz_mu);
+  const p = [Math.pow(1 + mz_alfa * mz_mu, -r)];
+  for (let y = 1; y <= mz_k; y++) p.push(p[y - 1] * (y - 1 + r) / y * q);
+  return p;
+}
+mz_p95 = p => { let a = 0; for (let y = 0; y < p.length; y++) { a += p[y]; if (a >= 0.95) return y; } return p.length; }
+mz_hasta = Math.min(mz_k, Math.max(mz_p95(mz_nb), mz_p95(mz_pois)) + 6)
+mz_filas = d3.range(0, mz_hasta + 1).flatMap(y => [
+  {y, p: mz_pois[y], modelo: "Poisson"},
+  {y, p: mz_nb[y], modelo: "gamma-Poisson"}])
+Plot.plot({
+  width: 640, height: 280, marginLeft: 50,
+  x: {label: "Número de eventos", labelArrow: "none", labelAnchor: "center", padding: 0.15},
+  y: {label: "Probabilidad", labelArrow: "none"},
+  color: {domain: ["Poisson", "gamma-Poisson"], range: ["#1f4e79", "#c0392b"], legend: true},
+  marks: [
+    Plot.rectY(mz_filas.filter(d => d.modelo === "Poisson"), {x1: d => d.y - 0.4, x2: d => d.y, y: "p", fill: "modelo"}),
+    Plot.rectY(mz_filas.filter(d => d.modelo !== "Poisson"), {x1: d => d.y, x2: d => d.y + 0.4, y: "p", fill: "modelo"}),
+    Plot.ruleX([mz_p95(mz_pois)], {stroke: "#1f4e79", strokeDasharray: "4,3"}),
+    Plot.ruleX([mz_p95(mz_nb) + 0.02], {stroke: "#c0392b", strokeDasharray: "4,3"}),
+    Plot.ruleY([0])
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`| | Poisson | gamma-Poisson |
+|---|---|---|
+| Media | ${mz_fmt(mz_mu, 1)} | ${mz_fmt(mz_mu, 1)} |
+| Varianza | ${mz_fmt(mz_mu, 1)} | ${mz_fmt(mz_mu + mz_alfa * mz_mu * mz_mu, 1)} |
+| P(Y = 0) | ${mz_fmt(mz_pois[0], 3)} | ${mz_fmt(mz_nb[0], 3)} |
+| Percentil 95 (líneas punteadas) | ${mz_p95(mz_pois)} | ${mz_p95(mz_nb)} |`
+```
 
 ### Detectarla
 
@@ -518,6 +672,7 @@ cuántas veces cada método rechaza la hipótesis de efecto nulo al 5 %.
 rng_mc = np.random.default_rng(20261106)
 repeticiones = 500
 rechazos = {"Poisson": 0, "cuasi-Poisson": 0, "robusto": 0, "binomial negativa": 0}
+z_poisson, z_nb = [], []                         # estadísticos z del conductor, para la figura
 
 for r in range(repeticiones):
     # 1) Una red nueva con el mismo mecanismo y efecto nulo del conductor.
@@ -531,11 +686,14 @@ for r in range(repeticiones):
     # 2) Los cuatro métodos sobre los mismos datos.
     modelo = smf.glm("y ~ veg + semi", data=d, family=sm.families.Poisson(),
                      offset=np.log(d["km"]))
-    rechazos["Poisson"] += modelo.fit().pvalues["semi"] < 0.05
+    ajuste_p = modelo.fit()
+    rechazos["Poisson"] += ajuste_p.pvalues["semi"] < 0.05
+    z_poisson.append(ajuste_p.tvalues["semi"])
     rechazos["cuasi-Poisson"] += modelo.fit(scale="X2").pvalues["semi"] < 0.05
     rechazos["robusto"] += modelo.fit(cov_type="HC0").pvalues["semi"] < 0.05
     nb_r = smf.negativebinomial("y ~ veg + semi", data=d, exposure=d["km"]).fit(disp=0)
     rechazos["binomial negativa"] += nb_r.pvalues["semi"] < 0.05
+    z_nb.append(nb_r.tvalues["semi"])
 
 tasa_rechazo = pd.Series(rechazos) / repeticiones
 print((100 * tasa_rechazo).round(1).rename("rechazos con efecto nulo (%)"))
@@ -554,6 +712,34 @@ cuando el nivel nominal es 5 %. Los otros tres métodos rechazan entre
 `{python} es(tasa_rechazo.drop('Poisson').max(), 1, pct=True)` de las veces. Con esta
 dispersión, un valor $p$ pequeño de la regresión de Poisson no basta para afirmar que una
 variable se asocia con las fallas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Los 500 estadísticos $z$ del conductor, que no tiene efecto, con la regresión de Poisson (izquierda) y con la binomial negativa (derecha). La curva es la densidad $N(0, 1)$ que las dos pruebas usan como referencia; las franjas grises son $|z| > 1{,}96$."
+z_poisson, z_nb = np.array(z_poisson), np.array(z_nb)
+malla_z = np.linspace(-8, 8, 300)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
+for ax, z, nombre in [(axes[0], z_poisson, "Poisson"), (axes[1], z_nb, "binomial negativa")]:
+    ax.axvspan(-8, -1.96, color="0.9"); ax.axvspan(1.96, 8, color="0.9")
+    ax.hist(z, bins=np.linspace(-8, 8, 49), density=True, color="#1f4e79", alpha=0.6)
+    ax.plot(malla_z, stats.norm.pdf(malla_z), color="k")
+    ax.set_title(f"{nombre}: desviación estándar de z = {z.std():.2f}".replace(".", ","), fontsize=10)
+    ax.set_xlabel("z del conductor"); ax.set_xlim(-8, 8)
+axes[0].set_ylabel("Densidad")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(z_poisson.std() - np.sqrt(phi)) < 0.5 and abs(z_nb.std() - 1) < 0.15
+```
+
+La prueba de Poisson compara su $z$ con la normal estándar, pero sus $z$ tienen una desviación
+estándar de `{python} es(z_poisson.std(), 2)`, cerca de $\sqrt{\hat\phi}$ =
+`{python} es(np.sqrt(phi), 2)`. Una distribución así de ancha cae en las franjas grises mucho
+más del 5 % de las veces. Los $z$ de la binomial negativa tienen la dispersión de la normal.
 
 ### Tres correcciones
 
@@ -681,6 +867,46 @@ demasiado bajo porque supone una variabilidad menor que la real. Con la binomial
 fracción es `{python} es(supera_nb, 1, pct=True)`, cerca del 5 % previsto. La cobertura del
 intervalo de predicción se comprueba con datos que el modelo no vio, igual que el error de
 pronóstico de la semana 7.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, número de alimentadores con 0, 1, 2, … fallas en el año (barras) y lo que espera cada modelo, sumando la probabilidad de ese valor sobre los 300 alimentadores. Derecha, fallas del año siguiente contra las fallas esperadas, con el percentil 95 de cada modelo como función de la media; los puntos rojos superan el umbral de Poisson y los encerrados también el de la binomial negativa."
+tope = 15
+valores = np.arange(tope + 1)
+obs_frec = [(red["fallas"] == v).sum() for v in valores[:-1]] + [(red["fallas"] >= tope).sum()]
+esp_p = [stats.poisson.pmf(v, mu_red).sum() for v in valores[:-1]] + [stats.poisson.sf(tope - 1, mu_red).sum()]
+r_nb, q_nb = 1 / alfa_hat, 1 / (1 + alfa_hat * mu_nb)
+esp_nb = [stats.nbinom.pmf(v, r_nb, q_nb).sum() for v in valores[:-1]] + [stats.nbinom.sf(tope - 1, r_nb, q_nb).sum()]
+
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 4))
+axes[0].bar(valores, obs_frec, color="0.75", label="observados")
+axes[0].plot(valores, esp_p, "o-", color="#1f4e79", ms=4, label="Poisson")
+axes[0].plot(valores, esp_nb, "o-", color="#c0392b", ms=4, label="binomial negativa")
+axes[0].set_xticks([0, 5, 10, 15]); axes[0].set_xticklabels(["0", "5", "10", "15 o más"])
+axes[0].set_xlabel("Fallas en el año"); axes[0].set_ylabel("Alimentadores")
+axes[0].legend(frameon=False)
+
+malla_mu = np.linspace(mu_red.min(), mu_red.max(), 300)
+sup_p = red["fallas_sig"] > umbral_poisson
+sup_nb = red["fallas_sig"] > umbral_nb
+axes[1].scatter(mu_red[~sup_p], red["fallas_sig"][~sup_p], s=10, color="0.6")
+axes[1].scatter(mu_red[sup_p], red["fallas_sig"][sup_p], s=14, color="#c0392b")
+axes[1].scatter(mu_red[sup_nb], red["fallas_sig"][sup_nb], s=80, facecolors="none", edgecolors="k")
+axes[1].step(malla_mu, stats.poisson.ppf(0.95, malla_mu), where="post", color="#1f4e79", label="P95 Poisson")
+axes[1].step(malla_mu, stats.nbinom.ppf(0.95, r_nb, 1 / (1 + alfa_hat * malla_mu)), where="post",
+             color="#c0392b", label="P95 binomial negativa")
+axes[1].set_xlabel("Fallas esperadas"); axes[1].set_ylabel("Fallas del año siguiente")
+axes[1].legend(frameon=False, loc="upper left")
+plt.tight_layout()
+plt.show()
+```
+
+A la izquierda, la Poisson concentra a casi todos los alimentadores cerca de su media: le
+faltan ceros y le faltan valores altos, y la binomial negativa sigue a las barras en los dos
+extremos. A la derecha, la distancia entre los dos umbrales crece con la media, porque la
+varianza de la binomial negativa crece con su cuadrado; los puntos rojos sin aro son las
+inspecciones que el umbral de Poisson manda sin que el año haya sido raro.
 
 ## Lo que la herramienta no resuelve
 
