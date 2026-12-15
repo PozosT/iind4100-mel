@@ -30,6 +30,7 @@ def es(x, d=1, signo=False, pct=False):
         s = f"{0:.{d}f}"
     s = s.replace("-", "−").replace(".", ",")
     return s + (" %" if pct else "")
+import itertools
 import statsmodels.formula.api as smf
 import matplotlib.pyplot as plt
 plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
@@ -136,8 +137,32 @@ inter["tau"] = inter["y1"] - inter["y0"]
 ate = inter["tau"].mean()
 att = inter.loc[inter.camara == 1, "tau"].mean()
 atu = inter.loc[inter.camara == 0, "tau"].mean()
-print(inter[["interseccion", "y0", "y1", "tau", "camara"]].to_string(index=False))
-print(f"\nATE = {ate:+.2f}   ATT = {att:+.2f}   ATU = {atu:+.2f}")
+print(f"ATE = {ate:+.2f}   ATT = {att:+.2f}   ATU = {atu:+.2f}")
+```
+
+```{python}
+#| echo: false
+def dibujar_potenciales(ax, completo):
+    for i in range(8):
+        y0_i, y1_i, d_i = inter["y0"][i], inter["y1"][i], inter["camara"][i]
+        ax.plot([i, i], [y0_i, y1_i], color="0.4" if completo else "0.8", lw=1.5, zorder=1)
+        if completo:
+            ax.plot(i - 0.08, y0_i, "o", color="#1f4e79", ms=8)
+            ax.plot(i + 0.08, y1_i, "o", color="#c0392b", ms=8)
+        else:
+            obs, cf = (y1_i, y0_i) if d_i == 1 else (y0_i, y1_i)
+            ax.plot(i, obs, "o", color="#c0392b" if d_i == 1 else "#1f4e79", ms=8)
+            ax.plot(i, cf, "o", mfc="white", mec="0.6", ms=8)
+    ax.set_xticks(range(8), inter["interseccion"])
+    ax.axvline(3.5, color="0.85", lw=0.8)
+    ax.set_ylabel("Accidentes por año")
+
+fig, ax = plt.subplots(figsize=(10, 3.2))
+dibujar_potenciales(ax, True)
+ax.plot([], [], "o", color="#1f4e79", label="$Y_i(0)$, sin cámara")
+ax.plot([], [], "o", color="#c0392b", label="$Y_i(1)$, con cámara")
+ax.legend(frameon=False, fontsize=11)
+plt.show()
 ```
 
 La cámara **reduce** los accidentes: `{python} es(-ate, 0)` por año en promedio y
@@ -147,10 +172,12 @@ La cámara **reduce** los accidentes: `{python} es(-ate, 0)` por año en promedi
 
 ```{python}
 #| echo: false
-vista = inter[["interseccion", "camara"]].copy()
-vista["y0"] = np.where(inter["camara"] == 0, inter["y0"].astype(str), "?")
-vista["y1"] = np.where(inter["camara"] == 1, inter["y1"].astype(str), "?")
-print(vista.to_string(index=False))
+fig, ax = plt.subplots(figsize=(10, 3.0))
+dibujar_potenciales(ax, False)
+ax.plot([], [], "o", color="0.3", label="observado")
+ax.plot([], [], "o", mfc="white", mec="0.6", label="contrafactual")
+ax.legend(frameon=False, fontsize=11)
+plt.show()
 ```
 
 De cada unidad se observa **un** resultado potencial; el otro es el **contrafactual**
@@ -188,8 +215,24 @@ $$
 ```{python}
 sesgo = inter.loc[inter.camara == 1, "y0"].mean() - inter.loc[inter.camara == 0, "y0"].mean()
 hetero = 0.5 * (att - atu)
-print(f"ATE {ate:+.2f}  +  sesgo de selección {sesgo:+.2f}  +  heterogeneidad {hetero:+.2f}"
-      f"  =  {ate + sesgo + hetero:+.2f}")
+```
+
+```{python}
+#| echo: false
+piezas = [("ATE", ate), ("sesgo de selección", sesgo), ("heterogeneidad", hetero)]
+fig, ax = plt.subplots(figsize=(10, 2.3))
+base = 0.0
+for j, (nombre, valor) in enumerate(piezas):
+    ax.bar(j, valor, bottom=base, color="#1f4e79" if valor < 0 else "#c0392b", width=0.6)
+    ax.text(j + 0.33, base + valor / 2, es(valor, 1, signo=True), va="center", fontsize=12)
+    base += valor
+ax.bar(3, base, color="0.4", width=0.6)
+ax.text(3.33, base / 2, es(base, 1, signo=True), va="center", fontsize=12)
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xticks(range(4), [n for n, _ in piezas] + ["diferencia observada"])
+ax.set_ylabel("Accidentes")
+ax.set_ylim(-1.5, 6.3)
+plt.show()
 ```
 
 ## Demostración
@@ -285,22 +328,99 @@ sesgo_app = y0[activa == 1].mean() - y0[activa == 0].mean()
 Como opción, `{python} es(sesgo_app, 0)` de esos minutos son sesgo de selección: quien
 lo activa ya escuchaba más.
 
+## Lo que equilibra el sorteo
+
+```{python}
+#| echo: false
+sesgo_ab = y0[ab_d == 1].mean() - y0[ab_d == 0].mean()
+bordes = np.linspace(0, np.percentile(uso, 99.5), 35)
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.4), sharey=True)
+for ax, grupo, titulo, sesgo_g in [(axes[0], activa, "Como opción", sesgo_app),
+                                   (axes[1], ab_d, "Por sorteo", sesgo_ab)]:
+    ax.hist(uso[grupo == 0], bins=bordes, density=True, color="0.6", alpha=0.6, label="sin algoritmo")
+    ax.hist(uso[grupo == 1], bins=bordes, density=True, color="#c0392b", alpha=0.55, label="con algoritmo")
+    ax.set_title(f"{titulo}: sesgo de selección {es(sesgo_g, 1, signo=True)} min", fontsize=12)
+    ax.set_xlabel("Intensidad de uso previa (horas por semana)")
+axes[0].set_ylabel("Densidad")
+axes[0].legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+- Como opción, quien lo activa se concentra en las intensidades altas: los grupos ya eran
+  distintos sin el algoritmo.
+- El sorteo no mira la intensidad de uso, y las dos distribuciones se superponen.
+
 ## La diferencia de medias es una regresión
 
+:::: {.columns}
+::: {.column width="52%"}
 ```{python}
 ab = pd.DataFrame({"minutos": y_ab, "algoritmo": ab_d})
 modelo = smf.ols("minutos ~ algoritmo", data=ab).fit(cov_type="HC2")
-print(modelo.summary().tables[1])
+print(modelo.params.round(2).to_string())
 ```
 
 ::: {.resultado}
 **Proposición.** En la regresión de $Y$ sobre una constante y una indicadora,
 $\hat\beta_1 = \bar Y_1 - \bar Y_0$ y $\hat\beta_0 = \bar Y_0$.
 :::
+:::
+::: {.column width="48%"}
+```{python}
+#| echo: false
+b0, b1 = modelo.params["Intercept"], modelo.params["algoritmo"]
+desplaza = ((np.arange(n) % 41) - 20) / 160
+fig, ax = plt.subplots(figsize=(5.4, 3.6))
+for g, color in [(0, "0.55"), (1, "#c0392b")]:
+    filtro = ab["algoritmo"] == g
+    ax.scatter(g + desplaza[filtro], ab.loc[filtro, "minutos"], s=4, alpha=0.2, color=color)
+ax.plot([0, 1], [b0, b0 + b1], "k-D", lw=1.5, ms=7)
+ax.text(0.5, b0 + b1 / 2 + 25, f"pendiente = {es(b1, 1)}", ha="center", fontsize=12)
+ax.set_xticks([0, 1], ["sin (0)", "con (1)"])
+ax.set_ylim(0, np.percentile(ab["minutos"], 99.5))
+ax.set_ylabel("Minutos por semana")
+plt.show()
+```
+:::
+::::
 
 **Lectura.** Asignar el algoritmo agrega `{python} es(modelo.params['algoritmo'], 1)`
 minutos de escucha por semana (IC 95 %: `{python} es(modelo.conf_int().loc['algoritmo', 0], 1)`
 a `{python} es(modelo.conf_int().loc['algoritmo', 1], 1)`).
+
+## Los 70 sorteos posibles
+
+Con cuatro cámaras para ocho intersecciones hay $\binom{8}{4} = 70$ asignaciones; como la tabla
+completa es conocida, se calcula la diferencia de medias de cada una.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de las 70 asignaciones"
+difs = []
+for grupo in itertools.combinations(range(8), 4):
+    w = np.zeros(8, dtype=bool); w[list(grupo)] = True
+    y_w = np.where(w, inter["y1"], inter["y0"])
+    difs.append(y_w[w].mean() - y_w[~w].mean())
+difs = np.array(difs)
+```
+
+```{python}
+#| echo: false
+assert abs(difs.mean() - ate) < 1e-12 and difs[0] == difs.max()
+valores, cuentas = np.unique(difs, return_counts=True)
+fig, ax = plt.subplots(figsize=(10, 2.6))
+ax.bar(valores, cuentas, width=0.2, color=["#c0392b" if v == difs[0] else "0.6" for v in valores])
+ax.axvline(ate, color="k", ls="--", lw=1)
+ax.annotate("A–D", (difs[0], 1), textcoords="offset points", xytext=(0, 6), ha="center", color="#c0392b")
+ax.set_xlabel("Diferencia de medias (accidentes por año)"); ax.set_ylabel("Asignaciones")
+ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
+plt.show()
+```
+
+- El promedio de las 70 es exactamente el ATE, `{python} es(ate, 0)`: sortear acierta en promedio.
+- «Donde hubo más accidentes» escogió la asignación con la **mayor** diferencia de las 70,
+  `{python} es(difs[0], 0, signo=True)`.
 
 ## El teorema de Neyman
 
@@ -337,9 +457,7 @@ anio2 = rng.poisson(tasa * np.where(camara == 1, 0.85, 1.0))           # efecto:
 
 ```{python}
 #| echo: false
-#| fig-width: 7
-#| fig-height: 3.1
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(10, 2.9))
 ax.scatter(anio1[camara == 0], anio2[camara == 0], s=10, alpha=.5, color="0.55", label="sin cámara")
 ax.scatter(anio1[camara == 1], anio2[camara == 1], s=16, color="#c0392b", label="con cámara (las 30 peores del año 1)")
 lim = max(anio1.max(), anio2.max()) + 1
@@ -353,6 +471,8 @@ Antes y después: **`{python} es(despues / antes - 1, 0, signo=True, pct=True)`*
 
 ## Regresión a la media
 
+:::: {.columns}
+::: {.column width="55%"}
 ::: {.teorema}
 **Proposición.** Si $A_t = \mu + u + e_t$ con $u$, $e_1$, $e_2$ normales e independientes y
 $\rho = \sigma_u^2/(\sigma_u^2 + \sigma_e^2)$, entonces
@@ -364,6 +484,28 @@ $$\operatorname{E}[A_2 - A_1 \mid A_1 = a] = -(1 - \rho)(a - \mu).$$
   un pico de latencia.
 - @gertler2016 llaman a esto un **contrafactual falsificado**, como el de participantes
   contra no participantes.
+:::
+::: {.column width="45%"}
+```{python}
+#| echo: false
+anio2_sin = np.random.default_rng(20260107).poisson(tasa)   # año 2 sin ninguna cámara
+cambio = anio2_sin - anio1
+fig, ax = plt.subplots(figsize=(5, 3.6))
+ax.scatter(anio1[camara == 0], cambio[camara == 0], s=10, color="0.55", alpha=0.6)
+ax.scatter(anio1[camara == 1], cambio[camara == 1], s=14, color="#c0392b")
+caida_sin = cambio[camara == 1].mean()
+xs = np.array([0, anio1.max() + 1])
+ax.plot(xs, -(2 / 7) * (xs - 10), color="#1f4e79", lw=2, label=r"$-(1-\rho)(a-\mu)$, $\rho = 5/7$")
+ax.axhline(0, color="0.7", lw=0.8)
+ax.set_xlabel("Accidentes en el año 1"); ax.set_ylabel("Año 2 − año 1")
+ax.legend(frameon=False, fontsize=11, loc="lower left")
+plt.show()
+```
+
+Las 300 con el año 2 que habrían tenido **sin ninguna cámara**; en rojo, las 30 escogidas, que
+bajan `{python} es(-caida_sin, 1)` accidentes en promedio sin hacer nada.
+:::
+::::
 
 ## La corrección: sortear entre candidatas
 

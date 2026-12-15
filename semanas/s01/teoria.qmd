@@ -2,12 +2,29 @@
 title: "Contrafactuales y el modelo causal de Rubin"
 subtitle: "S01 · Teoría formal"
 number-sections: true
+jupyter: python3
 ---
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
 sus demostraciones. La notación sigue a @imbens2015. Se usa la probabilidad de la
 [nivelación N1](../../nivelacion/n1-probabilidad.qmd), en particular la esperanza
 condicional y la ley de la esperanza iterada.
+
+```{python}
+#| echo: false
+import itertools
+import numpy as np
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+```
 
 ## Unidades, tratamientos y resultados potenciales
 
@@ -321,6 +338,65 @@ $S_\tau^2 \geq 0$, con igualdad si y solo si $\tau_i = \tau$ para todo $i$.
 El error estándar $\sqrt{\hat V}$ produce intervalos un poco más anchos de lo necesario
 cuando el efecto varía entre unidades, nunca más angostos.
 
+Con las ocho intersecciones de la [lectura](lectura.qmd) se pueden recorrer las
+$\binom{8}{4} = 70$ asignaciones de cuatro cámaras y comprobar los dos resultados sin
+simular nada.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la comprobación"
+y0 = np.array([12, 10, 9, 8, 5, 4, 3, 1])
+y1 = np.array([8, 7, 7, 7, 5, 4, 4, 2])
+N, n1, n0 = 8, 4, 4
+tau = (y1 - y0).mean()
+
+# 1) Para cada asignación: la diferencia de medias y el estimador de Neyman.
+difs, v_hat = [], []
+for grupo in itertools.combinations(range(N), n1):
+    w = np.zeros(N, dtype=bool)
+    w[list(grupo)] = True
+    difs.append(y1[w].mean() - y0[~w].mean())
+    v_hat.append(y1[w].var(ddof=1) / n1 + y0[~w].var(ddof=1) / n0)
+difs, v_hat = np.array(difs), np.array(v_hat)
+
+# 2) Lo que dice el teorema con las varianzas de las ocho intersecciones (divisor N - 1).
+S1, S0, St = y1.var(ddof=1), y0.var(ddof=1), (y1 - y0).var(ddof=1)
+var_teorema = S1 / n1 + S0 / n0 - St / N
+print(f"Promedio de las 70 diferencias: {difs.mean():+.4f}   tau = {tau:+.4f}")
+print(f"Varianza de las 70:             {difs.var():.4f}   teorema: {var_teorema:.4f}")
+print(f"Promedio de los 70 V-sombrero:  {v_hat.mean():.4f}   S1²/n1 + S0²/n0 = {S1 / n1 + S0 / n0:.4f}")
+```
+
+```{python}
+#| echo: false
+assert abs(difs.mean() - tau) < 1e-12 and abs(difs.var() - var_teorema) < 1e-12
+assert abs(v_hat.mean() - (S1 / n1 + S0 / n0)) < 1e-12 and St > 0
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las 70 diferencias de medias del sorteo de cuatro cámaras entre ocho intersecciones. La línea discontinua es $\\tau$; la franja gris, $\\tau \\pm$ una desviación estándar exacta; la franja punteada, $\\tau \\pm \\sqrt{\\operatorname{E}[\\hat V]}$."
+valores, cuentas = np.unique(difs, return_counts=True)
+de_exacta, de_neyman = np.sqrt(var_teorema), np.sqrt(v_hat.mean())
+fig, ax = plt.subplots(figsize=(7, 3.3))
+ax.axvspan(tau - de_exacta, tau + de_exacta, color="0.88", zorder=0)
+for borde in [tau - de_neyman, tau + de_neyman]:
+    ax.axvline(borde, color="#1f4e79", ls=":", lw=1.5)
+ax.bar(valores, cuentas, width=0.2, color="0.45", zorder=2)
+ax.axvline(tau, color="k", ls="--", lw=1)
+ax.set_xlabel("Diferencia de medias (accidentes por año)")
+ax.set_ylabel("Asignaciones")
+ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
+plt.show()
+```
+
+**Lectura.** El promedio de las 70 diferencias es exactamente $\tau$, que vale `{python} es(tau, 0)`,
+como dice el insesgamiento. Su varianza es `{python} es(var_teorema, 2)`, el valor del
+@thm-neyman, y el promedio de los 70 $\hat V$ es `{python} es(v_hat.mean(), 2)`, más grande:
+el término $S_\tau^2/N$, que vale `{python} es(St / N, 2)` y que el estimador no puede ver, es
+la diferencia. Por eso la franja punteada queda por fuera de la gris.
+
 ## La diferencia de medias como regresión
 
 ::: {#prp-regresion-indicadora}
@@ -399,6 +475,72 @@ Si la unidad se escoge por un valor alto ($a > \mu$) y el ruido existe ($\rho < 
 medición siguiente cae en promedio aunque no se haga nada. La caída es mayor cuanto más
 extremo fue el valor de selección y cuanto más pesa el ruido frente al componente propio.
 Un antes y después sobre esas unidades suma esa caída al efecto del tratamiento.
+
+### Con conteos: la tasa gamma y el azar de Poisson {#sec-rm-conteos}
+
+La ciudad de la lectura no es normal: la tasa propia de cada intersección es
+$\lambda \sim \text{Gamma}(\alpha, \beta)$, con densidad proporcional a
+$\lambda^{\alpha - 1} e^{-\beta\lambda}$ y media $\mu = \alpha/\beta$, y los accidentes de cada
+año son $A_t \mid \lambda \sim \text{Poisson}(\lambda)$, independientes entre años. Aun así la
+recta de la @prp-regresion-media es exacta. La densidad de $\lambda$ dado $A_1 = a$ es
+proporcional a $\lambda^{\alpha - 1} e^{-\beta\lambda} \cdot \lambda^{a} e^{-\lambda}$, que es
+una gamma con parámetros $\alpha + a$ y $\beta + 1$; su media es $(\alpha + a)/(\beta + 1)$. Como
+$\operatorname{E}[A_2 \mid \lambda, A_1] = \lambda$,
+
+$$
+\operatorname{E}[A_2 - A_1 \mid A_1 = a] = \frac{\alpha + a}{\beta + 1} - a
+= -\frac{\beta}{\beta + 1}(a - \mu).
+$$
+
+La varianza de la tasa es $\alpha/\beta^2$ y la del azar de Poisson, en promedio, $\mu = \alpha/\beta$;
+la fracción propia es $\rho = (\alpha/\beta^2)/(\alpha/\beta^2 + \alpha/\beta) = 1/(1 + \beta)$, así
+que $\beta/(\beta + 1) = 1 - \rho$, la misma pendiente que en el caso normal. En la lectura,
+$\alpha = 4$ y $\beta = 0{,}4$ (escala 2,5), de modo que $\mu = 10$ y
+$\rho = 1/1{,}4 = 5/7$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Cambio del año 1 al año 2 sin ninguna cámara, en una ciudad simulada con el mecanismo de la lectura y 200.000 intersecciones. Gris, 600 de ellas; rombos, el cambio promedio para cada valor del año 1 con al menos 1.000 intersecciones; recta, $-(1-\\rho)(a-\\mu)$. La franja roja es el 10 % con más accidentes en el año 1, la proporción que escogió la secretaría (30 de 300)."
+rng = np.random.default_rng(20260106)
+k_g = 200000
+tasa_g = rng.gamma(shape=4, scale=2.5, size=k_g)
+a1_g, a2_g = rng.poisson(tasa_g), rng.poisson(tasa_g)
+rho_g = 5 / 7
+corte_g = np.percentile(a1_g, 90)
+
+# 1) Cambio promedio para cada valor del año 1 con suficientes intersecciones.
+valores_a = [a for a in np.unique(a1_g) if np.sum(a1_g == a) >= 1000]
+medias_c = [np.mean(a2_g[a1_g == a] - a1_g[a1_g == a]) for a in valores_a]
+ee_c = [np.std(a2_g[a1_g == a] - a1_g[a1_g == a]) / np.sqrt(np.sum(a1_g == a)) for a in valores_a]
+recta_c = [-(1 - rho_g) * (a - 10) for a in valores_a]
+desvio_max = np.max(np.abs(np.array(medias_c) - np.array(recta_c)))
+caida_10 = np.mean(a2_g[a1_g >= corte_g] - a1_g[a1_g >= corte_g])
+
+fig, ax = plt.subplots(figsize=(7, 3.8))
+ax.axvspan(corte_g - 0.5, a1_g.max() + 1, color="#f6dcd8", zorder=0)
+muestra = rng.choice(k_g, 600, replace=False)
+ax.scatter(a1_g[muestra], a2_g[muestra] - a1_g[muestra], s=8, color="0.6", alpha=0.5)
+ax.plot(valores_a, medias_c, "D", color="k", ms=5)
+ax.plot([0, a1_g.max()], [-(1 - rho_g) * (0 - 10), -(1 - rho_g) * (a1_g.max() - 10)],
+        color="#1f4e79", lw=2)
+ax.axhline(0, color="0.7", lw=0.8)
+ax.set_xlim(0, 36); ax.set_ylim(-22, 14)
+ax.set_xlabel("Accidentes en el año 1 ($a$)")
+ax.set_ylabel("Año 2 menos año 1")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.max(np.abs(np.array(medias_c) - np.array(recta_c)) / np.array(ee_c)) < 4
+```
+
+**Lectura.** Los rombos caen sobre la recta: ninguno se aparta más de
+`{python} es(desvio_max, 2)` accidentes, que es ruido de la simulación. En la franja roja, el
+10 % de intersecciones con más accidentes en el año 1 bajó en promedio
+`{python} es(-caida_10, 1)` accidentes sin que nadie hiciera nada, y esa es la caída que un antes
+y después le atribuiría a la cámara.
 
 ## Referencias
 

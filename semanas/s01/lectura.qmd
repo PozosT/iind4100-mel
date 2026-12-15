@@ -17,6 +17,7 @@ def es(x, d=1, signo=False, pct=False):
         s = f"{0:.{d}f}"
     s = s.replace("-", "−").replace(".", ",")
     return s + (" %" if pct else "")
+import itertools
 import statsmodels.formula.api as smf
 import matplotlib.pyplot as plt
 plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
@@ -126,6 +127,41 @@ diferencia de medias los reemplaza por el promedio del otro grupo: usa los accid
 H como si fueran los que A a D habrían tenido sin cámara. Ese reemplazo es correcto solo si
 los dos grupos eran comparables antes de la decisión.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, los dos resultados potenciales de cada intersección, unidos por un segmento cuya longitud es el efecto $\\tau_i$. Derecha, lo que observa el analista: un solo extremo de cada segmento (punto lleno); el otro es el contrafactual (punto hueco)."
+x = np.arange(8)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6), sharey=True)
+for ax, completo in [(axes[0], True), (axes[1], False)]:
+    for i in range(8):
+        y0_i, y1_i, d_i = inter["y0"][i], inter["y1"][i], inter["camara"][i]
+        ax.plot([i, i], [y0_i, y1_i], color="0.8" if not completo else "0.4", lw=1.5, zorder=1)
+        if completo:
+            ax.plot(i - 0.08, y0_i, "o", color="#1f4e79", ms=7)
+            ax.plot(i + 0.08, y1_i, "o", color="#c0392b", ms=7)
+        else:
+            obs, cf = (y1_i, y0_i) if d_i == 1 else (y0_i, y1_i)
+            color_obs = "#c0392b" if d_i == 1 else "#1f4e79"
+            ax.plot(i, obs, "o", color=color_obs, ms=7)
+            ax.plot(i, cf, "o", mfc="white", mec="0.6", ms=7)
+    ax.set_xticks(x, inter["interseccion"])
+    ax.axvline(3.5, color="0.85", lw=0.8)
+axes[0].plot([], [], "o", color="#1f4e79", label="$Y_i(0)$, sin cámara")
+axes[0].plot([], [], "o", color="#c0392b", label="$Y_i(1)$, con cámara")
+axes[0].legend(frameon=False, fontsize=9)
+axes[0].set_title("Lo que existe", fontsize=10)
+axes[1].set_title("Lo que se observa (A–D con cámara)", fontsize=10)
+axes[0].set_ylabel("Accidentes por año")
+plt.tight_layout()
+plt.show()
+```
+
+**Lectura.** A la izquierda, los segmentos de A a D bajan (la cámara evita accidentes) y los de
+G y H suben un poco. A la derecha queda un solo extremo por intersección: los puntos rojos de A
+a D están arriba porque esas intersecciones eran peligrosas desde antes, y compararlos con los
+puntos azules de E a H no mide la longitud de ningún segmento.
+
 ## Por qué falla la comparación directa
 
 La diferencia simple de medias se descompone en tres partes. La demostración está en la
@@ -161,6 +197,77 @@ cámara. El término de heterogeneidad, `{python} es(hetero, 1, signo=True)`, ap
 sirve más donde se instaló que donde no. La lección es general: cuando quien decide escoge a
 quién tratar con base en algo que también mueve el resultado, la comparación de los grupos
 mide la regla de selección junto con el efecto.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La diferencia observada armada pieza por pieza: el efecto promedio, más el sesgo de selección, más la heterogeneidad. Cada barra empieza donde termina la anterior."
+piezas = [("efecto promedio\n(ATE)", ate), ("sesgo de\nselección", sesgo_sel), ("heterogeneidad", hetero)]
+fig, ax = plt.subplots(figsize=(7, 3.4))
+base = 0.0
+for j, (nombre, valor) in enumerate(piezas):
+    color = "#1f4e79" if valor < 0 else "#c0392b"
+    ax.bar(j, valor, bottom=base, color=color, width=0.6)
+    ax.text(j, base + valor + (0.25 if valor > 0 else -0.25), es(valor, 1, signo=True),
+            ha="center", va="bottom" if valor > 0 else "top", fontsize=10)
+    ax.plot([j + 0.3, j + 0.7], [base + valor] * 2, color="0.5", lw=0.8)
+    base += valor
+ax.bar(3, con - sin, color="0.4", width=0.6)
+ax.text(3, con - sin + 0.25, es(con - sin, 1, signo=True), ha="center", va="bottom", fontsize=10)
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xticks(range(4), [n for n, _ in piezas] + ["diferencia\nobservada"])
+ax.set_ylabel("Accidentes por año")
+ax.set_ylim(-3, 8.5)
+plt.show()
+```
+
+La regla de la secretaría es una de las maneras de escoger cuatro intersecciones entre ocho.
+Hay $\binom{8}{4} = 70$ maneras, y como los dos resultados de cada intersección están en la
+tabla, se puede calcular la diferencia de medias que habría dado cada una.
+
+```{python}
+# 1) Diferencia de medias observada con cada una de las 70 asignaciones posibles.
+difs = []
+for grupo in itertools.combinations(range(8), 4):
+    w = np.zeros(8, dtype=bool)
+    w[list(grupo)] = True
+    y_w = np.where(w, inter["y1"], inter["y0"])
+    difs.append(y_w[w].mean() - y_w[~w].mean())
+difs = np.array(difs)
+
+# 2) La asignación de la secretaría (A, B, C y D) es la primera de la lista.
+print(f"Promedio de las 70 diferencias: {difs.mean():+.2f}   (ATE: {ate:+.2f})")
+print(f"Asignación A–D:                 {difs[0]:+.2f}")
+print(f"Desviación estándar de las 70:  {difs.std():.2f}")
+```
+
+```{python}
+#| echo: false
+assert abs(difs.mean() - ate) < 1e-12 and difs[0] == difs.max()
+d_menores = np.mean(difs < 0)
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las 70 diferencias de medias que habrían dado las 70 maneras de escoger cuatro intersecciones. La línea discontinua es el efecto promedio; la barra roja, la asignación A–D de la secretaría."
+valores, cuentas = np.unique(difs, return_counts=True)
+fig, ax = plt.subplots(figsize=(7, 3.2))
+ax.bar(valores, cuentas, width=0.2, color=["#c0392b" if v == difs[0] else "0.6" for v in valores])
+ax.axvline(ate, color="k", ls="--", lw=1)
+ax.annotate("A–D", (difs[0], 1), textcoords="offset points", xytext=(0, 8), ha="center",
+            color="#c0392b")
+ax.set_xlabel("Diferencia de medias (accidentes por año)")
+ax.set_ylabel("Asignaciones")
+plt.show()
+```
+
+**Lectura.** Las 70 diferencias se reparten alrededor del efecto promedio y su promedio es
+exactamente `{python} es(ate, 0)`: si las cámaras se hubieran sorteado, la diferencia de medias
+acertaría en promedio. La regla «donde hubo más accidentes» escogió la asignación con la mayor
+diferencia de las 70, `{python} es(difs[0], 0, signo=True)`, en el extremo opuesto al efecto. La
+[teoría formal](teoria.qmd#thm-neyman) demuestra que el promedio sobre todos los sorteos
+siempre es el efecto promedio y calcula la dispersión.
 
 ## Ejemplo: un algoritmo de recomendación
 
@@ -231,6 +338,31 @@ medias queda a menos de un minuto del efecto verdadero. La [teoría formal](teor
 demuestra que con asignación aleatoria el sesgo de selección y el término de heterogeneidad
 valen cero en esperanza.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La intensidad de uso previa de quienes tienen el algoritmo (rojo) y de quienes no (gris). Izquierda, cuando cada usuario decide si activarlo; derecha, cuando se sortea. Encima de cada panel, el sesgo de selección: la diferencia de medias de $Y(0)$ entre los dos grupos."
+sesgo_ab = y0[grupo_ab == 1].mean() - y0[grupo_ab == 0].mean()
+bordes = np.linspace(0, np.percentile(uso, 99.5), 40)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.4), sharey=True)
+for ax, grupo, titulo, sesgo_g in [(axes[0], activa, "Como opción", sesgo_app),
+                                   (axes[1], grupo_ab, "Por sorteo", sesgo_ab)]:
+    ax.hist(uso[grupo == 0], bins=bordes, density=True, color="0.6", alpha=0.6, label="sin algoritmo")
+    ax.hist(uso[grupo == 1], bins=bordes, density=True, color="#c0392b", alpha=0.55, label="con algoritmo")
+    ax.set_title(f"{titulo}: sesgo de selección {es(sesgo_g, 1, signo=True)} minutos", fontsize=10)
+    ax.set_xlabel("Intensidad de uso previa (horas por semana)")
+axes[0].set_ylabel("Densidad")
+axes[0].legend(frameon=False, fontsize=9)
+plt.tight_layout()
+plt.show()
+```
+
+**Lectura.** Cuando el algoritmo es opcional, quienes lo activan se concentran en las
+intensidades altas y los dos histogramas se separan; sin el algoritmo ya escuchaban
+`{python} es(sesgo_app, 0)` minutos más. Con el sorteo los dos histogramas se superponen y el
+sesgo de selección queda en `{python} es(sesgo_ab, 1, signo=True)` minutos, el ruido de un
+sorteo concreto.
+
 ## La diferencia de medias es una regresión
 
 La misma cifra sale de una regresión de los minutos sobre una indicadora del algoritmo. Con
@@ -252,6 +384,28 @@ con un intervalo del 95 % de `{python} es(modelo_ab.conf_int().loc['algoritmo', 
 diseño coincide exactamente con la fórmula de Neyman de la [teoría formal](teoria.qmd#thm-neyman);
 la semana 3 explica los errores robustos. El intervalo excluye el cero, así que el efecto es distinguible del
 ruido del sorteo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Minutos de escucha contra la indicadora del algoritmo (con una dispersión horizontal leve para ver los puntos). Los dos rombos son las medias de los grupos; la recta de mínimos cuadrados pasa por ellos, de modo que su pendiente es la diferencia de medias y su intercepto la media del control."
+b0, b1 = modelo_ab.params["Intercept"], modelo_ab.params["algoritmo"]
+desplaza = ((np.arange(n) % 41) - 20) / 160          # dispersión horizontal fija
+fig, ax = plt.subplots(figsize=(6.8, 3.8))
+for g, color in [(0, "0.55"), (1, "#c0392b")]:
+    filtro = ab["algoritmo"] == g
+    ax.scatter(g + desplaza[filtro], ab.loc[filtro, "minutos"], s=4, alpha=0.2, color=color)
+ax.plot([0, 1], [b0, b0 + b1], color="k", lw=1.5)
+ax.plot([0, 1], [b0, b0 + b1], "D", color="k", ms=7)
+ax.annotate(f"intercepto = media sin algoritmo = {es(b0, 1)}", (0, b0), textcoords="offset points",
+            xytext=(12, -28), fontsize=9)
+ax.annotate(f"pendiente = {es(b0 + b1, 1)} − {es(b0, 1)} = {es(b1, 1)}", (1, b0 + b1),
+            textcoords="offset points", xytext=(-12, 22), ha="right", fontsize=9)
+ax.set_xticks([0, 1], ["sin algoritmo (0)", "con algoritmo (1)"])
+ax.set_ylim(0, np.percentile(ab["minutos"], 99.5))
+ax.set_ylabel("Minutos de escucha por semana")
+plt.show()
+```
 
 Esta equivalencia es la razón por la cual el resto del curso estudia la regresión: es la
 herramienta que generaliza la diferencia de medias cuando hay más de dos grupos, cuando el
@@ -400,6 +554,119 @@ queda entre `{python} es(np.percentile(cambio_antes_despues, 5), 0, pct=True)` y
 `{python} es(np.percentile(cambio_antes_despues, 95), 0, pct=True)`: nunca cerca del −15 %.
 Su error es sistemático y no se reduce repitiendo. El sorteo mide, además, el efecto en
 intersecciones peligrosas, que es justo donde la secretaría piensa instalar cámaras.
+
+El tamaño de la regresión a la media depende de dos cosas: qué tanto de la variación entre
+intersecciones es propia de cada una y qué tanto es azar de un año, y qué tan extremas son las
+escogidas. La primera se mide con $\rho$, la fracción de la varianza de los accidentes de un
+año que viene de la tasa propia; en la ciudad simulada, la varianza de la tasa es 25 y la del
+azar de Poisson es 10, así que $\rho = 25/35 \approx 0{,}71$. La interactiva repite la
+simulación con cinco valores de $\rho$ (la media de la tasa queda en 10), cuatro números de
+intersecciones escogidas y tres efectos de la cámara, con 300 repeticiones por combinación
+(semilla 20260105). El sorteo se hace entre el doble de candidatas.
+
+```{python}
+#| echo: false
+rng_i = np.random.default_rng(20260105)
+rhos = [0.3, 0.5, 5 / 7, 0.85, 0.95]
+escogidas = [10, 30, 60, 100]
+efectos = [0.0, -0.15, -0.30]
+nube, barras = [], []
+for rho in rhos:
+    v = 10 * rho / (1 - rho)                  # varianza de la tasa con media 10
+    forma, escala = 100 / v, v / 10
+    # 1) Una ciudad sin cámaras para la nube de puntos.
+    t_n = rng_i.gamma(forma, escala, k)
+    a1_n, a2_n = rng_i.poisson(t_n), rng_i.poisson(t_n)
+    for j in range(k):
+        nube.append({"rho": rho, "a1": int(a1_n[j]), "cambio": int(a2_n[j] - a1_n[j])})
+    # 2) Antes y después y sorteo entre candidatas, 300 repeticiones por combinación.
+    for m in escogidas:
+        for ef in efectos:
+            ad_r, so_r = [], []
+            for r in range(300):
+                t_r = rng_i.gamma(forma, escala, k)
+                b1 = rng_i.poisson(t_r)
+                orden = np.argsort(-b1)
+                peores = orden[:m]
+                factor = np.ones(k)
+                factor[peores] = 1 + ef
+                b2 = rng_i.poisson(t_r * factor)
+                ad_r.append(b2[peores].mean() / b1[peores].mean() - 1)
+                cand = rng_i.permutation(orden[:2 * m])
+                tr_i, ct_i = cand[:m], cand[m:]
+                factor_s = np.ones(k)
+                factor_s[tr_i] = 1 + ef
+                c2 = rng_i.poisson(t_r * factor_s)
+                so_r.append(c2[tr_i].mean() / c2[ct_i].mean() - 1)
+            barras.append({"rho": rho, "m": m, "ef": ef, "ad": np.mean(ad_r), "so": np.mean(so_r)})
+barras = pd.DataFrame(barras)
+fila = lambda rho, m, ef: barras[(np.isclose(barras.rho, rho)) & (barras.m == m) & np.isclose(barras.ef, ef)].iloc[0]
+base_i = fila(5 / 7, 30, -0.15)
+extremo_i = fila(0.3, 10, -0.15)
+suave_i = fila(0.95, 100, -0.15)
+assert abs(base_i["ad"] - cambio_antes_despues.mean()) < 0.03
+assert abs(barras["so"] - barras["ef"]).max() < 0.05
+assert extremo_i["ad"] < base_i["ad"] < suave_i["ad"] < 0
+ojs_define(rm_nube=pd.DataFrame(nube), rm_barras=barras)
+```
+
+```{ojs}
+//| echo: false
+viewof rm_rho = Inputs.radio([0.3, 0.5, 5 / 7, 0.85, 0.95], {label: "ρ (fracción propia de la variación)", value: 5 / 7, format: v => v.toFixed(2).replace(".", ",")})
+viewof rm_m = Inputs.radio([10, 30, 60, 100], {label: "Intersecciones escogidas", value: 30})
+viewof rm_ef = Inputs.radio([0, -0.15, -0.3], {label: "Efecto de la cámara", value: -0.15, format: v => (100 * v).toFixed(0).replace("-", "−") + " %"})
+```
+
+```{ojs}
+//| echo: false
+rm_fmt = v => (100 * v).toFixed(1).replace(".", ",").replace("-", "−") + " %"
+rm_puntos = transpose(rm_nube).filter(d => Math.abs(d.rho - rm_rho) < 1e-9)
+rm_corte = rm_puntos.map(d => d.a1).sort((a, b) => b - a)[rm_m - 1]
+rm_fila = transpose(rm_barras).find(d => Math.abs(d.rho - rm_rho) < 1e-9 && d.m === rm_m && Math.abs(d.ef - rm_ef) < 1e-9)
+rm_xmax = Math.max(...rm_puntos.map(d => d.a1)) + 1
+rm_recta = [0, rm_xmax].map(a => ({a, c: -(1 - rm_rho) * (a - 10)}))
+rm_g1 = Plot.plot({
+  width: 420, height: 320, marginLeft: 45, marginBottom: 40, clip: true,
+  x: {domain: [0, rm_xmax], label: "Accidentes en el año 1", labelAnchor: "center", labelArrow: "none"},
+  y: {domain: [-25, 15], label: "Cambio del año 1 al 2, sin cámara", labelArrow: "none"},
+  marks: [
+    Plot.rect([{x1: rm_corte - 0.5, x2: rm_xmax, y1: -25, y2: 15}], {x1: "x1", x2: "x2", y1: "y1", y2: "y2", fill: "#f6dcd8"}),
+    Plot.ruleY([0], {stroke: "#bbb"}),
+    Plot.dot(rm_puntos, {x: "a1", y: "cambio", r: 2, fill: "#777", fillOpacity: 0.5}),
+    Plot.line(rm_recta, {x: "a", y: "c", stroke: "#1f4e79", strokeWidth: 2})
+  ]
+})
+rm_datos_b = [
+  {metodo: "antes y después", valor: rm_fila.ad},
+  {metodo: "sorteo entre candidatas", valor: rm_fila.so}
+]
+rm_g2 = Plot.plot({
+  width: 360, height: 320, marginLeft: 150, marginBottom: 40,
+  x: {domain: [-0.7, 0.05], label: "Cambio estimado promedio", labelAnchor: "center", labelArrow: "none", percent: true},
+  y: {label: null},
+  marks: [
+    Plot.barX(rm_datos_b, {y: "metodo", x: "valor", fill: d => d.metodo === "antes y después" ? "#c0392b" : "#1f4e79"}),
+    Plot.ruleX([rm_ef], {stroke: "black", strokeDasharray: "5,4", strokeWidth: 1.5}),
+    Plot.ruleX([0])
+  ]
+})
+htl.html`<div style="display:flex; gap:12px; flex-wrap:wrap">${rm_g1}${rm_g2}</div>`
+```
+
+```{ojs}
+//| echo: false
+md`Con ρ = ${rm_rho.toFixed(2).replace(".", ",")} y las ${rm_m} intersecciones con más accidentes, el antes y después se centra en ${rm_fmt(rm_fila.ad)} y el sorteo entre candidatas en ${rm_fmt(rm_fila.so)}, contra un efecto verdadero de ${rm_fmt(rm_ef)}. La recta azul es la de la proposición, −(1 − ρ)(a − 10); la franja roja marca las escogidas.`
+```
+
+**Lectura.** En todas las combinaciones el sorteo queda a menos de
+`{python} es(100 * abs(barras["so"] - barras["ef"]).max(), 1)` puntos porcentuales del efecto
+verdadero, una distancia que es ruido de las 300 repeticiones. El antes y
+después solo se acerca cuando casi toda la variación es propia de cada intersección: con
+$\rho = 0{,}95$ y 100 escogidas, y un efecto de −15 %, se centra en
+`{python} es(suave_i["ad"], 1, pct=True)`. Con $\rho = 0{,}3$ y las 10 peores, se centra en
+`{python} es(extremo_i["ad"], 1, pct=True)`. La proposición de la teoría se enuncia con
+variables normales, pero en este mecanismo, con la tasa gamma y los conteos de Poisson, la
+recta también es exacta; la [teoría formal](teoria.qmd#sec-rm-conteos) lo muestra.
 
 ## Lo que la aleatorización no arregla
 
