@@ -67,7 +67,7 @@ tec = generar_tecnicos(np.random.default_rng(20260602))
 
 1. Un curso para técnicos y una cifra equivocada
 2. El sesgo por variable omitida y su signo
-3. Seis técnicos a mano
+3. Seis técnicos a mano, con el sesgo dibujado
 4. El teorema de Frisch–Waugh–Lovell, con dos demostraciones
 5. Voto
 :::
@@ -76,7 +76,7 @@ tec = generar_tecnicos(np.random.default_rng(20260602))
 
 1. Los 600 técnicos: los dos caminos, variación propia, gráfico parcial
 2. Cinco papeles de una variable candidata a control
-3. 500 repeticiones y resolución del voto
+3. 500 repeticiones, el colisionador por dentro y resolución del voto
 4. Un confusor que no está en la base: el caché
 5. Independencia condicional
 :::
@@ -217,6 +217,51 @@ $\hat\beta_2$ `{python} es(b2_6, 1)` × $\hat\delta$ `{python} es(d_6, 0)`.
 De las `{python} es(corto6.params['curso'], 1)` instalaciones, **`{python} es(b2_6 * d_6, 1)` son
 experiencia**.
 
+## El sesgo, dibujado
+
+:::: {.columns}
+::: {.column width="60%"}
+```{python}
+#| echo: false
+b0_6 = largo6.params["Intercept"]
+media0 = seis[seis.curso == 0][["exper", "inst"]].mean()
+media1 = seis[seis.curso == 1][["exper", "inst"]].mean()
+x_rec = np.array([0, 10])
+fig, ax = plt.subplots(figsize=(6.4, 4.2))
+ax.plot(x_rec, b0_6 + b2_6 * x_rec, color="0.5", lw=1.5, label="sin curso")
+ax.plot(x_rec, b0_6 + b1_6 + b2_6 * x_rec, color="#1f4e79", lw=1.5, label="con curso")
+for i, letra in enumerate("ABCDEF"):
+    color = "#1f4e79" if seis["curso"][i] == 1 else "0.5"
+    ax.plot(seis["exper"][i], seis["inst"][i], "o", color=color)
+    ax.annotate(letra, (seis["exper"][i], seis["inst"][i]), xytext=(-14, -4),
+                textcoords="offset points", fontsize=11)
+ax.plot(*media0, "X", ms=11, color="0.3")
+ax.plot(*media1, "X", ms=11, color="#1f4e79")
+x_fin = media0["exper"] + d_6
+ax.plot([media0["exper"], x_fin], [media0["inst"], b0_6 + b2_6 * x_fin], color="#c0392b", lw=3.5)
+ax.plot([x_fin, x_fin], [b0_6 + b2_6 * x_fin, media1["inst"]], color="#2f855a", lw=3.5)
+ax.annotate("", xy=(x_fin, 10.4), xytext=(media0["exper"], 10.4), arrowprops=dict(arrowstyle="<->", color="0.3"))
+ax.text((media0["exper"] + x_fin) / 2, 10.55, rf"$\hat\delta$ = {es(d_6, 0)} años", ha="center", fontsize=11)
+ax.text(5.3, 12.0, rf"$\hat\beta_2\hat\delta$ = {es(b2_6 * d_6, 1)}", color="#c0392b", fontsize=12)
+ax.text(x_fin + 0.2, 13.7, rf"$\hat\beta_1$ = {es(b1_6, 1)}", color="#2f855a", fontsize=12)
+ax.set_xlabel("Experiencia (años)")
+ax.set_ylabel("Instalaciones por semana")
+ax.set_ylim(10, 17)
+ax.legend(frameon=False, fontsize=10, loc="upper left")
+plt.show()
+assert np.isclose(b0_6 + b2_6 * media0["exper"], media0["inst"])
+```
+:::
+::: {.column width="40%"}
+- Las rectas son el modelo largo; las cruces, las medias de cada grupo. El corto compara las
+  cruces: `{python} es(corto6.params['curso'], 1)`.
+- **Rojo:** avanzar $\hat\delta$ = `{python} es(d_6, 0)` años sobre la recta sin curso sube
+  $\hat\beta_2\hat\delta$ = `{python} es(b2_6 * d_6, 1)`. Es experiencia.
+- **Verde:** saltar a la recta con curso sube $\hat\beta_1$ = `{python} es(b1_6, 1)`. Es el curso.
+- Con la misma experiencia media en los dos grupos, el tramo rojo no existiría.
+:::
+::::
+
 ## El teorema de Frisch–Waugh–Lovell
 
 Modelo particionado $\mathbf{y} = \mathbf{X}_1\beta_1 + \mathbf{X}_2\beta_2 + \varepsilon$, con
@@ -272,25 +317,93 @@ $\hat\Gamma = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{X}_1$.
 El coeficiente de $\mathbf{X}_2$, $\hat\beta_2 + \hat\Gamma\hat\beta_1$, es el de la regresión
 corta sobre $\mathbf{X}_2$: **FWL y el sesgo por variable omitida son el mismo hecho**.
 
+## La geometría, en una figura
+
+:::: {.columns}
+::: {.column width="55%"}
+```{python}
+#| echo: false
+x2v = np.array([1.0, 0.0, 0.0]); x1v = np.array([1.2, 0.9, 0.0]); yv = np.array([2.5, 1.8, 2.2])
+def proy(A):
+    A = A.reshape(3, -1)
+    return A @ np.linalg.solve(A.T @ A, A.T)
+Zv = x1v - proy(x2v) @ x1v
+y_aj = proy(np.column_stack([x1v, x2v])) @ yv
+pz_y, p2_y = proy(Zv) @ yv, proy(x2v) @ yv
+assert np.allclose(y_aj, pz_y + p2_y)
+fig = plt.figure(figsize=(6, 4.5))
+ax = fig.add_subplot(projection="3d")
+pu, pv = np.meshgrid([-0.3, 3.0], [-0.3, 2.3])
+ax.plot_surface(pu, pv, 0 * pu, color="#d6e4f0", alpha=0.5)
+for v, color in [(pz_y, "#2f855a"), (p2_y, "#1f4e79")]:
+    ax.quiver(0, 0, 0, *v, color=color, lw=5, alpha=0.3, arrow_length_ratio=0.06)
+for v, color, etq, dz in [(x2v, "#1f4e79", r"$\mathbf{x}_2$", [0, -0.3, 0]),
+                          (x1v, "#1f4e79", r"$\mathbf{x}_1$", [0.1, 0.05, 0.05]),
+                          (Zv, "#2f855a", r"$\mathbf{Z} = \mathbf{M}_2\mathbf{x}_1$", [-1.3, 0, 0.08]),
+                          (yv, "k", r"$\mathbf{y}$", [0.05, 0, 0.1]),
+                          (y_aj, "#c0392b", r"$\hat{\mathbf{y}}$", [0.12, 0, 0])]:
+    ax.quiver(0, 0, 0, *v, color=color, lw=2, arrow_length_ratio=0.08)
+    ax.text(*(v + dz), etq, color=color, fontsize=12)
+ax.plot(*zip(yv, y_aj), color="0.4", ls="--")
+ax.plot(*zip(y_aj, pz_y), color="0.4", ls=":")
+ax.plot(*zip(y_aj, p2_y), color="0.4", ls=":")
+ax.plot(*zip(x1v, Zv), color="0.6", ls=":")
+ax.text(*(pz_y + [-0.6, 0.1, 0.05]), r"$\mathbf{P}_\mathbf{Z}\mathbf{y}$", fontsize=12, color="#2f855a")
+ax.text(*(p2_y + [0.1, -0.35, 0]), r"$\mathbf{P}_2\mathbf{y}$", fontsize=12, color="#1f4e79")
+ax.set_axis_off()
+ax.view_init(elev=35, azim=-120)
+plt.show()
+```
+:::
+::: {.column width="45%"}
+- El plano es el espacio columna de $[\mathbf{x}_1\;\mathbf{x}_2]$; $\mathbf{Z}$ es la parte de
+  $\mathbf{x}_1$ perpendicular a $\mathbf{x}_2$ (paso 1).
+- $\hat{\mathbf{y}} = \mathbf{P}_\mathbf{Z}\mathbf{y} + \mathbf{P}_2\mathbf{y}$ (pasos 2 y 3):
+  la parte sobre $\mathbf{Z}$ mide $\hat\beta_1$ veces $\mathbf{Z}$.
+- La punteada de $\mathbf{x}_1$ a $\mathbf{Z}$ es lo que residualizar le quita a
+  $\mathbf{x}_1$.
+- Es un esquema en $\mathbb{R}^3$; con $n$ datos, el argumento es el mismo.
+:::
+::::
+
 ## Frisch–Waugh–Lovell con los seis técnicos
 
 ```{python}
-seis["r"] = smf.ols("curso ~ exper", data=seis).fit().resid
-print(seis[["exper", "curso", "r", "inst"]].round(2).T.to_string())
+#| echo: false
+aux_d6 = smf.ols("curso ~ exper", data=seis).fit()
+aux_y6 = smf.ols("inst ~ exper", data=seis).fit()
+seis["r"] = aux_d6.resid
+seis["ry"] = aux_y6.resid
 s_ry = (seis["r"] * seis["inst"]).sum()
 s_rr = (seis["r"] ** 2).sum()
-print(f"\nsum(r*y) = {s_ry:.2f}   sum(r^2) = {s_rr:.2f}   "
-      f"cociente = {s_ry / s_rr:.2f}")
-```
-
-```{python}
-#| echo: false
 assert np.isclose(s_ry / s_rr, b1_6)
+letras = "ABCDEF"
+col6 = ["#c0392b" if t in "CD" else "0.35" for t in letras]
+x_lin = np.linspace(0, 10, 2)
+fig, axs = plt.subplots(1, 3, figsize=(11, 3))
+for ax, (columna, modelo, etq) in zip(axs[:2], [("curso", aux_d6, "Curso (0 o 1)"), ("inst", aux_y6, "Instalaciones")]):
+    ax.plot(x_lin, modelo.params["Intercept"] + modelo.params["exper"] * x_lin, color="#1f4e79")
+    for i in range(6):
+        ax.plot([seis["exper"][i]] * 2, [modelo.fittedvalues[i], seis[columna][i]], color=col6[i], lw=1.5)
+        ax.plot(seis["exper"][i], seis[columna][i], "o", color=col6[i])
+        ax.annotate(letras[i], (seis["exper"][i], seis[columna][i]), xytext=(4, 2), textcoords="offset points", fontsize=10)
+    ax.set_xlabel("Experiencia (años)"); ax.set_ylabel(etq)
+axs[0].set_title("Paso 1: el curso, limpio", fontsize=11)
+axs[1].set_title("La productividad, limpia", fontsize=11)
+axs[2].axhline(0, color="0.8", lw=0.8); axs[2].axvline(0, color="0.8", lw=0.8)
+axs[2].plot([-0.7, 0.7], [-0.7 * b1_6, 0.7 * b1_6], color="#1f4e79")
+for i in range(6):
+    axs[2].plot(seis["r"][i], seis["ry"][i], "o", color=col6[i])
+    axs[2].annotate(letras[i], (seis["r"][i], seis["ry"][i]), xytext=(4, 2), textcoords="offset points", fontsize=10)
+axs[2].set_xlabel("Residual del curso"); axs[2].set_ylabel("Residual de la productividad")
+axs[2].set_title(f"Paso 2: pendiente {es(b1_6, 1)}", fontsize=11)
+plt.tight_layout(); plt.show()
 ```
 
-- $r$ es cuánto más (o menos) curso tiene cada técnico del que su experiencia haría esperar.
-- Los técnicos con 5 años y distinto curso son los que más pesan.
-- El cociente, `{python} es(s_ry / s_rr, 1)`, es el coeficiente del modelo largo.
+- C y D (rojo) tienen la misma experiencia y distinto curso: son los residuales más grandes y
+  pesan el `{python} es((seis['r'] ** 2)[2:4].sum() / s_rr, 0, pct=True)` de $\sum r_i^2$.
+- $\hat\beta_1 = \sum_i r_i y_i / \sum_i r_i^2$ = `{python} es(s_ry, 2)` / `{python} es(s_rr, 2)` =
+  `{python} es(s_ry / s_rr, 1)`, el coeficiente del modelo largo.
 
 ## Los 600 técnicos: el modelo largo
 
@@ -342,23 +455,33 @@ $$\operatorname{Var}(\hat\beta_1 \mid \mathbf{X}) = \frac{\sigma^2}{\lVert\mathb
 :::
 
 ```{python}
+#| echo: false
 r2 = smf.ols("curso ~ exper", data=tec).fit().rsquared
 total = ((tec["curso"] - tec["curso"].mean()) ** 2).sum()
 propia = (tec["d_res"] ** 2).sum()
-print(f"Propia / total = {propia / total:.4f}   1 - R2 = {1 - r2:.4f}"
-      f"   VIF = {1 / (1 - r2):.3f}")
+res_dist = smf.ols("curso ~ exper + dist_sede", data=tec).fit()
+frac_dist = (res_dist.resid ** 2).sum() / total
+assert np.isclose(propia / total, 1 - r2) and frac_dist < 1 - r2
+fig, ax = plt.subplots(figsize=(10, 2.1))
+bordes = np.linspace(-1, 1, 41)
+ax.hist(tec["d_res"], bins=bordes, color="#1f4e79", histtype="step", lw=2,
+        label=f"con experiencia: queda {es(1 - r2, 1, pct=True)} (VIF {es(1 / (1 - r2), 2)})")
+ax.hist(res_dist.resid, bins=bordes, color="0.45", histtype="step", lw=2, ls="--",
+        label=f"con experiencia y distancia a la sede: queda {es(frac_dist, 1, pct=True)}")
+ax.set_xlabel("Curso residualizado"); ax.set_ylabel("Técnicos"); ax.set_ylim(0, 60)
+ax.legend(frameon=False, fontsize=10, loc="upper left")
+plt.show()
 ```
 
-El coeficiente se estima solo con la **variación propia**: el
-`{python} es(1 - r2, 1, pct=True)` del curso que la experiencia no explica.
+El coeficiente se estima solo con la **variación propia**. La distancia a la sede, que solo
+mueve la inscripción, le quita más: el error estándar sube en un factor cercano a
+`{python} es(np.sqrt((1 - r2) / frac_dist), 2)`.
 
 ## El gráfico de regresión parcial
 
 ```{python}
 #| echo: false
-#| fig-width: 10
-#| fig-height: 3.2
-fig, axs = plt.subplots(1, 2)
+fig, axs = plt.subplots(1, 2, figsize=(10, 3.2))
 jit = np.random.default_rng(20260614).uniform(-0.08, 0.08, n)
 axs[0].scatter(tec["curso"] + jit, tec["instalaciones"], s=6, alpha=.4, color="0.4")
 axs[0].plot([0, 1], [corto.params["Intercept"], corto.params["Intercept"] + b_corto],
@@ -399,9 +522,7 @@ La base trae las cinco columnas. ¿Cuáles se agregan como control?
 
 ```{python}
 #| echo: false
-#| fig-width: 12
-#| fig-height: 2.8
-fig, axs = plt.subplots(1, 5)
+fig, axs = plt.subplots(1, 5, figsize=(12, 2.8))
 pos = {"D": (0, 0), "Y": (2, 0), "V": (1, 1.1)}
 casos = [("Confusor", "Experiencia", [("V", "D"), ("V", "Y"), ("D", "Y")]),
          ("Solo de Y", "Km entre órdenes", [("V", "Y"), ("D", "Y")]),
@@ -470,11 +591,20 @@ for r in range(500):
 mc = pd.DataFrame({"media": {k: np.mean(v) for k, v in coefs.items()},
                    "desv. est.": {k: np.std(v) for k, v in coefs.items()},
                    "cobertura IC 95 %": {k: cubre[k] / 500 for k in esp}})
-print(mc.round(3))
+clase = ["#c0392b", "#2f855a", "#2f855a", "0.5", "#c0392b", "#c0392b"]
+fig, ax = plt.subplots(figsize=(10, 3))
+vio = ax.violinplot([coefs[k] for k in esp], positions=range(6), vert=False, showmedians=True, widths=0.8)
+for cuerpo, color in zip(vio["bodies"], clase):
+    cuerpo.set_facecolor(color); cuerpo.set_alpha(0.6)
+for parte in ["cbars", "cmins", "cmaxes", "cmedians"]:
+    vio[parte].set_color("0.3")
+ax.axvline(EFECTO_TOTAL, color="k"); ax.axvline(UMBRAL, color="k", ls=":")
+ax.set_yticks(range(6), list(esp)); ax.invert_yaxis()
+ax.set_xlabel("Coeficiente del curso (instalaciones por semana)")
+plt.show()
 ```
 
-Efecto total verdadero: `{python} es(EFECTO_TOTAL, 1)` instalación por semana. Cada fila
-resume 500 muestras nuevas de 600 técnicos.
+Línea continua: efecto total verdadero, `{python} es(EFECTO_TOTAL, 1)`; punteada: umbral de 2.
 
 - **Buenos:** experiencia (centra en `{python} es(mc.loc['+ experiencia', 'media'], 2)`); km entre
   órdenes (baja la desv. est. a `{python} es(mc.loc['+ km entre órdenes', 'desv. est.'], 3)`).
@@ -482,6 +612,41 @@ resume 500 muestras nuevas de 600 técnicos.
   `{python} es(mc.loc['+ distancia a la sede', 'desv. est.'], 3)`).
 - **Malos:** reprocesos (`{python} es(mc.loc['+ reprocesos', 'media'], 2)`, el efecto directo) y
   puntaje (`{python} es(mc.loc['+ puntaje', 'media'], 2)`).
+
+## El colisionador por dentro
+
+```{python}
+#| echo: false
+tec["y_res"] = smf.ols("instalaciones ~ exper", data=tec).fit().resid
+med_p = tec["puntaje"].median()
+en_franja = (tec["puntaje"] - med_p).abs() < 3
+franja = tec[en_franja]
+dif_franja = franja.groupby("curso")["y_res"].mean().diff().iloc[-1]
+dif_toda = tec.groupby("curso")["y_res"].mean().diff().iloc[-1]
+assert dif_franja < 0 < dif_toda
+fig, axs = plt.subplots(1, 2, figsize=(11, 3.3), gridspec_kw={"width_ratios": [3, 2]})
+axs[0].axhspan(med_p - 3, med_p + 3, color="#f6e3b4")
+for valor, color, nombre in [(0, "0.6", "sin curso"), (1, "#1f4e79", "con curso")]:
+    g = tec[tec["curso"] == valor]
+    axs[0].scatter(g["instalaciones"], g["puntaje"], s=6, color=color, alpha=0.6, label=nombre)
+axs[0].set_xlabel("Instalaciones por semana"); axs[0].set_ylabel("Puntaje")
+axs[0].legend(frameon=False, fontsize=10)
+jit_f = np.random.default_rng(20260615).uniform(-0.12, 0.12, len(franja))
+axs[1].scatter(franja["curso"] + jit_f, franja["y_res"], s=8, color=np.where(franja["curso"] == 1, "#1f4e79", "0.6"))
+medias_f = franja.groupby("curso")["y_res"].mean()
+for valor in [0, 1]:
+    axs[1].plot([valor - 0.25, valor + 0.25], [medias_f[valor]] * 2, color="k", lw=2)
+axs[1].set_xticks([0, 1], ["sin curso", "con curso"])
+axs[1].set_ylabel("Instalaciones a igual exper.")
+axs[1].set_title(f"En la franja: diferencia {es(dif_franja, 2)}", fontsize=11)
+plt.tight_layout(); plt.show()
+```
+
+- La franja son los `{python} int(en_franja.sum())` técnicos con puntaje a menos de 3 puntos de
+  la mediana: lo que hace la regresión al «mantener constante» el puntaje.
+- En toda la base, las instalaciones limpias de experiencia son `{python} es(dif_toda, 2)` más
+  altas con curso; en la franja, `{python} es(dif_franja, 2)`. El curso suma 4 puntos, así que
+  quien lo tomó **llega a la franja con menos instalaciones**.
 
 ## Por qué: los cinco papeles en el modelo lineal
 
@@ -553,10 +718,39 @@ c_real = smf.ols("lat ~ cache + carga", data=srv).fit()
 assert c_cpu.conf_int().loc["cache", 1] < -10 < c_real.conf_int().loc["cache", 0]
 ```
 
-- Sin controles, `{python} es(c_sin.params['cache'], 1)` ms; con la CPU,
-  `{python} es(c_cpu.params['cache'], 1)`; con la carga real, `{python} es(c_real.params['cache'], 1)`.
-- El sustituto quita parte del sesgo y deja suficiente para **cambiar la decisión**: con la CPU
-  el caché parece rentable; con la carga real, el intervalo queda por encima de −10 ms.
+:::: {.columns}
+::: {.column width="50%"}
+```{python}
+#| echo: false
+rng_p = np.random.default_rng(20260612)
+N = 200_000
+carga_g = rng_p.uniform(1, 9, N)
+cache_g = rng_p.binomial(1, 1 / (1 + np.exp(-(2.5 - 0.6 * carga_g))))
+lat_g = 30 + 6 * carga_g - 8 * cache_g + rng_p.normal(0, 6, N)
+ruidos = [0, 0.5, 1, 1.5, 2, 3, 4, 6, 8]
+coef_g = []
+for sd in ruidos:
+    cpu_g = carga_g + rng_p.normal(0, sd, N)
+    coef_g.append(np.linalg.lstsq(np.column_stack([np.ones(N), cache_g, cpu_g]), lat_g, rcond=None)[0][1])
+sin_g = lat_g[cache_g == 1].mean() - lat_g[cache_g == 0].mean()
+assert all(sin_g < c < -8 + 0.05 for c in coef_g)
+fig, ax = plt.subplots(figsize=(5.6, 3))
+ax.plot(ruidos, coef_g, marker="o", color="#1f4e79", label="con el sustituto")
+ax.axhline(-8, ls="--", color="k", label="efecto verdadero")
+ax.axhline(sin_g, ls=":", color="#c0392b", label="sin controles")
+ax.set_xlabel("Desv. est. del ruido de la CPU"); ax.set_ylabel("Coef. del caché (ms)")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
+:::
+::: {.column width="50%"}
+- En la muestra: sin controles `{python} es(c_sin.params['cache'], 1)` ms; con la CPU
+  `{python} es(c_cpu.params['cache'], 1)`; con la carga real `{python} es(c_real.params['cache'], 1)`.
+- Lo que deja el sustituto basta para **cambiar la decisión**: con la CPU el caché parece
+  rentable; con la carga real, el intervalo queda por encima de −10 ms.
+- La curva (200.000 servidores por punto): más ruido, más cerca de no controlar.
+:::
+::::
 
 ## Cuándo los controles bastan
 

@@ -134,6 +134,110 @@ En los técnicos, la experiencia sube la productividad ($\beta_2 > 0$) y acompa�
 ($\hat\delta > 0$): el modelo corto exagera el efecto. Cuando el sesgo tiene el signo contrario
 al efecto, lo atenúa, y si es más grande que el efecto en valor absoluto, invierte su signo.
 
+La figura interactiva mueve los dos factores del producto. El primer control es cuánto empuja
+la experiencia a inscribirse (en los datos, 0,3 en la escala logística por año); el segundo,
+cuánto sube la productividad con cada año de experiencia (en los datos, 0,5 instalaciones por
+semana). Los técnicos son los mismos 600 sorteos y solo cambian esos dos números. Python ajusta
+el modelo corto, el largo y la regresión auxiliar en cada combinación, y la página dibuja el
+resultado.
+
+```{python}
+#| echo: false
+# Los mismos sorteos para todas las combinaciones; la experiencia entra centrada en la
+# logística para que la fracción de inscritos no cambie mucho de una combinación a otra.
+rng_s = np.random.default_rng(20260602)
+ex_s = rng_s.uniform(0, 15, 600)
+km_s = rng_s.uniform(2, 12, 600)
+dist_s = rng_s.uniform(1, 50, 600)
+u_s = rng_s.uniform(size=600)
+z_rep = rng_s.normal(0, 0.6, 600)
+z_ins = rng_s.normal(0, 1.8, 600)
+muestra_s = np.arange(0, 600, 4)
+combinaciones = []
+for empuje in np.linspace(-0.3, 0.3, 9):
+    for pend in np.linspace(-0.5, 0.5, 9):
+        curso_s = (u_s < 1 / (1 + np.exp(-(1.65 + empuje * (ex_s - 7.5) - 0.10 * dist_s)))).astype(int)
+        rep_s = 3 - 0.8 * curso_s + z_rep
+        ins_s = 14 + pend * ex_s + 0.6 * curso_s - 0.5 * rep_s - 0.3 * km_s + z_ins
+        d_s = pd.DataFrame({"y": ins_s, "d": curso_s, "x": ex_s})
+        largo_s = smf.ols("y ~ d + x", data=d_s).fit()
+        combinaciones.append({
+            "empuje": round(float(empuje), 3), "pend": round(float(pend), 3),
+            "corto": smf.ols("y ~ d", data=d_s).fit().params["d"],
+            "largo": largo_s.params["d"], "b2": largo_s.params["x"],
+            "delta": smf.ols("x ~ d", data=d_s).fit().params["d"],
+            "b0": largo_s.params["Intercept"],
+            "x": ex_s[muestra_s].round(2).tolist(), "y": ins_s[muestra_s].round(2).tolist(),
+            "d": curso_s[muestra_s].tolist()})
+tabla_sesgo = pd.DataFrame(combinaciones)
+assert np.allclose(tabla_sesgo["corto"], tabla_sesgo["largo"] + tabla_sesgo["b2"] * tabla_sesgo["delta"])
+ojs_define(sesgo_datos=combinaciones)
+```
+
+```{ojs}
+//| echo: false
+viewof sesgo_empuje = Inputs.range([-0.3, 0.3], {label: "Empuje de la experiencia a inscribirse", step: 0.075, value: 0.3})
+viewof sesgo_pend = Inputs.range([-0.5, 0.5], {label: "Instalaciones por año de experiencia", step: 0.125, value: 0.5})
+```
+
+```{ojs}
+//| echo: false
+sesgo_sel = sesgo_datos.reduce((m, d) =>
+  Math.abs(d.empuje - sesgo_empuje) + Math.abs(d.pend - sesgo_pend) <
+  Math.abs(m.empuje - sesgo_empuje) + Math.abs(m.pend - sesgo_pend) ? d : m)
+sesgo_fmt = v => (v < 0 ? "−" : "+") + Math.abs(v).toFixed(2).replace(".", ",")
+sesgo_puntos = sesgo_sel.x.map((x, i) => ({x, y: sesgo_sel.y[i], grupo: sesgo_sel.d[i] ? "con curso" : "sin curso"}))
+Plot.plot({
+  width: 760, height: 300, marginLeft: 50, marginBottom: 40,
+  color: {domain: ["sin curso", "con curso"], range: ["#9aa5b1", "#1f4e79"], legend: true},
+  x: {label: "Experiencia (años)", labelAnchor: "center", labelArrow: "none"},
+  y: {label: "Instalaciones por semana"},
+  marks: [
+    Plot.dot(sesgo_puntos, {x: "x", y: "y", fill: "grupo", r: 2.5}),
+    Plot.line([0, 15].map(x => ({x, y: sesgo_sel.b0 + sesgo_sel.b2 * x})), {x: "x", y: "y", stroke: "#9aa5b1", strokeWidth: 2}),
+    Plot.line([0, 15].map(x => ({x, y: sesgo_sel.b0 + sesgo_sel.largo + sesgo_sel.b2 * x})), {x: "x", y: "y", stroke: "#1f4e79", strokeWidth: 2})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  width: 760, height: 110, marginLeft: 50, marginBottom: 35,
+  x: {label: "Instalaciones por semana", labelAnchor: "center", labelArrow: "none", domain: [-2.5, 4]},
+  y: {axis: null},
+  marks: [
+    Plot.barX([{a: 0, b: sesgo_sel.largo, c: "curso"}, {a: sesgo_sel.largo, b: sesgo_sel.corto, c: "sesgo"}],
+              {x1: "a", x2: "b", y: () => "", fill: d => d.c === "curso" ? "#2f855a" : "#c0392b"}),
+    Plot.ruleX([0]),
+    Plot.ruleX([2], {strokeDasharray: "3,3"})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Coeficiente corto **${sesgo_fmt(sesgo_sel.corto)}** = largo ${sesgo_fmt(sesgo_sel.largo)} (verde) + sesgo ${sesgo_fmt(sesgo_sel.b2)} × ${sesgo_fmt(sesgo_sel.delta)} = ${sesgo_fmt(sesgo_sel.b2 * sesgo_sel.delta)} (rojo). La línea punteada es el umbral de 2.`
+```
+
+```{python}
+#| echo: false
+sin_empuje = tabla_sesgo[np.isclose(tabla_sesgo["empuje"], 0)]
+sin_pend = tabla_sesgo[np.isclose(tabla_sesgo["pend"], 0)]
+signos_opuestos = tabla_sesgo[tabla_sesgo["empuje"] * tabla_sesgo["pend"] < 0]
+assert (sin_empuje["delta"].abs() < 0.5).all()
+assert ((sin_pend["corto"] - sin_pend["largo"]).abs() < 0.3).all()
+assert (signos_opuestos["corto"] < signos_opuestos["largo"]).all()
+```
+
+Con el empuje en cero, la experiencia media de los dos grupos difiere en menos de medio año en
+todas las combinaciones, y el corto y el largo casi coinciden. Con la pendiente en cero pasa lo
+mismo por el otro factor. Cuando el empuje y la pendiente tienen signos opuestos, el corto queda por
+debajo del largo en las `{python} len(signos_opuestos)` combinaciones, y en la esquina de empuje
+`{python} es(-0.3, 1)` y pendiente `{python} es(0.5, 1)` el corto llega a
+`{python} es(tabla_sesgo.query("empuje == -0.3 and pend == 0.5")["corto"].iloc[0], 2)`: un curso que sí
+sube la productividad aparece como si la bajara.
+
 ## Ejemplo a mano: seis técnicos
 
 Antes de los 600, seis técnicos con números escogidos para que todo se pueda seguir con lápiz.
@@ -187,6 +291,59 @@ De las `{python} es(corto6.params['curso'], 1)` instalaciones de la comparación
 cada uno. Esta identidad no es una aproximación ni un resultado en promedio: vale en cualquier
 muestra, porque es álgebra de mínimos cuadrados ([proposición](teoria.qmd#prp-identidad)).
 
+La figura pone la identidad en el plano de la experiencia y la productividad. El modelo largo
+son dos rectas paralelas, una por grupo, separadas por $\hat\beta_1$, y cada una pasa por el
+punto medio de su grupo. El modelo corto compara los dos puntos medios.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Los seis técnicos. Las rectas son el modelo largo; las cruces, las medias de cada grupo. Para ir de la media de los que no tomaron el curso a la de los que sí, se avanzan δ̂ años sobre la recta sin curso, lo que sube β̂₂δ̂, y después se salta a la recta con curso, lo que sube β̂₁."
+# 1) Rectas del modelo largo y medias de cada grupo.
+b0_6 = largo6.params["Intercept"]
+media0 = seis[seis.curso == 0][["exper", "instalaciones"]].mean()
+media1 = seis[seis.curso == 1][["exper", "instalaciones"]].mean()
+x_rec = np.array([0, 10])
+
+fig, ax = plt.subplots(figsize=(7, 3.8))
+ax.plot(x_rec, b0_6 + b2_6 * x_rec, color="0.5", lw=1.5, label="sin curso")
+ax.plot(x_rec, b0_6 + b1_6 + b2_6 * x_rec, color="#1f4e79", lw=1.5, label="con curso")
+for _, fila in seis.iterrows():
+    color = "#1f4e79" if fila["curso"] == 1 else "0.5"
+    ax.plot(fila["exper"], fila["instalaciones"], "o", color=color)
+    ax.annotate(fila["tecnico"], (fila["exper"], fila["instalaciones"]), xytext=(-14, -4),
+                textcoords="offset points", fontsize=10)
+ax.plot(*media0, "X", ms=10, color="0.3")
+ax.plot(*media1, "X", ms=10, color="#1f4e79")
+
+# 2) El camino de una media a la otra: δ̂ sobre la recta sin curso, luego el salto β̂₁.
+x_fin = media0["exper"] + d_6
+ax.plot([media0["exper"], x_fin], [media0["instalaciones"], b0_6 + b2_6 * x_fin],
+        color="#c0392b", lw=3)
+ax.plot([x_fin, x_fin], [b0_6 + b2_6 * x_fin, media1["instalaciones"]], color="#2f855a", lw=3)
+ax.annotate("", xy=(x_fin, 10.4), xytext=(media0["exper"], 10.4),
+            arrowprops=dict(arrowstyle="<->", color="0.3"))
+ax.text((media0["exper"] + x_fin) / 2, 10.55, rf"$\hat\delta$ = {es(d_6, 0)} años", ha="center", fontsize=10)
+ax.text(5.3, 12.0, rf"$\hat\beta_2\hat\delta$ = {es(b2_6, 1)} × {es(d_6, 0)} = {es(b2_6 * d_6, 1)}", color="#c0392b", fontsize=10)
+ax.text(x_fin + 0.2, 13.7, rf"$\hat\beta_1$ = {es(b1_6, 1)}", color="#2f855a", fontsize=10)
+ax.set_xlabel("Experiencia (años)")
+ax.set_ylabel("Instalaciones por semana")
+ax.set_ylim(10, 17)
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.isclose(b0_6 + b2_6 * media0["exper"], media0["instalaciones"])
+assert np.isclose(b0_6 + b1_6 + b2_6 * media1["exper"], media1["instalaciones"])
+```
+
+La diferencia vertical entre las dos cruces es el coeficiente corto,
+`{python} es(corto6.params['curso'], 1)`. El tramo rojo es lo que sube la productividad con los
+`{python} es(d_6, 0)` años de ventaja, sin curso de por medio; el verde es lo único que el curso
+agrega. Si los dos grupos tuvieran la misma experiencia media, el tramo rojo no existiría.
+
 **Controlar es residualizar.** ¿Qué hace la regresión larga para «mantener constante» la
 experiencia? El [teorema de Frisch–Waugh–Lovell](teoria.qmd#thm-fwl) responde con un
 procedimiento de dos pasos. Primero se le quita al curso la parte que la experiencia predice:
@@ -216,6 +373,60 @@ segundo paso pasa por el origen y su pendiente es un cociente de sumas,
 $\hat\beta_1 = \sum_i r_i\, y_i \big/ \sum_i r_i^2$ = `{python} es(s_ry, 2)` /
 `{python} es(s_rr, 2)` = `{python} es(s_ry / s_rr, 1)`, el mismo coeficiente del modelo largo. Controlar por la experiencia es comparar la
 productividad con la parte del curso que la experiencia no explica.
+
+La figura muestra los dos pasos. En el panel izquierdo, la recta del curso sobre la experiencia
+y los residuales $r_i$ como segmentos verticales; en el del centro, lo mismo para la
+productividad; en el derecho, un residual contra el otro, con la recta por el origen.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Frisch–Waugh–Lovell con los seis técnicos. Izquierda y centro: el curso y la productividad contra la experiencia, con sus rectas y sus residuales. Derecha: residual contra residual; la pendiente de la recta por el origen es el coeficiente del curso en el modelo largo. C y D, con la misma experiencia, están en rojo."
+aux_y = smf.ols("instalaciones ~ exper", data=seis).fit()
+seis["inst_res"] = aux_y.resid
+x_lin = np.linspace(0, 10, 2)
+color_tec = ["#c0392b" if t in "CD" else "0.35" for t in seis["tecnico"]]
+
+fig, axs = plt.subplots(1, 3, figsize=(10, 3.2))
+paneles = [("curso", aux_d, "Curso (0 o 1)"), ("instalaciones", aux_y, "Instalaciones por semana")]
+for ax, (columna, modelo, etiqueta) in zip(axs[:2], paneles):
+    ax.plot(x_lin, modelo.params["Intercept"] + modelo.params["exper"] * x_lin, color="#1f4e79")
+    for i in range(6):
+        x_i, y_i = seis["exper"][i], seis[columna][i]
+        ax.plot([x_i, x_i], [modelo.fittedvalues[i], y_i], color=color_tec[i], lw=1.5)
+        ax.plot(x_i, y_i, "o", color=color_tec[i])
+        ax.annotate(seis["tecnico"][i], (x_i, y_i), xytext=(4, 2), textcoords="offset points", fontsize=9)
+    ax.set_xlabel("Experiencia (años)")
+    ax.set_ylabel(etiqueta)
+axs[0].set_title("Paso 1: el curso, limpio", fontsize=10)
+axs[1].set_title("La productividad, limpia", fontsize=10)
+r_lin = np.linspace(-0.7, 0.7, 2)
+axs[2].axhline(0, color="0.8", lw=0.8)
+axs[2].axvline(0, color="0.8", lw=0.8)
+axs[2].plot(r_lin, b1_6 * r_lin, color="#1f4e79")
+for i in range(6):
+    axs[2].plot(seis["curso_res"][i], seis["inst_res"][i], "o", color=color_tec[i])
+    axs[2].annotate(seis["tecnico"][i], (seis["curso_res"][i], seis["inst_res"][i]),
+                    xytext=(4, 2), textcoords="offset points", fontsize=9)
+axs[2].set_xlabel("Residual del curso")
+axs[2].set_ylabel("Residual de la productividad")
+axs[2].set_title(f"Paso 2: pendiente {es(b1_6, 1)}", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+fwl6 = smf.ols("inst_res ~ curso_res - 1", data=seis).fit()
+assert np.isclose(fwl6.params["curso_res"], b1_6)
+peso_cd = (seis["curso_res"] ** 2)[seis["tecnico"].isin(["C", "D"])].sum() / s_rr
+assert peso_cd > 0.4
+```
+
+C y D quedan en los extremos del panel derecho porque, con la misma experiencia, uno tomó el
+curso y el otro no: sus residuales del curso son los más grandes en valor absoluto y suman el
+`{python} es(peso_cd, 0, pct=True)` de $\sum_i r_i^2$, el denominador del cociente. A y F, en
+cambio, hicieron lo que su experiencia predecía y aportan poco.
 
 ## Ejemplo: los 600 técnicos
 
@@ -260,6 +471,26 @@ assert np.isclose(b_corto, b1 + b2 * delta)
 El sesgo de la comparación directa es `{python} es(b2, 2)` × `{python} es(delta, 2)` =
 `{python} es(b2 * delta, 2)` instalaciones: los `{python} es(delta, 2)` años de experiencia de
 ventaja de quienes se inscribieron, a `{python} es(b2, 2)` instalaciones por año.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El coeficiente corto de los 600 técnicos, partido en el coeficiente largo (verde) y en la ventaja de experiencia por su pendiente (rojo). La línea punteada es el umbral de 2 instalaciones por semana."
+fig, ax = plt.subplots(figsize=(7, 1.9))
+ax.barh([0], [b1], color="#2f855a", label=f"curso, a igual experiencia: {es(b1, 2)}")
+ax.barh([0], [b2 * delta], left=[b1], color="#c0392b",
+        label=f"experiencia de ventaja: {es(b2, 2)} × {es(delta, 2)} = {es(b2 * delta, 2)}")
+ax.axvline(UMBRAL, color="k", ls=":")
+ax.text(UMBRAL + 0.03, 0.45, "umbral", fontsize=9)
+ax.set_yticks([])
+ax.set_xlabel("Instalaciones por semana")
+ax.set_ylim(-0.6, 1.4)
+ax.legend(frameon=False, fontsize=9, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.45))
+plt.show()
+```
+
+La barra completa mide `{python} es(b_corto, 2)` y pasa el umbral; la parte verde, que es la del
+curso, se queda antes de él.
 
 **Frisch–Waugh–Lovell por los dos caminos.** El coeficiente del curso sale igual de la
 regresión larga y de la regresión de residuales sobre residuales. También coinciden los
@@ -321,6 +552,44 @@ la varianza del coeficiente queda multiplicada por `{python} es(1 / (1 - r2_aux)
 que tendría si el curso no dependiera de la experiencia
 ([corolario](teoria.qmd#cor-varianza-fwl)). Controlar elimina el sesgo y, a la vez, reduce
 la variación con que se estima el efecto.
+
+Cada control que explica algo del curso le quita variación propia. La figura compara el curso
+limpio de experiencia con el curso limpio de experiencia y de distancia a la sede, una variable
+que solo mueve la inscripción.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El curso residualizado con la experiencia sola (azul) y con la experiencia y la distancia a la sede (gris). En la leyenda, la fracción de la variación del curso que queda, 1 − R² de cada regresión auxiliar."
+res_dist = smf.ols("curso ~ exper + dist_sede", data=tec).fit()
+frac_exp = var_propia / var_total
+frac_dist = (res_dist.resid ** 2).sum() / var_total
+fig, ax = plt.subplots(figsize=(7, 3))
+bordes = np.linspace(-1, 1, 41)
+ax.hist(tec["curso_res"], bins=bordes, color="#1f4e79", histtype="step", lw=2,
+        label=f"con experiencia: queda {es(frac_exp, 1, pct=True)}")
+ax.hist(res_dist.resid, bins=bordes, color="0.45", histtype="step", lw=2, ls="--",
+        label=f"con experiencia y distancia: queda {es(frac_dist, 1, pct=True)}")
+ax.set_xlabel("Curso residualizado")
+ax.set_ylabel("Técnicos")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+ax.set_ylim(0, 60)
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.isclose(frac_dist, 1 - res_dist.rsquared) and frac_dist < frac_exp
+assert res_dist.resid.std() < tec["curso_res"].std()
+```
+
+Con la distancia, los residuales se concentran más cerca de cero: la distancia predice quién se
+inscribe, y lo que predice deja de servir para estimar el efecto. Queda el
+`{python} es(frac_dist, 1, pct=True)` de la variación, contra el
+`{python} es(frac_exp, 1, pct=True)` con la experiencia sola, así que el error estándar del
+coeficiente del curso crece en un factor cercano a
+`{python} es(np.sqrt(frac_exp / frac_dist), 2)`, la raíz del cociente de las dos fracciones. La sección siguiente mide ese costo en 500
+repeticiones.
 
 **El gráfico de regresión parcial.** Dibujar los residuales de la productividad contra los
 residuales del curso muestra el coeficiente múltiple como la pendiente de una nube de puntos.
@@ -451,6 +720,30 @@ print(resumen.round(3))
 ```
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El coeficiente del curso en las 500 repeticiones, por especificación. La línea continua es el efecto total verdadero; la punteada, el umbral de 2. Verde: buenos controles; gris: neutro; rojo: malos controles o ninguno."
+clase = {"sin controles": "#c0392b", "+ experiencia (confusor)": "#2f855a",
+         "+ km entre órdenes (solo de Y)": "#2f855a", "+ distancia a la sede (solo de D)": "0.5",
+         "+ reprocesos (mediador)": "#c0392b", "+ puntaje (colisionador)": "#c0392b"}
+nombres_esp = list(especificaciones)
+fig, ax = plt.subplots(figsize=(8, 3.8))
+violines = ax.violinplot([coefs[k] for k in nombres_esp], positions=range(6), vert=False,
+                         showmedians=True, widths=0.8)
+for cuerpo, k in zip(violines["bodies"], nombres_esp):
+    cuerpo.set_facecolor(clase[k])
+    cuerpo.set_alpha(0.6)
+for parte in ["cbars", "cmins", "cmaxes", "cmedians"]:
+    violines[parte].set_color("0.3")
+ax.axvline(EFECTO_TOTAL, color="k")
+ax.axvline(UMBRAL, color="k", ls=":")
+ax.set_yticks(range(6), nombres_esp)
+ax.invert_yaxis()
+ax.set_xlabel("Coeficiente del curso (instalaciones por semana)")
+plt.show()
+```
+
+```{python}
 #| echo: false
 mc = resumen
 de_conf = mc.loc["+ experiencia (confusor)", "desv. est."]
@@ -489,6 +782,54 @@ Los dos malos controles tienen algo en común: ocurren **después** del tratamie
 práctica es controlar por lo que causa el tratamiento o el resultado y ocurre antes de la
 decisión, y no controlar por nada que el tratamiento pueda haber cambiado [@cinelli2024]. El
 $R^2$ no distingue los buenos controles de los malos: el colisionador es el que más lo sube.
+
+El colisionador se puede ver por dentro. Se toma la franja de técnicos con un puntaje a menos
+de 3 puntos de la mediana, que es lo que hace la regresión al comparar técnicos con el mismo
+puntaje, y se compara su productividad a igual experiencia.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda: puntaje contra instalaciones de los 600 técnicos, con curso (azul) y sin él (gris); la franja es la de puntaje a menos de 3 puntos de la mediana. Derecha: las instalaciones a igual experiencia (residuales sobre la experiencia) de los técnicos de la franja, con la media de cada grupo."
+# 1) La franja de puntaje y las instalaciones limpias de experiencia.
+med_p = tec["puntaje"].median()
+en_franja = (tec["puntaje"] - med_p).abs() < 3
+franja = tec[en_franja]
+dif_franja = franja.groupby("curso")["inst_res"].mean().diff().iloc[-1]
+dif_toda = tec.groupby("curso")["inst_res"].mean().diff().iloc[-1]
+
+fig, axs = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [3, 2]})
+axs[0].axhspan(med_p - 3, med_p + 3, color="#f6e3b4")
+for valor, color, nombre in [(0, "0.6", "sin curso"), (1, "#1f4e79", "con curso")]:
+    grupo = tec[tec["curso"] == valor]
+    axs[0].scatter(grupo["instalaciones"], grupo["puntaje"], s=7, color=color, alpha=0.6, label=nombre)
+axs[0].set_xlabel("Instalaciones por semana")
+axs[0].set_ylabel("Puntaje de la evaluación")
+axs[0].legend(frameon=False, fontsize=9)
+jit_f = np.random.default_rng(20260615).uniform(-0.12, 0.12, len(franja))
+axs[1].scatter(franja["curso"] + jit_f, franja["inst_res"], s=9,
+               color=np.where(franja["curso"] == 1, "#1f4e79", "0.6"))
+medias_f = franja.groupby("curso")["inst_res"].mean()
+for valor in [0, 1]:
+    axs[1].plot([valor - 0.25, valor + 0.25], [medias_f[valor]] * 2, color="k", lw=2)
+axs[1].set_xticks([0, 1], ["sin curso", "con curso"])
+axs[1].set_ylabel("Instalaciones a igual experiencia")
+axs[1].set_title(f"Dentro de la franja: diferencia {es(dif_franja, 2)}", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert dif_franja < 0 < dif_toda
+```
+
+En toda la base, las instalaciones limpias de experiencia son, en promedio,
+`{python} es(dif_toda, 2)` por semana más altas en los técnicos con curso. Dentro de la franja,
+entre los `{python} int(en_franja.sum())` técnicos con un puntaje parecido, la diferencia es
+`{python} es(dif_franja, 2)`: el curso suma 4 puntos al puntaje, así que quien lo tomó llega a
+la franja con menos instalaciones. La diferencia negativa la produce la selección por el
+puntaje, no el curso.
 
 ## Un confusor que no está en la base
 

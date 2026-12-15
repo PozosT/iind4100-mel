@@ -3,7 +3,23 @@ title: "Sesgo por variable omitida y buenos y malos controles"
 subtitle: "S06 · Teoría formal"
 number-sections: true
 bibliography: [../../referencias.bib, refs.bib]
+jupyter: python3
 ---
+
+```{python}
+#| echo: false
+import numpy as np
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
 sus demostraciones. Se usa el modelo lineal en forma matricial de la semana 2, las propiedades
@@ -330,6 +346,64 @@ $\mathbf{Z}'\mathbf{y} = \mathbf{X}_1'\mathbf{M}_2\mathbf{y}$ se obtiene la fór
 que son los residuales de la regresión de $\mathbf{M}_2\mathbf{y}$ sobre $\mathbf{Z}$.
 :::
 
+La figura reúne los cuatro pasos con un regresor de interés y un control, en $\mathbb{R}^3$. Es
+un esquema: con $n$ observaciones el espacio tiene $n$ dimensiones, pero el argumento solo usa
+el plano de los regresores y la dirección perpendicular a él.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La geometría de Frisch–Waugh–Lovell. El plano es el espacio columna de [x₁ x₂]. Z = M₂x₁ es la parte de x₁ perpendicular a x₂. La proyección de y sobre el plano se parte en su proyección sobre Z y su proyección sobre x₂, y la primera da β̂₁."
+# 1) Coordenadas del esquema: x₂ en el eje 1, Z en el eje 2, el plano es z = 0.
+x2 = np.array([1.0, 0.0, 0.0])
+x1 = np.array([1.2, 0.9, 0.0])
+y = np.array([2.5, 1.8, 2.2])
+X = np.column_stack([x1, x2])
+
+def proy(A):
+    """Matriz de proyección sobre el espacio columna de A."""
+    A = A.reshape(3, -1)
+    return A @ np.linalg.solve(A.T @ A, A.T)
+
+Z = x1 - proy(x2) @ x1                     # M₂ x₁
+y_aj = proy(X) @ y
+pz_y, p2_y = proy(Z) @ y, proy(x2) @ y
+b1 = (Z @ y) / (Z @ Z)
+assert np.allclose(proy(X), proy(Z) + proy(x2)) and np.allclose(y_aj, pz_y + p2_y)
+assert np.isclose(b1, np.linalg.lstsq(X, y, rcond=None)[0][0])
+
+fig = plt.figure(figsize=(7, 4.6))
+ax = fig.add_subplot(projection="3d")
+plano_u, plano_v = np.meshgrid([-0.3, 3.0], [-0.3, 2.3])
+ax.plot_surface(plano_u, plano_v, 0 * plano_u, color="#d6e4f0", alpha=0.5)
+# 1) Las dos proyecciones, anchas y claras, debajo de los vectores.
+for v, color in [(pz_y, "#2f855a"), (p2_y, "#1f4e79")]:
+    ax.quiver(0, 0, 0, *v, color=color, lw=5, alpha=0.3, arrow_length_ratio=0.06)
+# 2) Los vectores, con la etiqueta desplazada a mano para que no se monten.
+vectores = [(x2, "#1f4e79", r"$\mathbf{x}_2$", [0.0, -0.3, 0.0]),
+            (x1, "#1f4e79", r"$\mathbf{x}_1$", [0.1, 0.05, 0.05]),
+            (Z, "#2f855a", r"$\mathbf{Z} = \mathbf{M}_2\mathbf{x}_1$", [-1.3, 0.0, 0.08]),
+            (y, "k", r"$\mathbf{y}$", [0.05, 0.0, 0.1]),
+            (y_aj, "#c0392b", r"$\hat{\mathbf{y}}$", [0.12, 0.0, 0.0])]
+for v, color, etiqueta, desplazamiento in vectores:
+    ax.quiver(0, 0, 0, *v, color=color, lw=2, arrow_length_ratio=0.08)
+    ax.text(*(v + desplazamiento), etiqueta, color=color, fontsize=11)
+ax.plot(*zip(y, y_aj), color="0.4", ls="--")
+ax.plot(*zip(y_aj, pz_y), color="0.4", ls=":")
+ax.plot(*zip(y_aj, p2_y), color="0.4", ls=":")
+ax.plot(*zip(x1, Z), color="0.6", ls=":")
+ax.text(*(pz_y + [-0.6, 0.1, 0.05]), r"$\mathbf{P}_\mathbf{Z}\mathbf{y}$", fontsize=11, color="#2f855a")
+ax.text(*(p2_y + [0.1, -0.35, 0]), r"$\mathbf{P}_2\mathbf{y}$", fontsize=11, color="#1f4e79")
+ax.set_axis_off()
+ax.view_init(elev=35, azim=-120)
+plt.show()
+```
+
+En la figura, $\mathbf{P}_\mathbf{Z}\mathbf{y}$ mide `{python} es(b1, 2)` veces $\mathbf{Z}$, y
+ese mismo número es el coeficiente de $\mathbf{x}_1$ en la regresión de $\mathbf{y}$ sobre
+$\mathbf{x}_1$ y $\mathbf{x}_2$. La línea punteada de $\mathbf{x}_1$ a $\mathbf{Z}$ es lo que
+se le quita a $\mathbf{x}_1$ al residualizar: su proyección sobre $\mathbf{x}_2$.
+
 Los coeficientes de $\mathbf{X}_2$ en el paso 3 dan una lectura más:
 $\hat\beta_2 + \hat\Gamma\hat\beta_1 = (\mathbf{X}_2'\mathbf{X}_2)^{-1}\mathbf{X}_2'\mathbf{y}$,
 que es el coeficiente de la regresión corta de $\mathbf{y}$ sobre $\mathbf{X}_2$ solo. Es la
@@ -556,6 +630,53 @@ $g = \tau - ch$.
 Controlar por un colisionador crea una asociación entre $D$ y $Y$ que el mecanismo no tiene:
 entre unidades con el mismo $K$, un $D$ más alto viene con un $Y$ más bajo. El sesgo no
 desaparece aunque $\tau = 0$, y no existe si no se controla por $K$.
+
+La figura evalúa la fórmula con $\tau = 1$, $a = 4$, $\sigma_\varepsilon = 1{,}8$ y
+$\sigma_w = 5$, valores parecidos a los del curso y el puntaje de la lectura, para distintos
+pesos $b$ de $Y$ en el colisionador.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Coeficiente poblacional de D al controlar por el colisionador K = aD + bY + w, según el peso b de Y, con τ = 1, a = 4, σ_ε = 1,8 y σ_w = 5. El punto es una regresión con 200.000 unidades simuladas con b = 2,5."
+tau, a_k, s_e, s_w = 1.0, 4.0, 1.8, 5.0
+def coef_colisionador(b):
+    return tau - (a_k + b * tau) * b * s_e**2 / (b**2 * s_e**2 + s_w**2)
+
+pesos_b = np.linspace(0, 8, 161)
+curva = coef_colisionador(pesos_b)
+
+# Comprobación por simulación en b = 2,5.
+rng = np.random.default_rng(20260616)
+N = 200_000
+D = rng.binomial(1, 0.5, N)
+Y = tau * D + rng.normal(0, s_e, N)
+K = a_k * D + 2.5 * Y + rng.normal(0, s_w, N)
+coef_sim = np.linalg.lstsq(np.column_stack([np.ones(N), D, K]), Y, rcond=None)[0][1]
+
+fig, ax = plt.subplots(figsize=(6.5, 3.2))
+ax.plot(pesos_b, curva, color="#c0392b")
+ax.plot(2.5, coef_sim, "o", color="k")
+ax.axhline(tau, color="k", ls="--", lw=1)
+ax.axhline(0, color="0.7", lw=0.8)
+ax.set_xlabel("Peso b de Y en el colisionador")
+ax.set_ylabel("Coeficiente de D")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(coef_sim - coef_colisionador(2.5)) < 0.02
+assert coef_colisionador(0) == tau and coef_colisionador(2.5) < 0
+b_min = pesos_b[curva.argmin()]
+```
+
+Con $b = 0$ el colisionador no depende de $Y$, y controlar por él no cambia el coeficiente. A
+medida que $b$ crece, el coeficiente cae por debajo de cero: con $b = 2{,}5$ vale
+`{python} es(coef_colisionador(2.5), 2)`, y la regresión simulada da `{python} es(coef_sim, 2)`.
+El mínimo, `{python} es(curva.min(), 2)`, está en $b$ = `{python} es(b_min, 1)`; con $b$ muy grande
+el colisionador es casi una copia de $Y$ y el coeficiente vuelve hacia
+$\tau - \tau = 0$.
 
 ::: {#prp-solo-d}
 ## Predictor solo de D
