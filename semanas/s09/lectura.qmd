@@ -158,14 +158,42 @@ Los coeficientes de las ocho medidas de degradación en el modelo de 40 rasgos m
 problema.
 
 ```{python}
-tabla_dq = pd.DataFrame({"coef": mco40.params[cols[:8]], "ee": mco40.bse[cols[:8]]})
-print(tabla_dq.round(0).T.to_string())
-print(f"\nCorrelación media entre las ocho dq: "
-      f"{dev[cols[:8]].corr().values[np.triu_indices(8, 1)].mean():.2f}")
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Coeficientes de mínimos cuadrados de las ocho medidas de degradación en el modelo de 40 rasgos, con ±2 errores estándar (azul), y la suma de los ocho con su propio intervalo (rojo)."
+dq = cols[:8]
+tabla_dq = pd.DataFrame({"coef": mco40.params[dq], "ee": mco40.bse[dq]})
+corr_dq = dev[dq].corr().values[np.triu_indices(8, 1)].mean()
+# La suma de los ocho coeficientes y su error estándar, con la covarianza completa.
+prueba_suma = mco40.t_test(" + ".join(dq) + " = 0")
+suma_dq, ee_suma = prueba_suma.effect.item(), prueba_suma.sd.item()
+
+etiquetas = list(dq) + ["suma de las ocho"]
+estimados = list(tabla_dq["coef"]) + [suma_dq]
+errores_est = list(tabla_dq["ee"]) + [ee_suma]
+fig, ax = plt.subplots(figsize=(7, 3.8))
+for i in range(9):
+    color = "#c0392b" if i == 8 else "#1f4e79"
+    ax.errorbar(estimados[i], i, xerr=2 * errores_est[i], fmt="o", color=color, capsize=3)
+ax.axvline(0, color="0.5", lw=0.8)
+ax.set_yticks(range(9), etiquetas)
+ax.invert_yaxis()
+ax.set_xlabel("Ciclos de vida por unidad de la medida")
+plt.show()
 ```
 
-Los ocho miden la misma degradación, y aun así sus coeficientes saltan de signo con errores
-estándar de centenares de ciclos por unidad. Los datos determinan bien la suma de los ocho
+```{python}
+#| echo: false
+cubren = np.abs(tabla_dq["coef"]) < 2 * tabla_dq["ee"]
+assert cubren.all() and abs(suma_dq) > 4 * ee_suma and (tabla_dq["coef"] > 0).sum() >= 1
+```
+
+**Lectura.** Los ocho miden la misma degradación (su correlación media es
+`{python} es(corr_dq, 2)`), y aun así sus coeficientes tienen errores estándar de
+`{python} es(tabla_dq["ee"].min(), 0)` a `{python} es(tabla_dq["ee"].max(), 0)` ciclos, cada
+intervalo cubre el cero y uno tiene el signo contrario. La suma de los ocho vale
+`{python} es(suma_dq, 0)` ciclos con un error estándar de `{python} es(ee_suma, 0)`, menor que
+el de cualquiera de los ocho por separado. Los datos determinan bien la suma de los ocho
 efectos y casi nada el reparto entre ellos. La [teoría formal](teoria.qmd#prp-varianza-svd)
 lo dice con precisión. Si $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ es la descomposición
 en valores singulares de la matriz de diseño estandarizada, con valores singulares
@@ -194,14 +222,37 @@ print(f"Suma de 1/d²: {np.sum(1 / d ** 2):.2f}   (con columnas ortogonales: {40
 ```{python}
 #| echo: false
 suma_inv = np.sum(1 / d ** 2)
-assert suma_inv > 10 * 40 / 80
+cinco_planas = np.sum(1 / d[-5:] ** 2) / suma_inv
+assert suma_inv > 10 * 40 / 80 and 0.4 < cinco_planas < 0.6
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda: los 40 valores $d_j^2$ de los rasgos estandarizados, de mayor a menor, en escala logarítmica; la línea punteada es $n = 80$, el valor de todos con columnas ortogonales. Derecha: cuánto aporta cada dirección a $\\sum_j 1/d_j^2$, el error esperado de mínimos cuadrados en unidades de $\\sigma^2$."
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.4))
+j = np.arange(1, 41)
+axes[0].plot(j, d ** 2, "o", ms=4, color="#1f4e79")
+axes[0].axhline(80, ls=":", color="k")
+axes[0].text(40, 95, "columnas ortogonales", ha="right", fontsize=9)
+axes[0].set_yscale("log")
+axes[0].set_xlabel("Dirección $j$ (de mayor a menor $d_j^2$)")
+axes[0].set_ylabel("$d_j^2$")
+aporte = (1 / d ** 2) / suma_inv
+colores = ["#c0392b" if k >= 35 else "#9db7d5" for k in range(40)]
+axes[1].bar(j, aporte, color=colores)
+axes[1].set_xlabel("Dirección $j$")
+axes[1].set_ylabel("Fracción de $\sum_j 1/d_j^2$")
+plt.tight_layout()
+plt.show()
 ```
 
 **Lectura.** Con columnas estandarizadas y ortogonales, cada $d_j^2$ valdría $n = 80$ y la suma
 de los $1/d_j^2$ sería `{python} es(40 / 80, 2)`. Aquí es `{python} es(suma_inv, 2)`,
-`{python} es(suma_inv / 0.5, 0)` veces más. Casi todo ese exceso viene de unas pocas
-direcciones con $d_j^2$ cercano a cero, que son las diferencias entre rasgos de la misma
-familia. Mínimos cuadrados reparte el efecto entre ellas con ese ruido, y el reparto cambia
+`{python} es(suma_inv / 0.5, 0)` veces más. Las cinco direcciones más planas, en rojo en la
+figura, cargan el `{python} es(cinco_planas, 0, pct=True)` de esa suma: el exceso viene de
+unas pocas direcciones con $d_j^2$ cercano a cero, que son las diferencias entre rasgos de la
+misma familia. Mínimos cuadrados reparte el efecto entre ellas con ese ruido, y el reparto cambia
 de un pliegue a otro: de ahí el error de validación.
 
 ## Ridge: encoger los coeficientes
@@ -281,11 +332,49 @@ $(1, 1)/\sqrt 2$, es $2/\sqrt 2$ y se multiplica por $19/20 = 0{,}95$; su compon
 dirección de la diferencia, $(1, -1)/\sqrt 2$, es $1/\sqrt 2$ y se multiplica por $1/2$. Así,
 $0{,}95\,(1, 1) + 0{,}5 \times 0{,}5\,(1, -1) = (1{,}2;\ 0{,}7)$.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda: el camino de ridge en el plano de los coeficientes cuando $\\lambda$ va de 0 a infinito, desde mínimos cuadrados (cruz) hasta el origen; las flechas grises son las dos direcciones propias, la suma ($d^2 = 19$) y la diferencia ($d^2 = 1$), y el punto rojo es $\\lambda = 1$. Derecha: cada coeficiente contra $\\lambda$."
+lams = np.concatenate([np.linspace(0, 10, 201), np.linspace(10.5, 400, 300)])
+camino = np.array([np.linalg.solve(XtX + l * np.eye(2), Xty) for l in lams])
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.8))
+ax = axes[0]
+ax.plot(camino[:, 0], camino[:, 1], color="#1f4e79")
+ax.plot(*b_mco, "kx", ms=8)
+ax.plot(*b_ridge, "o", color="#c0392b")
+for v, texto in [(vectores[:, 1], "suma"), (vectores[:, 0], "diferencia")]:
+    v = v * np.sign(v[0]) * 0.7
+    ax.annotate("", xy=b_mco + v, xytext=b_mco, arrowprops=dict(arrowstyle="->", color="0.55"))
+    ax.text(*(b_mco + 1.1 * v), texto, color="0.4", fontsize=9, ha="center")
+ax.axhline(0, color="0.7", lw=0.5); ax.axvline(0, color="0.7", lw=0.5)
+ax.set_aspect("equal"); ax.set_xlim(-0.3, 2.4); ax.set_ylim(-0.5, 1.3)
+ax.set_xlabel("β₁"); ax.set_ylabel("β₂")
+ax = axes[1]
+ax.plot(lams, camino[:, 0], color="#1f4e79", label="β₁")
+ax.plot(lams, camino[:, 1], color="#c0392b", label="β₂")
+ax.axhline(0, color="0.7", lw=0.5)
+ax.set_xscale("symlog", linthresh=1); ax.set_xlim(0, 400)
+ax.set_xlabel("λ"); ax.legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+l_pico = lams[np.argmax(camino[:, 1])]
+assert 1 < l_pico < 6 and camino[:, 1].max() > 0.7
+```
+
 **Lectura.** Ridge acerca los dos coeficientes entre sí: el reparto 1,5 contra 0,5 de mínimos
 cuadrados se apoyaba en la dirección con $d^2 = 1$, cuya varianza es 19 veces la de la
 dirección de la suma, y ridge la reduce a la mitad. El segundo coeficiente **sube**, de 0,5 a
 0,7, aunque la penalización empuja el vector hacia cero. La norma del vector siempre baja con
-$\lambda$; cada coeficiente por separado puede subir, bajar o cambiar de signo.
+$\lambda$; cada coeficiente por separado puede subir, bajar o cambiar de signo. En la figura,
+el camino sale de mínimos cuadrados casi paralelo a la dirección de la diferencia, porque esa
+coordenada se encoge primero, y solo después gira hacia el origen por la dirección de la suma.
+El segundo coeficiente alcanza su máximo, `{python} es(camino[:, 1].max(), 2)`, cerca de
+$\lambda$ = `{python} es(l_pico, 0)`.
 
 ### Sesgo y varianza con la verdad a la vista: una planta de agua {#sec-agua}
 
@@ -489,6 +578,29 @@ temperatura pasa de 3,0 a 2,0, el ventilador de 1,2 a 0,2, y el tiempo, con
 $|-0{,}5| < 1$, queda en cero. El LASSO escoge columnas y encoge las que conserva; las dos
 cosas vienen del mismo umbral.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Coeficiente encogido contra el de mínimos cuadrados con columnas ortogonales, $n = 8$ y $\\lambda = 8$. Punteada: la identidad; azul: ridge, $b_j/2$; roja: el umbral suave del LASSO, con la zona $|b_j| \\leq \\lambda/n = 1$ sombreada. Los puntos son los tres factores del experimento."
+malla_b = np.linspace(-3.5, 3.5, 300)
+fig, ax = plt.subplots(figsize=(6.5, 4))
+ax.axvspan(-1, 1, color="#c0392b", alpha=0.08)
+ax.plot(malla_b, malla_b, ":", color="0.4", label="mínimos cuadrados")
+ax.plot(malla_b, 8 / (8 + lam) * malla_b, color="#1f4e79", label="ridge")
+ax.plot(malla_b, np.sign(malla_b) * np.maximum(np.abs(malla_b) - lam / 8, 0), color="#c0392b",
+        label="LASSO")
+for bj, rj, lj, nombre in zip(b, ridge_f, lasso_f, ["temp", "tiempo", "vent"]):
+    ax.plot([bj, bj], [rj, lj], color="0.75", lw=0.8)
+    ax.plot(bj, rj, "o", color="#1f4e79")
+    ax.plot(bj, lj, "o", color="#c0392b")
+    ax.text(bj, max(rj, lj, bj) + 0.25, nombre, ha="center", fontsize=9)
+ax.axhline(0, color="0.7", lw=0.5)
+ax.set_xlabel("Coeficiente de mínimos cuadrados $b_j$ (MPa)")
+ax.set_ylabel("Coeficiente encogido (MPa)")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
+```
+
 ### La geometría: rombo contra círculo
 
 Como ridge, el LASSO equivale a minimizar la suma de cuadrados sujeta a una restricción, ahora
@@ -532,6 +644,118 @@ $|\mathbf{x}_j'(\mathbf{y} - \mathbf{X}\hat\beta)| \leq \lambda$. Con $\hat\beta
 $19{,}5 - 10\,\hat\beta_1 = 10$, o sea $\hat\beta_1 = 0{,}95$, y la segunda pide
 $|18{,}5 - 9 \times 0{,}95| = 9{,}95 \leq 10$, que se cumple.
 
+La figura interactiva reúne las dos piezas sobre los mismos termopares. Minimiza
+$\tfrac12\lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 + \lambda\big[m\lVert\beta\rVert_1 +
+\tfrac{1-m}{2}\lVert\beta\rVert_2^2\big]$: con la mezcla $m = 0$ es ridge, con $m = 1$ es el
+LASSO, y los valores intermedios son la Elastic Net de la sección siguiente. La región gris es
+la restricción que corresponde a cada $\lambda$, la elipse es la curva de nivel de la suma de
+cuadrados que la toca, y el punto rojo es la solución.
+
+```{python}
+#| echo: false
+# Solución exacta en una malla de λ y de mezclas, por descenso por coordenadas hasta converger.
+mezclas = [0.0, 0.25, 0.5, 0.75, 1.0]
+lams_i = np.round(np.arange(0, 20.01, 0.1), 1)
+filas_i = []
+for m in mezclas:
+    beta_i = b_mco.copy()
+    for l in lams_i:
+        for it in range(20000):
+            previo = beta_i.copy()
+            for j in range(2):
+                zj = Xty[j] - XtX[j, 1 - j] * beta_i[1 - j]
+                beta_i[j] = np.sign(zj) * max(abs(zj) - l * m, 0) / (XtX[j, j] + l * (1 - m))
+            if np.abs(beta_i - previo).max() < 1e-13:
+                break
+        filas_i.append({"m": m, "l": float(l), "b1": float(beta_i[0]), "b2": float(beta_i[1])})
+malla_i = pd.DataFrame(filas_i)
+# Comprobaciones: ridge con la fórmula cerrada, y el LASSO con λ = 10 en la esquina (0,95; 0).
+r1 = malla_i.query("m == 0 and l == 1.0")[["b1", "b2"]].values[0]
+l10 = malla_i.query("m == 1 and l == 10.0")[["b1", "b2"]].values[0]
+lasso_i = malla_i.query("m == 1")
+l_cero2 = lasso_i.loc[lasso_i["b2"] == 0, "l"].min()
+l_cero1 = lasso_i.loc[lasso_i["b1"] == 0, "l"].min()
+assert np.allclose(r1, b_ridge) and np.allclose(l10, b_lasso2, atol=1e-9)
+assert abs(l_cero2 - 9.5) < 0.11 and abs(l_cero1 - 19.5) < 0.11
+ojs_define(tp_malla=malla_i, tp_mco=b_mco.tolist())
+```
+
+```{ojs}
+//| echo: false
+viewof tp_m = Inputs.range([0, 1], {label: "Mezcla m (0 ridge, 1 LASSO)", step: 0.25, value: 0})
+viewof tp_l = Inputs.range([0, 20], {label: "λ", step: 0.1, value: 1})
+```
+
+```{ojs}
+//| echo: false
+tp_filas = transpose(tp_malla).filter(d => Math.abs(d.m - tp_m) < 1e-9)
+tp_sol = tp_filas.reduce((a, d) => Math.abs(d.l - tp_l) < Math.abs(a.l - tp_l) ? d : a)
+tp_region = {
+  const P = (b1, b2) => tp_m * (Math.abs(b1) + Math.abs(b2)) + (1 - tp_m) / 2 * (b1 * b1 + b2 * b2);
+  const t = P(tp_sol.b1, tp_sol.b2);
+  const pts = [];
+  for (let k = 0; k <= 360; k++) {
+    const th = 2 * Math.PI * k / 360, u1 = Math.cos(th), u2 = Math.sin(th);
+    const a = Math.abs(u1) + Math.abs(u2);
+    const r = tp_m === 1 ? t / a
+      : (-tp_m * a + Math.sqrt(tp_m * tp_m * a * a + 2 * (1 - tp_m) * t)) / (1 - tp_m);
+    pts.push({x: r * u1, y: r * u2});
+  }
+  return pts;
+}
+tp_elipse = {
+  const [m1, m2] = tp_mco, e1 = tp_sol.b1 - m1, e2 = tp_sol.b2 - m2;
+  const c = 10 * e1 * e1 + 18 * e1 * e2 + 10 * e2 * e2;
+  const pts = [];
+  for (let k = 0; k <= 200; k++) {
+    const th = 2 * Math.PI * k / 200, a = Math.sqrt(c / 19) * Math.cos(th), b = Math.sqrt(c) * Math.sin(th);
+    pts.push({x: m1 + (a + b) / Math.SQRT2, y: m2 + (a - b) / Math.SQRT2});
+  }
+  return pts;
+}
+tp_plano = Plot.plot({
+  width: 400, height: 340, marginLeft: 45, marginBottom: 40, clip: true,
+  x: {domain: [-0.6, 2.2], label: "β₁", labelAnchor: "center", labelArrow: "none"},
+  y: {domain: [-0.8, 1.6], label: "β₂", labelArrow: "none"},
+  marks: [
+    Plot.line(tp_region, {x: "x", y: "y", fill: "#d9d9d9", stroke: "#bdbdbd"}),
+    Plot.ruleX([0], {stroke: "#bbb"}), Plot.ruleY([0], {stroke: "#bbb"}),
+    Plot.line(tp_elipse, {x: "x", y: "y", stroke: "#1f4e79"}),
+    Plot.line(tp_filas, {x: "b1", y: "b2", stroke: "#c0392b", strokeOpacity: 0.4}),
+    Plot.dot([{x: tp_mco[0], y: tp_mco[1]}], {x: "x", y: "y", symbol: "times", r: 5, stroke: "black"}),
+    Plot.dot([tp_sol], {x: "b1", y: "b2", r: 5, fill: "#c0392b"})
+  ]
+})
+tp_coefs = Plot.plot({
+  width: 380, height: 340, marginLeft: 45, marginBottom: 40,
+  x: {domain: [0, 20], label: "λ", labelAnchor: "center", labelArrow: "none"},
+  y: {domain: [-0.2, 1.6], label: "Coeficiente", labelArrow: "none"},
+  color: {domain: ["β₁", "β₂"], range: ["#1f4e79", "#c0392b"], legend: true},
+  marks: [
+    Plot.ruleY([0], {stroke: "#bbb"}),
+    Plot.line(tp_filas, {x: "l", y: "b1", stroke: () => "β₁"}),
+    Plot.line(tp_filas, {x: "l", y: "b2", stroke: () => "β₂"}),
+    Plot.ruleX([tp_l], {stroke: "black", strokeDasharray: "3,3"})
+  ]
+})
+htl.html`<div style="display:flex; gap:12px; flex-wrap:wrap">${tp_plano}${tp_coefs}</div>`
+```
+
+```{ojs}
+//| echo: false
+tp_fmt = v => v.toFixed(2).replace(".", ",").replace("-", "−")
+tp_cero = tp_filas.find(d => d.b2 === 0)
+md`Con m = ${tp_fmt(tp_m)} y λ = ${tp_fmt(tp_l)}: β₁ = ${tp_fmt(tp_sol.b1)}, β₂ = ${tp_fmt(tp_sol.b2)}. ${tp_cero ? "Con esta mezcla, β₂ llega a cero en λ = " + tp_fmt(tp_cero.l) + "." : "Con esta mezcla, ningún coeficiente llega a cero en el rango."}`
+```
+
+**Lectura.** Con la mezcla en 0, la región es un círculo, el camino rojo sale de mínimos
+cuadrados por la dirección de la diferencia y el segundo coeficiente sube antes de bajar; ningún
+coeficiente llega a cero. Con la mezcla en 1, la región es un rombo, la elipse lo toca en la
+esquina desde $\lambda$ = `{python} es(l_cero2, 1)`, y desde ahí $\beta_2 = 0$; el primero
+llega a cero en $\lambda$ = `{python} es(l_cero1, 1)`. Las mezclas intermedias redondean las
+esquinas del rombo; con ellas el segundo coeficiente necesita un $\lambda$ mayor para llegar a
+cero, fuera del rango de la figura.
+
 ### Descenso por coordenadas
 
 Sin fórmula cerrada, el LASSO se resuelve con **descenso por coordenadas** [@friedman2010]: se
@@ -543,6 +767,43 @@ $\mathbf{r}_{(-j)} = \mathbf{y} - \sum_{k \neq j}\mathbf{x}_k\beta_k$, y la actu
 $$
 \beta_j \leftarrow \frac{\operatorname{sign}(\mathbf{x}_j'\mathbf{r}_{(-j)})\,\big(|\mathbf{x}_j'\mathbf{r}_{(-j)}| - \lambda\big)_+}{\lVert\mathbf{x}_j\rVert^2}.
 $$
+
+En los dos termopares, con $\lambda = 10$, cada paso mueve un solo coeficiente hasta el mínimo
+del problema de una variable, así que la trayectoria avanza paralela a los ejes en zigzag.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Descenso por coordenadas del LASSO en los dos termopares con $\\lambda = 10$, desde mínimos cuadrados (cruz). Cada segmento es un paso de una sola coordenada; las líneas grises son curvas de nivel del objetivo penalizado. El algoritmo termina en $(0{,}95;\\ 0)$, la solución de la figura anterior."
+beta_t = b_mco.copy()                                    # arranca en mínimos cuadrados
+traza = [beta_t.copy()]
+for vuelta in range(40):
+    for j in range(2):
+        otro = 1 - j
+        zj = Xty[j] - XtX[j, otro] * beta_t[otro]          # x_j' r_(-j) con las sumas de productos
+        beta_t[j] = np.sign(zj) * max(abs(zj) - lam_l, 0) / XtX[j, j]
+        traza.append(beta_t.copy())
+traza = np.array(traza)
+objetivo = (0.5 * (XtX[0, 0] * g1**2 + 2 * XtX[0, 1] * g1 * g2 + XtX[1, 1] * g2**2)
+            - Xty[0] * g1 - Xty[1] * g2 + lam_l * (np.abs(g1) + np.abs(g2)))
+fig, ax = plt.subplots(figsize=(5.5, 4))
+ax.contour(g1, g2, objetivo, levels=np.quantile(objetivo, [0.005, 0.03, 0.1, 0.25]),
+           colors="0.6", linewidths=0.8, linestyles="solid")
+ax.plot(traza[:, 0], traza[:, 1], "-o", color="#c0392b", ms=4)
+ax.plot(*b_mco, "kx")
+ax.axhline(0, color="0.7", lw=0.5); ax.axvline(0, color="0.7", lw=0.5)
+ax.set_aspect("equal"); ax.set_xlabel("β₁"); ax.set_ylabel("β₂")
+plt.show()
+```
+
+```{python}
+#| echo: false
+pasos_cd = int(np.argmax(np.abs(traza - b_lasso2).max(axis=1) < 1e-9))
+assert np.allclose(traza[-1], b_lasso2) and 4 < pasos_cd < 60
+```
+
+Desde mínimos cuadrados, el algoritmo llega a la esquina con $\beta_2 = 0$ en
+`{python} pasos_cd` pasos y ahí se queda.
 
 El algoritmo cabe en pocas líneas. Se aplica a la planta de agua y se compara con la clase
 `Lasso` de `scikit-learn`, que minimiza
@@ -614,7 +875,27 @@ coef = pd.DataFrame({
     "LASSO": LassoCV(cv=pliegues_a, max_iter=100000).fit(Za, ya).coef_,
     "Elastic Net": ElasticNetCV(l1_ratio=0.5, cv=pliegues_a, max_iter=100000).fit(Za, ya).coef_,
 }, index=sensores)
-print(coef.round(2).iloc[:6])
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda: coeficientes de los tres turbidímetros, que miden lo mismo, según cada método. Derecha: la suma de los tres coeficientes por método."
+metodos = ["verdad", "MCO", "ridge", "LASSO", "Elastic Net"]
+colores_m = ["black", "#9e9e9e", "#1f4e79", "#c0392b", "#e67e22"]
+fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.4), gridspec_kw={"width_ratios": [2.3, 1]})
+ancho = 0.16
+for k, (met, col) in enumerate(zip(metodos, colores_m)):
+    axes[0].bar(np.arange(3) + (k - 2) * ancho, coef[met].iloc[:3], ancho, color=col, label=met)
+axes[0].set_xticks(range(3), sensores[:3])
+axes[0].axhline(0, color="0.5", lw=0.8)
+axes[0].set_ylabel("mg/L por desviación estándar")
+axes[0].legend(frameon=False, ncol=5, fontsize=9, loc="upper left", bbox_to_anchor=(0, 1.15))
+axes[1].bar(range(5), coef.iloc[:3].sum().values, color=colores_m)
+axes[1].set_xticks(range(5), metodos, rotation=30, ha="right")
+axes[1].set_title("Suma de los tres", fontsize=11)
+plt.tight_layout()
+plt.show()
 ```
 
 ```{python}
@@ -632,7 +913,9 @@ sentido físico, con un signo negativo. El LASSO concentra el efecto en uno y de
 `{python} int((turb3["LASSO"] == 0).sum())` en cero. La Elastic Net reparte más
 (`{python} ", ".join(es(v, 2) for v in turb3["Elastic Net"])`) y ridge reparte casi por igual
 (`{python} ", ".join(es(v, 2) for v in turb3["ridge"])`). La suma de los tres coeficientes es
-parecida en todos los métodos; lo que cambia es el reparto, que los datos no determinan. Para
+parecida en todos los métodos (de `{python} es(turb3.sum().min(), 2)` a
+`{python} es(turb3.sum().max(), 2)`, contra `{python} es(turb3["verdad"].sum(), 2)` verdadera); lo
+que cambia es el reparto, que los datos no determinan. Para
 pronosticar la dosis el reparto importa poco. Para decidir qué turbidímetro mantener importa
 mucho, y ninguno de estos métodos lo resuelve.
 
@@ -816,8 +1099,35 @@ print(f"Ridge con λ mínimo: {gl_min:.1f} grados de libertad efectivos de 40")
 print(f"Ridge con λ de un error estándar: {gl_1ee:.1f}")
 ```
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Factor de encogimiento $d_j^2/(d_j^2 + \\lambda)$ de cada una de las 40 direcciones de las baterías contra $\\lambda$. En rojo, las cinco direcciones más planas; la línea vertical es el $\\lambda$ mínimo de la validación cruzada. Los grados de libertad efectivos son la suma de las 40 alturas sobre esa línea."
+malla_l = np.logspace(-1, 4, 300)
+lam_r = resumen.loc["ridge", "alpha mín"]
+fig, ax = plt.subplots(figsize=(7, 3.6))
+for k in range(40):
+    color, grosor = ("#c0392b", 1.4) if k >= 35 else ("#9db7d5", 0.9)
+    ax.plot(malla_l, d[k] ** 2 / (d[k] ** 2 + malla_l), color=color, lw=grosor)
+ax.axvline(lam_r, color="k", ls="--", lw=1)
+ax.text(lam_r * 1.15, 0.05, f"gl = {es(gl_min, 1)}", fontsize=10)
+ax.set_xscale("log")
+ax.set_xlabel("λ (escala logarítmica)")
+ax.set_ylabel("Fracción que conserva")
+plt.show()
+```
+
+```{python}
+#| echo: false
+fac_planas = np.max(d[-5:] ** 2 / (d[-5:] ** 2 + lam_r))
+fac_mayor = d[0] ** 2 / (d[0] ** 2 + lam_r)
+assert fac_planas < 0.1 and fac_mayor > 0.9
+```
+
 **Lectura.** El ridge escogido por validación usa 40 columnas pero se comporta como un modelo
-de `{python} es(gl_min, 0)` coeficientes libres. Así se entiende que valide mejor que mínimos
+de `{python} es(gl_min, 0)` coeficientes libres. En la figura, con ese $\lambda$ las cinco direcciones más planas
+conservan a lo sumo el `{python} es(fac_planas, 0, pct=True)` de su coordenada de mínimos
+cuadrados, y la de mayor $d_j^2$ conserva el `{python} es(fac_mayor, 0, pct=True)`. Así se entiende que valide mejor que mínimos
 cuadrados con 40 columnas y mejor que el modelo de cinco: tiene una complejidad intermedia, y
 la reparte entre todas las medidas en lugar de escoger una por familia.
 
@@ -849,6 +1159,39 @@ print(f"Intervalo bootstrap del 90 %: {li:.0f} a {ls:.0f} ciclos")
 assert recm_prueba < 110 and ls > 110 and li < 110
 ```
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Error típico de pronóstico de la vida útil según cómo se mide. Hueco: dentro de la muestra. Puntos con barras: validación cruzada en cinco pliegues con ± un error estándar, en el λ mínimo y con la regla de un error estándar. Rojo: el LASSO escogido en el lote de prueba, con su intervalo bootstrap del 90 %. La línea discontinua es el umbral de 110 ciclos."
+filas_f = [("MCO, 40 rasgos, dentro de la muestra", ecm_dentro, None, None),
+           ("MCO, 40 rasgos, validación", cv40, None, None),
+           ("MCO, 5 rasgos, validación", cv5, None, None)]
+for metodo, c in curvas.items():
+    i_m = c["VC"].idxmin()
+    umbral_m = c.loc[i_m, "VC"] + c.loc[i_m, "EE"]
+    i_u = c.index[c["VC"] <= umbral_m].max()
+    for etiqueta, i in [("mínimo", i_m), ("1 EE", i_u)]:
+        recm = np.sqrt(c.loc[i, "VC"])
+        ee_recm = c.loc[i, "EE"] / (2 * recm)               # error estándar en la escala de la raíz
+        filas_f.append((f"{metodo}, {etiqueta}, validación", recm, recm - ee_recm, recm + ee_recm))
+filas_f.append(("LASSO 1 EE, lote de prueba", recm_prueba, li, ls))
+fig, ax = plt.subplots(figsize=(8, 4.2))
+for i, (nombre, v, bajo, alto) in enumerate(filas_f):
+    if i == 0:
+        ax.plot(v, i, "o", mfc="white", color="#1f4e79")
+    elif bajo is None:
+        ax.plot(v, i, "o", color="#1f4e79")
+    else:
+        color = "#c0392b" if i == len(filas_f) - 1 else "#1f4e79"
+        ax.plot([bajo, alto], [i, i], color=color)
+        ax.plot(v, i, "o", color=color)
+ax.axvline(110, ls="--", color="#c0392b", lw=1)
+ax.set_yticks(range(len(filas_f)), [f[0] for f in filas_f], fontsize=9)
+ax.invert_yaxis()
+ax.set_xlabel("Error típico (ciclos)")
+plt.show()
+```
+
 **Lectura.** El modelo final usa `{python} len(activos)` de los 40 rasgos y se equivoca en
 `{python} es(recm_prueba, 0)` ciclos típicos en celdas que nunca vio, bajo el umbral de 110.
 Con 60 celdas esa cifra tiene su propia variabilidad: el intervalo bootstrap del 90 % va de
@@ -877,10 +1220,26 @@ for b_ in range(B):
     ajuste = make_pipeline(StandardScaler(), Lasso(alpha=lam_1ee, max_iter=50000))
     ajuste.fit(X.iloc[idx], y[idx])                     # 2) el mismo procedimiento
     entra[b_] = ajuste[-1].coef_ != 0                   # 3) qué rasgos quedaron
-frecuencia = pd.Series(entra.mean(axis=0), index=cols).sort_values(ascending=False)
+frecuencia = pd.Series(entra.mean(axis=0), index=cols)
 listas = {tuple(fila) for fila in entra.astype(int)}
-print(frecuencia.head(14).round(2).to_string())
-print(f"\nListas distintas en {B} remuestras: {len(listas)}")
+print(f"Listas distintas en {B} remuestras: {len(listas)}")
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Fracción de las 200 remuestras en que el LASSO conserva cada uno de los 40 rasgos, con el color de su familia."
+familias = {"dq": "#c0392b", "cap": "#e67e22", "res": "#1f4e79", "temp": "#7f8c8d", "aux": "#bdbdbd"}
+fig, ax = plt.subplots(figsize=(9, 3.4))
+for k, c in enumerate(cols):
+    ax.bar(k, frecuencia[c], color=familias[c.split("_")[0]])
+for fam, col in familias.items():
+    ax.bar(0, 0, color=col, label=fam)
+ax.set_xticks(range(40), cols, rotation=90, fontsize=7)
+ax.set_ylabel("Fracción de remuestras")
+ax.set_ylim(0, 1.05)
+ax.legend(frameon=False, ncol=5, loc="upper right")
+plt.show()
 ```
 
 ```{python}
@@ -925,6 +1284,23 @@ for r in range(R_p):
 p_mismo, p_partido = np.array(p_mismo), np.array(p_partido)
 print(f"Mismos datos para escoger y probar: p < 0,05 en {np.mean(p_mismo < 0.05):.1%}")
 print(f"Escoger con una mitad, probar con la otra: p < 0,05 en {np.mean(p_partido < 0.05):.1%}")
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Histogramas de los valores $p$ de los rasgos escogidos por el LASSO en 1.000 laboratorios donde ningún rasgo afecta la vida útil. La línea horizontal es la densidad uniforme, la de un valor $p$ válido; la barra roja es $p < 0{,}05$."
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.2), sharey=True)
+for ax, valores_p, titulo in [(axes[0], p_mismo, "Escoger y probar con los mismos datos"),
+                              (axes[1], p_partido, "Escoger con una mitad, probar con la otra")]:
+    _, bordes, barras = ax.hist(valores_p, bins=20, range=(0, 1), density=True, color="#9db7d5")
+    barras[0].set_color("#c0392b")
+    ax.axhline(1, color="k", ls="--", lw=1)
+    ax.set_title(titulo, fontsize=10)
+    ax.set_xlabel("Valor $p$")
+axes[0].set_ylabel("Densidad")
+plt.tight_layout()
+plt.show()
 ```
 
 ```{python}

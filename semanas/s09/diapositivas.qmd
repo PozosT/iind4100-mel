@@ -161,13 +161,28 @@ el umbral**: con estas cifras el laboratorio sigue ciclando.
 ## Ocho medidas de lo mismo
 
 ```{python}
+#| echo: false
 dq = [f"dq_{k}" for k in range(1, 9)]
-print(pd.DataFrame({"coef": mco40.params[dq], "ee": mco40.bse[dq]}).round(0).T.to_string())
-print(f"Correlación media entre las dq: {X[dq].corr().values[np.triu_indices(8, 1)].mean():.2f}")
+suma_t = mco40.t_test(" + ".join(dq) + " = 0")
+est = list(mco40.params[dq]) + [suma_t.effect.item()]
+ees = list(mco40.bse[dq]) + [suma_t.sd.item()]
+corr_dq = X[dq].corr().values[np.triu_indices(8, 1)].mean()
+fig, ax = plt.subplots(figsize=(11, 3.1))
+for i in range(9):
+    color = "#c0392b" if i == 8 else "#1f4e79"
+    ax.errorbar(est[i], i, xerr=2 * ees[i], fmt="o", color=color, capsize=3)
+ax.axvline(0, color="0.5", lw=0.8)
+ax.set_yticks(range(9), dq + ["suma de las ocho"])
+ax.invert_yaxis()
+ax.set_xlabel("Coeficiente de MCO ± 2 errores estándar (ciclos por unidad)")
+plt.tight_layout()
+plt.show()
+assert all(abs(e) < 2 * s for e, s in zip(est[:8], ees[:8])) and abs(est[8]) > 4 * ees[8]
 ```
 
-Las ocho miden la misma degradación. Sus coeficientes cambian de signo y sus errores estándar
-son de decenas a centenares de ciclos por unidad.
+Las ocho miden la misma degradación (correlación media `{python} es(corr_dq, 2)`). Cada
+intervalo cubre el cero; el de la suma, `{python} es(est[8], 0)` ± `{python} es(2 * ees[8], 0)`,
+no.
 
 Los datos determinan bien **la suma** de los ocho efectos y casi nada **el reparto** entre
 ellos. Mínimos cuadrados reparte con ese ruido, y el reparto cambia de un pliegue a otro.
@@ -187,14 +202,32 @@ $$
 traza de $\mathbf{v}_j\mathbf{v}_j'$ es 1. $\blacksquare$
 
 ```{python}
+#| echo: false
 Z = StandardScaler().fit_transform(X)            # columnas con media 0 y varianza 1
 d = np.linalg.svd(Z, compute_uv=False)
-print("Cinco d² menores:", np.round(d[-5:] ** 2, 2))
-print(f"Suma de 1/d²: {np.sum(1 / d**2):.2f}   con columnas ortogonales: {40 / 80:.2f}")
+aporte = (1 / d ** 2) / np.sum(1 / d ** 2)
 ```
 
-Un $d_j$ pequeño es una combinación de columnas que casi no varía, como **la diferencia entre
-dos `dq`**. Allí los datos no informan y la varianza explota.
+::: {.columns}
+::: {.column width="52%"}
+$\sum_j 1/d_j^2$ = `{python} es(np.sum(1 / d**2), 2)`, contra `{python} es(40 / 80, 2)` con
+columnas ortogonales ($d_j^2 = n = 80$). Las cinco direcciones más planas, en rojo, cargan el
+`{python} es(aporte[-5:].sum(), 0, pct=True)`. Cada una es una combinación de columnas que casi
+no varía, como **la diferencia entre dos `dq`**: allí los datos no informan y la varianza
+explota.
+:::
+::: {.column width="48%"}
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(5.6, 2.6))
+ax.bar(range(1, 41), aporte, color=["#c0392b" if k >= 35 else "#9db7d5" for k in range(40)])
+ax.set_ylabel("parte de $\\sum_j 1/d_j^2$")
+ax.set_xlabel("dirección $j$, de mayor a menor $d_j^2$")
+plt.tight_layout()
+plt.show()
+```
+:::
+:::
 
 ## Ridge
 
@@ -293,6 +326,37 @@ $0{,}95\,(1, 1) + 0{,}25\,(1, -1) = (1{,}2;\ 0{,}7)$. **El segundo coeficiente s
   \mathbf{u}_j\mathbf{u}_j'\mathbf{y}$ cambia con $\lambda$. Lo que cambia poco es el pronóstico en la
   dirección de la suma, la que más varía en los datos.
 
+## El camino de ridge en los dos termopares
+
+```{python}
+#| echo: false
+lams = np.concatenate([np.linspace(0, 10, 201), np.linspace(10.5, 400, 300)])
+camino = np.array([np.linalg.solve(XtX + l * np.eye(2), Xty) for l in lams])
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.9), gridspec_kw={"width_ratios": [1.15, 1]})
+ax = axes[0]
+ax.plot(camino[:, 0], camino[:, 1], color="#1f4e79")
+ax.plot(*b_mco, "kx", ms=9); ax.plot(*b1, "o", color="#c0392b")
+for v, texto in [(np.array([1, 1]) / np.sqrt(2), "suma, d² = 19"),
+                 (np.array([1, -1]) / np.sqrt(2), "diferencia, d² = 1")]:
+    ax.annotate("", xy=b_mco + 0.7 * v, xytext=b_mco, arrowprops=dict(arrowstyle="->", color="0.55"))
+    ax.text(*(b_mco + 0.8 * v), texto, color="0.4", fontsize=10)
+ax.text(b1[0] - 0.05, b1[1] + 0.12, "λ = 1", color="#c0392b", ha="right")
+ax.axhline(0, color="0.7", lw=0.5); ax.axvline(0, color="0.7", lw=0.5)
+ax.set_aspect("equal"); ax.set_xlim(-0.2, 2.9); ax.set_ylim(-0.3, 1.2)
+ax.set_xlabel("β₁"); ax.set_ylabel("β₂")
+ax = axes[1]
+ax.plot(lams, camino[:, 0], color="#1f4e79", label="β₁")
+ax.plot(lams, camino[:, 1], color="#c0392b", label="β₂")
+ax.set_xscale("symlog", linthresh=1); ax.set_xlim(0, 400)
+ax.set_xlabel("λ"); ax.legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
+El camino sale de mínimos cuadrados (cruz) casi paralelo a la **diferencia**, que se encoge
+primero, y después gira hacia el origen por la suma. Por eso $\beta_2$ sube hasta
+`{python} es(camino[:, 1].max(), 2)` antes de bajar.
+
 ## La forma restringida
 
 ::: {.teorema}
@@ -331,8 +395,6 @@ error que mínimos cuadrados**.
 $\frac{d}{d\lambda}\frac{d_j^2}{(d_j^2 + \lambda)^2} = \frac{-2d_j^2}{(d_j^2 + \lambda)^3}$ y
 $\frac{d}{d\lambda}\frac{\lambda^2}{(d_j^2 + \lambda)^2} = \frac{2\lambda d_j^2}{(d_j^2 + \lambda)^3}$. En
 $\lambda = 0$ el sesgo crece con pendiente cero y la varianza cae. $\blacksquare$
-
-El teorema no dice **dónde** está el mejor $\lambda$: depende de $\beta$ y $\sigma$.
 
 ## Con la verdad a la vista: una planta de agua
 
@@ -385,9 +447,7 @@ mco_ecm = sigma_a**2 * np.sum(1 / da**2)
 
 ```{python}
 #| echo: false
-#| fig-width: 8
-#| fig-height: 3.0
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(10.5, 2.5))
 ax.plot(lambdas, var_f, color="#1f4e79", label="varianza")
 ax.plot(lambdas, ses_f, color="#c0392b", label="sesgo²")
 ax.plot(lambdas, var_f + ses_f, color="k", label="ECM (fórmula)")
@@ -399,7 +459,9 @@ assert mco_ecm > 20 * (var_f[k_opt] + ses_f[k_opt])
 ```
 
 Mínimos cuadrados: ECM `{python} es(mco_ecm, 1)`. Ridge con $\lambda$ =
-`{python} es(lambdas[k_opt], 1)`: `{python} es(var_f[k_opt] + ses_f[k_opt], 2)`.
+`{python} es(lambdas[k_opt], 1)`: `{python} es(var_f[k_opt] + ses_f[k_opt], 2)`. El teorema no
+dice **dónde** está el mejor $\lambda$, porque depende de $\beta$ y $\sigma$; aquí se ve porque la
+verdad se conoce.
 
 ## Estandarizar y no penalizar el intercepto
 
@@ -448,6 +510,8 @@ alcanza queda en cero.
 Adherencia de un recubrimiento (MPa) con temperatura, tiempo y ventilador en $\pm 1$.
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código del experimento y de los dos encogimientos"
 fact = pd.DataFrame({"temp": [-1, 1] * 4, "tiempo": [-1, -1, 1, 1] * 2,
                      "vent": [-1] * 4 + [1] * 4})
 fact["adherencia"] = (40 + 3.0 * fact["temp"] - 0.5 * fact["tiempo"] + 1.2 * fact["vent"]
@@ -455,9 +519,24 @@ fact["adherencia"] = (40 + 3.0 * fact["temp"] - 0.5 * fact["tiempo"] + 1.2 * fac
 Xf = fact[["temp", "tiempo", "vent"]].values
 b = Xf.T @ (fact["adherencia"] - fact["adherencia"].mean()) / 8      # MCO
 lam = 8.0
-print(pd.DataFrame({"MCO": b, "ridge": 8 / (8 + lam) * b,
-                    "LASSO": np.sign(b) * np.maximum(np.abs(b) - lam / 8, 0)},
-                   index=["temp", "tiempo", "vent"]))
+ridge_f, lasso_f = 8 / (8 + lam) * b, np.sign(b) * np.maximum(np.abs(b) - lam / 8, 0)
+```
+
+```{python}
+#| echo: false
+malla_b = np.linspace(-3.5, 3.5, 300)
+fig, ax = plt.subplots(figsize=(11, 3))
+ax.axvspan(-1, 1, color="#c0392b", alpha=0.08)
+ax.plot(malla_b, malla_b, ":", color="0.4", label="MCO")
+ax.plot(malla_b, malla_b / 2, color="#1f4e79", label="ridge")
+ax.plot(malla_b, np.sign(malla_b) * np.maximum(np.abs(malla_b) - 1, 0), color="#c0392b", label="LASSO")
+for bj, rj, lj, nombre in zip(b, ridge_f, lasso_f, ["temp", "tiempo", "vent"]):
+    ax.plot(bj, rj, "o", color="#1f4e79"); ax.plot(bj, lj, "o", color="#c0392b")
+    ax.text(bj, max(rj, lj, bj) + 0.3, nombre, ha="center", fontsize=10)
+ax.axhline(0, color="0.7", lw=0.5)
+ax.set_xlabel("$b_j$ de MCO (MPa)"); ax.set_ylabel("encogido (MPa)")
+ax.legend(frameon=False, loc="upper left")
+plt.show()
 ```
 
 **Lectura.** Con $\lambda = 8$, ridge parte todo por la mitad; el LASSO resta 1 MPa: el tiempo
@@ -570,9 +649,19 @@ coef = pd.DataFrame({
     "LASSO": LassoCV(cv=pliegues_a, max_iter=100000).fit(Za, ya).coef_,
     "EN": ElasticNetCV(l1_ratio=0.5, cv=pliegues_a, max_iter=100000).fit(Za, ya).coef_,
 }, index=sensores)
-print(coef.iloc[:3].round(2).to_string())
 turb3 = coef.iloc[:3]
 assert turb3["EN"].std() < turb3["LASSO"].std() and (turb3["LASSO"] == 0).sum() >= 1
+metodos = ["verdad", "MCO", "ridge", "LASSO", "EN"]
+colores_m = ["black", "#9e9e9e", "#1f4e79", "#c0392b", "#e67e22"]
+fig, axes = plt.subplots(1, 2, figsize=(11, 3), gridspec_kw={"width_ratios": [2.4, 1]})
+for k, (met, col) in enumerate(zip(metodos, colores_m)):
+    axes[0].bar(np.arange(3) + (k - 2) * 0.16, turb3[met], 0.16, color=col, label=met)
+axes[0].set_xticks(range(3), sensores[:3]); axes[0].axhline(0, color="0.5", lw=0.8)
+axes[0].legend(frameon=False, ncol=5, fontsize=10, loc="lower left", bbox_to_anchor=(0, 1.0))
+axes[1].bar(range(5), turb3.sum().values, color=colores_m)
+axes[1].set_xticks(range(5), metodos); axes[1].set_title("suma de los tres", fontsize=11)
+plt.tight_layout()
+plt.show()
 ```
 
 **Lectura.** Mínimos cuadrados los reparte con un signo negativo; el LASSO se queda con
@@ -584,14 +673,12 @@ qué turbidímetro mantener ninguno de los cuatro métodos sirve.
 
 ```{python}
 #| echo: false
-#| fig-width: 9
-#| fig-height: 3.2
 yac = ya - ya.mean()
 alphas_r = np.logspace(-1, 4, 100)
 camino_r = np.array([np.linalg.solve(Za.T @ Za + a * np.eye(12), Za.T @ yac) for a in alphas_r])
 alphas_l, camino_l, _ = lasso_path(Za, yac, n_alphas=100, eps=1e-3)
 colores = ["#c0392b"] * 3 + ["0.6"] + ["#1f4e79"] * 2 + ["0.6"] * 6
-fig, axes = plt.subplots(1, 2)
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.9))
 for j in range(12):
     axes[0].plot(alphas_r, camino_r[:, j], color=colores[j], lw=1.2)
     axes[1].plot(alphas_l * n_a, camino_l[j], color=colores[j], lw=1.2)
@@ -614,6 +701,8 @@ escoge el mayor $\lambda$ con $\text{VC}(\lambda) \leq \text{VC}(\lambda_{\min})
 :::
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código: validación cruzada de los tres métodos, escalando dentro de cada pliegue"
 mallas = {"ridge": np.logspace(-1, 4, 50), "LASSO": np.logspace(-0.5, 2.5, 50),
           "Elastic Net": np.logspace(-1, 2.5, 50)}
 modelos = {"ridge": lambda a: Ridge(alpha=a),
@@ -629,6 +718,24 @@ for metodo, malla in mallas.items():
     curvas[metodo] = pd.DataFrame(filas)
 ```
 
+```{python}
+#| echo: false
+c = curvas["LASSO"]
+i_m = c["VC"].idxmin()
+i_u = c.index[c["VC"] <= c.loc[i_m, "VC"] + c.loc[i_m, "EE"]].max()
+fig, ax = plt.subplots(figsize=(11, 2.6))
+ax.errorbar(c["alpha"], np.sqrt(c["VC"]), yerr=c["EE"] / (2 * np.sqrt(c["VC"])),
+            fmt="o", ms=3, color="#1f4e79", ecolor="0.6")
+ax.axhline(np.sqrt(c.loc[i_m, "VC"] + c.loc[i_m, "EE"]), ls=":", color="k")
+ax.plot(c.loc[i_u, "alpha"], np.sqrt(c.loc[i_u, "VC"]), "o", color="#c0392b", ms=8)
+ax.axhline(110, ls="--", color="#c0392b", lw=0.8)
+ax.set_xscale("log"); ax.set_ylim(90, 200)
+ax.set_xlabel("alpha del LASSO en scikit-learn"); ax.set_ylabel("RECM de validación")
+plt.show()
+```
+
+LASSO: puntos ± un error estándar; punteada, mínimo + 1 EE; rojo, el $\lambda$ escogido.
+
 ## Las baterías con encogimiento
 
 ```{python}
@@ -641,7 +748,6 @@ for metodo, c in curvas.items():
                     "RECM mín": np.sqrt(c.loc[i_min, "VC"]),
                     "alpha 1EE": c.loc[i_1ee, "alpha"], "RECM 1EE": np.sqrt(c.loc[i_1ee, "VC"])})
 resumen = pd.DataFrame(resumen).set_index("método")
-print(resumen.round(1).to_string())
 lam_1ee = resumen.loc["LASSO", "alpha 1EE"]
 d2 = np.linalg.svd(StandardScaler().fit_transform(X), compute_uv=False) ** 2
 gl = np.sum(d2 / (d2 + resumen.loc["ridge", "alpha mín"]))
@@ -663,6 +769,8 @@ El ridge del mínimo usa 40 columnas y equivale a `{python} es(gl, 1)` coeficien
 ## El lote de prueba, una sola vez
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código: el LASSO escogido sobre las 60 celdas nuevas y su remuestreo"
 final = make_pipeline(StandardScaler(), Lasso(alpha=lam_1ee, max_iter=50000)).fit(X, y)
 errores = prueba["vida"].values - final.predict(prueba[cols])
 recm_prueba = np.sqrt(np.mean(errores ** 2))
@@ -670,12 +778,26 @@ rng_b = np.random.default_rng(20260913)
 remuestras = [np.sqrt(np.mean(rng_b.choice(errores, 60) ** 2)) for _ in range(2000)]
 li, ls = np.percentile(remuestras, [5, 95])
 print(f"Rasgos activos: {np.sum(final[-1].coef_ != 0)} de 40")
-print(f"Error típico en 60 celdas nuevas: {recm_prueba:.1f} ciclos (90 %: {li:.0f} a {ls:.0f})")
 ```
 
 ```{python}
 #| echo: false
 assert recm_prueba < 110 < ls
+filas_f = [("MCO 40, dentro de la muestra", dentro, None), ("MCO 40, validación", cv40, None),
+           ("MCO 5, validación", cv5, None)]
+for metodo in resumen.index:
+    filas_f.append((f"{metodo} 1 EE, validación", resumen.loc[metodo, "RECM 1EE"], None))
+filas_f.append(("LASSO 1 EE, lote de prueba", recm_prueba, (li, ls)))
+fig, ax = plt.subplots(figsize=(11, 2.7))
+for i, (nombre, v, ic) in enumerate(filas_f):
+    color = "#c0392b" if ic else "#1f4e79"
+    if ic:
+        ax.plot(ic, [i, i], color=color)
+    ax.plot(v, i, "o", color=color, mfc="white" if i == 0 else color)
+ax.axvline(110, ls="--", color="#c0392b", lw=1)
+ax.set_yticks(range(len(filas_f)), [f[0] for f in filas_f], fontsize=10)
+ax.invert_yaxis(); ax.set_xlabel("Error típico (ciclos)")
+plt.show()
 ```
 
 **Lectura.** La cifra equivocada era `{python} es(dentro, 0)` ciclos dentro de la muestra; el
@@ -686,6 +808,8 @@ muestra de cada lote hasta el fin de vida para confirmarlo.
 ## La lista del LASSO no es estable
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código: el mismo LASSO sobre 100 remuestras de celdas"
 rng_s = np.random.default_rng(20260914)
 B = 100
 entra = np.zeros((B, 40))
@@ -694,13 +818,20 @@ for b_ in range(B):
     ajuste = make_pipeline(StandardScaler(), Lasso(alpha=lam_1ee, max_iter=50000))
     entra[b_] = ajuste.fit(X.iloc[idx], y[idx])[-1].coef_ != 0
 frecuencia = pd.Series(entra.mean(axis=0), index=cols)
-print(frecuencia[dq].round(2).to_string())
 print(f"Listas distintas en {B} remuestras: {len({tuple(f) for f in entra.astype(int)})}")
 ```
 
 ```{python}
 #| echo: false
 assert frecuencia[dq].min() < 0.5 < frecuencia[dq].max()
+familias = {"dq": "#c0392b", "cap": "#e67e22", "res": "#1f4e79", "temp": "#7f8c8d", "aux": "#bdbdbd"}
+fig, ax = plt.subplots(figsize=(11, 2.3))
+ax.bar(range(40), frecuencia.values, color=[familias[c.split("_")[0]] for c in cols])
+for fam, col in familias.items():
+    ax.bar(0, 0, color=col, label=fam)
+ax.set_xticks(range(40), cols, rotation=90, fontsize=8)
+ax.set_ylabel("fracción"); ax.legend(frameon=False, ncol=5, loc="upper right")
+plt.show()
 ```
 
 **Lectura.** La familia `dq` siempre entra; **cuáles** de sus miembros, no. La lista sirve para
@@ -728,6 +859,13 @@ p_mismo, p_partido = np.array(p_mismo), np.array(p_partido)
 ```{python}
 #| echo: false
 assert np.mean(p_mismo < 0.05) > 0.2 and np.mean(p_partido < 0.05) < 0.1
+fig, axes = plt.subplots(1, 2, figsize=(11, 1.9), sharey=True)
+for ax, valores_p, titulo in [(axes[0], p_mismo, "escoger y probar con los mismos datos"),
+                              (axes[1], p_partido, "escoger con una mitad, probar con la otra")]:
+    _, _, barras = ax.hist(valores_p, bins=20, range=(0, 1), density=True, color="#9db7d5")
+    barras[0].set_color("#c0392b")
+    ax.axhline(1, color="k", ls="--", lw=1); ax.set_title(titulo, fontsize=11)
+plt.show()
 ```
 
 Ningún rasgo afecta la vida útil. Escoger con el LASSO y probar con los mismos datos da

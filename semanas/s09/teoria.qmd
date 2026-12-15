@@ -24,6 +24,8 @@ razon_ej = (1 + rho_ej) / (1 - rho_ej)
 cola_c1 = 2 * (1 - norm.cdf(1.0))
 nivel_c1 = 0.05 / cola_c1
 assert nivel_c1 > 3 * 0.05
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
 ```
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
@@ -172,6 +174,25 @@ varían. En el espacio de coeficientes, cada coordenada $\hat\alpha_j$ de mínim
 multiplica por el mismo factor. La norma del vector baja, pero un coeficiente individual es una
 suma de términos de signos distintos y puede subir, como el segundo termopar de la
 [lectura](lectura.qmd#sec-termopares).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Factor de encogimiento $d_j^2/(d_j^2 + \\lambda)$ contra $\\lambda$ para las dos direcciones de los termopares de la lectura: la suma, con $d^2 = 19$, y la diferencia, con $d^2 = 1$. Con $\\lambda = 1$ (línea vertical) la suma conserva el 95 % y la diferencia el 50 %; cada factor vale 1/2 cuando $\\lambda = d_j^2$."
+malla = np.logspace(-2, 3, 300)
+fig, ax = plt.subplots(figsize=(6.5, 3.3))
+for d2, nombre, color in [(19, "suma, $d^2 = 19$", "#1f4e79"), (1, "diferencia, $d^2 = 1$", "#c0392b")]:
+    ax.plot(malla, d2 / (d2 + malla), color=color, label=nombre)
+    ax.plot(1, d2 / (d2 + 1), "o", color=color)
+    ax.plot(d2, 0.5, "s", color=color, mfc="white")
+ax.axvline(1, color="0.5", ls=":")
+ax.axhline(0.5, color="0.8", lw=0.8)
+ax.set_xscale("log")
+ax.set_xlabel("λ (escala logarítmica)")
+ax.set_ylabel("Factor de encogimiento")
+ax.legend(frameon=False)
+plt.show()
+```
 
 ::: {#prp-norma-ridge}
 ## La norma de ridge decrece con λ
@@ -458,6 +479,27 @@ La parábola sola tiene su mínimo en $z$. El valor absoluto agrega un pico en c
 supera $\lambda$ el pico gana: la solución se queda exactamente en cero. Ese es el mecanismo de la
 selección.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La función $f(\\beta) = \\tfrac12(z - \\beta)^2 + \\lambda|\\beta|$ con $\\lambda = 1$ para tres valores de $z$ (líneas continuas) y la parábola sin penalización (punteada). El punto marca el minimizador. Con $z = 0{,}6$ y $z = 1$ el pico en cero gana y el mínimo está en cero; con $z = 2$ el mínimo está en $z - \\lambda = 1$."
+b = np.linspace(-1, 2.6, 400)
+fig, axes = plt.subplots(1, 3, figsize=(9.5, 2.9), sharey=True)
+for ax, z in zip(axes, [0.6, 1.0, 2.0]):
+    f = 0.5 * (z - b) ** 2 + 1.0 * np.abs(b)
+    ax.plot(b, 0.5 * (z - b) ** 2, ":", color="0.5")
+    ax.plot(b, f, color="#1f4e79")
+    minimo = np.sign(z) * max(abs(z) - 1.0, 0)
+    ax.plot(minimo, 0.5 * (z - minimo) ** 2 + abs(minimo), "o", color="#c0392b")
+    ax.axvline(0, color="0.8", lw=0.8)
+    ax.set_title(f"z = {es(z, 1)}", fontsize=11)
+    ax.set_xlabel("β")
+    ax.set_ylim(0, 3)
+axes[0].set_ylabel("f(β)")
+plt.tight_layout()
+plt.show()
+```
+
 ::: {#cor-ortogonal}
 ## Diseño ortogonal
 Si $\mathbf{X}'\mathbf{X} = n\mathbf{I}$ y $b_j = \mathbf{x}_j'\mathbf{y}/n$ es el coeficiente de mínimos cuadrados, el LASSO
@@ -718,6 +760,23 @@ $$
 Si $c \leq z_{1-a/2}$, el numerador es $P(|Z_j| > z_{1-a/2}) = a$ y el denominador $2(1 - \Phi(c))$.
 Si $c > z_{1-a/2}$, todo valor que supera $c$ supera $z_{1-a/2}$ y el cociente es 1.
 :::
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Nivel real de la prueba al 5 % sobre una columna sin efecto que el LASSO conservó, contra el umbral estandarizado $c = \\lambda/(\\sigma\\sqrt n)$, según la proposición. La línea punteada es el nivel nominal; el punto es $c = 1$. Desde $c = 1{,}96$ toda columna conservada sale significativa."
+c = np.linspace(0, 2.5, 400)
+z975 = norm.ppf(0.975)
+nivel = np.where(c <= z975, 0.05 / (2 * (1 - norm.cdf(c))), 1.0)
+fig, ax = plt.subplots(figsize=(6.5, 3.3))
+ax.plot(c, nivel, color="#c0392b")
+ax.axhline(0.05, color="k", ls=":")
+ax.plot(1, nivel_c1, "o", color="#c0392b")
+ax.axvline(z975, color="0.7", lw=0.8)
+ax.set_xlabel("Umbral estandarizado c")
+ax.set_ylabel("P(rechazar | conservada)")
+plt.show()
+```
 
 Con $a = 0{,}05$ y $c = 1$, el nivel real es 0,05 dividido por
 $2(1 - \Phi(1))$ = `{python} es(cola_c1, 3)`, es decir, `{python} es(nivel_c1, 2)`, más del triple del nominal; con $c \geq 1{,}96$, toda columna que el LASSO conserva sale significativa, aunque
