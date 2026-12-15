@@ -348,6 +348,32 @@ print(f"SCT = {sct_e:.2f}   SCE = {sce_e:.2f}   SCR = {scr_e:.2f}   SCE + SCR = 
 print(f"R² = {sce_e / sct_e:.4f}   (statsmodels: {multiple_e.rsquared:.4f})")
 ```
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda: para cada entrega, la desviación del tiempo respecto a su media (gris), la parte que reproduce el ajuste (azul) y el residual (rojo); la barra gris es la suma de las otras dos. Derecha: las sumas de los cuadrados, SCT = SCE + SCR."
+fig, ejes = plt.subplots(1, 2, figsize=(8, 3), gridspec_kw={"width_ratios": [3, 1]})
+pos = np.arange(5)
+ejes[0].bar(pos - 0.27, y_e - y_e.mean(), width=0.27, color="0.65", label="$y_i - \\bar y$")
+ejes[0].bar(pos, ajust_e - y_e.mean(), width=0.27, color="#1f4e79", label="$\\hat y_i - \\bar y$")
+ejes[0].bar(pos + 0.27, resid_e, width=0.27, color="#c0392b", label="$e_i$")
+ejes[0].axhline(0, color="k", lw=0.6)
+ejes[0].set_xticks(pos, [f"entrega {i + 1}" for i in range(5)])
+ejes[0].set_ylabel("Minutos")
+ejes[0].legend(frameon=False, fontsize=9)
+ejes[1].bar(["SCT"], [sct_e], color="0.65")
+ejes[1].bar(["SCE + SCR"], [sce_e], color="#1f4e79")
+ejes[1].bar(["SCE + SCR"], [scr_e], bottom=[sce_e], color="#c0392b")
+ejes[1].set_ylabel("Minutos al cuadrado")
+plt.tight_layout()
+plt.show()
+```
+
+Entrega por entrega, la barra gris es la suma de la azul y la roja. Los cuadrados también se
+suman, pero solo en el total: en la entrega 1, por ejemplo, $(-6)^2 = 36$ y
+$(-7)^2 + 1^2 = 50$. Lo que hace cuadrar el total es que el vector azul y el rojo son
+perpendiculares, y los productos cruzados suman cero entre todas las entregas.
+
 Con cinco entregas, el ajuste reproduce el `{python} es(sce_e / sct_e, 1, pct=True)` de la
 variación del tiempo. Ese número dice poco de si los coeficientes están bien estimados. La
 precisión de $\hat\beta$ la mide su matriz de varianzas, $\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$
@@ -371,6 +397,66 @@ aun así, el error estándar de las paradas es de `{python} es(ee_e[2], 2)` minu
 orden que el coeficiente, `{python} es(beta_e[2], 0)`. Con cinco entregas en las que la
 distancia y las paradas suben juntas, los datos separan mal el efecto de cada una. Un
 $R^2$ alto y un coeficiente impreciso conviven sin contradicción.
+
+La figura siguiente muestra por qué. Para cada par de pendientes $(b_d, b_s)$ se escoge el mejor
+intercepto y se calcula la suma de cuadrados residual; las curvas unen los pares con la misma
+SCR. Es la función que MCO minimiza, vista desde arriba.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Curvas de nivel de la suma de cuadrados residual de las cinco entregas en el plano de las dos pendientes, con el intercepto en su mejor valor para cada par. El mínimo está en (2, 3). El cuadrado marca la regresión simple sobre las paradas, que fija la pendiente de la distancia en cero."
+# 1) Con las columnas centradas, el mejor intercepto es la media del tiempo para cualquier par
+#    de pendientes, y la SCR solo depende de las dos pendientes.
+d_c = entregas["distancia"] - entregas["distancia"].mean()
+s_c = entregas["paradas"] - entregas["paradas"].mean()
+y_c = entregas["tiempo"] - entregas["tiempo"].mean()
+malla_d, malla_s = np.meshgrid(np.linspace(-3, 7, 201), np.linspace(-5, 11, 201))
+scr_malla = np.zeros_like(malla_d)
+for i in range(5):
+    scr_malla += (y_c[i] - malla_d * d_c[i] - malla_s * s_c[i]) ** 2
+
+# 2) Los ejes de las elipses: vectores propios del bloque de las pendientes de X'X.
+bloque = np.array([[d_c @ d_c, d_c @ s_c], [d_c @ s_c, s_c @ s_c]])
+val_b, vec_b = np.linalg.eigh(bloque)
+
+fig, ax = plt.subplots(figsize=(6.5, 3.8))
+curvas = ax.contour(malla_d, malla_s, scr_malla, levels=[6, 10, 20, 40, 80, 160],
+                    colors="#1f4e79", linewidths=1)
+ax.clabel(curvas, fontsize=8)
+ax.plot(2, 3, "o", color="#c0392b")
+ax.plot(0, simple_e.params["paradas"], "s", color="0.3")
+ax.annotate("mínimo (2, 3)", (2, 3), xytext=(3.2, 5.5), fontsize=9,
+            arrowprops=dict(arrowstyle="-", color="0.4"))
+ax.annotate("solo paradas", (0, simple_e.params["paradas"]), xytext=(-2.6, 8.8), fontsize=9,
+            arrowprops=dict(arrowstyle="-", color="0.4"))
+ax.set_xlabel("Pendiente de la distancia, $b_d$ (min/km)")
+ax.set_ylabel("Pendiente de las paradas, $b_s$ (min/parada)")
+plt.show()
+```
+
+```{python}
+#| echo: false
+i_min = np.unravel_index(scr_malla.argmin(), scr_malla.shape)
+assert abs(malla_d[i_min] - 2) < 0.06 and abs(malla_s[i_min] - 3) < 0.06
+assert abs(scr_malla.min() - 4) < 0.01
+razon_ejes = np.sqrt(val_b[1] / val_b[0])
+assert razon_ejes > 5 and vec_b[0, 0] * vec_b[1, 0] < 0
+scr_solo = float(np.sum((y_c - simple_e.params["paradas"] * s_c) ** 2))
+assert abs(scr_solo - simple_e.ssr) < 1e-9
+```
+
+**Lectura.** El mínimo está en $(2, 3)$, con SCR = 4, y es único: las curvas son elipses
+cerradas alrededor de él, porque la SCR es una forma cuadrática con matriz definida positiva
+([teorema](teoria.qmd#thm-ecuaciones-normales)). Las elipses son
+`{python} es(razon_ejes, 1)` veces más largas que anchas, y su eje largo va en la dirección en
+que una pendiente sube mientras la otra baja: un minuto más por kilómetro con unos
+`{python} es(-vec_b[1, 0] / vec_b[0, 0], 1)` minutos menos por parada ajusta casi igual de bien.
+Como la distancia y las paradas suben juntas en las cinco entregas, los datos casi no
+distinguen entre esos pares, y por eso el error estándar de cada pendiente es grande. El
+cuadrado es la regresión simple: con la pendiente de la distancia fijada en cero, el mejor
+valor para las paradas es `{python} es(simple_e.params['paradas'], 0)`, con una SCR de
+`{python} es(scr_solo, 0)` contra 4 del mínimo.
 
 ## Ejemplo intermedio: el consumo de una flota de camiones
 
@@ -465,6 +551,70 @@ una corrección parcial: sube cada vez que las columnas nuevas reducen la suma d
 cuadrados residual en más de lo que reduciría, en promedio, una columna de ruido, y eso le
 pasa al ruido puro con frecuencia, como muestra la simulación siguiente.
 
+La figura agrega las 20 columnas de ruido una por una, en el orden $z_{01}$ a $z_{20}$. A la
+izquierda, en los 150 viajes observados; a la derecha, el cambio frente al modelo de tres
+columnas promediado en 1.000 muestras nuevas del mismo mecanismo, con la franja que contiene al
+90 % de ellas.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El R² (azul) y el R² ajustado (verde) al agregar columnas de ruido una a una. Izquierda: los 150 viajes observados. Derecha: cambio frente al modelo con carga y velocidad, promedio y franja del 90 % en 1.000 muestras del mismo mecanismo."
+# 1) R² y R² ajustado con las primeras k columnas de ruido, k = 0, ..., 20.
+X_base = np.column_stack([np.ones(n_viajes), flota["carga"], flota["velocidad"]])
+def camino_r2(y_v):
+    sct_v = np.sum((y_v - y_v.mean()) ** 2)
+    r2_v, aj_v = [], []
+    for k in range(21):
+        X_k = np.column_stack([X_base, ruido[:, :k]])
+        e_k = y_v - X_k @ np.linalg.lstsq(X_k, y_v, rcond=None)[0]
+        r2_v.append(1 - (e_k @ e_k) / sct_v)
+        aj_v.append(1 - (e_k @ e_k) / (n_viajes - 3 - k) / (sct_v / (n_viajes - 1)))
+    return np.array(r2_v), np.array(aj_v)
+
+r2_obs, aj_obs = camino_r2(flota["consumo"].to_numpy())
+
+# 2) El mismo camino en 1.000 muestras nuevas con la misma X.
+rng_camino = np.random.default_rng(20260222)
+media_flota = 17 + 0.85 * carga + 0.07 * velocidad
+cambio_r2, cambio_aj = np.empty((1000, 21)), np.empty((1000, 21))
+for r in range(1000):
+    r2_r, aj_r = camino_r2(media_flota + rng_camino.normal(0, sigma_flota, n_viajes))
+    cambio_r2[r], cambio_aj[r] = r2_r - r2_r[0], aj_r - aj_r[0]
+
+k_col = np.arange(21)
+fig, ejes = plt.subplots(1, 2, figsize=(8.5, 3))
+ejes[0].plot(k_col, r2_obs, "o-", ms=3, color="#1f4e79", label="$R^2$")
+ejes[0].plot(k_col, aj_obs, "o-", ms=3, color="#2f855a", label="$R^2$ ajustado")
+ejes[0].set_title("150 viajes observados", fontsize=10)
+ejes[0].legend(frameon=False, fontsize=9)
+for cambio, color in [(cambio_r2, "#1f4e79"), (cambio_aj, "#2f855a")]:
+    ejes[1].fill_between(k_col, np.percentile(cambio, 5, axis=0), np.percentile(cambio, 95, axis=0),
+                         color=color, alpha=0.2)
+    ejes[1].plot(k_col, cambio.mean(axis=0), color=color)
+ejes[1].axhline(0, color="k", lw=0.6)
+ejes[1].set_title("Cambio en 1.000 muestras", fontsize=10)
+for ax in ejes:
+    ax.set_xlabel("Columnas de ruido agregadas")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.all(np.diff(r2_obs) >= -1e-12) and np.any(np.diff(aj_obs) > 0) and np.any(np.diff(aj_obs) < 0)
+assert cambio_r2.min() >= -1e-12 and np.abs(cambio_aj.mean(axis=0)).max() < 0.003
+assert np.percentile(cambio_aj[:, 20], 95) > 0
+```
+
+**Lectura.** En los viajes observados el $R^2$ sube en cada uno de los 20 pasos, sin
+excepción, de `{python} es(r2_obs[0], 4)` a `{python} es(r2_obs[20], 4)`. El ajustado baja en
+la mayoría de los pasos y sube en `{python} int(np.sum(np.diff(aj_obs) > 0))` de ellos. En
+1.000 muestras el $R^2$ sube en promedio `{python} es(cambio_r2[:, 20].mean(), 3)` con las 20
+columnas, y nunca baja; el ajustado se queda en promedio donde estaba, con una franja que
+llega a `{python} es(np.percentile(cambio_aj[:, 20], 95), 3)` por arriba: en una de cada
+veinte muestras, más o menos, el ruido lo hace subir esa cantidad o más.
+
 **Repetir el experimento.** Como el mecanismo es conocido, se puede repetir la toma de datos
 muchas veces con la misma matriz de diseño y ver cómo se comportan los estimadores. La
 simulación genera 4.000 vectores de consumo nuevos y, en cada uno, calcula cuatro cosas: la
@@ -524,6 +674,30 @@ assert abs(b_mco.mean() - 0.85) < 0.005 and abs(b_alt.mean() - 0.85) < 0.005
 assert b_alt.std() > b_mco.std()
 assert abs(b_mco.std() / de_teorica - 1) < 0.05
 assert s2_n.mean() < 0.9 * sigma_flota**2
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las 4.000 repeticiones. Izquierda: la pendiente de la carga por MCO (azul) y por el estimador con pesos arbitrarios (gris), con la normal de la fórmula de la varianza de MCO; la línea es el valor verdadero, 0,85. Derecha: la varianza del error estimada con SCR/(n − p) (azul) y con SCR/n (gris); la línea es el valor verdadero, 12,25."
+fig, ejes = plt.subplots(1, 2, figsize=(8.5, 3))
+bordes = np.linspace(0.65, 1.05, 50)
+ejes[0].hist(b_alt, bins=bordes, density=True, color="0.6", alpha=0.6, label="pesos arbitrarios")
+ejes[0].hist(b_mco, bins=bordes, density=True, color="#1f4e79", alpha=0.6, label="MCO")
+malla_b = np.linspace(0.65, 1.05, 300)
+ejes[0].plot(malla_b, np.exp(-0.5 * ((malla_b - 0.85) / de_teorica) ** 2) / (de_teorica * np.sqrt(2 * np.pi)),
+             color="#1f4e79", lw=1)
+ejes[0].axvline(0.85, color="k", ls="--", lw=1)
+ejes[0].set_xlabel("Pendiente de la carga (L/100 km por t)")
+ejes[0].legend(frameon=False, fontsize=8)
+bordes_s = np.linspace(5, 20, 50)
+ejes[1].hist(s2_n, bins=bordes_s, density=True, color="0.6", alpha=0.6, label="SCR / n")
+ejes[1].hist(s2_np, bins=bordes_s, density=True, color="#1f4e79", alpha=0.6, label="SCR / (n − p)")
+ejes[1].axvline(sigma_flota ** 2, color="k", ls="--", lw=1)
+ejes[1].set_xlabel("Varianza del error estimada")
+ejes[1].legend(frameon=False, fontsize=8)
+plt.tight_layout()
+plt.show()
 ```
 
 **Lectura.** Los dos estimadores de la pendiente se centran en 0,85, el valor verdadero: los
@@ -625,6 +799,123 @@ poco y cada grupo tiene pocos días.
 La regresión múltiple hace esa comparación con todos los días a la vez y sin cortar en
 grupos: el coeficiente de la temperatura usa solo la parte de la temperatura que no se
 mueve con la irradiancia.
+
+La figura siguiente pone las dos comparaciones en el plano de los dos regresores. La flecha
+gris sigue la nube: así se mueven juntas la temperatura y la irradiancia en los datos, y es la
+comparación que hace la regresión simple. La flecha roja es la que hace la ventilación: 5 °C
+menos con la misma irradiancia, una dirección en la que la nube casi no tiene días.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Irradiancia contra temperatura del módulo en los 365 días. Gris: 5 °C más en la dirección en que se mueven los datos, con el cambio de energía que da la regresión simple. Rojo: 5 °C menos a irradiancia fija, con el cambio que da la regresión múltiple."
+# 1) Cuánto sube la irradiancia, en promedio, con 5 °C más de temperatura en los datos.
+irr_sobre_t = smf.ols("irradiancia ~ temperatura", data=solar).fit().params["temperatura"]
+centro = np.array([solar["temperatura"].mean(), solar["irradiancia"].mean()])
+
+fig, ax = plt.subplots(figsize=(6.5, 3.6))
+ax.scatter(solar["temperatura"], solar["irradiancia"], s=8, color="0.75")
+ax.annotate("", xy=centro + [5, 5 * irr_sobre_t], xytext=centro,
+            arrowprops=dict(arrowstyle="-|>", color="0.3", lw=2))
+ax.annotate("", xy=centro + [-5, 0], xytext=centro,
+            arrowprops=dict(arrowstyle="-|>", color="#c0392b", lw=2))
+ax.text(*(centro + [5.3, 5 * irr_sobre_t]), f"simple: {es(5 * b_simple, 0, signo=True)} kWh",
+        color="0.3", fontsize=9, va="center", bbox=dict(facecolor="white", edgecolor="none", pad=1))
+ax.text(*(centro + [-5, 0.35]), f"ventilación: {es(5 * -b_t, 0, signo=True)} kWh",
+        color="#c0392b", fontsize=9, bbox=dict(facecolor="white", edgecolor="none", pad=1))
+ax.set_xlabel("Temperatura media del módulo (°C)")
+ax.set_ylabel("Irradiancia (kWh/m²)")
+plt.show()
+```
+
+La regresión simple responde a la flecha gris y la múltiple a la roja. La gris dice que 5 °C más
+vienen con más energía y la roja que 5 °C menos dan más energía, y las dos son ciertas: la gris
+lleva consigo `{python} es(5 * irr_sobre_t, 2)` kWh/m² más de sol.
+
+La figura interactiva deja cambiar el mecanismo. El primer control es cuántos grados sube la
+temperatura del módulo por cada kWh/m² de irradiancia (en los datos, 4); el segundo, cuánto
+varía la temperatura por su cuenta, sin seguir al sol. Los días son los mismos y solo cambian
+esos dos números. Python ajusta las dos regresiones en cada combinación y la página dibuja el
+resultado.
+
+```{python}
+#| echo: false
+# Los mismos sorteos del generador de la planta, recombinados para cada valor de los controles.
+rng_i = np.random.default_rng(20260203)
+dia_i = np.arange(365)
+irr_i = np.clip(4.6 + 0.7 * np.cos(4 * np.pi * (dia_i - 20) / 365) + rng_i.normal(0, 0.6, 365), 1.8, 7.0)
+aire_i = 27 + rng_i.normal(0, 3.0, 365)
+z_t = rng_i.normal(0, 1, 365)
+z_e = rng_i.normal(0, 120, 365)
+assert np.allclose(aire_i + 4.0 * irr_i + 1.5 * z_t, solar["temperatura"])
+muestra_i = np.arange(0, 365, 3)
+combinaciones = []
+for calor in np.arange(0, 4.01, 0.5):
+    for propio in [0.5, 1.5, 3.0]:
+        t_i = aire_i + calor * irr_i + propio * z_t
+        e_i = 200 + 850 * irr_i - 18 * t_i + z_e
+        datos_i = pd.DataFrame({"energia": e_i, "irradiancia": irr_i, "temperatura": t_i})
+        s_i = smf.ols("energia ~ temperatura", data=datos_i).fit()
+        m_i = smf.ols("energia ~ irradiancia + temperatura", data=datos_i).fit()
+        combinaciones.append({"calor": float(calor), "propio": propio,
+                              "a": s_i.params["Intercept"], "b": s_i.params["temperatura"],
+                              "ee_b": s_i.bse["temperatura"], "m": m_i.params["temperatura"],
+                              "ee_m": m_i.bse["temperatura"],
+                              "t": t_i[muestra_i].round(2).tolist(), "e": e_i[muestra_i].round(0).tolist()})
+ojs_define(signo_datos=combinaciones)
+```
+
+```{ojs}
+//| echo: false
+viewof signo_calor = Inputs.range([0, 4], {label: "°C por kWh/m² de sol", step: 0.5, value: 4})
+viewof signo_propio = Inputs.radio([0.5, 1.5, 3.0], {label: "Variación propia de la temperatura (°C)", value: 1.5, format: x => x.toString().replace(".", ",")})
+```
+
+```{ojs}
+//| echo: false
+signo_sel = signo_datos.find(d => d.calor === signo_calor && d.propio === signo_propio)
+signo_fmt = v => (v < 0 ? "−" : "+") + Math.abs(v).toFixed(1).replace(".", ",")
+Plot.plot({
+  width: 760, height: 320, marginLeft: 55, marginBottom: 40,
+  x: {label: "Temperatura media del módulo (°C)", labelAnchor: "center", labelArrow: "none"},
+  y: {label: "Energía diaria (kWh)", tickFormat: d => d.toLocaleString("es-CO")},
+  marks: [
+    Plot.dot(signo_sel.t.map((t, i) => ({t, e: signo_sel.e[i]})), {x: "t", y: "e", r: 2, fill: "#9aa5b1"}),
+    Plot.line([d3.min(signo_sel.t), d3.max(signo_sel.t)].map(t => ({t, e: signo_sel.a + signo_sel.b * t})),
+              {x: "t", y: "e", stroke: "#1f4e79", strokeWidth: 2})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Pendiente de la regresión simple: **${signo_fmt(signo_sel.b)}** kWh por °C (error estándar ${signo_sel.ee_b.toFixed(1).replace(".", ",")}).
+Coeficiente de la temperatura en la múltiple: **${signo_fmt(signo_sel.m)}** kWh por °C (error estándar ${signo_sel.ee_m.toFixed(1).replace(".", ",")}).
+Valor del mecanismo: −18.`
+```
+
+```{python}
+#| echo: false
+tabla_signo = pd.DataFrame(combinaciones)
+assert tabla_signo["m"].between(-20, -16).all()
+assert tabla_signo.query("calor == 0")["b"].max() < 0
+assert tabla_signo.query("calor >= 1")["b"].min() > 0
+cero_sol = tabla_signo.query("calor == 0")
+assert (((cero_sol["b"] + 18) / cero_sol["ee_b"]).abs() < 2).all()
+```
+
+Con el sol sin efecto sobre la temperatura (0 °C por kWh/m²), la pendiente simple es negativa,
+entre `{python} es(tabla_signo.query("calor == 0")["b"].min(), 0)` y
+`{python} es(tabla_signo.query("calor == 0")["b"].max(), 0)` kWh por °C. No llega a −18 porque
+la irradiancia, fuera del modelo, queda en el error: el error estándar de la pendiente simple es
+de `{python} es(tabla_signo.query("calor == 0")["ee_b"].min(), 0)` a
+`{python} es(tabla_signo.query("calor == 0")["ee_b"].max(), 0)`, y −18 está a menos de dos errores
+estándar de cada estimación. Con 4 °C por kWh/m², como en los datos, la pendiente simple va de `{python} es(tabla_signo.query("calor == 4")["b"].min(), 0)` a
+`{python} es(tabla_signo.query("calor == 4")["b"].max(), 0)` según la variación propia. El coeficiente
+de la múltiple queda entre `{python} es(tabla_signo["m"].min(), 1)` y
+`{python} es(tabla_signo["m"].max(), 1)` en todas las combinaciones. Cuanta más variación propia
+tiene la temperatura, menos se aleja la pendiente simple, porque una parte mayor de sus
+cambios no viene con sol. La semana 6 da la fórmula exacta de esa diferencia.
 
 **La decisión.** La ventilación baja la temperatura 5 °C y deja la irradiancia igual. Con el
 coeficiente de la múltiple, la ganancia esperada es de 5 × `{python} es(-b_t, 1)` =

@@ -46,7 +46,7 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 2. Voto
 3. El modelo en forma matricial y sus supuestos
 4. Ecuaciones normales: cinco entregas a mano y con `numpy`
-5. La geometría de la proyección y Pitágoras
+5. La geometría de la proyección, Pitágoras y la forma de la SCR
 :::
 ::: {.column width="50%"}
 **Jueves**
@@ -389,6 +389,73 @@ print("errores estándar:", ee.round(3))
 $R^2$ de `{python} es(sce / sct, 0, pct=True)` y, aun así, el error estándar de las paradas
 (`{python} es(ee[2], 2)`) es del orden del coeficiente. **El $R^2$ no mide precisión.**
 
+## Pitágoras, entrega por entrega
+
+```{python}
+#| echo: false
+fig, ejes = plt.subplots(1, 2, figsize=(10, 3), gridspec_kw={"width_ratios": [3, 1]})
+pos = np.arange(5)
+ejes[0].bar(pos - 0.27, y_e - y_e.mean(), width=0.27, color="0.65", label="$y_i - \\bar y$")
+ejes[0].bar(pos, aj_e - y_e.mean(), width=0.27, color="#1f4e79", label="$\\hat y_i - \\bar y$")
+ejes[0].bar(pos + 0.27, resid_e, width=0.27, color="#c0392b", label="$e_i$")
+ejes[0].axhline(0, color="k", lw=0.6)
+ejes[0].set_xticks(pos, [f"entrega {i + 1}" for i in range(5)])
+ejes[0].set_ylabel("Minutos")
+ejes[0].legend(frameon=False, fontsize=10)
+ejes[1].bar(["SCT"], [sct], color="0.65")
+ejes[1].bar(["SCE + SCR"], [sce], color="#1f4e79")
+ejes[1].bar(["SCE + SCR"], [scr], bottom=[sce], color="#c0392b")
+ejes[1].set_ylabel("Minutos al cuadrado")
+plt.tight_layout()
+plt.show()
+assert np.isclose(np.sum((aj_e - y_e.mean()) * resid_e), 0)
+```
+
+- En cada entrega, gris = azul + rojo. Los cuadrados no se suman entrega por entrega
+  (entrega 1: $6^2 = 36$ contra $7^2 + 1^2 = 50$), pero sí en el total, porque
+  $\sum_i (\hat y_i - \bar y)\,e_i = 0$.
+- El rojo es pequeño en todas: SCR = `{python} es(scr, 0)` de `{python} es(sct, 0)`.
+
+## La SCR vista desde arriba
+
+:::: {.columns}
+::: {.column width="55%"}
+```{python}
+#| echo: false
+d_c = entregas["distancia"].to_numpy() - 5.0
+s_c = entregas["paradas"].to_numpy() - 3.0
+y_c = y_e - y_e.mean()
+malla_d, malla_s = np.meshgrid(np.linspace(-3, 7, 201), np.linspace(-5, 11, 201))
+scr_malla = sum((y_c[i] - malla_d * d_c[i] - malla_s * s_c[i]) ** 2 for i in range(5))
+fig, ax = plt.subplots(figsize=(6, 3.9))
+curvas = ax.contour(malla_d, malla_s, scr_malla, levels=[6, 10, 20, 40, 80, 160],
+                    colors="#1f4e79", linewidths=1)
+ax.clabel(curvas, fontsize=8)
+ax.plot(2, 3, "o", color="#c0392b")
+ax.plot(0, simple_e.params["paradas"], "s", color="0.3")
+ax.annotate("mínimo (2, 3)", (2, 3), xytext=(3.2, 5.5), fontsize=10,
+            arrowprops=dict(arrowstyle="-", color="0.4"))
+ax.annotate("solo paradas", (0, simple_e.params["paradas"]), xytext=(-2.6, 8.8), fontsize=10,
+            arrowprops=dict(arrowstyle="-", color="0.4"))
+ax.set_xlabel("Pendiente de la distancia (min/km)")
+ax.set_ylabel("Pendiente de las paradas")
+plt.show()
+bloque = np.array([[d_c @ d_c, d_c @ s_c], [d_c @ s_c, s_c @ s_c]])
+val_b, vec_b = np.linalg.eigh(bloque)
+assert abs(scr_malla.min() - 4) < 0.01 and np.sqrt(val_b[1] / val_b[0]) > 5
+```
+:::
+::: {.column width="45%"}
+- Cada curva une los pares de pendientes con la misma SCR (el intercepto, en su mejor
+  valor). El mínimo es único: SCR = 4 en $(2, 3)$.
+- Las elipses son `{python} es(np.sqrt(val_b[1] / val_b[0]), 1)` veces más largas que
+  anchas: **un minuto más por km con `{python} es(-vec_b[1, 0] / vec_b[0, 0], 1)` menos por
+  parada ajusta casi igual**.
+- Distancia y paradas suben juntas, así que los datos casi no separan sus efectos. Por eso
+  el $R^2$ es alto y el error estándar de las paradas, grande.
+:::
+::::
+
 ## El $R^2$ no baja al agregar columnas
 
 ::: {.teorema}
@@ -441,6 +508,54 @@ con $n - p_1 = (n - p_2) + q$ se despeja. $\blacksquare$
   una columna de ruido ($\approx \sigma^2$).
 - Corrige el aumento automático, pero el ruido puro lo hace subir con frecuencia (lo vemos en
   la simulación). El cociente es el estadístico $F$ de la semana 3.
+
+## Columnas de ruido, una por una
+
+```{python}
+#| echo: false
+X_base = np.column_stack([np.ones(n_v), carga, velocidad])
+def camino_r2(y_v):
+    sct_v = np.sum((y_v - y_v.mean()) ** 2)
+    r2_v, aj_v = [], []
+    for k in range(21):
+        X_k = np.column_stack([X_base, ruido[:, :k]])
+        e_k = y_v - X_k @ np.linalg.lstsq(X_k, y_v, rcond=None)[0]
+        r2_v.append(1 - (e_k @ e_k) / sct_v)
+        aj_v.append(1 - (e_k @ e_k) / (n_v - 3 - k) / (sct_v / (n_v - 1)))
+    return np.array(r2_v), np.array(aj_v)
+r2_obs, aj_obs = camino_r2(consumo)
+rng_camino = np.random.default_rng(20260222)
+media_flota = 17 + 0.85 * carga + 0.07 * velocidad
+cambio_r2, cambio_aj = np.empty((1000, 21)), np.empty((1000, 21))
+for r in range(1000):
+    r2_r, aj_r = camino_r2(media_flota + rng_camino.normal(0, 3.5, n_v))
+    cambio_r2[r], cambio_aj[r] = r2_r - r2_r[0], aj_r - aj_r[0]
+k_col = np.arange(21)
+fig, ejes = plt.subplots(1, 2, figsize=(10, 3))
+ejes[0].plot(k_col, r2_obs, "o-", ms=3, color="#1f4e79", label="$R^2$")
+ejes[0].plot(k_col, aj_obs, "o-", ms=3, color="#2f855a", label="$R^2$ ajustado")
+ejes[0].set_title("150 viajes observados", fontsize=11)
+ejes[0].legend(frameon=False, fontsize=10)
+for cambio, color in [(cambio_r2, "#1f4e79"), (cambio_aj, "#2f855a")]:
+    ejes[1].fill_between(k_col, np.percentile(cambio, 5, axis=0), np.percentile(cambio, 95, axis=0),
+                         color=color, alpha=0.2)
+    ejes[1].plot(k_col, cambio.mean(axis=0), color=color)
+ejes[1].axhline(0, color="k", lw=0.6)
+ejes[1].set_title("Cambio frente a p = 3, en 1.000 muestras (franja del 90 %)", fontsize=11)
+for ax in ejes:
+    ax.set_xlabel("Columnas de ruido agregadas")
+plt.tight_layout()
+plt.show()
+assert np.all(np.diff(r2_obs) >= -1e-12) and cambio_r2.min() >= -1e-12
+assert np.abs(cambio_aj.mean(axis=0)).max() < 0.003
+```
+
+- El $R^2$ sube en los 20 pasos y en todas las muestras: en promedio
+  `{python} es(cambio_r2[:, 20].mean(), 3)` con 20 columnas que no tienen nada que ver con el
+  consumo.
+- El ajustado se queda en promedio donde estaba, pero sube en
+  `{python} int(np.sum(np.diff(aj_obs) > 0))` de los 20 pasos observados y la franja pasa de
+  cero: corrige el aumento automático, no filtra el ruido.
 
 ## Lo demás constante: la planta a igual irradiancia
 
@@ -496,6 +611,39 @@ assert all(v < 0 for v in pend_g.values())
   `{python} es(pend_g['4,8 a 5,2'], 1)` kWh por °C).
 - La múltiple hace esa comparación con todos los días a la vez, sin cortar en grupos: usa la
   parte de la temperatura que no se mueve con la irradiancia (semana 6).
+
+## Dos comparaciones en el plano de los regresores
+
+:::: {.columns}
+::: {.column width="58%"}
+```{python}
+#| echo: false
+irr_sobre_t = smf.ols("irradiancia ~ temperatura", data=solar).fit().params["temperatura"]
+centro = np.array([temperatura.mean(), irradiancia.mean()])
+fig, ax = plt.subplots(figsize=(6, 4.2))
+ax.scatter(temperatura, irradiancia, s=8, color="0.75")
+ax.annotate("", xy=centro + [5, 5 * irr_sobre_t], xytext=centro,
+            arrowprops=dict(arrowstyle="-|>", color="0.3", lw=3))
+ax.annotate("", xy=centro + [-5, 0], xytext=centro,
+            arrowprops=dict(arrowstyle="-|>", color="#c0392b", lw=3))
+ax.text(*(centro + [-1, 5 * irr_sobre_t + 0.45]), f"simple: {es(5 * b_simple, 0, signo=True)} kWh",
+        color="0.3", fontsize=13, va="center", bbox=dict(facecolor="white", edgecolor="none", pad=1))
+ax.text(*(centro + [-8.5, -0.45]), f"ventilación: {es(-5 * b_t, 0, signo=True)} kWh",
+        color="#c0392b", fontsize=13, bbox=dict(facecolor="white", edgecolor="none", pad=1))
+ax.set_xlabel("Temperatura media del módulo (°C)", fontsize=13)
+ax.set_ylabel("Irradiancia (kWh/m²)", fontsize=13)
+plt.show()
+assert irr_sobre_t > 0 and b_simple > 0 and b_t < 0
+```
+:::
+::: {.column width="42%"}
+- **Gris:** 5 °C más en la dirección en que se mueven los datos. Viene con
+  `{python} es(5 * irr_sobre_t, 2)` kWh/m² más de sol. Es lo que mide la simple.
+- **Rojo:** 5 °C menos con el mismo sol. Es lo que hace la ventilación y lo que mide la
+  múltiple.
+- Las dos cifras son ciertas; responden a movimientos distintos.
+:::
+::::
 
 ## Resolución del voto
 
@@ -620,6 +768,35 @@ assert b_alt.std() > b_mco.std() and s2_n.mean() < 0.9 * 12.25
 **Lectura.** Los dos estimadores son insesgados; MCO es `{python} es(1 - b_mco.std() / b_alt.std(), 0, pct=True)`
 menos disperso, como dice Gauss–Markov. $\text{SCR}/n$ subestima $\sigma^2$, y el $R^2$
 ajustado premia al ruido en el `{python} es(sube.mean(), 0, pct=True)` de las repeticiones.
+
+## Las 4.000 repeticiones, dibujadas
+
+```{python}
+#| echo: false
+fig, ejes = plt.subplots(1, 2, figsize=(10, 3))
+bordes = np.linspace(0.65, 1.05, 50)
+ejes[0].hist(b_alt, bins=bordes, density=True, color="0.6", alpha=0.6, label="pesos arbitrarios")
+ejes[0].hist(b_mco, bins=bordes, density=True, color="#1f4e79", alpha=0.6, label="MCO")
+malla_b = np.linspace(0.65, 1.05, 300)
+ejes[0].plot(malla_b, np.exp(-0.5 * ((malla_b - 0.85) / de_teo) ** 2) / (de_teo * np.sqrt(2 * np.pi)),
+             color="#1f4e79", lw=1)
+ejes[0].axvline(0.85, color="k", ls="--", lw=1)
+ejes[0].set_xlabel("Pendiente de la carga (verdad 0,85)")
+ejes[0].legend(frameon=False, fontsize=9)
+bordes_s = np.linspace(5, 20, 50)
+ejes[1].hist(s2_n, bins=bordes_s, density=True, color="0.6", alpha=0.6, label="SCR / n")
+ejes[1].hist(s2_np, bins=bordes_s, density=True, color="#1f4e79", alpha=0.6, label="SCR / (n − p)")
+ejes[1].axvline(12.25, color="k", ls="--", lw=1)
+ejes[1].set_xlabel("Varianza del error estimada (verdad 12,25)")
+ejes[1].legend(frameon=False, fontsize=9)
+plt.tight_layout()
+plt.show()
+```
+
+- **Izquierda:** las dos nubes se centran en 0,85 (insesgados); la de MCO es más angosta
+  y sigue la normal de $\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$. Eso es Gauss–Markov.
+- **Derecha:** $\text{SCR}/n$ se corre a la izquierda de 12,25, porque los residuales viven
+  en $n - p$ dimensiones; $\text{SCR}/(n - p)$ se centra en la verdad.
 
 ## Lo que la herramienta no resuelve
 

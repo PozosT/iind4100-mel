@@ -2,7 +2,24 @@
 title: "El modelo lineal múltiple y la geometría de la proyección"
 subtitle: "S02 · Teoría formal"
 number-sections: true
+jupyter: python3
 ---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+```
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
 sus demostraciones. Se usan el álgebra de matrices de la nivelación (rango, inversa,
@@ -155,6 +172,57 @@ columna, y los dos son perpendiculares. Si el rango es menor que $p$, alguna col
 combinación de las otras, las ecuaciones normales tienen infinitas soluciones y los
 coeficientes individuales no están determinados por los datos, aunque el ajuste
 $\hat{\mathbf{y}}$ sí lo está.
+
+La identidad $S(\mathbf{b}) = S(\hat\beta) + (\hat\beta - \mathbf{b})'\mathbf{X}'\mathbf{X}(\hat\beta - \mathbf{b})$
+dice que las curvas de nivel de $S$ son elipses centradas en $\hat\beta$, con ejes en las
+direcciones de los vectores propios de $\mathbf{X}'\mathbf{X}$: en la dirección del vector
+propio con valor propio $\lambda$, alejarse una distancia $t$ de $\hat\beta$ sube $S$ en
+$\lambda t^2$. La figura la dibuja con las cinco entregas de la lectura, en el plano de las dos
+pendientes y con el intercepto en su mejor valor, que con las columnas centradas es el mismo
+para todas las pendientes.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Curvas de nivel de S en las cinco entregas, con los dos ejes de las elipses: los vectores propios del bloque de las pendientes de X'X, escalados para llegar a la curva S = 20."
+# 1) Columnas centradas de las cinco entregas y el bloque de las pendientes de X'X.
+d_c = np.array([3, 4, 5, 6, 7.0]) - 5
+s_c = np.array([2, 2, 3, 4, 4.0]) - 3
+y_c = np.array([24, 24, 30, 34, 38.0]) - 30
+bloque = np.array([[d_c @ d_c, d_c @ s_c], [d_c @ s_c, s_c @ s_c]])
+val, vec = np.linalg.eigh(bloque)
+
+# 2) S sobre una malla de pendientes; el mínimo vale 4 en (2, 3).
+bd, bs = np.meshgrid(np.linspace(-3, 7, 201), np.linspace(-5, 11, 201))
+S = sum((y_c[i] - bd * d_c[i] - bs * s_c[i]) ** 2 for i in range(5))
+
+fig, ax = plt.subplots(figsize=(5, 5))
+ax.set_aspect("equal")
+ax.contour(bd, bs, S, levels=[6, 10, 20, 40, 80], colors="#1f4e79", linewidths=1)
+for k, color in [(0, "#c0392b"), (1, "#2f855a")]:
+    t_k = np.sqrt((20 - 4) / val[k])            # S = 4 + λ t² llega a 20
+    ax.plot([2 - t_k * vec[0, k], 2 + t_k * vec[0, k]], [3 - t_k * vec[1, k], 3 + t_k * vec[1, k]],
+            color=color, lw=2, label=f"λ = {es(val[k], 2)}")
+ax.plot(2, 3, "o", color="k")
+ax.set_xlabel("Pendiente de la distancia")
+ax.set_ylabel("Pendiente de las paradas")
+ax.legend(frameon=False, fontsize=9, loc="upper right")
+ax.set_title("Los dos ejes cortan las elipses en ángulo recto", fontsize=10)
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(S.min() - 4) < 0.01 and val[1] / val[0] > 40
+```
+
+Los valores propios son `{python} es(val[0], 2)` y `{python} es(val[1], 2)`. En la dirección
+del primero hay que alejarse `{python} es(np.sqrt(16 / val[0]), 1)` unidades de $\hat\beta$
+para que $S$ suba de 4 a 20, porque $4 + \lambda t^2 = 20$ da $t = \sqrt{16/\lambda}$; en la del segundo basta con
+`{python} es(np.sqrt(16 / val[1]), 1)`. Un valor propio pequeño de $\mathbf{X}'\mathbf{X}$ es una
+dirección en la que los datos casi no distinguen los coeficientes, y el @thm-varianza-beta
+mostrará que es también una dirección de varianza grande, porque la varianza de $\hat\beta$ es
+$\sigma^2(\mathbf{X}'\mathbf{X})^{-1}$, cuyos valores propios son los inversos.
 
 ## La matriz de proyección
 
@@ -571,6 +639,55 @@ $p$ la diferencia es pequeña; con muchas columnas, no. La raíz $\hat\sigma$ es
 estándar de la regresión»; aunque $\hat\sigma^2$ es insesgado, $\hat\sigma$ no lo es para
 $\sigma$, porque la raíz es cóncava (desigualdad de Jensen).
 
+La flota de camiones de la lectura lo muestra: 150 viajes, $\sigma^2 = 12{,}25$ y un modelo con
+23 columnas, de las cuales 20 son ruido. El teorema predice que $\text{SCR}/n$ tiene esperanza
+$\frac{127}{150} \cdot 12{,}25$ = `{python} es(127 / 150 * 12.25, 2)`.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "SCR/(n − p) (azul) y SCR/n (gris) en 4.000 muestras de la flota con el modelo de 23 columnas. Las líneas son σ² = 12,25 y (n − p)σ²/n."
+# 1) La matriz de diseño de la flota de la lectura, con sus 20 columnas de ruido.
+rng = np.random.default_rng(20260219)
+n_v = 150
+carga = rng.uniform(4, 28, n_v)
+velocidad = rng.uniform(45, 90, n_v)
+consumo = 17 + 0.85 * carga + 0.07 * velocidad + rng.normal(0, 3.5, n_v)
+ruido = rng.normal(0, 1, (n_v, 20))
+X_f = np.column_stack([np.ones(n_v), carga, velocidad])
+X_23 = np.column_stack([X_f, ruido])
+media_v = 17 + 0.85 * carga + 0.07 * velocidad
+
+# 2) 4.000 vectores de consumo con la misma X: SCR del modelo de 23 columnas.
+rng_t = np.random.default_rng(20260223)
+M_23 = np.eye(n_v) - X_23 @ np.linalg.solve(X_23.T @ X_23, X_23.T)
+scr_23 = np.empty(4000)
+for r in range(4000):
+    e_r = M_23 @ (media_v + rng_t.normal(0, 3.5, n_v))
+    scr_23[r] = e_r @ e_r
+
+fig, ax = plt.subplots(figsize=(6, 3))
+bordes = np.linspace(5, 20, 50)
+ax.hist(scr_23 / n_v, bins=bordes, color="0.6", alpha=0.6, label="SCR / n")
+ax.hist(scr_23 / (n_v - 23), bins=bordes, color="#1f4e79", alpha=0.6, label="SCR / (n − p)")
+ax.axvline(12.25, color="#1f4e79", ls="--")
+ax.axvline(127 / 150 * 12.25, color="0.3", ls="--")
+ax.set_xlabel("Varianza del error estimada")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs((scr_23 / (n_v - 23)).mean() / 12.25 - 1) < 0.01
+assert abs((scr_23 / n_v).mean() / (127 / 150 * 12.25) - 1) < 0.01
+assert np.allclose(np.trace(M_23), n_v - 23)
+```
+
+Los promedios son `{python} es((scr_23 / (n_v - 23)).mean(), 2)` y
+`{python} es((scr_23 / n_v).mean(), 2)`, a menos del 1 % de lo que predice el teorema. La traza
+de $\mathbf{M}$ calculada es `{python} es(np.trace(M_23), 4)`.
+
 ## El teorema de Gauss–Markov
 
 ::: {#def-lineal-insesgado}
@@ -633,6 +750,55 @@ misma varianza. El teorema no pide normalidad. Tiene dos límites que el curso r
 falla, MCO sigue siendo insesgado pero deja de ser el de menor varianza (semana 3). Y el
 teorema no dice nada de estimadores sesgados, que pueden tener menor error cuadrático medio;
 la regularización de la semana 9 se apoya en eso.
+
+La demostración da algo más que una desigualdad: la varianza de más de un estimador lineal e
+insesgado es exactamente $\sigma^2\mathbf{D}\mathbf{D}'$. La figura lo comprueba con la flota
+y el estimador de la lectura que pondera cada viaje con un peso fijo escogido al azar.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "La pendiente de la carga en 4.000 muestras de la flota, por MCO (azul) y por mínimos cuadrados con pesos arbitrarios (gris). Las curvas son las normales con las varianzas que da la demostración: σ²[(X'X)⁻¹]₁₁ y σ²[CC']₁₁."
+# 1) Las dos matrices C, la de MCO y la del estimador con pesos; D es su diferencia.
+pesos = np.random.default_rng(20260221).uniform(0.2, 1.8, n_v)
+C_mco = np.linalg.solve(X_f.T @ X_f, X_f.T)
+C_alt = np.linalg.solve(X_f.T @ (pesos[:, None] * X_f), (pesos[:, None] * X_f).T)
+D = C_alt - C_mco
+assert np.allclose(D @ X_f, 0)
+
+# 2) Varianzas de la demostración y repeticiones.
+var_mco = 3.5**2 * (C_mco @ C_mco.T)[1, 1]
+var_alt = 3.5**2 * (C_alt @ C_alt.T)[1, 1]
+rng_g = np.random.default_rng(20260224)
+b_mco, b_alt = np.empty(4000), np.empty(4000)
+for r in range(4000):
+    y_r = media_v + rng_g.normal(0, 3.5, n_v)
+    b_mco[r], b_alt[r] = (C_mco @ y_r)[1], (C_alt @ y_r)[1]
+
+fig, ax = plt.subplots(figsize=(6, 3))
+bordes = np.linspace(0.65, 1.05, 50)
+ax.hist(b_alt, bins=bordes, density=True, color="0.6", alpha=0.6, label="pesos arbitrarios")
+ax.hist(b_mco, bins=bordes, density=True, color="#1f4e79", alpha=0.6, label="MCO")
+malla = np.linspace(0.65, 1.05, 300)
+for v, color in [(var_mco, "#1f4e79"), (var_alt, "0.3")]:
+    ax.plot(malla, np.exp(-0.5 * (malla - 0.85) ** 2 / v) / np.sqrt(2 * np.pi * v), color=color)
+ax.set_xlabel("Pendiente de la carga")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.isclose(var_alt - var_mco, 3.5**2 * (D @ D.T)[1, 1])
+assert abs(round(1e4 * var_alt, 3) - round(1e4 * var_mco, 3) - round(1e4 * (var_alt - var_mco), 3)) < 0.0006
+assert abs(b_mco.var() / var_mco - 1) < 0.06 and abs(b_alt.var() / var_alt - 1) < 0.06
+```
+
+En diezmilésimas, la varianza de la pendiente por MCO es `{python} es(1e4 * var_mco, 3)` y la del
+estimador con pesos, `{python} es(1e4 * var_alt, 3)`; la diferencia,
+`{python} es(1e4 * (var_alt - var_mco), 3)`, es el elemento $(1, 1)$ de
+$\sigma^2\mathbf{D}\mathbf{D}'$. Las varianzas de las 4.000 repeticiones,
+`{python} es(1e4 * b_mco.var(), 3)` y `{python} es(1e4 * b_alt.var(), 3)`, las reproducen.
 
 ## Referencias
 
