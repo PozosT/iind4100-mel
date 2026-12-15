@@ -192,15 +192,36 @@ $\hat\gamma = \mathbf{A}^{-1}\hat\beta$. Las pruebas $F$ entre modelos no cambia
 = \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}' = \mathbf{P}$. $\blacksquare$
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código: la misma regresión con cobre de referencia"
 orden_b = ["cobre", "fibra", "radio"]
-enlaces["enlace_b"] = pd.Categorical(enlaces["enlace"].astype(str),
-                                     categories=orden_b)
+enlaces["enlace_b"] = pd.Categorical(enlaces["enlace"].astype(str), categories=orden_b)
 m_cobre = smf.ols("latencia ~ enlace_b", data=enlaces).fit()
-print(m_cobre.params.round(2).to_dict())
-print(f"F fibra: {m_fibra.fvalue:.3f}   F cobre: {m_cobre.fvalue:.3f}")
 ```
 
-Cambiar la referencia es una reparametrización: la $F$ del factor es **la misma**.
+```{python}
+#| echo: false
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.35), sharey=True)
+for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
+                                   (axes[1], "cobre", m_cobre, "enlace_b[T.")]:
+    for j, nombre in enumerate(orden):
+        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
+        ax.plot([j, j], ys, "o", color="0.5", ls="none")
+        ax.plot([j - 0.25, j + 0.25], [med[nombre]] * 2, color="k", lw=2.5)
+        if nombre != ref:
+            coef = modelo_r.params[prefijo + nombre + "]"]
+            ax.annotate("", xy=(j + 0.32, med[ref] + coef), xytext=(j + 0.32, med[ref]),
+                        arrowprops=dict(arrowstyle="->", color="#c0392b", lw=1.8))
+            ax.text(j + 0.38, med[ref] + coef / 2, es(coef, 0, signo=True), color="#c0392b", va="center")
+    ax.axhline(med[ref], color="#1f4e79", ls=":", lw=1)
+    ax.set_xticks(range(3), orden); ax.set_xlim(-0.5, 2.9)
+    ax.set_title(f"Referencia: {ref}   F = {es(modelo_r.fvalue, 2)}", fontsize=12)
+axes[0].set_ylabel("ms")
+plt.tight_layout()
+plt.show()
+```
+
+Las flechas (coeficientes) cambian; las barras (ajustados) y la $F$ del factor, **no**.
 
 ## Dos rectas
 
@@ -222,9 +243,7 @@ $$
 
 ```{python}
 #| echo: false
-#| fig-width: 8
-#| fig-height: 3.2
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(10, 3.2))
 malla = np.linspace(0, 5, 50)
 for d, color, nombre in [(0, "0.45", "computador"), (1, "#c0392b", "móvil")]:
     sub = web[web["movil"] == d]
@@ -330,21 +349,59 @@ interacción y los ajustados no cambian.
 ```{python}
 web["peso_c"] = web["peso"] - web["peso"].mean()
 centrado = smf.ols("tiempo ~ peso_c * movil", data=web).fit()
-print(centrado.params.round(4).to_dict())
 print(f"SCR: {modelo.ssr:.4f} y {centrado.ssr:.4f}")
 ```
 
+:::: {.columns}
+::: {.column width="58%"}
+```{python}
+#| echo: false
+pesos = np.linspace(0, 5, 51)
+pruebas = [modelo.t_test(f"movil + {w:.4f} * peso:movil = 0") for w in pesos]
+fig, ax = plt.subplots(figsize=(6.4, 2.6))
+ax.axvspan(0, web["peso"].min(), color="0.9")
+ax.fill_between(pesos, [t.conf_int()[0][0] for t in pruebas], [t.conf_int()[0][1] for t in pruebas],
+                color="#c0392b", alpha=0.2)
+ax.plot(pesos, [t.effect[0] for t in pruebas], color="#c0392b", lw=2)
+ax.axhline(0, color="k", lw=0.8)
+ax.plot([0, web["peso"].mean()], [modelo.params["movil"], centrado.params["movil"]], "ko")
+ax.set_xlabel("Peso de la página (MB)"); ax.set_ylabel("Móvil − computador (s)")
+plt.show()
+```
+:::
+::: {.column width="42%"}
+Diferencia móvil menos computador según el peso, con banda del 95 %. Los dos puntos son los
+coeficientes de `movil`: sin centrar (0 MB, fuera de los datos) y centrado.
+
 **Lectura.** En una página de peso medio (`{python} es(web['peso'].mean(), 2)` MB), el teléfono
 tarda **`{python} es(centrado.params['movil'], 2)` s más**. El dispositivo sí importa.
+:::
+::::
 
 ## Jerarquía: el término principal se queda
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código: el modelo sin movil, con dos orígenes del peso"
 sin_d = smf.ols("tiempo ~ peso + peso:movil", data=web).fit()
 sin_d_c = smf.ols("tiempo ~ peso_c + peso_c:movil", data=web).fit()
-print(f"SCR completo:                       {modelo.ssr:.1f}")
-print(f"SCR sin movil, peso desde 0 MB:     {sin_d.ssr:.1f}")
-print(f"SCR sin movil, peso desde la media: {sin_d_c.ssr:.1f}")
+```
+
+```{python}
+#| echo: false
+malla = np.array([0.0, 5.0])
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.4), sharey=True)
+for ax, m_sin, a in [(axes[0], sin_d, 0.0), (axes[1], sin_d_c, web["peso"].mean())]:
+    for d, color in [(0, "0.3"), (1, "#c0392b")]:
+        ax.plot(malla, modelo.predict(pd.DataFrame({"peso": malla, "movil": d})), color="0.6", lw=5, alpha=0.5)
+        pend = m_sin.params.iloc[1] + d * m_sin.params.iloc[2]
+        ax.plot(malla, m_sin.params["Intercept"] + pend * (malla - a), color=color, lw=1.8)
+    ax.axvline(a, color="#1f4e79", ls="--", lw=1)
+    ax.set_title(f"Sin movil, origen {es(a, 2)} MB: SCR {es(m_sin.ssr, 1)} (completo {es(modelo.ssr, 1)})",
+                 fontsize=12)
+axes[0].set_ylabel("Tiempo (s)")
+plt.tight_layout()
+plt.show()
 ```
 
 ::: {.teorema}
@@ -383,38 +440,42 @@ solar = pd.DataFrame({"energia": np.exp(log_e), "irradiancia": irr,
 - La energía es **proporcional** a la irradiancia y cae un **porcentaje** fijo por grado.
 - La inclinación actúa por un **coseno** con máximo en 12°; algunos días el inversor recorta.
 
-## Interacción entre continuas, en niveles
+## Interacción entre continuas: el efecto de un grado según el sol
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código: el modelo en niveles, sin centrar y centrado"
 f_niv = ("energia ~ irradiancia * temp + limpio"
          " + inclinacion + I(inclinacion**2)")
 niveles = smf.ols(f_niv, data=solar).fit(cov_type="HC1")
-print(niveles.summary().tables[1])
-```
-
-```{python}
-#| echo: false
-assert niveles.pvalues["temp"] > 0.05 and niveles.pvalues["irradiancia:temp"] < 0.05
-```
-
-`temp`: `{python} es(niveles.params['temp'], 4)` con $p$ = `{python} es(niveles.pvalues['temp'], 2)`.
-¿El calor no importa? Es el efecto de un grado **con irradiancia cero**: de noche.
-
-## Centrar las dos variables
-
-```{python}
 solar["irr_c"] = solar["irradiancia"] - solar["irradiancia"].mean()
 solar["temp_c"] = solar["temp"] - solar["temp"].mean()
 f_c = ("energia ~ irr_c * temp_c + limpio"
        " + inclinacion + I(inclinacion**2)")
 niveles_c = smf.ols(f_c, data=solar).fit(cov_type="HC1")
-print(niveles_c.summary().tables[1])
 ```
 
-**Lectura.** Con la irradiancia media, un grado más quita
-`{python} es(-niveles_c.params['temp_c'], 4)` kWh/kWp (ee `{python} es(niveles_c.bse['temp_c'], 4)`).
-La pérdida por grado crece con el sol: la interacción vale
-`{python} es(niveles_c.params['irr_c:temp_c'], 4)` por kWh/m².
+```{python}
+#| echo: false
+assert niveles.pvalues["temp"] > 0.05 and niveles.pvalues["irradiancia:temp"] < 0.05
+irrs = np.linspace(0, 7.5, 61)
+pr = [niveles.t_test(f"temp + {v:.4f} * irradiancia:temp = 0") for v in irrs]
+fig, ax = plt.subplots(figsize=(10.5, 2.5))
+ax.axvspan(0, solar["irradiancia"].min(), color="0.9")
+ax.fill_between(irrs, [t.conf_int()[0][0] for t in pr], [t.conf_int()[0][1] for t in pr],
+                color="#1f4e79", alpha=0.2)
+ax.plot(irrs, [t.effect[0] for t in pr], color="#1f4e79", lw=2)
+ax.axhline(0, color="k", lw=0.8)
+ax.plot([0, solar["irradiancia"].mean()], [niveles.params["temp"], niveles_c.params["temp_c"]], "ko")
+ax.set_xlabel("Irradiancia del día (kWh/m²)"); ax.set_ylabel("kWh/kWp por grado")
+plt.show()
+```
+
+- Sin centrar, `temp` vale `{python} es(niveles.params['temp'], 4)` con $p$ =
+  `{python} es(niveles.pvalues['temp'], 2)`: es el efecto **con irradiancia cero**, de noche.
+- Centrado, con la irradiancia media, un grado quita
+  `{python} es(-niveles_c.params['temp_c'], 4)` kWh/kWp (ee `{python} es(niveles_c.bse['temp_c'], 4)`), y la
+  pérdida crece `{python} es(-niveles_c.params['irr_c:temp_c'], 4)` por cada kWh/m².
 
 ## Logaritmos: tres modelos
 
@@ -436,12 +497,33 @@ Lagrange. $\blacksquare$
 
 ## La planta en logaritmos: el producto se vuelve suma
 
+:::: {.columns}
+::: {.column width="55%"}
 ```{python}
 f_log = ("np.log(energia) ~ np.log(irradiancia) + temp + limpio"
          " + inclinacion + I(inclinacion**2)")
 logs = smf.ols(f_log, data=solar).fit(cov_type="HC1")
-print(logs.summary().tables[1])
+print(pd.DataFrame({"coef": logs.params, "ee": logs.bse}).round(5))
 ```
+:::
+::: {.column width="45%"}
+```{python}
+#| echo: false
+irr_m = np.linspace(3, 7.5, 40)
+fig, axes = plt.subplots(2, 1, figsize=(5.2, 3.9))
+for t_m, color in [(35, "#1f4e79"), (45, "0.45"), (55, "#c0392b")]:
+    grid = pd.DataFrame({"irradiancia": irr_m, "temp": t_m, "limpio": 1, "inclinacion": 12})
+    pl = logs.predict(grid)
+    axes[0].plot(irr_m, np.exp(pl), color=color, lw=2, label=f"{t_m} °C")
+    axes[1].plot(np.log(irr_m), pl, color=color, lw=2)
+axes[0].set_ylabel("kWh/kWp"); axes[0].set_xlabel("irradiancia", labelpad=0)
+axes[1].set_ylabel("log energía"); axes[1].set_xlabel("log irradiancia", labelpad=0)
+axes[0].legend(frameon=False, fontsize=9, ncol=3)
+plt.tight_layout(pad=0.3)
+plt.show()
+```
+:::
+::::
 
 ```{python}
 #| echo: false
@@ -449,8 +531,8 @@ bl = logs.params
 ```
 
 **Lectura.** Elasticidad `{python} es(bl['np.log(irradiancia)'], 3)` (la física dice 1); cada
-grado quita `{python} es(-bl['temp'], 2, pct=True)` de la producción, con cualquier sol. Sin
-interacción.
+grado quita `{python} es(-bl['temp'], 2, pct=True)` de la producción, con cualquier sol: en kWh las
+curvas se abren, en logaritmos son paralelas.
 
 ## La lectura exacta del lavado
 
@@ -475,6 +557,8 @@ con $\varphi = \operatorname{E}[e^u] \ge 1$ (Jensen). Con $u \sim N(0, \sigma^2)
 $\varphi = e^{\sigma^2/2}$.
 :::
 
+:::: {.columns}
+::: {.column width="55%"}
 ```{python}
 dia = pd.DataFrame({"irradiancia": [solar["irradiancia"].mean()],
                     "temp": [solar["temp"].mean()],
@@ -487,6 +571,24 @@ print(f"Mediana {mediana:.3f}  Duan {duan:.4f}  lognormal {normal:.4f}")
 
 $e^{\mathbf{x}'\hat\beta}$ estima la **mediana**; la media lleva el factor de Duan
 [@duan1983], aquí de `{python} es(duan - 1, 2, pct=True)` porque el error es pequeño.
+:::
+::: {.column width="45%"}
+```{python}
+#| echo: false
+ancho = mediana * np.exp(np.random.default_rng(20260404).normal(0, 0.45, 20000))
+fig, ax = plt.subplots(figsize=(5.2, 2.6))
+ax.hist(ancho, bins=80, color="0.75")
+ax.axvline(mediana, color="k", lw=1.6, label="mediana")
+ax.axvline(mediana * np.exp(0.45 ** 2 / 2), color="#c0392b", lw=1.6, label="media")
+ax.set_xlim(0, np.percentile(ancho, 99.5)); ax.set_yticks([])
+ax.set_xlabel("kWh/kWp si el error fuera de 0,45 en log")
+ax.legend(frameon=False, fontsize=10)
+plt.show()
+```
+Con un error de 0,45 en logaritmo, la media queda
+`{python} es(np.exp(0.45 ** 2 / 2) - 1, 1, pct=True)` sobre la mediana.
+:::
+::::
 
 ## La inclinación: un polinomio
 
@@ -499,11 +601,36 @@ $x^* = -\beta_1/(2\beta_2)$.
 ```{python}
 b1 = logs.params["inclinacion"]
 b2 = logs.params["I(inclinacion ** 2)"]
-print(f"Vértice: {-b1 / (2 * b2):.2f} grados")
-r = logs.t_test("-8 * inclinacion - 256 * I(inclinacion ** 2) = 0")
-print(r.summary_frame().round(4))        # de 20° a 12°, en logaritmo
+r = logs.t_test("-8 * inclinacion - 256 * I(inclinacion ** 2) = 0")   # de 20° a 12°
+print(f"Vértice: {-b1 / (2 * b2):.2f} grados   de 20° a 12°: {r.effect[0]:.4f} en log")
 ```
 
+:::: {.columns}
+::: {.column width="60%"}
+```{python}
+#| echo: false
+angulos = np.linspace(0, 30, 61)
+nombres_l = list(logs.params.index)
+curva, li_c, ls_c = [], [], []
+for x in angulos:
+    v = np.zeros(len(nombres_l))
+    v[nombres_l.index("inclinacion")] = x - 12
+    v[nombres_l.index("I(inclinacion ** 2)")] = x ** 2 - 144
+    t = logs.t_test(v)
+    curva.append(100 * (np.exp(t.effect[0]) - 1))
+    li_c.append(100 * (np.exp(t.conf_int()[0][0]) - 1)); ls_c.append(100 * (np.exp(t.conf_int()[0][1]) - 1))
+fig, ax = plt.subplots(figsize=(6.6, 2.4))
+ax.fill_between(angulos, li_c, ls_c, color="0.82")
+ax.plot(angulos, curva, color="k", lw=2)
+ax.plot(angulos, 100 * (np.cos(np.deg2rad(angulos - 12)) ** 2.5 - 1), color="0.4", ls=":", label="mecanismo")
+y20 = 100 * (np.exp(b1 * 8 + b2 * 256) - 1)
+ax.plot([20, 12], [y20, 0], "o-", color="#c0392b", lw=1.5, label="de 20° a 12°")
+ax.set_xlabel("Inclinación (grados)"); ax.set_ylabel("% frente a 12°")
+ax.legend(frameon=False, fontsize=9, loc="lower center")
+plt.show()
+```
+:::
+::: {.column width="40%"}
 ```{python}
 #| echo: false
 assert r.conf_int()[0][0] > 0
@@ -512,6 +639,8 @@ assert r.conf_int()[0][0] > 0
 **Lectura.** Bajar las mesas de 20° a 12° sube la producción cerca de
 `{python} es(r.effect[0], 1, pct=True)` (IC: `{python} es(r.conf_int()[0][0], 1, pct=True)` a
 `{python} es(r.conf_int()[0][1], 1, pct=True)`). La sección nueva va a 12°.
+:::
+::::
 
 ## El error estándar del vértice: el método delta
 
@@ -537,12 +666,10 @@ Es mala aproximación si $\hat\beta_2$ está cerca de cero.
 
 ```{python}
 #| echo: false
-#| fig-width: 8
-#| fig-height: 3.1
 th = np.linspace(0, 60, 200)
 parab = np.exp(b1 * (th - 12) + b2 * (th ** 2 - 144))
 verdad = np.exp(2.5 * np.log(np.cos(np.deg2rad(th - 12))))
-fig, ax = plt.subplots()
+fig, ax = plt.subplots(figsize=(10, 3.0))
 ax.axvspan(0, 30, color="0.92", label="rango de los datos")
 ax.plot(th, parab, color="#1f4e79", lw=2, label="parábola ajustada")
 ax.plot(th, verdad, color="#c0392b", lw=2, ls="--", label="mecanismo (coseno)")

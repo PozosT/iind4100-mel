@@ -191,6 +191,36 @@ libertad. La [teoría formal](teoria.qmd#thm-reparametrizacion) demuestra que
 el resultado vale en general: cambiar la referencia es reescribir las mismas columnas de otra
 manera, y el espacio columna, los valores ajustados y la $F$ del factor no cambian.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las seis latencias por tipo de enlace (puntos), las tres medias ajustadas (barras) y los coeficientes de las indicadoras (flechas, que salen de la media de la referencia). Izquierda, fibra de referencia; derecha, cobre. Las flechas cambian y las barras no."
+orden = ["fibra", "cobre", "radio"]
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
+for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
+                                   (axes[1], "cobre", m_cobre, "enlace_b[T.")]:
+    for j, nombre in enumerate(orden):
+        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
+        ax.plot([j, j], ys, "o", color="0.5", ms=7, ls="none")
+        ax.plot([j - 0.25, j + 0.25], [medias[nombre]] * 2, color="k", lw=2.5)
+    j_ref = orden.index(ref)
+    ax.axhline(medias[ref], color="#1f4e79", ls=":", lw=1)
+    for j, nombre in enumerate(orden):
+        if nombre == ref:
+            continue
+        coef = modelo_r.params[prefijo + nombre + "]"]
+        ax.annotate("", xy=(j + 0.32, medias[ref] + coef), xytext=(j + 0.32, medias[ref]),
+                    arrowprops=dict(arrowstyle="->", color="#c0392b", lw=1.8))
+        ax.text(j + 0.38, medias[ref] + coef / 2, es(coef, 0, signo=True), color="#c0392b",
+                va="center", fontsize=10)
+    ax.set_xticks(range(3), orden)
+    ax.set_xlim(-0.5, 2.9)
+    ax.set_title(f"Referencia: {ref} (constante = {es(medias[ref], 0)} ms)", fontsize=10)
+axes[0].set_ylabel("Latencia (ms)")
+plt.tight_layout()
+plt.show()
+```
+
 ## Dos rectas: una indicadora por una variable continua {#sec-dos-rectas}
 
 **Ejemplo 2 (intermedio).** Vuelve el tiempo de carga. El modelo del analista es
@@ -333,6 +363,45 @@ $\beta_2 + \beta_3 \cdot \overline{\text{peso}}$. La regla es general: en un mod
 interacción, el coeficiente de un término principal es su efecto cuando la otra variable vale
 cero, y centrar escoge un cero con sentido.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Diferencia estimada de tiempo de carga, móvil menos computador, según el peso de la página, $\\hat\\beta_2 + \\hat\\beta_3\\,\\text{peso}$, con su banda del 95 % (calculada con `t_test` en cada peso). El tramo gris no tiene datos. El coeficiente de `movil` es la diferencia en 0 MB; el del modelo centrado, la diferencia en el peso medio."
+pesos = np.linspace(0, 5, 51)
+dif, li_d, ls_d = [], [], []
+for w in pesos:
+    prueba = modelo_web.t_test(f"movil + {w:.4f} * peso:movil = 0")
+    dif.append(prueba.effect[0])
+    li_d.append(prueba.conf_int()[0][0])
+    ls_d.append(prueba.conf_int()[0][1])
+fig, ax = plt.subplots(figsize=(7, 3.6))
+ax.axvspan(0, web["peso"].min(), color="0.9")
+ax.fill_between(pesos, li_d, ls_d, color="#c0392b", alpha=0.2)
+ax.plot(pesos, dif, color="#c0392b", lw=2)
+ax.axhline(0, color="k", lw=0.8)
+for x_m, y_m, texto in [(0, b_movil, f"coeficiente de movil\n{es(b_movil, 2)} s"),
+                        (peso_medio, dif_media, f"modelo centrado\n{es(dif_media, 2)} s")]:
+    ax.plot(x_m, y_m, "o", color="k", ms=6)
+    ax.annotate(texto, (x_m, y_m), textcoords="offset points", xytext=(10, 12), fontsize=9)
+ax.set_xlabel("Peso de la página (MB)")
+ax.set_ylabel("Móvil menos computador (s)")
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert li_d[0] < 0 < ls_d[0] and li_d[10] > 0
+ancho_0 = ls_d[0] - li_d[0]
+ancho_medio = np.interp(peso_medio, pesos, np.array(ls_d) - np.array(li_d))
+assert ancho_medio < ancho_0
+```
+
+**Lectura.** La banda contiene el cero solo cerca de 0 MB, en el tramo sin datos; desde
+`{python} es(pesos[10], 1)` MB la diferencia ya es positiva con toda la banda. La banda es más
+angosta en el peso medio (`{python} es(ancho_medio, 2)` s de ancho) que en 0 MB
+(`{python} es(ancho_0, 2)` s), porque ahí están los datos. El valor $p$ alto del coeficiente de
+`movil` respondía a la pregunta de la página de 0 MB.
+
 ### Jerarquía: el término principal se queda
 
 Si el coeficiente de `movil` no se distingue de cero, la tentación es quitarlo y dejar la
@@ -354,7 +423,71 @@ assert sin_principal_c.ssr > 1.5 * sin_principal.ssr
 ```
 
 Quitar el término principal da un ajuste que cambia con el origen del peso, algo que no debería
-pasar con una decisión sobre unidades de medida. Por eso se respeta el **principio de
+pasar con una decisión sobre unidades de medida. La interactiva mueve el origen desde el que se
+mide el peso entre 0 y 5 MB. A la izquierda, el modelo completo: sus dos rectas no se mueven, y la
+flecha roja es el coeficiente de `movil` medido desde el origen escogido. A la derecha, el modelo
+sin el término de `movil`: sus rectas están obligadas a cruzarse en el origen, y su suma de
+cuadrados residual cambia con él.
+
+```{python}
+#| echo: false
+origenes = np.round(np.arange(0, 5.01, 0.25), 2)
+lineas, resumen_j = [], []
+for c in origenes:
+    web["peso_o"] = web["peso"] - c
+    completo_o = smf.ols("tiempo ~ peso_o * movil", data=web).fit()
+    sin_o = smf.ols("tiempo ~ peso_o + peso_o:movil", data=web).fit()
+    for x in [0.0, 5.0]:
+        for d in [0, 1]:
+            lineas.append({"origen": c, "peso": x, "movil": d,
+                           "completo": completo_o.params["Intercept"] + completo_o.params["peso_o"] * (x - c)
+                           + d * (completo_o.params["movil"] + completo_o.params["peso_o:movil"] * (x - c)),
+                           "sin": sin_o.params["Intercept"] + (sin_o.params["peso_o"]
+                           + d * sin_o.params["peso_o:movil"]) * (x - c)})
+    resumen_j.append({"origen": c, "coef": completo_o.params["movil"],
+                      "base": completo_o.params["Intercept"], "scr_sin": sin_o.ssr,
+                      "scr_completo": completo_o.ssr})
+resumen_j = pd.DataFrame(resumen_j)
+assert np.allclose(resumen_j["scr_completo"], modelo_web.ssr)
+assert np.isclose(resumen_j["scr_sin"].iloc[0], sin_principal.ssr)
+web = web.drop(columns="peso_o")
+muestra_j = web.sample(150, random_state=1)[["peso", "tiempo", "movil"]]
+ojs_define(jq_lineas=pd.DataFrame(lineas), jq_resumen=resumen_j, jq_puntos=muestra_j)
+```
+
+```{ojs}
+//| echo: false
+viewof jq_origen = Inputs.range([0, 5], {step: 0.25, value: 0, label: "Origen del peso (MB)"})
+```
+
+```{ojs}
+//| echo: false
+jq_fmt = (v, d) => v.toFixed(d).replace(".", ",").replace("-", "−")
+jq_l = transpose(jq_lineas).filter(d => Math.abs(d.origen - jq_origen) < 1e-9)
+jq_r = transpose(jq_resumen).find(d => Math.abs(d.origen - jq_origen) < 1e-9)
+jq_pts = transpose(jq_puntos)
+jq_color = d => d.movil === 1 ? "#c0392b" : "#777"
+jq_panel = (campo, titulo, flecha) => Plot.plot({
+  width: 380, height: 300, marginLeft: 45, marginBottom: 40,
+  title: titulo,
+  x: {domain: [0, 5], label: "Peso de la página (MB)", labelAnchor: "center", labelArrow: "none"},
+  y: {domain: [0, 5.5], label: "Tiempo de carga (s)", labelArrow: "none"},
+  marks: [
+    Plot.dot(jq_pts, {x: "peso", y: "tiempo", r: 1.8, fill: jq_color, fillOpacity: 0.35}),
+    Plot.line(jq_l, {x: "peso", y: campo, z: "movil", stroke: jq_color, strokeWidth: 2}),
+    Plot.ruleX([jq_origen], {stroke: "#1f4e79", strokeDasharray: "4,3"}),
+    ...(flecha ? [Plot.arrow([{x: jq_origen, y1: jq_r.base, y2: jq_r.base + jq_r.coef}],
+        {x: "x", y1: "y1", y2: "y2", stroke: "#1f4e79", strokeWidth: 2.5, headLength: 8})] : [])
+  ]
+})
+htl.html`<div style="display:flex; gap:12px; flex-wrap:wrap">${jq_panel("completo", "Modelo completo", true)}${jq_panel("sin", "Sin el término de movil", false)}</div>`
+```
+
+```{ojs}
+//| echo: false
+md`Con el peso medido desde ${jq_fmt(jq_origen, 2)} MB, el coeficiente de \`movil\` del modelo completo vale ${jq_fmt(jq_r.coef, 2)} s (flecha azul) y su SCR es ${jq_fmt(jq_r.scr_completo, 1)}, la misma para todo origen. El modelo sin el término de \`movil\` tiene SCR ${jq_fmt(jq_r.scr_sin, 1)}.`
+```
+ Por eso se respeta el **principio de
 jerarquía**: si un producto está en el modelo, sus factores también. La [teoría
 formal](teoria.qmd#prp-jerarquia) lo demuestra.
 
@@ -446,6 +579,35 @@ $\beta_{\text{temp}} + \beta_{\text{irr}\times\text{temp}}\,\overline{\text{irra
 con `t_test`, que da el mismo error estándar. Centrar no mejora el modelo; hace que su salida
 conteste la pregunta que importa.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Efecto de un grado más de temperatura del módulo según la irradiancia del día, $\\hat\\beta_{\\text{temp}} + \\hat\\beta_{\\text{irr}\\times\\text{temp}}\\,\\text{irradiancia}$, con su banda robusta del 95 %. El tramo gris no tiene datos. El coeficiente de `temp` sin centrar es el efecto con irradiancia cero; el del modelo centrado, con la irradiancia media."
+irrs = np.linspace(0, 7.5, 61)
+ef_g, li_g, ls_g = [], [], []
+for v in irrs:
+    prueba = niveles.t_test(f"temp + {v:.4f} * irradiancia:temp = 0")
+    ef_g.append(prueba.effect[0])
+    li_g.append(prueba.conf_int()[0][0])
+    ls_g.append(prueba.conf_int()[0][1])
+fig, ax = plt.subplots(figsize=(7, 3.6))
+ax.axvspan(0, solar["irradiancia"].min(), color="0.9")
+ax.fill_between(irrs, li_g, ls_g, color="#1f4e79", alpha=0.2)
+ax.plot(irrs, ef_g, color="#1f4e79", lw=2)
+ax.axhline(0, color="k", lw=0.8)
+for x_m, y_m, texto in [(0, niveles.params["temp"], "coeficiente sin centrar"),
+                        (irr_media, niveles_c.params["temp_c"], "modelo centrado")]:
+    ax.plot(x_m, y_m, "o", color="k", ms=6)
+    ax.annotate(texto, (x_m, y_m), textcoords="offset points", xytext=(8, 8), fontsize=9)
+ax.set_xlabel("Irradiancia del día (kWh/m²)")
+ax.set_ylabel("kWh/kWp por grado")
+plt.show()
+```
+
+**Lectura.** Con irradiancia cero el efecto se confunde con cero, y la banda es ancha porque no
+hay días así. Dentro de los datos, cada grado quita más energía cuanto más sol hay: la recta baja
+con la irradiancia, que es lo que dice la interacción.
+
 ### Logaritmos: el producto se vuelve suma
 
 La interacción en niveles aproxima un mecanismo que es multiplicativo. Al tomar logaritmos, un
@@ -484,6 +646,24 @@ quita `{python} es(-b_temp, 2, pct=True)` de la producción, cualquiera que sea 
 Si se agrega al modelo en logaritmos el producto de la irradiancia y la temperatura, su
 valor $p$ es `{python} es(p_int_log, 2)`: la interacción que en niveles era necesaria desaparece en
 la escala del mecanismo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Predicciones del modelo en logaritmos para tres temperaturas del módulo (mesas a 12°, paneles lavados). Izquierda, en kWh/kWp contra la irradiancia: las curvas se separan más cuanto más sol hay. Derecha, en logaritmos: son rectas paralelas, porque la temperatura suma una constante al logaritmo."
+irr_m = np.linspace(3, 7.5, 40)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.6))
+for t_m, color in [(35, "#1f4e79"), (45, "0.45"), (55, "#c0392b")]:
+    grid = pd.DataFrame({"irradiancia": irr_m, "temp": t_m, "limpio": 1, "inclinacion": 12})
+    pred_log = logs.predict(grid)
+    axes[0].plot(irr_m, np.exp(pred_log), color=color, lw=2, label=f"{t_m} °C")
+    axes[1].plot(np.log(irr_m), pred_log, color=color, lw=2)
+axes[0].set_xlabel("Irradiancia (kWh/m²)"); axes[0].set_ylabel("Energía (kWh/kWp)")
+axes[1].set_xlabel("log(irradiancia)"); axes[1].set_ylabel("log(energía)")
+axes[0].legend(frameon=False, fontsize=9)
+plt.tight_layout()
+plt.show()
+```
 
 El lavado tiene un coeficiente de `{python} es(b_limp, 4)`. La lectura rápida dice «el lavado
 sube la producción `{python} es(b_limp, 1, pct=True)`». El cambio exacto es
@@ -536,6 +716,41 @@ altura hay que bajar las mesas. Pasar de 20° a 12° sube la producción en cerc
 de coeficientes, no una combinación lineal, y su error estándar se aproxima con el **método
 delta**, que se enuncia en la [teoría formal](teoria.qmd#thm-delta) sin demostración: da
 `{python} es(ee_vertice, 2)` grados.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Producción relativa a la de una mesa a 12°, según la inclinación, con la banda del 95 % de la curva. La recta roja es la tangente a 20°, cuya pendiente es el efecto marginal; el segmento azul, el intervalo del vértice por el método delta. La línea punteada es el mecanismo de la simulación."
+angulos = np.linspace(0, 30, 61)
+rel, li_r, ls_r = [], [], []
+nombres_l = list(logs.params.index)
+for x in angulos:
+    # Contraste b1·(x − 12) + b2·(x² − 144) como vector sobre los coeficientes.
+    r = np.zeros(len(nombres_l))
+    r[nombres_l.index("inclinacion")] = x - 12
+    r[nombres_l.index("I(inclinacion ** 2)")] = x ** 2 - 144
+    prueba = logs.t_test(r)
+    rel.append(100 * (np.exp(prueba.effect[0]) - 1))
+    li_r.append(100 * (np.exp(prueba.conf_int()[0][0]) - 1))
+    ls_r.append(100 * (np.exp(prueba.conf_int()[0][1]) - 1))
+rel_20 = 100 * (np.exp(b1 * 8 + b2 * (400 - 144)) - 1)
+pend_20 = (100 + rel_20) * mg20                     # derivada de la curva en 20°
+mecanismo = 100 * (np.exp(2.5 * np.log(np.cos(np.deg2rad(angulos - 12)))) - 1)
+fig, ax = plt.subplots(figsize=(7, 3.8))
+ax.fill_between(angulos, li_r, ls_r, color="0.8")
+ax.plot(angulos, rel, color="k", lw=2, label="parábola estimada")
+ax.plot(angulos, mecanismo, color="0.4", ls=":", lw=1.5, label="mecanismo")
+ax.plot([15, 25], [rel_20 + pend_20 * (15 - 20), rel_20 + pend_20 * (25 - 20)], color="#c0392b", lw=1.8,
+        label="tangente a 20°")
+cima = 100 * (np.exp(b1 * (vertice - 12) + b2 * (vertice ** 2 - 144)) - 1)
+ax.plot([vertice - 1.96 * ee_vertice, vertice + 1.96 * ee_vertice], [cima + 0.6] * 2, color="#1f4e79", lw=3,
+        label="vértice, IC 95 %")
+ax.plot(vertice, cima + 0.6, "o", color="#1f4e79")
+ax.set_xlabel("Inclinación (grados)")
+ax.set_ylabel("Producción frente a 12° (%)")
+ax.legend(frameon=False, fontsize=9, loc="lower center")
+plt.show()
+```
 
 El mecanismo de la inclinación es un coseno, no una parábola. Entre 0° y 30° la parábola lo
 aproxima bien porque cualquier función suave se parece a una parábola cerca de su máximo. Fuera
@@ -590,6 +805,33 @@ la varianza del error, y con una desviación estándar de 0,45 en logaritmo un e
 lleva a `{python} es(np.exp(0.45 ** 2 / 2) - 1, 1, pct=True)`. El factor lognormal sale mayor que
 el de Duan porque los días de recorte dan residuales muy negativos que inflan la varianza sin
 que el error sea normal; el de Duan no supone normalidad y es el que se reporta.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Energía que implica el modelo para el día típico de la sección nueva: la predicción exponenciada multiplicada por cada residual exponenciado. Línea negra, la mediana ($e^{\\hat y_0}$); roja, la media con el factor de Duan; azul punteada, la media con el factor lognormal. Izquierda, la planta, donde la cola izquierda son los días de recorte y las tres líneas casi coinciden. Derecha, la misma mediana con un error normal de desviación 0,45 en logaritmo (simulado, semilla 20260404), donde la media queda claramente a la derecha de la mediana."
+energia_dia = mediana * np.exp(e)
+error_ancho = np.random.default_rng(20260404).normal(0, 0.45, 20000)
+energia_ancha = mediana * np.exp(error_ancho)
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
+casos = [(axes[0], energia_dia, e), (axes[1], energia_ancha, error_ancho)]
+for ax, valores_e, residuos in casos:
+    ax.hist(valores_e, bins=60, color="0.75")
+    f_duan = np.mean(np.exp(residuos))
+    f_norm = np.exp(np.var(residuos, ddof=1) / 2)
+    for valor, color, estilo, texto in [(mediana, "k", "-", "mediana"),
+                                        (mediana * f_duan, "#c0392b", "-", "media (Duan)"),
+                                        (mediana * f_norm, "#1f4e79", ":", "media (lognormal)")]:
+        ax.axvline(valor, color=color, ls=estilo, lw=1.6, label=f"{texto}: {es(valor, 2)}")
+    ax.legend(frameon=False, fontsize=8, loc="upper right")
+    ax.set_xlabel("Energía del día (kWh/kWp)")
+axes[1].set_xlim(0, np.percentile(energia_ancha, 99.5))
+axes[0].set_ylabel("Frecuencia")
+axes[0].set_title("La planta", fontsize=10)
+axes[1].set_title("Error de 0,45 en logaritmo", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
 
 ## Lo que la herramienta no resuelve
 

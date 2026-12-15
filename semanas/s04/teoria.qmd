@@ -3,6 +3,7 @@ title: "Forma funcional: indicadoras, interacciones, logaritmos y polinomios"
 subtitle: "S04 · Teoría formal"
 number-sections: true
 bibliography: [../../referencias.bib, refs.bib]
+jupyter: python3
 ---
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con sus
@@ -14,6 +15,32 @@ $\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$ y los residuales $\mathbf{e} = \mathbf
 que no son los errores $\varepsilon$: los residuales se observan y los errores no. Se usan la
 prueba $t$, la prueba $F$ de modelos anidados y los errores estándar robustos de la semana 3.
 Las referencias son @wooldridge2019, capítulos 6 y 7, y @kutner2005, capítulo 8.
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+import statsmodels.formula.api as smf
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+
+# Los datos del tiempo de carga de la lectura (semilla 20260401).
+rng = np.random.default_rng(20260401)
+n = 500
+peso = rng.uniform(0.5, 5.0, n)
+movil = rng.binomial(1, 0.6, n)
+tiempo = 1.0 + 0.30 * peso + 0.10 * movil + 0.50 * peso * movil + rng.normal(0, 0.45, n)
+web = pd.DataFrame({"tiempo": tiempo, "peso": peso, "movil": movil})
+modelo_web = smf.ols("tiempo ~ peso * movil", data=web).fit()
+```
 
 ## Reparametrización
 
@@ -160,6 +187,34 @@ pregunta de si el factor importa se contesta con la $F$ conjunta, que es la mism
 cualquier referencia. Las pruebas $t$ individuales sí cambian, porque comparan contra otra
 categoría.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Las latencias de seis sucursales de la lectura, con las medias de cada enlace (barras) y los coeficientes de las indicadoras (flechas desde la media de la referencia). Con fibra de referencia, a la izquierda, y con cobre, a la derecha, los coeficientes cambian; las medias ajustadas no."
+enlaces = pd.DataFrame({"enlace": ["fibra", "fibra", "cobre", "cobre", "radio", "radio"],
+                        "latencia": [4, 6, 9, 11, 19, 25]})
+medias = enlaces.groupby("enlace")["latencia"].mean()
+orden = ["fibra", "cobre", "radio"]
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
+for ax, ref in [(axes[0], "fibra"), (axes[1], "cobre")]:
+    for j, nombre in enumerate(orden):
+        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
+        ax.plot([j, j], ys, "o", color="0.5", ls="none")
+        ax.plot([j - 0.25, j + 0.25], [medias[nombre]] * 2, color="k", lw=2.5)
+        if nombre != ref:
+            coef = medias[nombre] - medias[ref]
+            ax.annotate("", xy=(j + 0.32, medias[nombre]), xytext=(j + 0.32, medias[ref]),
+                        arrowprops=dict(arrowstyle="->", color="#c0392b", lw=1.8))
+            ax.text(j + 0.38, medias[ref] + coef / 2, f"$\\hat\\beta$ = {es(coef, 0, signo=True)}",
+                    color="#c0392b", va="center", fontsize=9)
+    ax.axhline(medias[ref], color="#1f4e79", ls=":", lw=1)
+    ax.set_xticks(range(3), orden); ax.set_xlim(-0.5, 3.0)
+    ax.set_title(f"Referencia: {ref}", fontsize=10)
+axes[0].set_ylabel("Latencia (ms)")
+plt.tight_layout()
+plt.show()
+```
+
 ## Una indicadora por una variable continua
 
 Sea $D_i$ una indicadora y $x_i$ una variable continua. El modelo con interacción es
@@ -305,6 +360,29 @@ contesta la pregunta de un caso típico; la interacción y el ajuste no cambian.
 argumento aplica a un polinomio: centrar $x$ cambia el coeficiente lineal, que pasa a ser la
 pendiente en la media, y deja intacto el cuadrático.
 
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El efecto marginal de la indicadora de móvil en el ejemplo del tiempo de carga, $\\hat\\beta_2 + \\hat\\beta_3 a$, para cada punto $a$ donde se centre el peso, con su banda del 95 %. Cada centrado escoge un punto de esta recta como coeficiente principal; el tramo gris no tiene datos."
+pesos = np.linspace(0, 5, 51)
+banda = [modelo_web.t_test(f"movil + {a:.4f} * peso:movil = 0") for a in pesos]
+efecto = [b.effect[0] for b in banda]
+li = [b.conf_int()[0][0] for b in banda]
+ls_b = [b.conf_int()[0][1] for b in banda]
+fig, ax = plt.subplots(figsize=(7, 3.2))
+ax.axvspan(0, web["peso"].min(), color="0.9")
+ax.fill_between(pesos, li, ls_b, color="#c0392b", alpha=0.2)
+ax.plot(pesos, efecto, color="#c0392b", lw=2)
+ax.axhline(0, color="k", lw=0.8)
+for a in [0, web["peso"].mean()]:
+    g2 = modelo_web.params["movil"] + modelo_web.params["peso:movil"] * a
+    ax.plot(a, g2, "o", color="k")
+    ax.annotate(f"$a$ = {es(a, 2)}: $\\hat\\gamma_2$ = {es(g2, 2)}", (a, g2), textcoords="offset points",
+                xytext=(8, 10), fontsize=9)
+ax.set_xlabel("Punto de centrado $a$ (MB)"); ax.set_ylabel("Móvil menos computador (s)")
+plt.show()
+```
+
 ::: {#prp-jerarquia}
 ## Sin el término principal, el modelo depende del origen
 Sea $y = \beta_0 + \beta_1 x + \beta_3 xz + \varepsilon$ el modelo que incluye la interacción y
@@ -329,6 +407,39 @@ contenido sustantivo, y por eso se sigue el **principio de jerarquía**: si un p
 potencia está en el modelo, sus factores y las potencias menores también. La prueba que se
 use para decidir si la interacción importa es la de $\beta_3$ o la $F$ conjunta de
 $\beta_2$ y $\beta_3$, nunca la $t$ de $\beta_2$ sola.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El modelo sin el término principal en el ejemplo del tiempo de carga, con el peso medido desde 0 MB (izquierda) y desde su media (derecha). Sus dos rectas (color) están obligadas a cruzarse en el origen escogido (línea azul); las del modelo completo (gris) son las mismas en los dos paneles."
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.5), sharey=True)
+malla = np.linspace(0, 5, 2)
+scrs = []
+for ax, a in [(axes[0], 0.0), (axes[1], web["peso"].mean())]:
+    web["px"] = web["peso"] - a
+    sin = smf.ols("tiempo ~ px + px:movil", data=web).fit()
+    scrs.append(sin.ssr)
+    ax.scatter(web["peso"], web["tiempo"], s=4, alpha=0.2,
+               color=np.where(web["movil"] == 1, "#c0392b", "0.5"))
+    for d, color in [(0, "0.3"), (1, "#c0392b")]:
+        completo = modelo_web.predict(pd.DataFrame({"peso": malla, "movil": d}))
+        ax.plot(malla, completo, color="0.6", lw=4, alpha=0.6)
+        recta = sin.params["Intercept"] + (sin.params["px"] + d * sin.params["px:movil"]) * (malla - a)
+        ax.plot(malla, recta, color=color, lw=1.8)
+    ax.axvline(a, color="#1f4e79", ls="--", lw=1)
+    ax.set_title(f"Origen en {es(a, 2)} MB: SCR = {es(sin.ssr, 1)} (completo: {es(modelo_web.ssr, 1)})",
+                 fontsize=10)
+    ax.set_xlabel("Peso de la página (MB)")
+axes[0].set_ylabel("Tiempo de carga (s)")
+web = web.drop(columns="px")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert scrs[1] > 1.5 * scrs[0] > modelo_web.ssr
+```
 
 ## Logaritmos
 
@@ -370,6 +481,29 @@ de un 5 % de la cifra o menos. Para una indicadora, $\Delta = 1$ y el cambio exa
 $100(e^{\beta_j} - 1)$ % [@halvorsen1980]. Con coeficientes grandes la aproximación falla: un
 coeficiente negativo menor que $-1$ leído como $100\beta_j$ % da una caída de más del 100 %,
 que es imposible.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Cambio porcentual exacto, $100(e^\\beta - 1)$, contra la aproximación $100\\beta$ (recta discontinua). La franja es la cota de la @prp-loglin alrededor de la aproximación; la curva exacta nunca sale de ella. Se marcan $\\beta = 0{,}14$ y $\\beta = 0{,}7$."
+b = np.linspace(-1.2, 1.0, 221)
+cota = 0.5 * b ** 2 * np.exp(np.abs(b))
+assert np.all(np.abs(np.exp(b) - 1 - b) <= cota + 1e-12)
+fig, ax = plt.subplots(figsize=(7, 3.8))
+ax.fill_between(100 * b, 100 * (b - cota), 100 * (b + cota), color="0.88")
+ax.plot(100 * b, 100 * b, color="0.4", ls="--", lw=1.2, label="aproximación $100\\beta$")
+ax.plot(100 * b, 100 * (np.exp(b) - 1), color="#1f4e79", lw=2, label="exacto $100(e^\\beta - 1)$")
+ax.axhline(-100, color="#c0392b", lw=0.8, ls=":")
+ax.text(5, -106, "−100 %: caída máxima posible", color="#c0392b", fontsize=9, va="top")
+for bm in [0.14, 0.7]:
+    ax.plot([100 * bm] * 2, [100 * bm, 100 * (np.exp(bm) - 1)], color="#c0392b", lw=2)
+    ax.annotate(f"$\\beta$ = {es(bm, 2)}: {es(100 * bm, 0)} % contra {es(np.exp(bm) - 1, 0, pct=True)}",
+                (100 * bm, 100 * (np.exp(bm) - 1)), textcoords="offset points", xytext=(-150, 8), fontsize=9)
+ax.set_xlim(-120, 100); ax.set_ylim(-150, 180)
+ax.set_xlabel("$100\\beta$"); ax.set_ylabel("Cambio porcentual de $y$")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+plt.show()
+```
 
 ::: {#prp-elasticidad}
 ## Lectura de los modelos log-log y lin-log
@@ -435,6 +569,22 @@ el promedio de los residuales exponenciados. Su consistencia cuando $u$ es indep
 $\mathbf{x}$ se enuncia sin demostración y no se evalúa; el argumento está en @duan1983. Si la
 varianza de $u$ depende de $\mathbf{x}$, ninguno de los dos factores es correcto, porque
 $\varphi$ cambia con $\mathbf{x}$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Densidad de $e^u$ con $u \\sim N(0, \\sigma^2)$ para tres valores de $\\sigma$. La mediana es siempre 1 (línea negra); la media, $e^{\\sigma^2/2}$ (líneas de color), se aleja hacia la derecha a medida que crece la varianza del error."
+z = np.linspace(0.01, 4, 400)
+fig, ax = plt.subplots(figsize=(7, 3.4))
+for sigma, color in [(0.15, "#1f4e79"), (0.45, "0.4"), (0.8, "#c0392b")]:
+    densidad = np.exp(-np.log(z) ** 2 / (2 * sigma ** 2)) / (z * sigma * np.sqrt(2 * np.pi))
+    ax.plot(z, densidad, color=color, lw=1.8, label=f"$\\sigma$ = {es(sigma, 2)}: media {es(np.exp(sigma ** 2 / 2), 3)}")
+    ax.axvline(np.exp(sigma ** 2 / 2), color=color, ls="--", lw=1.2)
+ax.axvline(1, color="k", lw=1.2)
+ax.set_xlabel("$e^u$, el factor que multiplica a $e^{\\mathbf{x}'\\beta}$"); ax.set_ylabel("Densidad")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
 
 ## Polinomios
 
@@ -507,6 +657,27 @@ $$
 respecto a $(\beta_1, \beta_2)$. Si $g$ es lineal, el método delta coincide con la
 @prp-combinacion. La aproximación es mala cuando $\hat\beta_2$ está cerca de cero, porque el
 cociente cambia mucho con pequeños cambios del denominador.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "El vértice $g(\\beta_2) = -\\beta_1/(2\\beta_2)$ como función de $\\beta_2$, con $\\beta_1 = 0{,}0024$ fijo (curva negra), y su aproximación lineal alrededor de $\\hat\\beta_2 = -0{,}0001$ (recta roja), que es lo que usa el método delta. Las franjas marcan $\\hat\\beta_2 \\pm 2$ errores estándar para dos precisiones: con la estrecha la recta sigue a la curva; con la ancha, que se acerca a cero, no."
+b1_d, b2_d = 0.0024, -0.0001
+b2s = np.linspace(-0.00022, -0.00003, 300)
+g = -b1_d / (2 * b2s)
+pendiente_g = b1_d / (2 * b2_d ** 2)
+lineal = -b1_d / (2 * b2_d) + pendiente_g * (b2s - b2_d)
+fig, ax = plt.subplots(figsize=(7, 3.6))
+for ee, color in [(0.000035, "#f6dcd8"), (0.00001, "#d6e4f0")]:
+    ax.axvspan(1e4 * (b2_d - 2 * ee), 1e4 * (b2_d + 2 * ee), color=color)
+ax.plot(1e4 * b2s, g, color="k", lw=2, label="$g(\\beta_2)$")
+ax.plot(1e4 * b2s, lineal, color="#c0392b", lw=1.5, label="aproximación lineal")
+ax.plot(1e4 * b2_d, 12, "o", color="k")
+ax.set_ylim(0, 40)
+ax.set_xlabel("$\\beta_2 \\times 10^4$"); ax.set_ylabel("Vértice (grados)")
+ax.legend(frameon=False, fontsize=9, loc="upper left")
+plt.show()
+```
 
 ### Centrado y polinomios ortogonales
 
