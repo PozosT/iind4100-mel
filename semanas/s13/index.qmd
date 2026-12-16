@@ -34,7 +34,7 @@ no corrigen.
 
 | Pieza | Contenido |
 |---|---|
-| [Lectura](lectura.qmd) | Tres buses a mano, la flota completa y la temporada de lluvias, con código y simulaciones |
+| [Lectura](lectura.qmd) | El modelo con efecto inobservado, el sesgo de la regresión agrupada, los estimadores dentro, entre y de primeras diferencias, efectos fijos de una y dos vías, errores agrupados y la exogeneidad estricta, con tres ejemplos: tres buses a mano, la flota completa y la temporada de lluvias |
 | [Teoría formal](teoria.qmd) | La descomposición dentro y entre, la regresión agrupada como promedio, efectos fijos, primeras diferencias, dos vías, identificación, exogeneidad estricta y errores agrupados, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
 | [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas de panel y supuestos, con respuesta |

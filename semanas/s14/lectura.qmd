@@ -79,11 +79,29 @@ concejal presenta la segunda: después de un año, las zonas con el sistema sigu
 cifras salen de los mismos datos y llevan a decisiones opuestas. Ninguna mide lo que hizo el
 sistema.
 
-## La tabla de cuatro medias
+## Resultados potenciales en dos periodos
 
-La tabla anterior trae, como en la semana 1, una columna que ningún analista tiene: el tiempo
-que las zonas A a D habrían tenido el segundo año **sin** el sistema. Con ella se calcula el
-efecto promedio en las zonas tratadas (ATT).
+El problema se escribe con los resultados potenciales de la semana 1, ahora con dos periodos,
+$t = 0$ (antes) y $t = 1$ (después). La indicadora $G_i$ marca las unidades que reciben el
+tratamiento en el periodo 1, y nadie lo recibe en el periodo 0, así que el tratamiento de la
+unidad $i$ en el periodo $t$ es $D_{it} = G_i\,t$. Cada unidad tiene en cada periodo dos
+resultados potenciales, $Y_{it}(1)$ con el tratamiento y $Y_{it}(0)$ sin él, y se observa uno
+de los dos ([definición](teoria.qmd#def-did-potenciales)):
+
+$$
+Y_{it} = Y_{it}(0) + D_{it}\big(Y_{it}(1) - Y_{it}(0)\big) .
+$$
+
+La pregunta de la secretaría es cuánto cambió el sistema el tiempo de respuesta en las zonas
+donde se instaló, el **efecto promedio en los tratados**:
+
+$$
+\text{ATT} = \operatorname{E}\big[Y_{i1}(1) - Y_{i1}(0) \mid G_i = 1\big] .
+$$
+
+El término que falta es $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$, el tiempo que las zonas
+tratadas habrían tenido el segundo año sin el sistema. La tabla del ejemplo trae, como en la
+semana 1, esa columna que ningún analista tiene, `y0_despues`. Con ella se calcula el ATT.
 
 ```{python}
 att = (zonas.loc[tr, "y1_despues"] - zonas.loc[tr, "y0_despues"]).mean()
@@ -130,14 +148,59 @@ print(f"\nDiferencia en diferencias: {did:+.2f} minutos")
 assert did == att == -2
 ```
 
-A mano, $(11 - 14) - (9 - 10) = -3 - (-1) = -2$. La cifra coincide con el ATT porque el cambio
-de las zonas sin sistema, `{python} es(cambio_controles, 0)`, es igual al cambio que las zonas
-con sistema habrían tenido sin él. Ese es el **supuesto de tendencias paralelas**: en
-ausencia del tratamiento, los dos grupos habrían cambiado lo mismo en promedio. El supuesto no
-exige que los grupos se parezcan en nivel (A a D son cuatro minutos más lentas) sino en
-cambio. La [teoría formal](teoria.qmd#thm-did-att) demuestra que con ese supuesto la diferencia
-en diferencias es igual al ATT, y que las dos cifras del debate son el ATT más un término de
-sesgo cada una ([corolario](teoria.qmd#cor-ingenuas)).
+A mano, $(11 - 14) - (9 - 10) = -3 - (-1) = -2$. La cifra coincide con el ATT, y la razón se
+puede escribir. Sea $\bar\mu_{gt} = \operatorname{E}[Y_{it} \mid G_i = g]$ la media del grupo $g$
+en el periodo $t$. La **diferencia en diferencias** es
+
+$$
+\text{DD} = (\bar\mu_{11} - \bar\mu_{10}) - (\bar\mu_{01} - \bar\mu_{00}) .
+$$
+
+Hacen falta dos supuestos ([definición](teoria.qmd#def-tendencias-paralelas)). La **no
+anticipación** dice que antes de llegar el tratamiento no cambia nada, $Y_{i0} = Y_{i0}(0)$. Las
+**tendencias paralelas** dicen que, sin el tratamiento, los dos grupos habrían cambiado lo mismo
+en promedio:
+
+$$
+\operatorname{E}\big[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1\big]
+= \operatorname{E}\big[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 0\big] .
+$$
+
+Con la no anticipación, al sumar y restar $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$ en el
+cambio del grupo tratado,
+
+$$
+\bar\mu_{11} - \bar\mu_{10}
+= \underbrace{\operatorname{E}\big[Y_{i1}(1) - Y_{i1}(0) \mid G_i = 1\big]}_{\text{ATT}}
++ \underbrace{\operatorname{E}\big[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1\big]}_{\text{cambio sin tratamiento}} ,
+$$
+
+y el cambio del grupo no tratado es $\bar\mu_{01} - \bar\mu_{00} = \operatorname{E}[Y_{i1}(0) -
+Y_{i0}(0) \mid G_i = 0]$. Por tendencias paralelas, este último es igual al cambio sin
+tratamiento de los tratados, se cancelan al restar y queda $\text{DD} = \text{ATT}$
+([teorema](teoria.qmd#thm-did-att)). El cambio del grupo no tratado hace el papel del
+contrafactual del cambio del grupo tratado. El supuesto habla de cambios y no de niveles: A a D
+son cuatro minutos más lentas y eso no importa. Por la misma razón depende de la escala; si se
+cumple en minutos, en general no se cumple en el logaritmo de los minutos.
+
+La misma cuenta descompone las dos cifras del debate en el ATT más un sesgo cada una
+([corolario](teoria.qmd#cor-ingenuas)):
+
+$$
+\begin{aligned}
+\underbrace{\bar\mu_{11} - \bar\mu_{10}}_{\text{antes y después}}
+&= \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1]}_{\text{tendencia sin tratamiento}},\\[4pt]
+\underbrace{\bar\mu_{11} - \bar\mu_{01}}_{\text{con y sin}}
+&= \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) \mid G_i = 1] - \operatorname{E}[Y_{i1}(0) \mid G_i = 0]}_{\text{sesgo de selección}} .
+\end{aligned}
+$$
+
+Con las zonas, la cifra de la secretaría es
+`{python} es(antes_despues, 0)` = `{python} es(att, 0)` + (`{python} es(cambio_sin_sistema_tratadas, 0)`):
+el efecto más la mejora que A a D habrían tenido de todos modos. La del concejal es
+`{python} es(con_sin, 0, signo=True)` = `{python} es(att, 0)` +
+`{python} es(zonas.loc[tr, 'y0_despues'].mean() - zonas.loc[~tr, 'despues'].mean(), 0)`: el
+efecto más los minutos que A a D habrían seguido tardando de más sin el sistema.
 
 ```{python}
 #| code-fold: true
@@ -198,7 +261,21 @@ de esas zonas. La sección siguiente muestra qué se gana con más periodos.
 
 La misma cifra sale de una regresión con los ocho datos de cada año. Se apilan las dieciséis
 observaciones (zona por año) y se ajusta el tiempo de respuesta sobre una indicadora de grupo,
-una de periodo y su producto.
+una de periodo y su producto:
+
+$$
+Y_{it} = \beta_0 + \beta_1 G_i + \beta_2\,t + \beta_3\,G_i\,t + \varepsilon_{it} .
+$$
+
+El modelo tiene cuatro parámetros para cuatro celdas, y por eso reproduce las cuatro medias
+muestrales $\bar Y_{gt}$ ([proposición](teoria.qmd#prp-saturada)):
+
+$$
+\hat\beta_0 = \bar Y_{00}, \quad
+\hat\beta_1 = \bar Y_{10} - \bar Y_{00}, \quad
+\hat\beta_2 = \bar Y_{01} - \bar Y_{00}, \quad
+\hat\beta_3 = (\bar Y_{11} - \bar Y_{10}) - (\bar Y_{01} - \bar Y_{00}) .
+$$
 
 ```{python}
 # 1) Formato largo: una fila por zona y año.
@@ -220,8 +297,7 @@ las zonas sin sistema el primer año. El coeficiente de `tratada`
 grupos; el de `despues` (`{python} es(m_2x2.params['despues'], 0, signo=True)`) es el cambio de
 las zonas sin sistema, la tendencia común. El coeficiente de la interacción,
 `{python} es(m_2x2.params['tratada:despues'], 0, signo=True)` minutos, es la diferencia en
-diferencias. La [teoría formal](teoria.qmd#prp-saturada) demuestra que la identidad es exacta:
-con cuatro parámetros y cuatro celdas, la regresión reproduce las cuatro medias. Los errores
+diferencias, exactamente como dice la proposición. Los errores
 estándar de esta salida no se usan: suponen observaciones independientes, y las dos
 observaciones de una misma zona no lo son (@sec-pocos-grupos).
 
@@ -313,7 +389,13 @@ absorben todo lo propio de cada zona, incluida la regla que escogió a las más 
 $\lambda_t$ absorben todo lo común a cada trimestre. La [teoría formal](teoria.qmd#prp-dos-vias)
 demuestra que, cuando todas las zonas tratadas adoptan al mismo tiempo y el panel está
 balanceado, $\hat\delta$ es exactamente la diferencia en diferencias de los promedios antes y
-después de cada grupo.
+después de cada grupo. Con $\Delta_i$ la diferencia entre el promedio de la zona $i$ en los
+trimestres con el sistema disponible y en los anteriores, y $\bar\Delta_1$ y $\bar\Delta_0$ sus
+promedios en las zonas que adoptan y en las que no,
+
+$$
+\hat\delta = \bar\Delta_1 - \bar\Delta_0 .
+$$
 
 ```{python}
 m_dv = smf.ols("minutos ~ D + C(zona) + C(trimestre)", data=panel).fit(
@@ -364,7 +446,15 @@ $k = -1$, el último antes de adoptar, queda como referencia. Cada $\hat\delta_k
 diferencia en diferencias entre el periodo $k$ y el periodo de referencia
 ([proposición](teoria.qmd#prp-eventos)). Los coeficientes con $k \geq 0$ muestran el efecto
 trimestre a trimestre. Los coeficientes con $k < -1$ comparan periodos en que nadie tenía el
-sistema, así que con tendencias paralelas deberían ser cero.
+sistema, así que con tendencias paralelas valen cero en esperanza
+([corolario](teoria.qmd#cor-previos)). La **prueba de tendencias previas** contrasta
+
+$$
+H_0:\ \delta_{-4} = \delta_{-3} = \delta_{-2} = 0
+$$
+
+con la prueba $F$ de restricciones lineales de la semana 3, calculada con la covarianza agrupada
+por zona ([definición](teoria.qmd#def-prueba-previa)).
 
 ```{python}
 # 1) Una indicadora por trimestre relativo a la adopción, solo en las zonas tratadas.
@@ -683,8 +773,22 @@ tiende a quedar corto [@bertrand2004].
 La **inferencia por permutación** no usa aproximaciones. Si la tarifa no tuviera ningún efecto
 en ningún municipio, el consumo de cada municipio sería el mismo con o sin ella, y la
 estimación observada sería una más entre las que se obtendrían asignando la tarifa a cualquier
-otro trío de municipios. Hay $\binom{16}{3}$ = `{python} len(list(itertools.combinations(range(n_mun), n_tarifa)))` tríos posibles. Se calcula la diferencia en
-diferencias para cada uno y se cuenta qué fracción es al menos tan extrema como la observada.
+otro trío de municipios. En símbolos, sea $\mathbf{G}$ la asignación observada, $\mathcal{A}$
+el conjunto de las $M = \binom{16}{3}$ = `{python} len(list(itertools.combinations(range(n_mun), n_tarifa)))`
+asignaciones posibles de tres municipios, y $T(\mathbf{g})$ la diferencia en diferencias que se
+obtiene si los tratados fueran los de $\mathbf{g}$. El **valor $p$ por permutación** es la
+fracción de asignaciones con un estadístico al menos tan extremo como el observado
+([definición](teoria.qmd#def-permutacion)):
+
+$$
+p(\mathbf{G}) = \frac{1}{M}\sum_{\mathbf{g} \in \mathcal{A}} \mathbf{1}\big\{|T(\mathbf{g})| \geq |T(\mathbf{G})|\big\} .
+$$
+
+Bajo la **nula estricta**, $Y_{it}(1) = Y_{it}(0)$ en todo municipio y mes, los $M$ valores de
+$T(\mathbf{g})$ no dependen de quién fue tratado, y si la asignación fue un sorteo, cada uno tenía
+la misma probabilidad de ser el observado. Por eso la prueba rechaza con probabilidad a lo sumo
+$\alpha$, sin aproximaciones y con cualquier número de grupos
+([teorema](teoria.qmd#thm-permutacion)). El costo es que el valor $p$ no puede bajar de $1/M$.
 
 ```{python}
 # 1) Cambio de cada municipio: promedio después menos promedio antes del mes 13.
@@ -852,7 +956,20 @@ El modelo de dos vías dice que la tarifa **aumenta** el consumo en la franja ca
 estimador no está mal programado. Con adopción escalonada, $\hat\delta$ es un promedio
 ponderado de todas las diferencias en diferencias de dos grupos por dos periodos que se pueden
 armar con los datos [@goodmanbacon2021], y algunas usan como grupo de comparación a municipios
-que ya tienen la tarifa. Las dos comparaciones de este ejemplo lo muestran.
+que ya tienen la tarifa. Ese resultado se enuncia sin demostración y no se evalúa. Lo que sí se
+puede escribir es qué mide la comparación contaminada. Si la ola temprana $e$ adopta en el mes
+$a$ y la tardía $\ell$ en el mes $b > a$, y se compara el cambio de la tardía entre
+$W_0 = \{a, \dots, b - 1\}$ y $W_1 = \{b, \dots, T\}$ con el de la temprana en las mismas
+ventanas, con tendencias paralelas se obtiene ([proposición](teoria.qmd#prp-contaminada))
+
+$$
+\text{DD}_{\ell e} = \text{ATT}_\ell(W_1) - \big[\text{ATT}_e(W_1) - \text{ATT}_e(W_0)\big],
+$$
+
+donde $\text{ATT}_g(W)$ es el efecto promedio de la ola $g$ en los meses de $W$. El corchete es
+cuánto creció el efecto de la temprana entre las dos ventanas. Si el efecto crece con el tiempo,
+el corchete es negativo y grande, y la comparación puede cambiar de signo aunque el efecto sea
+negativo en todos los meses. Las dos comparaciones de este ejemplo lo muestran.
 
 ```{python}
 temprana = escalonado["ola"] == 3
@@ -983,11 +1100,48 @@ print(m_mco.summary().tables[1])
 `{python} es(-m_mco.params['curso'], 2)` litros por cada 100 km. La cifra mezcla el efecto con
 el cuidado de quienes se inscriben, y su error estándar pequeño no corrige nada.
 
-Un **instrumento** es una variable $Z$ que cumple dos condiciones. La **relevancia**: $Z$ mueve
-el tratamiento. La **exclusión**: $Z$ afecta el resultado solo a través del tratamiento y no
-está relacionada con los factores no medidos. La invitación sorteada cumple la segunda por
-construcción (el sorteo no mira el cuidado y una carta no cambia la manera de conducir), y la
-primera se comprueba con los datos.
+El problema se escribe con el modelo
+
+$$
+Y_i = \beta_0 + \beta_1 D_i + u_i ,
+$$
+
+donde $Y_i$ es el consumo, $D_i$ vale 1 si el conductor tomó el curso y $u_i$ reúne todo lo
+demás que mueve el consumo, incluido el cuidado. Como el cuidado también mueve la inscripción,
+$\operatorname{Cov}(D_i, u_i) \neq 0$ y se dice que $D_i$ es **endógena**. La pendiente de
+mínimos cuadrados queda con el sesgo por variable omitida de la semana 6:
+
+$$
+\frac{\operatorname{Cov}(D_i, Y_i)}{\operatorname{Var}(D_i)}
+= \beta_1 + \frac{\operatorname{Cov}(D_i, u_i)}{\operatorname{Var}(D_i)} .
+$$
+
+Un **instrumento** es una variable $Z_i$ que cumple dos condiciones
+([definición](teoria.qmd#def-instrumento)). La **relevancia**,
+$\operatorname{Cov}(Z_i, D_i) \neq 0$: el instrumento mueve el tratamiento. La **exclusión**,
+$\operatorname{Cov}(Z_i, u_i) = 0$: el instrumento afecta el resultado solo a través del
+tratamiento y no está relacionado con los factores no medidos. Con las dos, al tomar la
+covarianza del modelo con $Z_i$ se obtiene
+$\operatorname{Cov}(Z_i, Y_i) = \beta_1\operatorname{Cov}(Z_i, D_i)$, y se puede despejar
+([teorema](teoria.qmd#thm-iv)):
+
+$$
+\beta_1 = \frac{\operatorname{Cov}(Z_i, Y_i)}{\operatorname{Cov}(Z_i, D_i)} .
+$$
+
+El cociente divide el efecto del instrumento sobre el resultado entre su efecto sobre el
+tratamiento. Con un instrumento binario se reduce al **estimador de Wald**
+([teorema](teoria.qmd#thm-wald)),
+
+$$
+\hat\beta_1^{\text{IV}} = \frac{\bar y_{z=1} - \bar y_{z=0}}{\bar d_{z=1} - \bar d_{z=0}},
+$$
+
+el cociente de dos diferencias de medias: la de la **forma reducida** (el instrumento sobre el
+resultado) en el numerador y la de la **primera etapa** (el instrumento sobre el tratamiento)
+en el denominador. La invitación sorteada cumple la exclusión por construcción (el sorteo no
+mira el cuidado y una carta no cambia la manera de conducir), y la relevancia se comprueba con
+los datos.
 
 ```{python}
 # 1) Primera etapa: la invitación sobre la inscripción.
@@ -1011,9 +1165,7 @@ La invitación subió la inscripción del `{python} es(etapa1.params['Intercept'
 consumo promedio en `{python} es(-reducida.params['invitacion'], 3)` litros. Como solo una
 fracción `{python} es(etapa1.params['invitacion'], 3)` de los invitados se inscribió por la
 invitación, el efecto del curso en esos conductores es el cociente,
-`{python} es(wald, 2)` litros. La [teoría formal](teoria.qmd#thm-wald) demuestra que con un
-instrumento binario el cociente es el estimador de variables instrumentales,
-$\widehat{\operatorname{Cov}}(Z, Y)/\widehat{\operatorname{Cov}}(Z, D)$.
+`{python} es(wald, 2)` litros, el estimador de Wald.
 
 ```{python}
 #| code-fold: true
@@ -1064,10 +1216,21 @@ empinada la recta de mínimos cuadrados.
 
 ### Dos etapas con dos regresiones
 
-El mismo número sale de **mínimos cuadrados en dos etapas** (*two-stage least squares*, 2SLS):
-se ajusta la inscripción sobre la invitación, se guarda el valor ajustado y se ajusta el
-consumo sobre ese valor ajustado. El valor ajustado conserva solo la parte de la inscripción
-que movió el sorteo.
+El mismo número sale de **mínimos cuadrados en dos etapas** (*two-stage least squares*, 2SLS),
+que hace dos regresiones ([proposición](teoria.qmd#prp-2sls)):
+
+$$
+\text{primera etapa: } \hat d_i = \hat\pi_0 + \hat\pi_1 z_i,
+\qquad
+\text{segunda etapa: } y_i = \beta_0 + \beta_1 \hat d_i + \text{error} .
+$$
+
+El valor ajustado $\hat d_i$ conserva solo la parte de la inscripción que movió el sorteo, que
+por la exclusión no está relacionada con $u_i$. La pendiente de la segunda etapa es el
+estimador de variables instrumentales. Para el error estándar, en cambio, el residual correcto
+es el del modelo, $\hat u_i = y_i - \hat\beta_0 - \hat\beta_1 d_i$, con la inscripción
+**observada**; la segunda etapa hecha a mano usa $\hat d_i$ y calcula otro residual
+([proposición](teoria.qmd#prp-residual-2sls)).
 
 ```{python}
 # 1) Primera etapa: la parte de la inscripción que mueve el sorteo.
@@ -1171,7 +1334,20 @@ cercana al salto de la primera etapa. Los siempre inscritos son los más cuidado
 les rinde menos; los cumplidores están en el medio. El estimador de Wald cae junto al
 promedio de los cumplidores y no junto al de todos los conductores.
 
-El estimador de Wald estima el **efecto promedio local** (LATE, *local average treatment
+En símbolos, sean $D_i(1)$ y $D_i(0)$ los **tratamientos potenciales**, lo que el conductor
+haría con invitación y sin ella. Los siempre inscritos tienen $D_i(1) = D_i(0) = 1$, los nunca
+inscritos $D_i(1) = D_i(0) = 0$ y los cumplidores $D_i(1) = 1$, $D_i(0) = 0$
+([definición](teoria.qmd#def-tipos)). La **monotonía** pide que no haya desafiantes, conductores
+que se inscribirían sin invitación y dejarían de hacerlo con ella. Con el instrumento sorteado,
+la exclusión y la monotonía, el cociente de Wald es el efecto promedio en los cumplidores
+([teorema](teoria.qmd#thm-late), que se enuncia sin demostración y no se evalúa):
+
+$$
+\frac{\operatorname{E}[Y_i \mid Z_i = 1] - \operatorname{E}[Y_i \mid Z_i = 0]}{\operatorname{E}[D_i \mid Z_i = 1] - \operatorname{E}[D_i \mid Z_i = 0]}
+= \operatorname{E}\big[Y_i(1) - Y_i(0) \mid D_i(1) = 1,\ D_i(0) = 0\big] .
+$$
+
+El estimador de Wald estima entonces el **efecto promedio local** (LATE, *local average treatment
 effect*) de @imbens1994: el efecto en los cumplidores. Aquí difiere del efecto en todos los
 conductores porque el curso rinde menos en los más cuidadosos, y los cumplidores no son un
 grupo cualquiera. Para la empresa es el número correcto si la pregunta es qué pasa con quienes
@@ -1180,7 +1356,17 @@ responden a una invitación, que es justo la palanca que tiene para extender el 
 ### El instrumento débil
 
 Si la invitación hubiera sido un correo masivo que casi nadie abre, la primera etapa sería
-débil. La siguiente simulación repite el estudio 2.000 veces con dos invitaciones, una fuerte
+débil. Al reemplazar el modelo en el estimador,
+
+$$
+\hat\beta_1^{\text{IV}} - \beta_1 = \frac{\sum_i (z_i - \bar z)\,u_i}{\sum_i (z_i - \bar z)(d_i - \bar d)} .
+$$
+
+El numerador es ruido con media cero. Si el instrumento casi no mueve el tratamiento, el
+denominador es pequeño y cambia mucho de una muestra a otra, y el cociente amplifica el ruido;
+además, la parte de $d$ correlacionada con $u$ pesa más en el denominador y arrastra la
+estimación hacia la de mínimos cuadrados. La regla práctica de @staiger1997 trata como débil una
+primera etapa con estadístico $F$ menor que 10; se enuncia sin demostración y no se evalúa. La siguiente simulación repite el estudio 2.000 veces con dos invitaciones, una fuerte
 y una débil, y un efecto igual para todos de −2,5 litros, para que la verdad no dependa de
 quiénes cumplen.
 
