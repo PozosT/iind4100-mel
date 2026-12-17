@@ -409,7 +409,7 @@ qué. La aparente contradicción con las $t$ individuales es geométrica. Los da
 precisión cuánto consumen paradas y minutos juntos, y casi nada sobre cómo se reparte ese
 consumo entre los dos, porque nunca se observa uno sin el otro. La
 [teoría](teoria.qmd#prp-correlacion) muestra que la correlación entre los regresores infla la
-varianza de cada coeficiente y deja intacta la de su suma; la semana 5 vuelve sobre esto.
+varianza de cada coeficiente y reduce la de su suma; la semana 5 vuelve sobre esto.
 
 ### Una combinación lineal: el consumo de una parada
 

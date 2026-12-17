@@ -11,7 +11,7 @@ menor AIC, dice que el sistema no reduce las fallas, y el informe recomienda no 
 Ese modelo es el mejor para pronosticar las fallas del trimestre siguiente y el peor para
 decidir sobre el sistema. Esta semana reúne la regresión lineal, la logística y la Poisson en
 un solo marco, el **modelo lineal generalizado**, con un mismo algoritmo de ajuste y una misma
-medida de ajuste, la **devianza**, y cierra el curso con la lección que ese marco común hace
+medida de ajuste, la **devianza**, y termina con la lección que ese marco común hace
 necesaria: cada una de las tres preguntas se juzga con su propio criterio, y ninguna medida
 de ajuste reemplaza a ninguno de los tres.
 

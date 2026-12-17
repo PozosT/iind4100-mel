@@ -148,8 +148,8 @@ error estándar. El diagnóstico revisa si esa lectura se sostiene.
 |---|---|---|
 | Forma funcional | El coeficiente mismo | Residuales contra ajustados, RESET |
 | Varianza no constante | Errores estándar y bandas | Escala-ubicación, Breusch–Pagan, White |
-| Colas pesadas, atípicos | Intervalos de predicción, una fila manda | Q-Q, Jarque–Bera, Bonferroni |
-| Dependencia serial | Errores estándar | Residuales en orden, Durbin–Watson, Breusch–Godfrey |
+| Colas pesadas, atípicos | Intervalos de predicción con cualquier $n$; una fila manda | Q-Q, Jarque–Bera, Bonferroni |
+| Dependencia serial | Errores estándar, si el regresor también depende del orden | Residuales en orden, Durbin–Watson, Breusch–Godfrey |
 | Observaciones influyentes | El coeficiente depende de una fila | Palanca, Cook, DFFITS, DFBETAS |
 | Regresores casi colineales | La precisión de cada coeficiente | VIF, número de condición |
 
@@ -642,8 +642,10 @@ assert np.isclose(dw, durbin_watson(e))
 assert np.isclose(lm_bg, acorr_breusch_godfrey(m, nlags=1)[0])
 ```
 
-**Lectura.** $d$ lejos de 2 y BG rechaza: los pedidos consecutivos comparten error y los
-errores estándar clásicos quedan cortos.
+**Lectura.** $d$ lejos de 2 y BG rechaza: los pedidos consecutivos comparten error. El error
+estándar clásico del intercepto queda corto. El de la pendiente queda corto cuando el
+regresor también cambia poco a poco con el orden; aquí las líneas de cada pedido no dependen
+del orden y ese error estándar sigue siendo válido.
 
 ## Bonferroni para atípicos
 

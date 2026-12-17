@@ -467,8 +467,9 @@ print(f"Primeras diferencias:{primeras.params['dx']:.4f}")
 ```
 
 Las indicadoras dan exactamente la pendiente del centrado, como dice el teorema. Las primeras
-diferencias coinciden aquí porque el preventivo sube una hora por mes en los tres
-buses; en general dan otro número, y con dos periodos siempre coinciden
+diferencias coinciden aquí porque el ejemplo tiene tres meses y el preventivo sube una hora
+por mes en los tres buses; con cuatro meses o más, o con cambios desiguales, dan en general
+otro número, y con dos periodos siempre coinciden
 ([proposición](teoria.qmd#prp-dos-periodos)).
 
 ## Ejemplo 2. La flota completa
@@ -781,7 +782,8 @@ $$
 
 con $\rho_x$ y $\rho_v$ la correlación entre dos meses distintos del mismo bus del regresor y del
 error. El factor crece con el número de meses y con el producto de las dos correlaciones. La
-tabla compara los dos errores estándar en la flota.
+fórmula supone que el error no está relacionado con el regresor. La tabla compara los dos
+errores estándar en la flota.
 
 ```{python}
 agrupado_cl = smf.ols("varada ~ preventivo", data=flota).fit(
@@ -828,16 +830,21 @@ print(f"Razón de errores estándar predicha: {np.sqrt(factor):.2f}   observada:
 
 ```{python}
 #| echo: false
-assert abs(np.sqrt(factor) - razon_agr) < 0.6
+assert 0 < razon_agr - np.sqrt(factor) < 0.6     # la fórmula predice de menos
 ```
 
 **Lectura.** Dos meses de un mismo bus tienen preventivos con correlación
 `{python} es(rho_x, 2)` y errores de la regresión agrupada con correlación `{python} es(rho_v, 2)`.
 Con 24 meses, el factor multiplica la varianza por `{python} es(factor, 1)` y predice un error
 estándar `{python} es(np.sqrt(factor), 1)` veces el clásico; el agrupado da
-`{python} es(razon_agr, 1)`. La fórmula es una aproximación y aquí se queda algo corta, pero
-muestra de dónde sale el problema: correlaciones moderadas, repetidas en 24 meses, multiplican la
-varianza varias veces. La regresión del memorando, además de tener el signo equivocado, reportaba
+`{python} es(razon_agr, 1)`. La predicción queda por debajo, y la causa es el supuesto de la
+fórmula: en la flota el error sí está relacionado con el preventivo, porque el efecto propio
+de cada bus depende del desgaste, que también mueve el preventivo. La pendiente agrupada
+absorbe una parte de ese efecto propio y los residuales conservan solo el resto, de modo que
+su correlación dentro del bus, `{python} es(rho_v, 2)`, es menor que la del error verdadero.
+En un panel cuyo efecto propio no se relaciona con el regresor, la predicción de la fórmula
+y el error agrupado coinciden de cerca. La cuenta sí muestra de dónde sale el problema:
+correlaciones moderadas, repetidas en 24 meses, multiplican la varianza varias veces. La regresión del memorando, además de tener el signo equivocado, reportaba
 una precisión que no tenía.
 
 ## Efectos fijos de dos vías

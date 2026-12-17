@@ -650,7 +650,8 @@ Si $\mathbf{V} = \phi\mathbf{W}$, queda $\phi\,(\mathbf{X}'\mathbf{W}\mathbf{X})
 y $\operatorname{Var}(\mathbf{A}\mathbf{y}) = \mathbf{A}\mathbf{V}\mathbf{A}'$.
 
 1. **Cuasi-Poisson:** mismos coeficientes, errores estándar por $\sqrt{\hat\phi}$
-   [@wedderburn1974].
+   [@wedderburn1974]. Supone varianza proporcional a la media; si crece con $\mu^2$, corrige
+   de menos.
 2. **Robustos:** $\mathbf{V} \approx \operatorname{diag}\big((y_i - \hat\mu_i)^2\big)$, el
    sándwich de la semana 3.
 3. **Binomial negativa:** estima $\beta$ y $\alpha$ por máxima verosimilitud

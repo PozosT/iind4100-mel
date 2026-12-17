@@ -189,7 +189,9 @@ print(pd.DataFrame({"p": p_tabla, "momios": momios, "log-momios": np.log(momios)
 
 Una probabilidad de 0,75 son momios de 3 a 1: tres usuarios abandonan por cada uno que se
 queda. El logit es simétrico alrededor de $p = 0{,}5$ y estira los extremos: pasar de 0,90 a
-0,95 mueve el logit tanto como pasar de 0,50 a 0,75.
+0,95, cinco puntos, mueve el logit `{python} es(np.log(0.95 / 0.05) - np.log(0.90 / 0.10), 2)`,
+casi lo mismo que pasar de 0,50 a 0,68, dieciocho puntos
+(`{python} es(np.log(0.68 / 0.32), 2)`).
 
 El **modelo logístico** pone la recta en la escala del logit, donde no hay límites:
 
@@ -468,7 +470,9 @@ rechazó ninguna. Para C, la verosimilitud mejora siempre que su coeficiente baj
 coeficiente de −10 asigna probabilidad de rechazo cercana a cero, uno de −20 todavía más
 cercana, y el máximo se alcanzaría en $-\infty$. Esto se llama **separación**: una
 combinación de regresores predice el resultado sin error en una parte de los datos, y el
-estimador de máxima verosimilitud no existe ([proposición](teoria.qmd#prp-separacion)).
+estimador de máxima verosimilitud no existe ([proposición](teoria.qmd#prp-separacion)). La
+concavidad garantiza que la log-verosimilitud no tiene dos máximos; no garantiza que tenga
+uno.
 
 ```{python}
 carcasas_c = pd.DataFrame({"proveedor": ["C"] * 150, "rechazo": [0] * 150})
@@ -491,9 +495,34 @@ assert ajuste_c.mle_retvals["converged"]
 convergencia. El coeficiente de C es `{python} es(coef_c, 1)`, con un error estándar mayor que
 10.000: los dos números son artefactos del punto en que el algoritmo paró. En esta versión de `statsmodels` no aparece ninguna advertencia,
 así que hay que reconocer la separación por los síntomas: coeficientes de magnitud enorme,
-errores estándar absurdos y una celda de la tabla cruzada en cero. Lo que sí se puede decir
-es que con C no hubo rechazos en 150 carcasas. Si hace falta un coeficiente finito, una
-penalización como la de la semana 9 lo produce, a cambio de un sesgo hacia cero.
+errores estándar absurdos y una celda de la tabla cruzada en cero. El valor $p$ de la prueba
+de Wald de C, `{python} es(ajuste_c.pvalues['C(proveedor)[T.C]'], 3)`, es otro artefacto, porque
+divide el coeficiente por ese error estándar: no dice que C rechace lo mismo que A. La
+comparación válida es la prueba de razón de verosimilitudes, que se presenta
+[más adelante](#la-prueba-z-y-la-razón-de-verosimilitudes) y que usa el valor de la
+log-verosimilitud y no el coeficiente: dos veces la diferencia entre la log-verosimilitud de
+este modelo y la de un modelo en que A y C tienen la misma probabilidad de rechazo se compara
+con una $\chi^2$ de un grado de libertad.
+
+```{python}
+# C contra A con la razón de verosimilitudes: el modelo restringido les da a A y a C la
+# misma probabilidad de rechazo.
+tres["es_b"] = (tres["proveedor"] == "B").astype(int)
+igual_ac = smf.logit("rechazo ~ es_b", data=tres).fit(disp=0)
+rv_c = 2 * (ajuste_c.llf - igual_ac.llf)
+p_rv_c = stats.chi2.sf(rv_c, 1)
+print(f"RV = {rv_c:.1f} con 1 grado de libertad, valor p = {p_rv_c:.1e}")
+```
+
+```{python}
+#| echo: false
+assert ajuste_c.pvalues["C(proveedor)[T.C]"] > 0.9 and p_rv_c < 1e-4
+```
+
+**Lectura.** La razón de verosimilitudes rechaza que C tenga la misma tasa de rechazo que A,
+que es lo que la tabla muestra a simple vista. Lo que se reporta de C es la tabla, 0 rechazos
+en 150 carcasas, y esa prueba. Si hace falta un coeficiente finito, una penalización como la
+de la semana 9 lo produce, a cambio de un sesgo hacia cero.
 
 ```{python}
 #| code-fold: true
@@ -617,7 +646,7 @@ plt.show()
 Con el rechazo de las carcasas, un evento poco frecuente ($p_0 = 0{,}10$), la razón de
 probabilidades es 2,5 y la de momios 3: leer una por otra exagera poco. Con el abandono, que
 le pasa a `{python} es(p0_medio, 0, pct=True)` de los usuarios sin cierre, la curva ya bajó mucho
-y la distancia entre las dos razones es la que llevó al jefe de producto a triplicar su
+y la distancia entre las dos razones es la que llevó al jefe de producto a duplicar su
 estimación.
 
 ### Efecto marginal en un punto y efecto marginal promedio
@@ -712,8 +741,8 @@ retendrían.
 
 La salida trae, para cada coeficiente, la **prueba de Wald**: $z = \hat\beta_j /
 \operatorname{ee}(\hat\beta_j)$, comparada con la normal estándar. La alternativa es comparar
-dos modelos anidados por su log-verosimilitud. Si el modelo restringido tiene $q$
-restricciones menos, el estadístico de **razón de verosimilitudes**
+dos modelos anidados por su log-verosimilitud. Si el modelo restringido impone $q$
+restricciones al completo (por ejemplo, $q$ coeficientes iguales a cero), el estadístico de **razón de verosimilitudes**
 $\text{RV} = 2(\ell_{\text{completo}} - \ell_{\text{restringido}})$ se distribuye
 aproximadamente como una $\chi^2_q$ bajo la hipótesis nula
 ([teorema](teoria.qmd#thm-wilks)). Hace el papel de la prueba $F$ de la semana 3.

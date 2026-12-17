@@ -333,8 +333,9 @@ b. Hay $\binom{9}{2}$ = `{python} comb(n_cor, 2)` asignaciones posibles, así qu
 c. No. Con 2 corredores tratados entre 9, ningún resultado puede dar un valor $p$ por
    permutación menor que `{python} es(p_min4, 3)`. Para alcanzar 0,01 hacen falta más
    asignaciones posibles, es decir, más corredores tratados o más corredores en el estudio:
-   con 3 tratados entre 9 hay `{python} comb(9, 3)` asignaciones y el mínimo es
-   `{python} es(1 / comb(9, 3), 3)`.
+   con 3 tratados entre 9 hay `{python} comb(9, 3)` asignaciones y el mínimo,
+   `{python} es(1 / comb(9, 3), 3)`, todavía no alcanza; con 4 tratados entre 9 hay
+   `{python} comb(9, 4)` y el mínimo es `{python} es(1 / comb(9, 4), 4)`.
 
 d. El de permutación. Como los corredores se sortearon, su tamaño es exacto sin importar
    cuántos grupos haya. El agrupado sobrestima la evidencia cuando los grupos tratados son

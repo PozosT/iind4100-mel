@@ -696,9 +696,13 @@ Por el @cor-varianza-fwl, con $R_D^2$ cercano a cero porque $W$ no está relacio
 el predictor solo de $Y$ reduce la varianza del coeficiente en la razón
 $\sigma_\varepsilon^2/(\lambda^2\operatorname{Var}(W) + \sigma_\varepsilon^2)$. Las cinco
 proposiciones se resumen así: los confusores se controlan siempre; los predictores solo de $Y$
-se controlan porque mejoran la precisión; los predictores solo de $D$ no sesgan y empeoran la
-precisión; los mediadores y los colisionadores, que son posteriores al tratamiento, no se
-controlan cuando se busca el efecto total [@cinelli2024].
+se controlan porque mejoran la precisión; los predictores solo de $D$ no se controlan, porque
+empeoran la precisión y, aunque no sesgan en el modelo de la @prp-solo-d, amplifican el sesgo
+cuando queda un confusor sin medir; los mediadores y los colisionadores no se controlan cuando
+se busca el efecto total [@cinelli2024]. En las proposiciones de esta sección el mediador y el
+colisionador son posteriores al tratamiento. Un colisionador también puede ser anterior: basta
+que lo causen dos variables no medidas, una que mueve $D$ y otra que mueve $Y$, de modo que
+«anterior al tratamiento» no garantiza un buen control.
 
 ### El sustituto ruidoso
 

@@ -240,8 +240,8 @@ pend_09 = m3b.params["irradiancia"] + 2 * m3b.params["I(irradiancia ** 2)"] * 0.
 a. Rechazan RESET ($p$ = `{python} es(pv3['RESET (p)'], 6)`), Breusch–Pagan
    (`{python} es(pv3['Breusch-Pagan (p)'], 3)`) y White (`{python} es(pv3['White (p)'], 3)`).
    RESET señala que la forma funcional es incorrecta, y eso daña el coeficiente: una recta
-   ajustada a una curva da una pendiente que no describe el efecto de la irradiancia en
-   ningún punto del rango. La varianza no constante deja el coeficiente insesgado y daña
+   ajustada a una curva da una pendiente promedio, que subestima el efecto de la irradiancia
+   cuando esta es baja y lo sobrestima cuando es alta. La varianza no constante deja el coeficiente insesgado y daña
    el error estándar clásico.
 
 b. Porque las pruebas no son específicas. Una forma funcional equivocada y una varianza que
@@ -427,6 +427,23 @@ for r in range(1000):
     rechazos += het_breuschpagan(mm.resid, mm.model.exog)[1] < 0.05
 potencia5 = rechazos / 1000
 assert potencia5 < 0.8
+# Cobertura del intervalo del 95 % de la pendiente con 15 viajes, según cómo se reporte.
+rng_cob = np.random.default_rng(20260530)
+cubre5 = {"clásico": 0, "HC1": 0, "HC3": 0, "ponderado": 0}
+for r in range(2000):
+    x = rng_cob.uniform(0.5, 8, 15)
+    y = 3 + 4.2 * x + rng_cob.normal(0, 0.6 * x)
+    dd = pd.DataFrame({"x": x, "y": y})
+    ajustes5 = {"clásico": smf.ols("y ~ x", data=dd).fit(),
+                "HC1": smf.ols("y ~ x", data=dd).fit(cov_type="HC1"),
+                "HC3": smf.ols("y ~ x", data=dd).fit(cov_type="HC3", use_t=True),
+                "ponderado": smf.wls("y ~ x", data=dd, weights=1 / dd["x"] ** 2).fit()}
+    for nombre, ajuste in ajustes5.items():
+        inferior, superior = ajuste.conf_int().loc["x"]
+        cubre5[nombre] += inferior < 4.2 < superior
+cob5 = {nombre: veces / 2000 for nombre, veces in cubre5.items()}
+assert cob5["HC1"] < cob5["clásico"] < 0.95 and abs(cob5["ponderado"] - 0.95) < 0.02
+assert salida5.loc["campus", "ee HC1"] < salida5.loc["campus", "ee clásico"]
 ```
 
 a. No hace falta. El error estándar robusto y el clásico de la pendiente difieren en
@@ -440,14 +457,23 @@ b. No. El gráfico muestra que los residuales se abren con la duración ajustada
    abanico, y en el mecanismo la desviación del error es proporcional a la distancia. Con 15
    viajes la prueba tiene poca potencia: repitiendo el piloto 1.000 veces con el mismo
    mecanismo, Breusch–Pagan rechaza en solo el `{python} es(potencia5, 0, pct=True)` de las
-   muestras. El patrón del gráfico se toma en serio y el modelo del campus se reporta con
-   errores robustos o con mínimos cuadrados ponderados.
+   muestras. El patrón del gráfico se toma en serio, pero con 15 viajes los errores robustos
+   no son el remedio: en la tabla, el HC1 del campus es menor que el clásico, y HC0 y HC1
+   subestiman cuando la muestra es pequeña. Repitiendo el piloto 2.000 veces, el intervalo
+   del 95 % de la pendiente cubre el valor verdadero el
+   `{python} es(cob5['clásico'], 1, pct=True)` de las veces con el error clásico, el
+   `{python} es(cob5['HC1'], 1, pct=True)` con HC1, el
+   `{python} es(cob5['HC3'], 1, pct=True)` con HC3 y cuantiles $t$, y el
+   `{python} es(cob5['ponderado'], 1, pct=True)` con mínimos cuadrados ponderados de pesos
+   1/distancia². El modelo del campus se ajusta con esos pesos, que corresponden a la forma
+   de la varianza que muestra el gráfico, o se reporta con HC3 y cuantiles $t$.
 
 c. La prueba dice si los datos son compatibles con la nula, y su respuesta depende de $n$;
    el gráfico dice qué forma tiene el problema; y la decisión depende de la consecuencia
    (cuánto cambian los errores estándar o las bandas de predicción). Con $n$ grande, un
    rechazo sin consecuencia se reporta y se deja; con $n$ pequeño, un patrón visible sin
-   rechazo se corrige.
+   rechazo se toma en serio, y el remedio se escoge según el tamaño de la muestra, porque
+   los errores robustos necesitan muchas observaciones para funcionar.
 :::
 
 ## Ejercicio 6. Verdadero o falso

@@ -447,8 +447,10 @@ cuando $x_{ij}$ aumenta en una unidad y los demás regresores no cambian. Esa es
 posible mover $x_j$ sin mover las otras columnas; si una columna es el cuadrado de otra, o un
 producto de dos, la lectura cambia (semana 4).
 
-La lectura de un coeficiente depende de qué otras columnas tiene $\mathbf{X}$, y no de cómo
-están escritas. La proposición siguiente lo precisa.
+El ajuste depende del espacio que generan las columnas de $\mathbf{X}$, y no de cómo están
+escritas: los valores ajustados y los residuales son los mismos con cualquier escritura. La
+lectura de cada coeficiente sí depende de la escritura, porque cambia qué queda constante
+cuando una columna aumenta. La proposición siguiente lo precisa.
 
 ::: {#prp-reparametrizacion}
 ## Reparametrización

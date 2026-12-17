@@ -372,7 +372,7 @@ plt.tight_layout(); plt.show()
 assert np.allclose(it[-1], [np.log(1 / 9), np.log(3)], atol=1e-8)
 ```
 
-**Lectura.** La log-verosimilitud cóncava tiene un solo máximo, $(\log(1/9), \log 3)$; Newton
+**Lectura.** La log-verosimilitud es cóncava y aquí tiene un máximo, que es único, $(\log(1/9), \log 3)$; Newton
 llega en pocos pasos. Con los usuarios, casi todo el avance ocurre en los dos primeros.
 
 ## Newton contra `smf.logit`
@@ -552,9 +552,17 @@ print(aj.summary().tables[1])
 print("¿Convergió?", aj.mle_retvals["converged"])
 ```
 
+```{python}
+#| echo: false
+tres["es_b"] = (tres["proveedor"] == "B").astype(int)
+rv_c = 2 * (aj.llf - smf.logit("rechazo ~ es_b", data=tres).fit(disp=0).llf)
+assert aj.pvalues["C(proveedor)[T.C]"] > 0.9 and rv_c > 15
+```
+
 La verosimilitud crece sin límite al bajar el coeficiente de C: **el EMV no existe**. El
-software declara convergencia y no avisa. Se reporta la tabla (0 de 150); para un coeficiente
-finito, una penalización como la de la semana 9.
+software declara convergencia y no avisa. El $p$ de Wald de C tampoco vale: la razón de
+verosimilitudes contra «C igual a A» da `{python} es(rv_c, 1)`. Se reporta la tabla (0 de 150);
+para un coeficiente finito, una penalización como la de la semana 9.
 
 ## La verosimilitud de C no tiene máximo
 

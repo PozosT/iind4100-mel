@@ -126,7 +126,8 @@ Falta $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$: cómo habrían estado A–D **
 :::
 
 ::: {.definicion}
-**Supuestos.** *No anticipación:* $Y_{i0} = Y_{i0}(0)$. *Tendencias paralelas:*
+**Supuestos.** *No anticipación:* antes de llegar, el tratamiento no cambia nada,
+$Y_{i0}(1) = Y_{i0}(0)$, con $Y_{it}(g)$ el resultado si el grupo es $g$. *Tendencias paralelas:*
 $$
 \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1] = \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 0].
 $$

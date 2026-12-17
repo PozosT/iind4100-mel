@@ -935,7 +935,70 @@ plt.show()
 ```
 
 Las réplicas por días se apilan sobre la normal del error HC1; las réplicas por semanas se
-reparten en un rango más ancho, y su franja es la que contiene el 55.
+reparten en un rango más ancho. En esta muestra las tres franjas contienen el 55, de modo que
+una sola muestra no dice cuál intervalo es el correcto. La diferencia está en la cobertura:
+con qué frecuencia contiene cada intervalo el 55 cuando el mecanismo se repite.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación de cobertura"
+# Se repite 500 veces el mecanismo de los 150 días de desarrollo. En cada repetición se
+# calculan el intervalo HC1 y los dos intervalos percentil (400 remuestras cada uno), y se
+# anota si contienen el efecto verdadero de la temperatura, 55.
+rng_c = np.random.default_rng(20260711)
+R_c, B_c, n_c = 500, 400, 150
+dia_c = np.arange(1, n_c + 1)
+semana_c = (dia_c - 1) // 7
+finde_c = ((dia_c - 1) % 7 >= 5).astype(float)
+filas_c = [np.where(semana_c == s)[0] for s in range(semana_c.max() + 1)]
+contiene = {"robusto HC1": 0, "bootstrap por días": 0, "bootstrap por semanas": 0}
+for r in range(R_c):
+    # 1) Una muestra nueva del mecanismo.
+    temp_c = np.empty(n_c)
+    inercia = 0.0
+    for t in range(n_c):
+        inercia = 0.8 * inercia + rng_c.normal(0, 1.6)
+        temp_c[t] = 17 + 3 * np.sin(2 * np.pi * t / 365) + inercia
+    lluvia_c = np.where(rng_c.uniform(size=n_c) < 0.35, rng_c.gamma(2, 4, n_c), 0.0)
+    choque_c = rng_c.normal(0, 80, semana_c.max() + 1)
+    y_c = (2400 + 7 * dia_c + 55 * (temp_c - 17) - 22 * lluvia_c - 500 * finde_c
+           + choque_c[semana_c] + rng_c.normal(0, 80, n_c))
+    X_c = np.column_stack([np.ones(n_c), dia_c, temp_c, lluvia_c, finde_c])
+    # 2) Mínimos cuadrados y error estándar HC1 del coeficiente de la temperatura.
+    b_c = np.linalg.lstsq(X_c, y_c, rcond=None)[0]
+    e_c = y_c - X_c @ b_c
+    B_inv = np.linalg.inv(X_c.T @ X_c)
+    V_c = B_inv @ (X_c.T * e_c ** 2) @ X_c @ B_inv * n_c / (n_c - 5)
+    contiene["robusto HC1"] += abs(b_c[2] - 55) < 1.96 * np.sqrt(V_c[2, 2])
+    # 3) Los dos bootstrap.
+    rep_dia, rep_sem = np.empty(B_c), np.empty(B_c)
+    for b in range(B_c):
+        idx = rng_c.integers(0, n_c, n_c)
+        rep_dia[b] = np.linalg.lstsq(X_c[idx], y_c[idx], rcond=None)[0][2]
+        elegidas = rng_c.integers(0, len(filas_c), len(filas_c))
+        idx = np.concatenate([filas_c[s] for s in elegidas])
+        rep_sem[b] = np.linalg.lstsq(X_c[idx], y_c[idx], rcond=None)[0][2]
+    li_d, ls_d = np.percentile(rep_dia, [2.5, 97.5])
+    li_w, ls_w = np.percentile(rep_sem, [2.5, 97.5])
+    contiene["bootstrap por días"] += li_d < 55 < ls_d
+    contiene["bootstrap por semanas"] += li_w < 55 < ls_w
+cobertura_b = pd.Series(contiene) / R_c
+print(cobertura_b.map(lambda v: f"{100 * v:.1f} %").to_string())
+```
+
+```{python}
+#| echo: false
+assert cobertura_b["robusto HC1"] < 0.85 and cobertura_b["bootstrap por días"] < 0.85
+assert 0.88 < cobertura_b["bootstrap por semanas"] < 0.97
+```
+
+**Lectura.** El intervalo HC1 y el percentil por días, que tratan cada día como independiente,
+contienen el efecto verdadero el `{python} es(cobertura_b['robusto HC1'], 0, pct=True)` y el
+`{python} es(cobertura_b['bootstrap por días'], 0, pct=True)` de las veces, lejos del 95 %
+nominal. El percentil por semanas lo contiene el
+`{python} es(cobertura_b['bootstrap por semanas'], 0, pct=True)`: con 22 semanas todavía queda
+algo por debajo del nivel nominal, que es la advertencia de la [teoría](teoria.qmd) sobre el
+bootstrap con pocos grupos.
 
 ## Selección de variables
 

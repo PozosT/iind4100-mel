@@ -604,19 +604,22 @@ Rojo: el camino que contamina; gris: el que se cierra. Continua: efecto total,
 `{python} es(EFECTO_TOTAL, 1)`; punteada: umbral de 2.
 
 **Buenos:** experiencia y km (desv. est. `{python} es(mc.loc['+ km entre órdenes', 'desv. est.'], 3)`).
-**Neutro:** distancia (desv. est. `{python} es(mc.loc['+ distancia a la sede', 'desv. est.'], 3)`).
+**Resta precisión:** distancia (desv. est. `{python} es(mc.loc['+ distancia a la sede', 'desv. est.'], 3)`); con un confusor sin medir, además amplifica el sesgo.
 **Malos:** reprocesos (el efecto directo) y puntaje.
 
 ## El colisionador por dentro
 
 ```{python}
 #| echo: false
-tec["y_res"] = smf.ols("instalaciones ~ exper", data=tec).fit().resid
 med_p = tec["puntaje"].median()
 en_franja = (tec["puntaje"] - med_p).abs() < 3
-franja = tec[en_franja]
-dif_franja = franja.groupby("curso")["y_res"].mean().diff().iloc[-1]
-dif_toda = tec.groupby("curso")["y_res"].mean().diff().iloc[-1]
+franja = tec[en_franja].copy()
+largo_toda = smf.ols("instalaciones ~ curso + exper", data=tec).fit()
+largo_franja = smf.ols("instalaciones ~ curso + exper", data=franja).fit()
+dif_toda = largo_toda.params["curso"]
+dif_franja = largo_franja.params["curso"]
+franja["y_aj"] = (franja["instalaciones"]
+                  - largo_franja.params["exper"] * (franja["exper"] - franja["exper"].mean()))
 assert dif_franja < 0 < dif_toda
 fig, axs = plt.subplots(1, 2, figsize=(11, 3.4), gridspec_kw={"width_ratios": [1.15, 1]})
 nodos = {"D": (0, 0, "Curso", "trat"), "Y": (2, 0, "Instalaciones", "res"),
@@ -628,8 +631,9 @@ flechas = [("D", "P", dict(rotulo="+4 puntos", rotulo_xy=(0.3, 0.62))),
                            rotulo=f"en la franja: {es(dif_franja, 2, signo=True)}", rotulo_xy=(1, -0.86)))]
 dibujar_grafo(axs[0], nodos, flechas, (-0.5, 2.5), (-1.0, 1.4), tam=11)
 jit_f = np.random.default_rng(20260615).uniform(-0.12, 0.12, len(franja))
-axs[1].scatter(franja["curso"] + jit_f, franja["y_res"], s=8, color=np.where(franja["curso"] == 1, "#1f4e79", "0.6"))
-medias_f = franja.groupby("curso")["y_res"].mean()
+axs[1].scatter(franja["curso"] + jit_f, franja["y_aj"], s=8, color=np.where(franja["curso"] == 1, "#1f4e79", "0.6"))
+medias_f = franja.groupby("curso")["y_aj"].mean()
+assert np.isclose(medias_f[1] - medias_f[0], dif_franja)
 for valor in [0, 1]:
     axs[1].plot([valor - 0.25, valor + 0.25], [medias_f[valor]] * 2, color="k", lw=2)
 axs[1].set_xticks([0, 1], ["sin curso", "con curso"])
@@ -640,8 +644,8 @@ plt.tight_layout(); plt.show()
 
 - La franja son los `{python} int(en_franja.sum())` técnicos con puntaje a menos de 3 puntos de
   la mediana: lo que hace la regresión al «mantener constante» el puntaje.
-- En toda la base, las instalaciones limpias de experiencia son `{python} es(dif_toda, 2)` más
-  altas con curso; en la franja, `{python} es(dif_franja, 2)`. El curso suma 4 puntos, así que
+- A igual experiencia (coeficiente del curso en la regresión con experiencia), en toda la base
+  el curso suma `{python} es(dif_toda, 2)`; en la franja, `{python} es(dif_franja, 2)`. El curso suma 4 puntos, así que
   quien lo tomó **llega a la franja con menos instalaciones**.
 
 ## Por qué: los cinco papeles en el modelo lineal

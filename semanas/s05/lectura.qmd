@@ -43,8 +43,8 @@ con un coeficiente.
 |---|---|---|
 | La forma funcional | El coeficiente mismo: mide una recta donde hay una curva | Residuales contra ajustados, prueba RESET |
 | La varianza constante | Los errores estándar clásicos y las bandas de predicción | Escala-ubicación, Breusch–Pagan, White |
-| La normalidad | Las bandas de predicción con muestras pequeñas | Gráfico Q-Q, Jarque–Bera |
-| La independencia | Los errores estándar, casi siempre hacia abajo | Residuales contra el orden, Durbin–Watson, Breusch–Godfrey |
+| La normalidad | Las pruebas $t$ y $F$ y los intervalos de los coeficientes con muestras pequeñas; las bandas de predicción con cualquier tamaño de muestra | Gráfico Q-Q, Jarque–Bera |
+| La independencia | Los errores estándar, hacia abajo: el del intercepto siempre, y el de una pendiente cuando su regresor también cambia poco a poco con el orden de los datos | Residuales contra el orden, Durbin–Watson, Breusch–Godfrey |
 | Unas pocas observaciones | La estimación entera, si una sola fila la mueve | Palanca, residuales estudentizados, Cook, DFFITS, DFBETAS |
 | La variación propia de cada regresor | La precisión de cada coeficiente | Factor de inflación de la varianza, número de condición |
 

@@ -335,8 +335,13 @@ demostración y no se evalúa. Lo mismo vale para el control. La desigualdad sal
 $S_\tau^2 \geq 0$, con igualdad si y solo si $\tau_i = \tau$ para todo $i$.
 :::
 
-El error estándar $\sqrt{\hat V}$ produce intervalos un poco más anchos de lo necesario
-cuando el efecto varía entre unidades, nunca más angostos.
+El resultado es sobre la esperanza de $\hat V$. En promedio sobre las asignaciones, el
+estimador no subestima la varianza de $\hat\tau$, y cuando el efecto varía entre unidades la
+sobrestima. De ahí no se sigue que el intervalo $\hat\tau \pm 1{,}96\sqrt{\hat V}$ cubra el
+efecto al menos el 95 % de las veces: el intervalo usa además la aproximación normal y una
+varianza estimada con pocas unidades por grupo. Con muchas unidades la cobertura es
+aproximadamente la nominal cuando el efecto es constante y la supera cuando el efecto varía;
+con pocas unidades puede quedar algo por debajo.
 
 Con las ocho intersecciones de la [lectura](lectura.qmd) se pueden recorrer las
 $\binom{8}{4} = 70$ asignaciones de cuatro cámaras y comprobar los dos resultados sin

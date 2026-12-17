@@ -52,7 +52,7 @@ warnings.filterwarnings("ignore")
 **Martes**
 
 1. Cuarenta rasgos y una cifra equivocada
-2. Por qué mínimos cuadrados falla con columnas parecidas
+2. Mínimos cuadrados con columnas parecidas y pocas filas
 3. Ridge: solución, base singular y forma restringida
 4. Voto y resolución
 5. Sesgo, varianza y el teorema de Hoerl y Kennard
@@ -186,6 +186,8 @@ no.
 
 Los datos determinan bien **la suma** de los ocho efectos y casi nada **el reparto** entre
 ellos. Mínimos cuadrados reparte con ese ruido, y el reparto cambia de un pliegue a otro.
+Eso daña los coeficientes. El pronóstico de mínimos cuadrados no depende de la correlación:
+falla fuera de muestra porque estima 41 coeficientes con 64 celdas en cada pliegue.
 
 ## La varianza por direcciones
 

@@ -39,12 +39,17 @@ en el periodo 0. El tratamiento de la unidad $i$ en el periodo $t$ es $D_{it} = 
 
 ::: {#def-did-potenciales}
 ## Resultados potenciales en dos periodos
-Cada unidad tiene, en cada periodo, dos resultados potenciales: $Y_{it}(1)$ con el tratamiento
-y $Y_{it}(0)$ sin él. El resultado observado es
+Cada unidad tiene, en cada periodo, dos resultados potenciales: $Y_{it}(1)$ si pertenece al
+grupo que recibe el tratamiento en el periodo 1 y $Y_{it}(0)$ si pertenece al grupo que no lo
+recibe. El resultado observado es el de su grupo,
 
 $$
-Y_{it} = Y_{it}(0) + D_{it}\big(Y_{it}(1) - Y_{it}(0)\big).
+Y_{it} = Y_{it}(0) + G_i\big(Y_{it}(1) - Y_{it}(0)\big).
 $$
+
+En el periodo 1, $Y_{i1}(1)$ es el resultado con el tratamiento y $Y_{i1}(0)$ el resultado sin
+él. En el periodo 0 ninguna unidad está tratada, y $Y_{i0}(1)$ es el resultado de una unidad
+que va a recibir el tratamiento en el periodo siguiente.
 
 El efecto promedio en los tratados en el periodo posterior es
 
@@ -59,9 +64,10 @@ con el cambio del grupo no tratado.
 
 ::: {#def-tendencias-paralelas}
 ## No anticipación y tendencias paralelas
-1. **No anticipación.** En el periodo 0 el resultado observado de toda unidad es el que tendría
-   sin tratamiento: $Y_{i0} = Y_{i0}(0)$. El tratamiento futuro no cambia el comportamiento
-   antes de llegar.
+1. **No anticipación.** En el periodo 0 el resultado de toda unidad es el mismo se vaya a
+   tratar o no: $Y_{i0}(1) = Y_{i0}(0)$. El tratamiento futuro no cambia el comportamiento
+   antes de llegar. El supuesto falla, por ejemplo, si las unidades que van a ser tratadas
+   aplazan o adelantan decisiones al enterarse.
 2. **Tendencias paralelas.** En ausencia del tratamiento, los dos grupos habrían cambiado lo
    mismo en promedio:
    $$
@@ -89,7 +95,10 @@ Bajo no anticipación y tendencias paralelas, $\text{DD} = \text{ATT}$.
 :::
 
 ::: {.proof}
-Por la @def-did-potenciales y la no anticipación, los resultados observados de cada celda son
+Por la @def-did-potenciales, $\bar\mu_{11} = \operatorname{E}[Y_{i1}(1) \mid G_i = 1]$,
+$\bar\mu_{10} = \operatorname{E}[Y_{i0}(1) \mid G_i = 1]$ y
+$\bar\mu_{0t} = \operatorname{E}[Y_{it}(0) \mid G_i = 0]$. La no anticipación permite cambiar
+$Y_{i0}(1)$ por $Y_{i0}(0)$ en la segunda, de modo que
 
 $$
 \bar\mu_{11} = \operatorname{E}[Y_{i1}(1) \mid G_i = 1], \quad
@@ -783,7 +792,7 @@ pasa con quienes cambian de decisión por la palanca que representa el instrumen
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "Los tipos de la definición en los datos del curso de conducción de la lectura, donde no hay desafiantes por construcción. Para cada tipo, la distribución del efecto individual $Y_i(1) - Y_i(0)$ (caja del 25 % al 75 %, bigotes del 5 % al 95 %) y su promedio (punto). El cociente de Wald cae junto al promedio de los cumplidores, que el teorema llama LATE."
+#| fig-cap: "Los tipos de la definición en los datos del curso de conducción de la lectura, donde no hay desafiantes por construcción. Para cada tipo, la distribución del efecto individual $Y_i(1) - Y_i(0)$ (caja del 25 % al 75 %, bigotes del 5 % al 95 %) y su promedio (punto). El cociente de Wald estima el promedio de los cumplidores, que el teorema llama LATE; en una sola muestra queda a una distancia de él del orden de su error estándar."
 siempre = -1.9 + 1.2 * cuidado + impulso > 0
 con_z = -1.9 + 2.0 + 1.2 * cuidado + impulso > 0
 tipos = {"siempre tratados": siempre, "cumplidores": con_z & ~siempre, "nunca tratados": ~con_z}

@@ -817,8 +817,9 @@ la misma irradiancia, cada grado de temperatura en los módulos le resta a la pl
 `{python} es(-b_t, 0)` kWh por día. La ventilación baja la temperatura 5 °C, lo que
 significa unos `{python} es(ganancia, 0)` kWh diarios más, por encima de los 50 que se
 pidieron. La cifra sigue por encima del umbral aun con un margen amplio por la incertidumbre
-de la estimación. Hay que comprar la ventilación y medir la producción después de
-instalarla para confirmar la ganancia.
+de la estimación. Hay que comprar la ventilación y confirmar la ganancia comparando, en los
+mismos días, los módulos ventilados con módulos iguales sin ventilar, porque la producción de
+antes y la de después difieren también por el clima.
 
 ## Referencias
 

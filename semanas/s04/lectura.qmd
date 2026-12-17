@@ -769,9 +769,12 @@ con la forma que se le impuso a la curva, no con lo que dicen los datos.
 ### De vuelta a kilovatios hora
 
 La empresa necesita la energía de la sección nueva en kWh, no en logaritmos. Exponenciar la
-predicción del logaritmo da la **mediana** de la energía, no su media, porque el promedio de
-$e^u$ es mayor que $e$ elevado al promedio de $u$. Si el error es independiente de los
-regresores, la media es la mediana por el factor $\operatorname{E}[e^{u}]$. Hay dos maneras de
+predicción del logaritmo estima $e^{\operatorname{E}[\log y \mid \mathbf{x}]}$, la **media
+geométrica** condicional de la energía. Esa cifra queda por debajo de la media, porque el
+promedio de $e^u$ es mayor que $e$ elevado al promedio de $u$. Coincide con la mediana cuando
+el error en logaritmos es simétrico, como el normal; en la planta no lo es, por los días de
+recorte. Si el error es independiente de los regresores, la media es la media geométrica por
+el factor $\operatorname{E}[e^{u}]$. Hay dos maneras de
 estimarlo: con el supuesto de normalidad, $e^{\hat\sigma^2/2}$, o sin él, con el promedio de los
 residuales exponenciados, que es el **factor de Duan** [@duan1983].
 
@@ -779,7 +782,7 @@ residuales exponenciados, que es el **factor de Duan** [@duan1983].
 # 1) Un día de irradiancia y temperatura medias, mesas a 12°, paneles lavados.
 dia = pd.DataFrame({"irradiancia": [solar["irradiancia"].mean()],
                     "temp": [solar["temp"].mean()], "inclinacion": [12], "limpio": [1]})
-mediana = np.exp(logs.predict(dia).iloc[0])
+media_geo = np.exp(logs.predict(dia).iloc[0])
 
 # 2) Los dos factores de retransformación.
 e = logs.resid
@@ -788,13 +791,13 @@ factor_duan = np.mean(np.exp(e))
 
 # 3) Energía anual de 5 MWp (5.000 kWp) en MWh.
 for nombre, f in [("sin corregir", 1.0), ("lognormal", factor_normal), ("Duan", factor_duan)]:
-    print(f"{nombre:12s} {mediana * f:.4f} kWh/kWp   {5000 * 365 * mediana * f / 1000:,.0f} MWh/año")
+    print(f"{nombre:12s} {media_geo * f:.4f} kWh/kWp   {5000 * 365 * media_geo * f / 1000:,.0f} MWh/año")
 ```
 
 ```{python}
 #| echo: false
-mwh_sin = 5000 * 365 * mediana / 1000
-mwh_duan = 5000 * 365 * mediana * factor_duan / 1000
+mwh_sin = 5000 * 365 * media_geo / 1000
+mwh_duan = 5000 * 365 * media_geo * factor_duan / 1000
 assert factor_duan < factor_normal
 ```
 
@@ -809,19 +812,19 @@ que el error sea normal; el de Duan no supone normalidad y es el que se reporta.
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "Energía que implica el modelo para el día típico de la sección nueva: la predicción exponenciada multiplicada por cada residual exponenciado. Línea negra, la mediana ($e^{\\hat y_0}$); roja, la media con el factor de Duan; azul punteada, la media con el factor lognormal. Izquierda, la planta, donde la cola izquierda son los días de recorte y las tres líneas casi coinciden. Derecha, la misma mediana con un error normal de desviación 0,45 en logaritmo (simulado, semilla 20260404), donde la media queda claramente a la derecha de la mediana."
-energia_dia = mediana * np.exp(e)
+#| fig-cap: "Energía que implica el modelo para el día típico de la sección nueva: la predicción exponenciada multiplicada por cada residual exponenciado. Línea negra, la predicción exponenciada, $e^{\\hat y_0}$; roja, la media con el factor de Duan; azul punteada, la media con el factor lognormal. Izquierda, la planta, donde la cola izquierda son los días de recorte y las tres líneas casi coinciden. Derecha, la misma predicción con un error normal de desviación 0,45 en logaritmo (simulado, semilla 20260404): ahí $e^{\\hat y_0}$ es la mediana y la media queda claramente a su derecha."
+energia_dia = media_geo * np.exp(e)
 error_ancho = np.random.default_rng(20260404).normal(0, 0.45, 20000)
-energia_ancha = mediana * np.exp(error_ancho)
+energia_ancha = media_geo * np.exp(error_ancho)
 fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
 casos = [(axes[0], energia_dia, e), (axes[1], energia_ancha, error_ancho)]
 for ax, valores_e, residuos in casos:
     ax.hist(valores_e, bins=60, color="0.75")
     f_duan = np.mean(np.exp(residuos))
     f_norm = np.exp(np.var(residuos, ddof=1) / 2)
-    for valor, color, estilo, texto in [(mediana, "k", "-", "mediana"),
-                                        (mediana * f_duan, "#c0392b", "-", "media (Duan)"),
-                                        (mediana * f_norm, "#1f4e79", ":", "media (lognormal)")]:
+    for valor, color, estilo, texto in [(media_geo, "k", "-", r"$e^{\hat y_0}$"),
+                                        (media_geo * f_duan, "#c0392b", "-", "media (Duan)"),
+                                        (media_geo * f_norm, "#1f4e79", ":", "media (lognormal)")]:
         ax.axvline(valor, color=color, ls=estilo, lw=1.6, label=f"{texto}: {es(valor, 2)}")
     ax.legend(frameon=False, fontsize=8, loc="upper right")
     ax.set_xlabel("Energía del día (kWh/kWp)")

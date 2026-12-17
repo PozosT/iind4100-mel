@@ -807,6 +807,10 @@ de_conf = mc.loc["+ experiencia (confusor)", "desv. est."]
 de_soloy = mc.loc["+ km entre órdenes (solo de Y)", "desv. est."]
 de_solod = mc.loc["+ distancia a la sede (solo de D)", "desv. est."]
 assert de_soloy < de_conf < de_solod
+# Sin la experiencia en el modelo, agregar la distancia a la sede amplifica el sesgo.
+b_sin_exper = smf.ols("instalaciones ~ curso", data=tec).fit().params["curso"]
+b_sin_exper_dist = smf.ols("instalaciones ~ curso + dist_sede", data=tec).fit().params["curso"]
+assert b_sin_exper_dist > b_sin_exper + 0.2 > EFECTO_TOTAL + 0.2
 for k in ["+ experiencia (confusor)", "+ km entre órdenes (solo de Y)", "+ distancia a la sede (solo de D)"]:
     assert abs(mc.loc[k, "media"] - EFECTO_TOTAL) < 0.03
 assert mc.loc["+ reprocesos (mediador)", "cobertura IC 95 %"] < 0.8
@@ -821,10 +825,14 @@ La tabla separa las cinco variables en tres clases.
   solo mueven la productividad: no cambian el centro, pero bajan la desviación estándar de
   `{python} es(de_conf, 3)` a `{python} es(de_soloy, 3)`, porque le quitan al error una parte
   de su varianza.
-- **Un control neutro que resta precisión.** La distancia a la sede solo mueve la inscripción.
-  No sesga, pero le quita al curso variación propia, y la desviación estándar sube a
-  `{python} es(de_solod, 3)`. Una variable con este papel reaparece en la semana 14, donde
-  se usa de otra manera.
+- **Un control que resta precisión.** La distancia a la sede solo mueve la inscripción. Con la
+  experiencia ya en el modelo no sesga, pero le quita al curso variación propia, y la
+  desviación estándar sube a `{python} es(de_solod, 3)`. Si quedara un confusor sin medir,
+  agregarla empeoraría además el sesgo, porque quita del curso la variación que no depende
+  del confusor y deja la que sí: sin la experiencia en el modelo, el coeficiente del curso
+  pasa de `{python} es(b_sin_exper, 2)` a `{python} es(b_sin_exper_dist, 2)` al agregar la
+  distancia. En ninguno de los dos casos se controla. Una variable con este papel reaparece
+  en la semana 14, donde se usa de otra manera.
 - **Malos controles.** Los reprocesos son un mediador: el curso los reduce y por esa vía sube la
   productividad. Controlar por ellos compara técnicos con los mismos reprocesos y borra esa vía;
   el coeficiente se centra en `{python} es(mc.loc['+ reprocesos (mediador)', 'media'], 2)`, el
@@ -835,25 +843,36 @@ La tabla separa las cinco variables en tres clases.
   regresión encuentra una asociación negativa que el mecanismo no tiene; se centra en
   `{python} es(mc.loc['+ puntaje (colisionador)', 'media'], 2)`.
 
-Los dos malos controles tienen algo en común: ocurren **después** del tratamiento. La regla
-práctica es controlar por lo que causa el tratamiento o el resultado y ocurre antes de la
-decisión, y no controlar por nada que el tratamiento pueda haber cambiado [@cinelli2024]. El
+Los dos malos controles de este ejemplo ocurren **después** del tratamiento. La regla práctica
+es controlar por lo que ocurre antes de la decisión y causa a la vez el tratamiento y el
+resultado, o solo el resultado; y no controlar por lo que solo causa el tratamiento ni por
+nada que el tratamiento pueda haber cambiado [@cinelli2024]. Que una variable sea anterior al
+tratamiento no basta para que sea un buen control: también es un colisionador si la causan
+dos factores no medidos, uno que mueve el tratamiento y otro que mueve el resultado. El
 $R^2$ no distingue los buenos controles de los malos: el colisionador es el que más lo sube.
 
 El colisionador se puede ver por dentro. Se toma la franja de técnicos con un puntaje a menos
 de 3 puntos de la mediana, que es lo que hace la regresión al comparar técnicos con el mismo
-puntaje, y se compara su productividad a igual experiencia.
+puntaje, y se compara su productividad a igual experiencia, con la regresión que incluye el
+curso y la experiencia.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "Izquierda: el curso y la productividad causan el puntaje; tomar solo a los técnicos con un puntaje parecido (recuadro) crea entre el curso y la productividad la asociación punteada, que el mecanismo no tiene. Derecha: las instalaciones a igual experiencia (residuales sobre la experiencia) de los técnicos de la franja, con la media de cada grupo."
-# 1) La franja de puntaje y las instalaciones limpias de experiencia.
+#| fig-cap: "Izquierda: el curso y la productividad causan el puntaje; tomar solo a los técnicos con un puntaje parecido (recuadro) crea entre el curso y la productividad la asociación punteada, que el mecanismo no tiene. Derecha: las instalaciones de los técnicos de la franja a igual experiencia (descontado lo que aporta la experiencia según la regresión con el curso), con la media de cada grupo."
+# 1) La franja de puntaje y la comparación a igual experiencia: el coeficiente del curso en
+#    la regresión que también incluye la experiencia, en toda la base y dentro de la franja.
 med_p = tec["puntaje"].median()
 en_franja = (tec["puntaje"] - med_p).abs() < 3
-franja = tec[en_franja]
-dif_franja = franja.groupby("curso")["inst_res"].mean().diff().iloc[-1]
-dif_toda = tec.groupby("curso")["inst_res"].mean().diff().iloc[-1]
+franja = tec[en_franja].copy()
+largo_toda = smf.ols("instalaciones ~ curso + exper", data=tec).fit()
+largo_franja = smf.ols("instalaciones ~ curso + exper", data=franja).fit()
+dif_toda = largo_toda.params["curso"]
+dif_franja = largo_franja.params["curso"]
+#    Para dibujarla, a cada técnico de la franja se le descuenta lo que la experiencia aporta
+#    según esa regresión; la diferencia de medias entre los dos grupos es el coeficiente.
+franja["inst_aj"] = (franja["instalaciones"]
+                     - largo_franja.params["exper"] * (franja["exper"] - franja["exper"].mean()))
 
 fig, axs = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1, 1]})
 # 2) El diagrama: el puntaje es hijo del curso y de la productividad.
@@ -867,9 +886,9 @@ flechas = [("D", "P", dict(rotulo="+4 puntos", rotulo_xy=(0.3, 0.62))),
 dibujar_grafo(axs[0], nodos, flechas, (-0.5, 2.5), (-0.85, 1.4))
 # 3) Las instalaciones a igual experiencia dentro de la franja.
 jit_f = np.random.default_rng(20260615).uniform(-0.12, 0.12, len(franja))
-axs[1].scatter(franja["curso"] + jit_f, franja["inst_res"], s=9,
+axs[1].scatter(franja["curso"] + jit_f, franja["inst_aj"], s=9,
                color=np.where(franja["curso"] == 1, "#1f4e79", "0.6"))
-medias_f = franja.groupby("curso")["inst_res"].mean()
+medias_f = franja.groupby("curso")["inst_aj"].mean()
 for valor in [0, 1]:
     axs[1].plot([valor - 0.25, valor + 0.25], [medias_f[valor]] * 2, color="k", lw=2)
 axs[1].set_xticks([0, 1], ["sin curso", "con curso"])
@@ -882,14 +901,17 @@ plt.show()
 ```{python}
 #| echo: false
 assert dif_franja < 0 < dif_toda
+assert np.isclose(medias_f[1] - medias_f[0], dif_franja)
 ```
 
-En toda la base, las instalaciones limpias de experiencia son, en promedio,
-`{python} es(dif_toda, 2)` por semana más altas en los técnicos con curso. Dentro de la franja,
-entre los `{python} int(en_franja.sum())` técnicos con un puntaje parecido, la diferencia es
-`{python} es(dif_franja, 2)`: el curso suma 4 puntos al puntaje, así que quien lo tomó llega a
-la franja con menos instalaciones. La diferencia negativa la produce la selección por el
-puntaje, no el curso.
+En toda la base, a igual experiencia, los técnicos con curso hacen en promedio
+`{python} es(dif_toda, 2)` instalaciones más por semana; es el coeficiente del curso de la
+regresión larga. Dentro de la franja, entre los `{python} int(en_franja.sum())` técnicos con
+un puntaje parecido, la misma regresión da `{python} es(dif_franja, 2)`: el curso suma 4 puntos
+al puntaje, así que quien lo tomó llega a la franja con menos instalaciones. La diferencia
+negativa la produce la selección por el puntaje, no el curso. La franja muestra el signo del
+sesgo y no su tamaño exacto: la regresión con el puntaje como control compara técnicos con el
+mismo puntaje, y la franja reúne puntajes parecidos.
 
 ## Un confusor que no está en la base
 

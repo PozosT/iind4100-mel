@@ -205,8 +205,9 @@ b. El informe leyó el coeficiente, `{python} es(bg, 4)`, como $100\beta$ %. Esa
 
 c. El logaritmo predicho es `{python} es(m3.params['Intercept'], 4)` +
    `{python} es(el, 4)` × log(20) + (`{python} es(bg, 4)`) = `{python} es(lp, 4)`, y su
-   exponencial, `{python} es(np.exp(lp), 1)` minutos, es la **mediana** del tiempo
-   en esas condiciones. La media es la mediana por el factor de Duan:
+   exponencial, `{python} es(np.exp(lp), 1)` minutos, es la **media geométrica** del tiempo
+   en esas condiciones, que coincide con la mediana si el error en logaritmos es simétrico.
+   La media es esa cifra por el factor de Duan:
    `{python} es(np.exp(lp), 1)` × `{python} es(duan3, 4)` = `{python} es(np.exp(lp) * duan3, 1)`
    minutos. Sin el factor, la estimación queda `{python} es(1 - 1 / duan3, 1, pct=True)` por
    debajo de la media; para planear capacidad de cómputo con la media, la diferencia importa.
@@ -363,7 +364,8 @@ exacto_08 = np.exp(0.8) - 1
 2. **Falsa.** Es el efecto de $x$ cuando $z = 0$. Solo si $z$ está centrada ese cero es la media.
 3. **Falsa** en la segunda parte. La aproximación $100\beta$ % vale para coeficientes pequeños; con
    0,8 el cambio exacto es $100(e^{0{,}8} - 1)$ = `{python} es(exacto_08, 1, pct=True)`.
-4. **Falsa.** Estima la mediana. Para la media hay que multiplicar por un factor de
+4. **Falsa.** Estima la media geométrica, que queda por debajo de la media y coincide con la
+   mediana cuando el error en logaritmos es simétrico. Para la media hay que multiplicar por un factor de
    retransformación, $e^{s^2/2}$ con errores normales o el factor de Duan sin ese supuesto.
 5. **Verdadera.** Con $\tilde x = x - a$, $\beta_1 x + \beta_2 x^2 = \text{const} + (\beta_1 +
    2a\beta_2)\tilde x + \beta_2 \tilde x^2$: el lineal pasa a ser la pendiente en $a$ y el

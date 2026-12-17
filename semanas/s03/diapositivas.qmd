@@ -886,7 +886,7 @@ $$
 |---|---|---|
 | HC0 [@white1980] | $1$ | $e_i^2$ en lugar de $\sigma_i^2$ |
 | HC1 | $n/(n-p)$ | El mismo ajuste que lleva de $\text{SCR}/n$ a $s^2$ |
-| HC3 [@mackinnon1985] | $1/(1-h_{ii})^2$ | $\operatorname{E}[e_i^2] = \sigma^2(1 - h_{ii})$: la palanca achica el residual |
+| HC3 [@mackinnon1985] | $1/(1-h_{ii})^2$ | La palanca achica el residual, $\operatorname{E}[e_i^2] = \sigma^2(1 - h_{ii})$. Dividir una vez lo compensa (HC2); HC3 divide dos veces y cubre mejor con muestras pequeñas |
 
 ::: {.teorema}
 **Teorema (White).** Con observaciones independientes y momentos finitos,

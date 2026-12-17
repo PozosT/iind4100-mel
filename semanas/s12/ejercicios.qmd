@@ -362,7 +362,11 @@ d. ¿Y para pronosticar las entregas tardías del mes siguiente de cada camión?
 ```{python}
 #| echo: false
 cA = np.exp(mA5.params["software"]) - 1
-icA = np.exp(mA5.conf_int().loc["software"]) - 1
+# El modelo A deja los kilómetros en el error: se reporta con errores robustos.
+mA5_rob = smf.glm("tardias ~ software + C(zona)", data=camiones, family=P).fit(cov_type="HC1")
+icA = np.exp(mA5_rob.conf_int().loc["software"]) - 1
+disp5 = mA5.pearson_chi2 / mA5.df_resid
+assert disp5 > 1.1 and mA5_rob.bse["software"] > mA5.bse["software"]
 cB = np.exp(mB5.params["software"]) - 1
 verdad5 = np.exp(0.0009 * -300) - 1
 assert mB5.aic < mA5.aic and mB5.pvalues["software"] > 0.05 and icA[1] < 0
@@ -381,9 +385,13 @@ b. La zona afecta los kilómetros y las entregas tardías; el software afecta lo
    el mismo recorrido y le quita al software el efecto que produce (semana 6).
 
 c. El modelo A, que incluye solo la zona, previa al sorteo. El software cambia las entregas
-   tardías en `{python} es(cA, 1, signo=True, pct=True)` por camión y por mes (IC 95 %:
-   `{python} es(icA[0], 1, pct=True)` a `{python} es(icA[1], 1, pct=True)`), en camiones de la misma
-   zona. Con el sorteo, esa cifra es el efecto total del software; en el mecanismo vale
+   tardías en `{python} es(cA, 1, signo=True, pct=True)` por camión y por mes, en camiones de la
+   misma zona. El intervalo no se toma de la salida impresa: al dejar los kilómetros fuera, la
+   varianza de las entregas tardías supera su media (el cociente de Pearson sobre los grados
+   de libertad es `{python} es(disp5, 2)`), y el error estándar de Poisson queda corto
+   (`{python} es(mA5.bse['software'], 4)` contra `{python} es(mA5_rob.bse['software'], 4)` con
+   `cov_type="HC1"`). Con errores robustos, el intervalo del 95 % va de
+   `{python} es(icA[0], 1, pct=True)` a `{python} es(icA[1], 1, pct=True)`. Con el sorteo, esa cifra es el efecto total del software; en el mecanismo vale
    `{python} es(verdad5, 1, pct=True)`, dentro del intervalo. La compra se justifica si lo que se
    ahorra en entregas tardías supera lo que cuesta el software.
 

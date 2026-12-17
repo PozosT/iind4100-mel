@@ -256,8 +256,10 @@ c. La regresión de Poisson dice que el fabricante B tiene una tasa de fallas
    `{python} es(p3.pvalues['fabricante_b'], 4)`. La binomial negativa da una estimación parecida,
    `{python} es(1 - np.exp(nb3.params['fabricante_b']), 0, pct=True)` menos, con valor $p$ de
    `{python} es(nb3.pvalues['fabricante_b'], 3)` y un intervalo para la razón de tasas de
-   `{python} es(li3, 2)` a `{python} es(ls3, 2)`. Se reporta la binomial negativa (o la
-   cuasi-Poisson, que llega a lo mismo): con estos datos no se distingue la tasa de fallas de
+   `{python} es(li3, 2)` a `{python} es(ls3, 2)`. Se reporta la binomial negativa. La
+   cuasi-Poisson del inciso anterior llega aquí a la misma conclusión, pero supone una
+   varianza proporcional a la media y corrige de menos cuando la varianza crece con el
+   cuadrado de la media. Con estos datos no se distingue la tasa de fallas de
    los dos fabricantes, y la decisión de compras no puede apoyarse en esa diferencia.
 
 d. No. La temperatura sigue siendo clara con la binomial negativa (valor $p$ de

@@ -557,8 +557,10 @@ porque $u - u^2/(2\sigma^2) = \sigma^2/2 - (u - \sigma^2)^2/(2\sigma^2)$ y la ú
 de una densidad normal con media $\sigma^2$.
 :::
 
-$e^{\mathbf{x}'\hat\beta}$ estima la mediana de $y$, y la media se obtiene multiplicándola por
-una estimación de $\varphi$. Con errores normales se usa $e^{s^2/2}$. Sin suponer normalidad,
+$e^{\mathbf{x}'\hat\beta}$ estima $e^{\operatorname{E}[\log y \mid \mathbf{x}]}$, la media geométrica
+condicional de $y$. Coincide con la mediana cuando la distribución de $u$ es simétrica, que es
+el caso $\operatorname{med}(u) = 0$ de la @prp-loglin; con error asimétrico son cifras distintas.
+La media se obtiene multiplicando $e^{\mathbf{x}'\hat\beta}$ por una estimación de $\varphi$. Con errores normales se usa $e^{s^2/2}$. Sin suponer normalidad,
 @duan1983 propuso el **factor de Duan**
 
 $$

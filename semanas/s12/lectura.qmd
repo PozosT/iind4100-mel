@@ -793,9 +793,10 @@ con la distancia, porque las dos medias se multiplican por el mismo factor por k
 
 ### Residuales de Pearson y de devianza
 
-En mínimos cuadrados el residual crudo $y_i - \hat y_i$ tiene la misma varianza para todas
-las observaciones. En un modelo lineal generalizado no la tiene, porque la varianza es
-$\phi V(\mu_i)$. Los residuales de esta semana corrigen esa diferencia.
+En el modelo lineal el error tiene la misma varianza en todas las observaciones, y el
+residual $y_i - \hat y_i$ también, salvo por la palanca: $\sigma^2(1 - h_{ii})$ (semana 5). En
+un modelo lineal generalizado la varianza de la respuesta es $\phi V(\mu_i)$ y cambia con la
+media. Los residuales de esta semana corrigen esa diferencia.
 
 - El **residual de Pearson** divide el crudo por la desviación estándar del modelo,
   $r^P_i = (y_i - \hat\mu_i)/\sqrt{V(\hat\mu_i)}$.
@@ -1001,10 +1002,24 @@ sistema, y le quita al sistema justo el efecto que produce. Es un mal control, u
 **mediador**, como en la semana 6. La carga sí es previa al sorteo y se puede incluir para
 ganar precisión. El modelo para decidir es el B.
 
+El modelo B deja la temperatura en el error. La variación de las fallas que la temperatura
+explicaba queda sin explicar, y la varianza del conteo ya no es igual a su media, que es lo
+que supone la Poisson (semana 11). El coeficiente se lee del modelo B y su error estándar se
+calcula con la forma robusta.
+
+```{python}
+# El modelo B con errores robustos y su estadístico de Pearson sobre los grados de libertad.
+mB_rob = smf.glm(formulas["B"], data=racks, family=sm.families.Poisson()).fit(cov_type="HC1")
+print(f"Pearson / grados de libertad: {mB.pearson_chi2 / mB.df_resid:.2f}")
+print(f"Error estándar de 'nuevo': Poisson {mB.bse['nuevo']:.4f}, robusto {mB_rob.bse['nuevo']:.4f}\n")
+print(mB_rob.summary().tables[1])
+```
+
 ```{python}
 #| echo: false
-cambio_B = np.exp(mB.params["nuevo"]) - 1
-ic_B = np.exp(mB.conf_int().loc["nuevo"]) - 1
+cambio_B = np.exp(mB_rob.params["nuevo"]) - 1
+ic_B = np.exp(mB_rob.conf_int().loc["nuevo"]) - 1
+assert mB.pearson_chi2 / mB.df_resid > 1 and mB_rob.bse["nuevo"] > mB.bse["nuevo"]
 verdad = np.exp(0.09 * -3.5) - 1
 controles = racks["nuevo"] == 0
 fallas_ctrl = mB.fittedvalues[controles].sum()
@@ -1014,12 +1029,10 @@ evit_hi = fallas_ctrl * (-ic_B[0])
 assert ic_B[1] < 0 and ic_B[0] < verdad < ic_B[1]
 ```
 
-```{python}
-print(mB.summary().tables[1])
-```
-
-**Lectura.** En el modelo B el sistema cambia las fallas en `{python} es(cambio_B, 1, signo=True, pct=True)`,
-con un intervalo del 95 % de `{python} es(ic_B[0], 1, pct=True)` a `{python} es(ic_B[1], 1, pct=True)`.
+**Lectura.** El cociente de Pearson es `{python} es(mB.pearson_chi2 / mB.df_resid, 2)`, mayor
+que 1, y el error estándar robusto es algo mayor que el de Poisson. En el modelo B el sistema
+cambia las fallas en `{python} es(cambio_B, 1, signo=True, pct=True)`,
+con un intervalo robusto del 95 % de `{python} es(ic_B[0], 1, pct=True)` a `{python} es(ic_B[1], 1, pct=True)`.
 El efecto verdadero del mecanismo es `{python} es(verdad, 1, pct=True)` y queda dentro del intervalo.
 Los 120 racks sin el sistema suman `{python} es(fallas_ctrl, 0)` fallas esperadas por
 trimestre; instalarlo en ellos evitaría unas `{python} es(evitadas, 0)` fallas por trimestre,

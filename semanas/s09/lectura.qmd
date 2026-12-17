@@ -35,8 +35,9 @@ datos se repite dentro de cada pliegue, y la advertencia de que los valores $p$ 
 escogido con los mismos datos no tienen su nivel nominal.
 
 El problema nuevo es el de las bases anchas: muchas columnas, varias de ellas medidas casi de
-lo mismo, y pocas filas. Mínimos cuadrados usa todas las columnas sin restricción, y cuando
-las columnas están correlacionadas sus coeficientes tienen una varianza enorme. Escoger a mano
+lo mismo, y pocas filas. Mínimos cuadrados usa todas las columnas sin restricción. Con pocas
+filas por cada coeficiente, sus pronósticos fuera de muestra son muy variables, y cuando
+además las columnas están correlacionadas cada coeficiente tiene una varianza enorme. Escoger a mano
 unas pocas columnas reduce esa varianza a cambio de tirar información. Los tres métodos de esta
 semana, **ridge**, **LASSO** y **Elastic Net**, toman un camino intermedio: conservan las
 columnas y encogen los coeficientes hacia cero, aceptando un sesgo pequeño a cambio de una
@@ -152,7 +153,7 @@ información: usa una sola de las ocho medidas de degradación, que es ruidosa. 
 toda, pero de una manera que se desordena con cualquier cambio en las celdas de entrenamiento.
 La pregunta de la semana es si existe algo entre los dos.
 
-## Por qué mínimos cuadrados falla con columnas correlacionadas
+## Mínimos cuadrados con columnas correlacionadas y pocas filas
 
 Los coeficientes de las ocho medidas de degradación en el modelo de 40 rasgos muestran el
 problema.
@@ -253,7 +254,15 @@ de los $1/d_j^2$ sería `{python} es(40 / 80, 2)`. Aquí es `{python} es(suma_in
 figura, cargan el `{python} es(cinco_planas, 0, pct=True)` de esa suma: el exceso viene de
 unas pocas direcciones con $d_j^2$ cercano a cero, que son las diferencias entre rasgos de la
 misma familia. Mínimos cuadrados reparte el efecto entre ellas con ese ruido, y el reparto cambia
-de un pliegue a otro: de ahí el error de validación.
+de un pliegue a otro.
+
+La correlación daña los coeficientes, no los pronósticos de mínimos cuadrados. Sus valores
+ajustados y sus pronósticos son los mismos con cualquier combinación invertible de las
+columnas, correlacionadas o no (semana 2). El error de validación alto viene del tamaño: en
+cada pliegue se estiman `{python} len(cols) + 1` coeficientes con
+`{python} int(len(dev) * 4 / 5)` celdas. La correlación importa para lo que sigue, porque
+decide cuánto se gana al penalizar: las direcciones planas aportan casi toda la varianza y
+casi nada del ajuste, y son las que la penalización encoge más.
 
 ## Ridge: encoger los coeficientes
 
@@ -506,7 +515,7 @@ validación cruzada (@sec-escoger).
 Mínimos cuadrados no depende de las unidades de las columnas: si una resistencia se mide en
 miliohmios en lugar de ohmios, su coeficiente se divide por mil y los pronósticos no cambian.
 Ridge sí depende. Cambiar la escala de la columna $j$ por un factor $s_j$ equivale a penalizar
-su coeficiente con $\lambda s_j^2$ en lugar de $\lambda$
+su coeficiente con $\lambda/s_j^2$ en lugar de $\lambda$
 ([proposición](teoria.qmd#prp-escala)). Por eso las columnas se estandarizan antes de
 penalizar, y todas quedan medidas en desviaciones estándar.
 

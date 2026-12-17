@@ -262,9 +262,12 @@ a. La estimación es 52,4 − 49,1 = `{python} es(d5, 1)` MPa. El error estánda
    intervalo va de `{python} es(d5 - 1.96 * ee5, 2)` a `{python} es(d5 + 1.96 * ee5, 2)`
    MPa. El intervalo excluye el cero.
 
-b. Mayor o igual. El estimador de Neyman sobrestima la varianza en $S_\tau^2/N$, que es
-   positivo cuando el efecto cambia de lote a lote. Un intervalo más ancho que el necesario
-   cubre el efecto con una probabilidad al menos igual a la nominal.
+b. Mayor, con muestras grandes. El estimador de Neyman sobrestima en promedio la varianza en
+   $S_\tau^2/N$, que es positivo cuando el efecto cambia de lote a lote, y un intervalo más
+   ancho que el necesario cubre el efecto más veces que el nivel nominal. La afirmación es
+   aproximada: el intervalo usa el cuantil normal y una varianza estimada, de modo que con
+   pocos lotes por grupo la cobertura puede quedar algo por debajo del 95 % si el efecto es
+   casi constante.
 :::
 
 ## Ejercicio 6. Verdadero o falso

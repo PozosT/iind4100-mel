@@ -563,29 +563,29 @@ $\varphi = e^{\sigma^2/2}$.
 dia = pd.DataFrame({"irradiancia": [solar["irradiancia"].mean()],
                     "temp": [solar["temp"].mean()],
                     "inclinacion": [12], "limpio": [1]})
-mediana = np.exp(logs.predict(dia).iloc[0])
+media_geo = np.exp(logs.predict(dia).iloc[0])
 duan = np.mean(np.exp(logs.resid))         # sin suponer normalidad
 normal = np.exp(logs.resid.var(ddof=1) / 2)  # supone error normal
-print(f"Mediana {mediana:.3f}  Duan {duan:.4f}  lognormal {normal:.4f}")
+print(f"exp(pred) {media_geo:.3f}  Duan {duan:.4f}  lognormal {normal:.4f}")
 ```
 
-$e^{\mathbf{x}'\hat\beta}$ estima la **mediana**; la media lleva el factor de Duan
-[@duan1983], aquí de `{python} es(duan - 1, 2, pct=True)` porque el error es pequeño.
+$e^{\mathbf{x}'\hat\beta}$ estima la **media geométrica**, que es la mediana cuando el error en
+logaritmos es simétrico. La media lleva el factor de Duan [@duan1983], aquí de `{python} es(duan - 1, 2, pct=True)` porque el error es pequeño.
 :::
 ::: {.column width="45%"}
 ```{python}
 #| echo: false
-ancho = mediana * np.exp(np.random.default_rng(20260404).normal(0, 0.45, 20000))
+ancho = media_geo * np.exp(np.random.default_rng(20260404).normal(0, 0.45, 20000))
 fig, ax = plt.subplots(figsize=(5.2, 2.6))
 ax.hist(ancho, bins=80, color="0.75")
-ax.axvline(mediana, color="k", lw=1.6, label="mediana")
-ax.axvline(mediana * np.exp(0.45 ** 2 / 2), color="#c0392b", lw=1.6, label="media")
+ax.axvline(media_geo, color="k", lw=1.6, label="mediana")
+ax.axvline(media_geo * np.exp(0.45 ** 2 / 2), color="#c0392b", lw=1.6, label="media")
 ax.set_xlim(0, np.percentile(ancho, 99.5)); ax.set_yticks([])
 ax.set_xlabel("kWh/kWp si el error fuera de 0,45 en log")
 ax.legend(frameon=False, fontsize=10)
 plt.show()
 ```
-Con un error de 0,45 en logaritmo, la media queda
+Con un error normal de 0,45 en logaritmo, la media queda
 `{python} es(np.exp(0.45 ** 2 / 2) - 1, 1, pct=True)` sobre la mediana.
 :::
 ::::

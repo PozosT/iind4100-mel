@@ -703,6 +703,7 @@ print((100 * tasa_rechazo).round(1).rename("rechazos con efecto nulo (%)"))
 #| echo: false
 assert tasa_rechazo["Poisson"] > 0.3
 assert all(tasa_rechazo[m] < 0.1 for m in ["cuasi-Poisson", "robusto", "binomial negativa"])
+assert tasa_rechazo["cuasi-Poisson"] > tasa_rechazo["robusto"]
 ```
 
 **Lectura.** Con un conductor que no hace nada, la regresión de Poisson declara un efecto
@@ -751,6 +752,17 @@ distribución: si el factor propio tiene distribución gamma, el conteo sigue un
 negativa con varianza $\mu + \alpha\mu^2$ [@greenwood1920; @cameron2013], y los coeficientes y
 $\alpha$ se estiman juntos por máxima verosimilitud. Esta forma de la varianza se conoce como
 NB2.
+
+Las tres correcciones no son intercambiables, porque suponen formas distintas de la varianza.
+La cuasi-Poisson supone que es proporcional a la media. Cuando crece con el cuadrado de la
+media, como en esta red, un solo factor $\hat\phi$ corrige de menos los circuitos de media
+alta, que son los que más pesan en la estimación, y la prueba rechaza más que su nivel
+nominal: en la simulación anterior, la cuasi-Poisson rechazó el
+`{python} es(tasa_rechazo['cuasi-Poisson'], 1, pct=True)` de las veces y los errores robustos
+el `{python} es(tasa_rechazo['robusto'], 1, pct=True)`, contra 5 %. Los errores robustos no
+suponen ninguna forma y la binomial negativa supone la cuadrática. La cuasi-Poisson es
+adecuada cuando la dispersión no cambia con la media, lo que se revisa graficando los
+residuales de Pearson al cuadrado contra la media ajustada.
 
 ```{python}
 print(nb_red.summary().tables[1])

@@ -85,12 +85,17 @@ El problema se escribe con los resultados potenciales de la semana 1, ahora con 
 $t = 0$ (antes) y $t = 1$ (después). La indicadora $G_i$ marca las unidades que reciben el
 tratamiento en el periodo 1, y nadie lo recibe en el periodo 0, así que el tratamiento de la
 unidad $i$ en el periodo $t$ es $D_{it} = G_i\,t$. Cada unidad tiene en cada periodo dos
-resultados potenciales, $Y_{it}(1)$ con el tratamiento y $Y_{it}(0)$ sin él, y se observa uno
-de los dos ([definición](teoria.qmd#def-did-potenciales)):
+resultados potenciales: $Y_{it}(1)$ si pertenece al grupo que recibe el tratamiento en el
+periodo 1 y $Y_{it}(0)$ si pertenece al grupo que no lo recibe. Se observa el de su grupo
+([definición](teoria.qmd#def-did-potenciales)):
 
 $$
-Y_{it} = Y_{it}(0) + D_{it}\big(Y_{it}(1) - Y_{it}(0)\big) .
+Y_{it} = Y_{it}(0) + G_i\big(Y_{it}(1) - Y_{it}(0)\big) .
 $$
+
+En el periodo 1, $Y_{i1}(1)$ es el resultado con el tratamiento y $Y_{i1}(0)$ el resultado sin
+él. En el periodo 0 nadie está tratado todavía, y los dos resultados potenciales solo
+difieren si saber que el tratamiento llegará cambia el comportamiento.
 
 La pregunta de la secretaría es cuánto cambió el sistema el tiempo de respuesta en las zonas
 donde se instaló, el **efecto promedio en los tratados**:
@@ -157,7 +162,8 @@ $$
 $$
 
 Hacen falta dos supuestos ([definición](teoria.qmd#def-tendencias-paralelas)). La **no
-anticipación** dice que antes de llegar el tratamiento no cambia nada, $Y_{i0} = Y_{i0}(0)$. Las
+anticipación** dice que antes de llegar el tratamiento no cambia nada: en el periodo 0 el
+resultado es el mismo se vaya a recibir el tratamiento o no, $Y_{i0}(1) = Y_{i0}(0)$. Las
 **tendencias paralelas** dicen que, sin el tratamiento, los dos grupos habrían cambiado lo mismo
 en promedio:
 
@@ -1331,8 +1337,12 @@ assert tau[tipos["cumplidores"]].mean() < tau[tipos["siempre inscritos"]].mean()
 **Lectura.** La invitación solo cambia la decisión de los cumplidores, el
 `{python} es(tipos["cumplidores"].mean(), 0, pct=True)` de los conductores, una proporción
 cercana al salto de la primera etapa. Los siempre inscritos son los más cuidadosos y el curso
-les rinde menos; los cumplidores están en el medio. El estimador de Wald cae junto al
-promedio de los cumplidores y no junto al de todos los conductores.
+les rinde menos; los cumplidores están en el medio. El estimador de Wald estima el promedio
+de los cumplidores, `{python} es(late_v, 2)`, y no el de todos los conductores,
+`{python} es(ate_v, 2)`. En esta muestra dio `{python} es(wald, 2)`, con un error estándar de
+`{python} es(ee_correcto, 2)`, mayor que la distancia entre los dos promedios: una sola
+muestra de este tamaño no distingue uno del otro, y la diferencia se ve al repetir el
+estudio.
 
 En símbolos, sean $D_i(1)$ y $D_i(0)$ los **tratamientos potenciales**, lo que el conductor
 haría con invitación y sin ella. Los siempre inscritos tienen $D_i(1) = D_i(0) = 1$, los nunca
