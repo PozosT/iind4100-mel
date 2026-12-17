@@ -577,10 +577,16 @@ esquemas = {
     "por semana": list(GroupKFold(n_splits=5).split(desarrollo, groups=desarrollo["semana"])),
     "ventanas": ventanas,
 }
+# Dos candidatos intermedios separan las dos diferencias entre el simple y el grande.
+f_tendencia = "viajes ~ d + I(d**2) + I(d**3) + I(d**4) + temp + lluvia + finde"
+f_clima = ("viajes ~ dia"
+           " + (temp + I(temp**2) + lluvia + I(lluvia**2) + humedad + viento) * C(dsem)")
+candidatos = [("simple", f_simple), ("simple, tendencia grado 4", f_tendencia),
+              ("grande, tendencia lineal", f_clima), ("grande", f_grande)]
 filas = []
 for nombre, particion in esquemas.items():
     fila = {"esquema": nombre}
-    for modelo, formula in [("simple", f_simple), ("grande", f_grande)]:
+    for modelo, formula in candidatos:
         errores = []
         for entren, valid in particion:
             ajuste = smf.ols(formula, data=desarrollo.iloc[entren]).fit()
@@ -589,42 +595,48 @@ for nombre, particion in esquemas.items():
         fila[modelo] = np.sqrt(np.mean(errores))
     filas.append(fila)
 cv_bici = pd.DataFrame(filas).set_index("esquema")
+t4, gl = "simple, tendencia grado 4", "grande, tendencia lineal"
 assert (cv_bici["simple"] < cv_bici["grande"]).all()
+assert cv_bici.loc["al azar"].idxmin() == t4 and cv_bici.loc["ventanas"].idxmin() == "simple"
+assert cv_bici.loc["ventanas", t4] > 2 * cv_bici.loc["ventanas", "simple"]
 ```
 
 ```{python}
 #| echo: false
-fig, ax = plt.subplots(figsize=(9, 2.3))
+fig, ax = plt.subplots(figsize=(9.5, 2.7))
 pos_b = np.arange(3)
-ax.barh(pos_b - 0.2, cv_bici["simple"], height=0.4, color="#1f4e79", label="simple")
-ax.barh(pos_b + 0.2, cv_bici["grande"], height=0.4, color="#c0392b", label="grande")
+colores_b = ["#1f4e79", "#7fa8cf", "#e0a39a", "#c0392b"]
+for k, (modelo, _) in enumerate(candidatos):
+    ax.barh(pos_b + 0.2 * (k - 1.5), cv_bici[modelo], height=0.2, color=colores_b[k], label=modelo)
 ax.set_yticks(pos_b, ["5 pliegues al azar", "5 pliegues por semana", "ventanas que avanzan"])
 ax.invert_yaxis(); ax.set_xlabel("Raíz del ECM de validación (viajes por día)")
-ax.legend(frameon=False, loc="lower right")
+ax.legend(frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=10)
 plt.show()
 ```
 
-**Lectura.** Los tres esquemas prefieren el simple. Al azar el grande falla por
-`{python} es(cv_bici.loc['al azar', 'grande'], 0)` viajes; con ventanas que avanzan, que es la
-situación del operador, por `{python} es(cv_bici.loc['ventanas', 'grande'], 0)`: el polinomio
-de la tendencia se dispara hacia adelante. Regla anunciada: menor error con ventanas. Gana el
-**simple**.
+**Lectura.** Dos candidatos más: el simple con la tendencia de grado 4 (8 coeficientes) y el
+grande con tendencia lineal (50). **Al azar gana el de la tendencia de grado 4**
+(`{python} es(cv_bici.loc['al azar', t4], 0)` contra
+`{python} es(cv_bici.loc['al azar', 'simple'], 0)` viajes); con ventanas, que es la situación
+del operador, ese modelo falla por `{python} es(cv_bici.loc['ventanas', t4], 0)`: el polinomio
+se dispara hacia adelante. Regla anunciada: menor error con ventanas. Gana el **simple**.
 
 ## La prueba, una sola vez
 
 ```{python}
 rmse = {}
-for nombre, m in [("simple", simple), ("grande", grande)]:
-    e = prueba["viajes"] - m.predict(prueba)
+for nombre, formula in candidatos:
+    e = prueba["viajes"] - smf.ols(formula, data=desarrollo).fit().predict(prueba)
     rmse[nombre] = np.sqrt(np.mean(e ** 2))
-print(f"Escogido (simple):     {rmse['simple']:6.1f} viajes por día")
-print(f"Grande (constancia):   {rmse['grande']:6.1f} viajes por día")
+print(f"Escogido (simple):                    {rmse['simple']:6.1f} viajes por día")
+for nombre in [t4, gl, "grande"]:
+    print(f"Constancia, {nombre:25s} {rmse[nombre]:6.1f}")
 ```
 
 ```{python}
 #| echo: false
-assert rmse["grande"] > 2 * rmse["simple"]
-fig, ax = plt.subplots(figsize=(10, 2.3))
+assert rmse["grande"] > 2 * rmse["simple"] and rmse[t4] > rmse[gl] > rmse["simple"]
+fig, ax = plt.subplots(figsize=(10, 1.7))
 ax.plot(prueba["dia"], prueba["viajes"], "o", color="k", ms=4, label="observados")
 ax.plot(prueba["dia"], simple.predict(prueba), color="#1f4e79", label="simple")
 ax.plot(prueba["dia"], grande.predict(prueba), color="#c0392b", ls="--", label="grande")
@@ -634,7 +646,8 @@ plt.show()
 ```
 
 El modelo del $R^2$ de `{python} es(grande.rsquared, 3)` falla
-`{python} es(rmse['grande'] / rmse['simple'], 1)` veces más que el simple en el mes siguiente.
+`{python} es(rmse['grande'] / rmse['simple'], 1)` veces más que el simple, por dos causas: los
+coeficientes de más y, sobre todo, extrapolar el polinomio (8 coeficientes bastan para fallar).
 
 ## Resolución del voto
 

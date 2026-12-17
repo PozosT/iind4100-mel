@@ -517,7 +517,13 @@ anio2_s = rng.poisson(tasa * np.where(cam_s == 1, 0.85, 1.0))
 print(f"Cambio relativo estimado: {anio2_s[trat].mean() / anio2_s[ctrl].mean() - 1:+.1%}")
 ```
 
-Un sorteo tiene ruido. Repetido 2.000 veces, se centra en el efecto; el antes y después, no:
+- Los dos grupos tienen la **misma** regresión a la media: se cancela en la comparación.
+- El efecto medido es el de **intersecciones peligrosas**, que es donde se va a instalar.
+- Este sorteo dio `{python} es(anio2_s[trat].mean() / anio2_s[ctrl].mean() - 1, 1, pct=True)` y el
+  efecto es −15 %. Una sola asignación no permite saber si la diferencia es sesgo del método
+  o ruido; para saberlo se repite.
+
+## Sesgo contra ruido: 2.000 repeticiones
 
 ```{python}
 #| echo: false
@@ -532,12 +538,25 @@ for r in range(2000):
     cs = np.zeros(k); cs[t] = 1
     b2 = rng_mc.poisson(tasa * np.where(cs == 1, 0.85, 1.0))
     so[r] = b2[t].mean() / b2[c].mean() - 1
-print(f"Antes y después: media {ad.mean():+.1%}, 90 % entre {np.percentile(ad, 5):+.0%} y {np.percentile(ad, 95):+.0%}")
-print(f"Sorteo:          media {so.mean():+.1%}, 90 % entre {np.percentile(so, 5):+.0%} y {np.percentile(so, 95):+.0%}")
+uno_s = anio2_s[trat].mean() / anio2_s[ctrl].mean() - 1
+fig, ax = plt.subplots(figsize=(10, 3.1))
+bordes_mc = np.linspace(min(ad.min(), so.min()), max(ad.max(), so.max()), 60)
+ax.hist(100 * ad, bins=100 * bordes_mc, color="#c0392b", alpha=0.6, label="antes y después")
+ax.hist(100 * so, bins=100 * bordes_mc, color="#1f4e79", alpha=0.6, label="sorteo entre candidatas, 30 contra 30")
+ax.axvline(-15, color="k", lw=1.5, label="efecto verdadero")
+ax.axvline(100 * uno_s, color="#1f4e79", ls=":", lw=2, label="el sorteo de la lámina anterior")
+ax.set_xlabel("Cambio relativo estimado (%)"); ax.set_ylabel("Repeticiones"); ax.legend(frameon=False, fontsize=10, loc="upper right")
+plt.show()
+assert abs(so.mean() + 0.15) < 0.01 and ad.mean() < -0.25 and np.percentile(so, 5) < uno_s < np.percentile(so, 95)
 ```
 
-- Los dos grupos tienen la **misma** regresión a la media: se cancela en la comparación.
-- El efecto medido es el de **intersecciones peligrosas**, que es donde se va a instalar.
+- **Antes y después:** se centra en `{python} es(ad.mean(), 0, pct=True)`. Está sesgado, y con más
+  intersecciones seguiría en el mismo sitio.
+- **Sorteo:** se centra en `{python} es(so.mean(), 0, pct=True)`, el efecto. Con 30 contra 30 el
+  90 % de los sorteos cae entre `{python} es(np.percentile(so, 5), 0, pct=True)` y
+  `{python} es(np.percentile(so, 95), 0, pct=True)`: el `{python} es(uno_s, 1, pct=True)` de la
+  lámina anterior es uno de ellos.
+- El ruido baja con más intersecciones o más años de conteo; el sesgo, no.
 
 ## Lo que el sorteo no arregla: SUTVA
 

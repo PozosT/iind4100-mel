@@ -262,8 +262,37 @@ minutos, el doble que la múltiple. Las dos cifras responden preguntas distintas
 compara entregas con más paradas contra entregas con menos, y en estos datos las entregas con
 más paradas también son más largas, así que su pendiente carga con parte del efecto de la
 distancia. La múltiple compara entregas con más paradas contra entregas con menos **a igual
-distancia**. Eso es lo que quiere decir **controlar** por la distancia. La semana 6 da la
-fórmula exacta que conecta las dos pendientes, con el teorema de Frisch–Waugh–Lovell.
+distancia**. Eso es lo que quiere decir **controlar** por la distancia.
+
+En estos datos no hay dos entregas con la misma distancia: las cinco están a 3, 4, 5, 6 y 7
+kilómetros. La comparación a igual distancia no la traen los datos; la hace la recta. La
+cuenta se puede seguir a mano en dos pasos. Primero se ajustan las paradas sobre la distancia
+y se guarda el residual, que es la parte de las paradas que la distancia no predice. Después
+se ajusta el tiempo sobre ese residual.
+
+```{python}
+# 1) Paradas sobre distancia: el residual es lo que las paradas tienen de propio.
+aux_e = smf.ols("paradas ~ distancia", data=entregas).fit()
+propio = aux_e.resid
+print("Residual de las paradas:", propio.round(2).to_numpy() + 0.0)
+
+# 2) Pendiente del tiempo sobre ese residual.
+num = (propio * entregas["tiempo"]).sum()
+den = (propio ** 2).sum()
+print(f"{num:.1f} / {den:.1f} = {num / den:.2f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(num / den, multiple_e.params["paradas"]) and entregas["distancia"].nunique() == 5
+```
+
+**Lectura.** El cociente es `{python} es(num / den, 0)`, el coeficiente de las paradas en la
+regresión múltiple. «A igual distancia» quiere decir «con la parte de las paradas que la
+distancia no predice», y la frase vale en la medida en que el tiempo esperado sea lineal en
+la distancia: si no lo es, la recta resta mal y la comparación deja de ser entre entregas
+equivalentes. La semana 6 demuestra que esta cuenta da siempre el coeficiente de la múltiple
+(teorema de Frisch–Waugh–Lovell) y da la fórmula que conecta las dos pendientes.
 
 ## La geometría de la proyección
 

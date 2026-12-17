@@ -82,7 +82,7 @@ def generar_compresor(rng, n=72):
     return pd.DataFrame({"hora": hora, "t_amb": t_amb, "carga": carga,
                          "p_desc": p_desc, "p_succ": p_succ, "potencia": potencia})
 
-comp = generar_compresor(np.random.default_rng(20260869))
+comp = generar_compresor(np.random.default_rng(20261244))
 m_comp = smf.ols("potencia ~ p_desc + p_succ + carga", data=comp).fit()
 print(m_comp.summary(slim=True))
 ```
@@ -94,6 +94,12 @@ li_desc, ls_desc = m_comp.conf_int().loc["p_desc"]
 cambio_2bar = -2 * b_desc
 assert b_desc < 0 and li_desc < 0 < ls_desc and m_comp.f_pvalue < 1e-10
 assert m_comp.pvalues["p_desc"] > 0.05 and m_comp.pvalues["p_succ"] > 0.05
+# Los intervalos de la muestra contienen la verdad del mecanismo: son anchos, no equivocados.
+ic_comp = m_comp.conf_int()
+assert li_desc < 6 < ls_desc and ic_comp.loc["p_succ", 0] < -8 < ic_comp.loc["p_succ", 1]
+assert ic_comp.loc["Intercept", 0] < 40 < ic_comp.loc["Intercept", 1]
+p_conj_verdad = float(m_comp.f_test("p_desc = 6, p_succ = -8").pvalue)
+assert p_conj_verdad > 0.05
 ```
 
 La salida dice que, a igual succión y carga, un bar más de descarga **baja** la potencia en
@@ -103,7 +109,9 @@ controlador: según el modelo, el control flotante aumenta el consumo. El modelo
 parece bueno. El $R^2$ es `{python} es(m_comp.rsquared, 2)` y la prueba $F$ global tiene un
 valor $p$ minúsculo, aunque ninguna de las dos presiones es significativa por separado y el
 intervalo de la presión de descarga va de `{python} es(li_desc, 1)` a
-`{python} es(ls_desc, 1)` kW por bar.
+`{python} es(ls_desc, 1)` kW por bar. Ese intervalo contiene el 6 del mecanismo y también
+valores negativos: es tan ancho que no permite afirmar ni el signo del efecto, y el analista
+leyó la estimación sin mirarlo.
 
 Esa combinación, un modelo que explica mucho con coeficientes que no se dejan leer, es la
 señal de que algo en los datos impide separar los efectos. La sección [-@sec-compresor]
@@ -836,7 +844,9 @@ rechazos) y con 20.000 la prueba lo rechaza en el `{python} es(rech_d[-1], 0, pc
 muestras. Con 20.000 pedidos, el error estándar HC1 de la pendiente es
 `{python} es(razon_f[-1] - 1, 1, pct=True)` mayor que el clásico con el abanico marcado y
 `{python} es(abs(razon_d[-1] - 1), 2, pct=True)` con el casi imperceptible: la prueba rechaza en
-los dos casos y solo en el primero hay algo que corregir.
+los dos casos y solo en el primero cambia algo. Lo que cambia en los errores estándar es poco;
+la consecuencia mayor del abanico marcado está en las bandas de predicción, y se mide en la
+sección siguiente.
 
 La regla que se desprende es mirar las dos cosas y preguntar por la consecuencia. Un gráfico
 que muestra un patrón claro con una prueba que no rechaza indica una muestra pequeña, y el
@@ -911,6 +921,62 @@ sin cambiar la estimación. MCP cambia la estimación y la hace más precisa: su
 `{python} es(rm.iloc[2, 1], 4)`, un `{python} es(1 - rm.iloc[2, 1] / rm.iloc[0, 1], 0, pct=True)`
 menor. MCP depende de conocer la forma de la varianza; con pesos equivocados sigue siendo
 insesgado pero pierde esa ventaja, y por eso lo habitual es usar MCP con errores robustos.
+
+El error estándar de la pendiente cambia poco, aunque la desviación del error se multiplica
+por 15 entre un pedido de 2 líneas y uno de 30. La razón es que el error estándar clásico de
+una pendiente solo se daña en la medida en que la varianza del error se relaciona con la
+distancia del regresor a su media, y aquí crece de un extremo al otro. Lo que la varianza no
+constante sí daña por completo es la banda de predicción de un pedido nuevo (semana 3), que
+usa una sola desviación para todos los pedidos. La celda siguiente mide, en otras 1.000
+muestras, cuántas veces la banda del 95 % contiene el tiempo de un pedido nuevo de 4 líneas
+y el de uno de 28.
+
+```{python}
+rng_banda = np.random.default_rng(20260531)
+nuevos = pd.DataFrame({"lineas": [4.0, 28.0]})
+dentro = {"MCO": np.zeros(2), "MCP": np.zeros(2)}
+ancho = {"MCO": np.zeros(2), "MCP": np.zeros(2)}
+for r in range(1000):
+    d = generar_pedidos("abanico", rng_banda)
+    y_nuevo = 4 + 0.9 * nuevos["lineas"] + rng_banda.normal(0, 0.25 * nuevos["lineas"])
+    # 1) MCO: una sola desviación residual para todos los pedidos.
+    mco = smf.ols("minutos ~ lineas", data=d).fit()
+    banda = mco.get_prediction(nuevos).summary_frame()
+    dentro["MCO"] += (banda["obs_ci_lower"] < y_nuevo) & (y_nuevo < banda["obs_ci_upper"])
+    ancho["MCO"] += banda["obs_ci_upper"] - banda["obs_ci_lower"]
+    # 2) MCP: la varianza del pedido nuevo es la escala estimada por sus líneas al cuadrado.
+    mcp = smf.wls("minutos ~ lineas", data=d, weights=1 / d["lineas"] ** 2).fit()
+    media = mcp.get_prediction(nuevos)
+    desv = np.sqrt(media.se_mean ** 2 + mcp.scale * nuevos["lineas"] ** 2)
+    margen = stats.t.ppf(0.975, mcp.df_resid) * desv
+    dentro["MCP"] += np.abs(y_nuevo - media.predicted_mean) < margen
+    ancho["MCP"] += 2 * margen
+
+bandas = pd.DataFrame({
+    "cobertura, 4 líneas": [dentro["MCO"][0] / 1000, dentro["MCP"][0] / 1000],
+    "ancho, 4 líneas (min)": [ancho["MCO"][0] / 1000, ancho["MCP"][0] / 1000],
+    "cobertura, 28 líneas": [dentro["MCO"][1] / 1000, dentro["MCP"][1] / 1000],
+    "ancho, 28 líneas (min)": [ancho["MCO"][1] / 1000, ancho["MCP"][1] / 1000],
+}, index=["MCO", "MCP, pesos 1/líneas²"])
+print(bandas.round(3).to_string())
+```
+
+```{python}
+#| echo: false
+bd = bandas
+assert bd.iloc[0, 0] > 0.99 and bd.iloc[0, 2] < 0.85
+assert abs(bd.iloc[1, 0] - 0.95) < 0.025 and abs(bd.iloc[1, 2] - 0.95) < 0.025
+```
+
+**Lectura.** La banda de mínimos cuadrados tiene casi el mismo ancho para los dos pedidos.
+Para el de 4 líneas sobra: contiene el tiempo observado el
+`{python} es(bd.iloc[0, 0], 1, pct=True)` de las veces, con un ancho de
+`{python} es(bd.iloc[0, 1], 0)` minutos donde bastan `{python} es(bd.iloc[1, 1], 0)`. Para el de
+28 líneas no alcanza: lo contiene el `{python} es(bd.iloc[0, 2], 0, pct=True)` de las veces en
+lugar del 95 %. La banda de MCP, que usa la desviación propia de cada pedido, cubre cerca del
+95 % en los dos. Los errores robustos no arreglan esto, porque corrigen el error estándar de
+los coeficientes y no la desviación con que se arma la banda. Cuando el modelo se usa para
+dar un plazo por pedido, la varianza no constante se modela.
 
 ```{python}
 #| code-fold: true
@@ -1057,22 +1123,39 @@ y por eso cada muestra da un coeficiente distinto. La celda siguiente repite el 
 72 horas 1.000 veces con el mismo mecanismo.
 
 ```{python}
-pend_rep = []
+pend_rep, cubre_rep = [], []
 for r in range(1000):
     d = generar_compresor(np.random.default_rng([20260506, r]))
-    pend_rep.append(smf.ols("potencia ~ p_desc + p_succ + carga", data=d).fit().params["p_desc"])
-pend_rep = np.array(pend_rep)
+    m_r = smf.ols("potencia ~ p_desc + p_succ + carga", data=d).fit()
+    li_r, ls_r = m_r.conf_int().loc["p_desc"]
+    pend_rep.append(m_r.params["p_desc"])
+    cubre_rep.append(li_r < 6 < ls_r)
+pend_rep, cubre_rep = np.array(pend_rep), np.array(cubre_rep)
 print(f"Media: {pend_rep.mean():.2f} kW/bar (verdad: 6)")
 print(f"90 % de las muestras entre {np.percentile(pend_rep, 5):.1f} y {np.percentile(pend_rep, 95):.1f}")
 print(f"Signo negativo en el {np.mean(pend_rep < 0):.1%} de las muestras")
+print(f"El intervalo del 95 % contiene el 6 en el {cubre_rep.mean():.1%} de las muestras")
+print(f"  y en el {cubre_rep[pend_rep < 0].mean():.1%} de las que tienen signo negativo")
+```
+
+```{python}
+#| echo: false
+assert abs(cubre_rep.mean() - 0.95) < 0.02 and cubre_rep[pend_rep < 0].mean() > 0.5
 ```
 
 **Lectura.** El coeficiente de la descarga se centra en `{python} es(pend_rep.mean(), 1)` kW
 por bar, cerca de la verdad, pero en el 90 % de las muestras cae entre
 `{python} es(np.percentile(pend_rep, 5), 1)` y `{python} es(np.percentile(pend_rep, 95), 1)`,
 y en el `{python} es(np.mean(pend_rep < 0), 1, pct=True)` de ellas sale con el signo al revés.
-La muestra de la sección [-@sec-cifra] es una de esas: se escogió a propósito para mostrar a qué
-decisión lleva leer el coeficiente sin diagnosticarlo.
+La muestra de la sección [-@sec-cifra] es una de esas: se escogió a propósito, entre las de signo
+negativo, para mostrar a qué decisión lleva leer el coeficiente sin diagnosticarlo.
+
+La inferencia, en cambio, sigue siendo correcta. El intervalo del 95 % contiene el 6 en el
+`{python} es(cubre_rep.mean(), 1, pct=True)` de las muestras, como debe, y lo contiene también en
+el `{python} es(cubre_rep[pend_rep < 0].mean(), 0, pct=True)` de las que salen con el signo al
+revés, entre ellas la del analista. Con colinealidad el intervalo es ancho y dice la verdad
+sobre lo poco que los datos saben del coeficiente; el error del analista fue decidir con la
+estimación puntual.
 
 ```{python}
 #| code-fold: true
@@ -1240,7 +1323,8 @@ plt.tight_layout()
 plt.show()
 ```
 
-**Lectura.** Con las 72 horas la región es una elipse larga y delgada: los datos no distinguen
+**Lectura.** Con las 72 horas la región es una elipse larga y delgada, y la verdad queda
+dentro de ella: los datos no distinguen
 entre una descarga que sube la potencia y una que la baja, siempre que la succión compense.
 Lo que sí fijan es la dirección angosta de la elipse, que es la combinación
 $\beta_{\text{desc}} + b\,\beta_{\text{succ}}$ con $b =$ `{python} es(b_mov, 3)`, la que se movía junto
@@ -1261,7 +1345,7 @@ horas_s = [0, 6, 12, 24, 48]
 contornos, resumen_c, puntos_c = [], [], []
 for sd in ruidos:
     # 1) El registro de 72 horas con el mismo sorteo y otra desviación propia de la descarga.
-    rng_b = np.random.default_rng(20260869)
+    rng_b = np.random.default_rng(20261244)
     hora_b = np.arange(72)
     t_b = 24 + 5 * np.sin(2 * np.pi * (hora_b - 9) / 24) + rng_b.normal(0, 1.2, 72)
     carga_b = rng_b.uniform(2, 8, 72)

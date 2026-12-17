@@ -642,7 +642,7 @@ los dos coeficientes en cada uno.
 #| code-summary: "Código de la simulación y de la figura"
 #| fig-cap: "Las 1.000 estimaciones de $(\\beta_{\\text{desc}}, \\beta_{\\text{succ}})$ con las presiones del compresor fijas. Izquierda, la nube con las direcciones de los vectores singulares $\\mathbf{v}_1$ y $\\mathbf{v}_2$ de las presiones centradas. Derecha, la proyección de cada estimación sobre las dos direcciones: a lo largo de $\\mathbf{v}_1$ la dispersión cabe en una sola barra, y a lo largo de $\\mathbf{v}_2$, la del valor singular pequeño, va de un extremo al otro."
 # 1) Las presiones del registro de 72 horas, con el generador y la semilla de la lectura.
-rng_c = np.random.default_rng(20260869)
+rng_c = np.random.default_rng(20261244)
 hora = np.arange(72)
 t_amb = 24 + 5 * np.sin(2 * np.pi * (hora - 9) / 24) + rng_c.normal(0, 1.2, 72)
 carga = rng_c.uniform(2, 8, 72)

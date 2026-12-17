@@ -103,7 +103,7 @@ def pruebas(modelo):
         "Cook máx": modelo.get_influence().cooks_distance[0].max(),
     }
 
-comp = generar_compresor(np.random.default_rng(20260869))
+comp = generar_compresor(np.random.default_rng(20261244))
 base = 20260517
 galeria, modelos = {}, {}
 for k, sit in enumerate(situaciones):
@@ -171,6 +171,8 @@ print(f"R² = {m_comp.rsquared:.3f}   p de la F global = {m_comp.f_pvalue:.1e}")
 b_desc = m_comp.params["p_desc"]
 cambio_2bar = -2 * b_desc
 assert b_desc < 0 and m_comp.f_pvalue < 1e-10
+assert m_comp.conf_int().loc["p_desc", 0] < 6 < m_comp.conf_int().loc["p_desc", 1]
+assert float(m_comp.f_test("p_desc = 6, p_succ = -8").pvalue) > 0.05
 assert m_comp.pvalues["p_desc"] > 0.05 and m_comp.pvalues["p_succ"] > 0.05
 ```
 
@@ -864,11 +866,33 @@ plt.tight_layout()
 plt.show()
 ```
 
+```{python}
+#| echo: false
+# Banda de predicción del 95 % para un pedido nuevo de 28 líneas, en otras 1.000 muestras.
+rng_banda = np.random.default_rng(20260531)
+nuevo28 = pd.DataFrame({"lineas": [28.0]})
+cob_banda = np.zeros(2)
+for r in range(1000):
+    d = generar_pedidos("abanico", rng_banda)
+    y28 = 4 + 0.9 * 28 + rng_banda.normal(0, 0.25 * np.array([4.0, 28.0]))[1]   # como en la lectura
+    b_mco = smf.ols("minutos ~ lineas", data=d).fit().get_prediction(nuevo28).summary_frame()
+    cob_banda[0] += b_mco["obs_ci_lower"].iloc[0] < y28 < b_mco["obs_ci_upper"].iloc[0]
+    mcp = smf.wls("minutos ~ lineas", data=d, weights=1 / d["lineas"] ** 2).fit()
+    med = mcp.get_prediction(nuevo28)
+    margen = stats.t.ppf(0.975, mcp.df_resid) * np.sqrt(med.se_mean[0] ** 2 + mcp.scale * 28 ** 2)
+    cob_banda[1] += abs(y28 - med.predicted_mean[0]) < margen
+cob_banda = cob_banda / 1000
+assert cob_banda[0] < 0.85 and abs(cob_banda[1] - 0.95) < 0.025
+```
+
 **Lectura.** Ninguno tiene sesgo. El clásico cubre la verdad en el
 `{python} es(rm.iloc[0, 3], 1, pct=True)` de las muestras; el HC1 la acerca al nivel nominal
 (`{python} es(rm.iloc[1, 3], 1, pct=True)`); MCP reduce la dispersión real un
 `{python} es(1 - rm.iloc[2, 1] / rm.iloc[0, 1], 0, pct=True)`. Lo habitual es MCP **con**
-errores robustos, por si los pesos están mal.
+errores robustos, por si los pesos están mal. El daño mayor está en la **banda de
+predicción**: la de MCO contiene un pedido nuevo de 28 líneas el
+`{python} es(cob_banda[0], 0, pct=True)` de las veces y la de MCP el
+`{python} es(cob_banda[1], 0, pct=True)`.
 
 ## De vuelta al compresor: los errores se portan bien
 
@@ -1003,12 +1027,14 @@ El registro de 72 horas, repetido 1.000 veces con el mismo mecanismo:
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de las 1.000 réplicas"
-pend_rep = []
+pend_rep, cubre_rep = [], []
 for r in range(1000):
     d = generar_compresor(np.random.default_rng([20260506, r]))
     m = smf.ols("potencia ~ p_desc + p_succ + carga", data=d).fit()
+    li_r, ls_r = m.conf_int().loc["p_desc"]
     pend_rep.append(m.params["p_desc"])
-pend_rep = np.array(pend_rep)
+    cubre_rep.append(li_r < 6 < ls_r)
+pend_rep, cubre_rep = np.array(pend_rep), np.array(cubre_rep)
 ```
 
 ```{python}
@@ -1029,7 +1055,9 @@ plt.show()
 verdadero, pero varía tanto que en el
 `{python} es(np.mean(pend_rep < 0), 1, pct=True)` de las muestras sale con el signo al revés.
 La muestra del analista es una de esas; se escogió para mostrar a qué decisión lleva leerla
-sin diagnóstico.
+sin diagnóstico. El intervalo del 95 % sí contiene el 6 en el
+`{python} es(cubre_rep.mean(), 0, pct=True)` de las muestras, también en la del analista: es ancho,
+no equivocado.
 
 ## Qué no hace la colinealidad: dañar la predicción típica
 

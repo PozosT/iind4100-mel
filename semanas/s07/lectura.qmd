@@ -295,6 +295,8 @@ for g in grados:
                   "error nuevo (simulado)": nuevo.mean(),
                   "error entrenamiento": entren.mean()})
     curvas[g] = pred[:20]
+    if g == 9:
+        pred_9 = pred.copy()                       # se guardan para mirar de dónde sale su varianza
 
 bv = pd.DataFrame(filas).set_index("grado")
 print(bv.round(0).to_string())
@@ -312,11 +314,48 @@ assert (abs(bv["ruido + sesgo² + var."] / bv["error nuevo (simulado)"] - 1) < 0
 error simulado frente a consumos nuevos, salvo el error de Monte Carlo de 1.000 repeticiones:
 la descomposición se verifica numéricamente. La recta tiene un sesgo al cuadrado de
 `{python} es(bv.loc[1, 'sesgo²'], 0)` kWh²: no puede doblarse para seguir la U. El grado 9
-tiene casi cero sesgo y una varianza de `{python} es(bv.loc[9, 'varianza'], 0)` kWh²: con 40
-días y 10 coeficientes, cada muestra produce una curva distinta. El menor error frente a datos
-nuevos lo tiene el grado `{python} mejor_g`. El error de entrenamiento, en cambio, baja con
-cada grado y escogería el polinomio más alto. La figura muestra veinte de las curvas
-ajustadas.
+tiene casi cero sesgo y una varianza de `{python} es(bv.loc[9, 'varianza'], 0)` kWh²: cada
+muestra produce una curva distinta. El menor error frente a datos nuevos lo tiene el grado
+`{python} mejor_g`. El error de entrenamiento, en cambio, baja con cada grado y escogería el
+polinomio más alto.
+
+La varianza del grado 9 no viene repartida por igual, y la celda siguiente mira de dónde
+sale.
+
+```{python}
+# 1) Varianza del grado 9 en cada temperatura de la malla, y su promedio en el interior.
+var_9 = pred_9.var(axis=0)
+interior = (malla >= 12) & (malla <= 28)
+print(f"Varianza promedio en toda la malla (10 a 30 °C): {var_9.mean():10.0f} kWh²")
+print(f"Varianza promedio entre 12 y 28 °C:              {var_9[interior].mean():10.0f} kWh²")
+print(f"σ²p/n con 10 coeficientes y 40 días:             {sigma_ed ** 2 * 10 / n_ed:10.0f} kWh²")
+
+# 2) Cuánto de la varianza total aportan las 10 muestras (el 1 %) con las curvas más alejadas.
+desvio = ((pred_9 - pred_9.mean(axis=0)) ** 2).sum(axis=1)
+parte_1 = np.sort(desvio)[-10:].sum() / desvio.sum()
+print(f"Parte de la varianza que aporta el 1 % de las muestras: {parte_1:.0%}")
+```
+
+```{python}
+#| echo: false
+assert var_9[interior].mean() < var_9.mean() / 10 and parte_1 > 0.5
+assert bv.loc[1, "varianza"] > bv.loc[2, "varianza"]
+```
+
+**Lectura.** Entre 12 y 28 °C la varianza del grado 9 es
+`{python} es(var_9[interior].mean(), 0)` kWh², del orden de $\sigma^2 p/n$ =
+`{python} es(sigma_ed ** 2 * 10 / n_ed, 0)`, que es lo que aportan diez coeficientes cuando las
+temperaturas están fijas. El promedio de toda la malla sube a
+`{python} es(var_9.mean(), 0)` por los extremos: el `{python} es(parte_1, 0, pct=True)` de esa
+varianza la aporta el 1 % de las muestras, las que no tienen días cerca de 10 o de 30 °C y
+obligan al polinomio a extrapolar. Por eso la cifra cambia mucho de una corrida a otra, y lo
+que se lee de ella es el orden de magnitud y su causa, no el valor exacto. La tabla trae
+otro dato que $\sigma^2 p/n$ no explica: la varianza de la recta,
+`{python} es(bv.loc[1, 'varianza'], 0)`, es mayor que la del grado 2,
+`{python} es(bv.loc[2, 'varianza'], 0)`. Aquí las temperaturas de cada muestra son aleatorias,
+y la mejor recta para una U depende de qué temperaturas salieron, así que la recta varía de
+una muestra a otra también por el diseño y no solo por el ruido. El grado 2 sigue la U y casi
+no tiene esa segunda fuente. La figura muestra veinte de las curvas ajustadas.
 
 ```{python}
 #| fig-cap: "Veinte ajustes de grado 1, 2 y 9, cada uno con una muestra distinta de 40 días. La línea negra es la esperanza condicional verdadera."
@@ -764,13 +803,24 @@ siguiente, así que la validación que reproduce la situación es la de ventanas
 Para comparar, se calculan también cinco pliegues al azar y cinco pliegues por semana. En los
 tres esquemas, cada modelo se ajusta solo con las filas de entrenamiento de cada pliegue.
 
+El modelo grande se diferencia del simple en dos cosas a la vez: tiene muchos más
+coeficientes y cambia la tendencia lineal por un polinomio de cuarto grado. Para separar las
+dos, se agregan dos candidatos intermedios: el simple con la tendencia de cuarto grado, que
+solo tiene 8 coeficientes, y el grande con la tendencia lineal, que tiene 50.
+
 ```{python}
+f_tendencia = "viajes ~ d + I(d**2) + I(d**3) + I(d**4) + temp + lluvia + finde"
+f_clima = ("viajes ~ dia"
+           " + (temp + I(temp**2) + lluvia + I(lluvia**2) + humedad + viento) * C(dsem)")
+candidatos = [("simple", f_simple), ("simple, tendencia de grado 4", f_tendencia),
+              ("grande, tendencia lineal", f_clima), ("grande", f_grande)]
+
 esquemas = {"5 pliegues al azar": al_azar, "5 pliegues por semana": semanal,
             "ventanas que avanzan": ventanas}
 filas = []
 for nombre, particion in esquemas.items():
     fila = {"esquema": nombre}
-    for modelo, formula in [("simple", f_simple), ("grande", f_grande)]:
+    for modelo, formula in candidatos:
         errores = []
         for entren, valid in particion:
             ajuste = smf.ols(formula, data=desarrollo.iloc[entren]).fit()
@@ -778,55 +828,80 @@ for nombre, particion in esquemas.items():
             errores.extend((desarrollo["viajes"].iloc[valid] - pronostico) ** 2)
         fila[modelo] = np.sqrt(np.mean(errores))     # raíz del error cuadrático medio
     filas.append(fila)
-cv_bici = pd.DataFrame(filas).set_index("esquema")
+cv_bici = pd.DataFrame(filas).set_index("esquema").T
+cv_bici.insert(0, "coeficientes", [len(smf.ols(f, data=desarrollo).fit().params) for _, f in candidatos])
 print(cv_bici.round(1).to_string())
 ```
 
 ```{python}
 #| echo: false
-assert (cv_bici["simple"] < cv_bici["grande"]).all()
-assert cv_bici.loc["ventanas que avanzan", "grande"] == cv_bici["grande"].max()
+azar_b, sem_b, vent_b = "5 pliegues al azar", "5 pliegues por semana", "ventanas que avanzan"
+t4 = "simple, tendencia de grado 4"
+gl = "grande, tendencia lineal"
+assert (cv_bici.loc["simple", [azar_b, sem_b, vent_b]] < cv_bici.loc["grande", [azar_b, sem_b, vent_b]]).all()
+# Al azar gana el de la tendencia polinómica; las ventanas escogen el simple y descartan ese.
+assert cv_bici[azar_b].idxmin() == t4 and cv_bici[vent_b].idxmin() == "simple"
+assert cv_bici.loc[t4, vent_b] > 2 * cv_bici.loc["simple", vent_b]
 ```
 
 ```{python}
-#| fig-cap: "Raíz del error cuadrático medio de validación de los dos modelos con cada esquema."
-fig, ax = plt.subplots(figsize=(7, 2.6))
-pos = np.arange(len(cv_bici))
-ax.barh(pos - 0.2, cv_bici["simple"], height=0.4, color="#1f4e79", label="simple")
-ax.barh(pos + 0.2, cv_bici["grande"], height=0.4, color="#c0392b", label="grande")
-ax.set_yticks(pos, cv_bici.index)
+#| fig-cap: "Raíz del error cuadrático medio de validación de los cuatro candidatos con cada esquema."
+fig, ax = plt.subplots(figsize=(7.5, 3.4))
+pos = np.arange(3)
+colores_b = ["#1f4e79", "#7fa8cf", "#e0a39a", "#c0392b"]
+for k, (modelo, _) in enumerate(candidatos):
+    ax.barh(pos + 0.2 * (k - 1.5), cv_bici.loc[modelo, [azar_b, sem_b, vent_b]].astype(float),
+            height=0.2, color=colores_b[k], label=modelo)
+ax.set_yticks(pos, [azar_b, sem_b, vent_b])
 ax.invert_yaxis()
 ax.set_xlabel("Viajes por día")
-ax.legend(frameon=False, loc="upper right", bbox_to_anchor=(1, 1.12), ncol=2)
+ax.legend(frameon=False, fontsize=8, loc="upper center", bbox_to_anchor=(0.5, 1.22), ncol=2)
 plt.show()
 ```
 
-**Lectura.** La tabla reporta la raíz del error cuadrático medio, en viajes por día. Los tres
-esquemas prefieren el modelo simple, pero con distinta claridad. Al azar, el modelo grande
-falla por `{python} es(cv_bici.loc['5 pliegues al azar', 'grande'], 0)` viajes; con ventanas
-que avanzan, por `{python} es(cv_bici.loc['ventanas que avanzan', 'grande'], 0)`. La diferencia
-viene de la tendencia polinómica: entre días conocidos interpola bien, pero hacia adelante el
-polinomio de cuarto grado se dispara. Solo las ventanas que avanzan miden lo que le pasaría al
-operador. La regla anunciada antes de mirar la prueba es escoger el menor error con ventanas
-que avanzan, y escoge el modelo simple.
+**Lectura.** La tabla reporta la raíz del error cuadrático medio, en viajes por día. Los
+esquemas no escogen lo mismo. Con pliegues al azar gana el modelo simple con la tendencia de
+cuarto grado, `{python} es(cv_bici.loc[t4, azar_b], 0)` viajes contra
+`{python} es(cv_bici.loc['simple', azar_b], 0)` del simple: entre días conocidos el polinomio
+interpola bien. Con ventanas que avanzan,
+ese mismo modelo falla por `{python} es(cv_bici.loc[t4, vent_b], 0)` viajes, más del doble que
+el simple (`{python} es(cv_bici.loc['simple', vent_b], 0)`), porque hacia adelante el
+polinomio se dispara. Quien validara al azar escogería un modelo que las ventanas descartan,
+y el pronóstico es hacia adelante: solo las ventanas miden lo que le pasaría al operador.
+
+Las dos filas intermedias separan las dos causas del fracaso del modelo grande. Con la
+tendencia lineal y sus 50 coeficientes, el modelo grande falla en las ventanas por
+`{python} es(cv_bici.loc[gl, vent_b], 0)` viajes: eso es lo que cuestan los coeficientes de
+más. Con la tendencia de cuarto grado y solo 8 coeficientes, el simple falla por
+`{python} es(cv_bici.loc[t4, vent_b], 0)`: eso es lo que cuesta extrapolar el polinomio. El
+modelo grande completo tiene las dos cosas.
+
+La regla anunciada antes de mirar la prueba es escoger el menor error con ventanas que
+avanzan, y escoge el modelo simple.
 
 Se ajusta el modelo escogido con los 150 días y se evalúa **una vez** en los 30 días de prueba.
 Para el pronóstico se usa el clima observado; en operación se usaría el pronóstico del clima,
 que agrega su propio error. A modo de constancia, y no para escoger, se reporta también lo que
-habría hecho el modelo grande.
+habrían hecho los otros tres.
 
 ```{python}
+rmse_prueba = {}
+for modelo, formula in candidatos:
+    pronostico = smf.ols(formula, data=desarrollo).fit().predict(prueba)
+    rmse_prueba[modelo] = np.sqrt(np.mean((prueba["viajes"] - pronostico) ** 2))
 pron_simple = simple.predict(prueba)
 pron_grande = grande.predict(prueba)
-rmse_simple = np.sqrt(np.mean((prueba["viajes"] - pron_simple) ** 2))
-rmse_grande = np.sqrt(np.mean((prueba["viajes"] - pron_grande) ** 2))
+rmse_simple, rmse_grande = rmse_prueba["simple"], rmse_prueba["grande"]
 print(f"Modelo escogido (simple): error típico en la prueba {rmse_simple:6.1f} viajes")
-print(f"Modelo grande (constancia): error típico en la prueba {rmse_grande:6.1f} viajes")
+for modelo in [t4, gl, "grande"]:
+    print(f"A modo de constancia, {modelo:29s} {rmse_prueba[modelo]:6.1f} viajes")
 ```
 
 ```{python}
 #| echo: false
 assert rmse_grande > 2 * rmse_simple
+assert rmse_prueba[t4] > rmse_prueba[gl] > rmse_simple
+ruido_bici = np.sqrt(80 ** 2 + 80 ** 2)
 ```
 
 ```{python}
@@ -846,8 +921,20 @@ plt.show()
 modelo grande, el del $R^2$ de `{python} es(grande.rsquared, 3)`, falla por
 `{python} es(rmse_grande, 0)`, `{python} es(rmse_grande / rmse_simple, 1)` veces más. La cifra
 del comienzo medía qué tan bien el modelo grande reproducía los 150 días que ya había visto.
-Para programar los camiones, el modelo es el simple, y el operador debe planear con un margen
-del orden de `{python} es(rmse_simple, 0)` viajes por día.
+Los dos candidatos intermedios confirman el reparto de las causas: el grande con tendencia
+lineal falla por `{python} es(rmse_prueba[gl], 0)` viajes y el simple con la tendencia de cuarto
+grado por `{python} es(rmse_prueba[t4], 0)`. Un modelo de 8 coeficientes, con un optimismo
+despreciable, pronostica peor que el de 53. El número de coeficientes explica una parte del
+fracaso del modelo grande; la otra es haber extrapolado un polinomio en el tiempo, que por sí
+sola hace más daño y es justo lo que la validación al azar no dejaba ver.
+
+Para programar los camiones, el modelo es el simple. Su error en este mes,
+`{python} es(rmse_simple, 0)` viajes, es una estimación con 30 días y unos cuatro choques
+semanales, y salió por debajo del ruido del propio mecanismo, que entre el choque de la
+semana y el ruido del día suma una desviación de `{python} es(ruido_bici, 0)` viajes. Ningún
+modelo con estas variables baja de ahí en promedio, así que el operador planea con un error
+típico del orden de `{python} es(ruido_bici, 0)` viajes por día, y el margen para un día
+concreto se arma con el intervalo de predicción de la semana 3.
 
 ## Bootstrap: la variabilidad de una estimación
 

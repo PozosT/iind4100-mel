@@ -809,6 +809,45 @@ lleva a `{python} es(np.exp(0.45 ** 2 / 2) - 1, 1, pct=True)`. El factor lognorm
 el de Duan porque los días de recorte dan residuales muy negativos que inflan la varianza sin
 que el error sea normal; el de Duan no supone normalidad y es el que se reporta.
 
+La cuenta anterior tiene otras dos fuentes de error, y en esta planta las dos son mayores que
+el factor. La primera es que usa un solo día, el de irradiancia y temperatura medias, y la
+energía del año es la suma de los días: en el modelo la energía es un producto de funciones
+de la irradiancia y de la temperatura, no una suma, y por eso la energía del día promedio no
+es el promedio de la energía de los días. La
+segunda es que la predicción es una estimación y tiene error estándar.
+
+```{python}
+# 1) La predicción día por día: los 900 días observados, con mesas a 12° y paneles lavados.
+dias = solar[["irradiancia", "temp"]].assign(inclinacion=12, limpio=1)
+por_dia = np.exp(logs.predict(dias)).mean()
+
+# 2) El error estándar de la predicción del día medio, en logaritmo.
+ee_log = logs.get_prediction(dia).se_mean[0]
+
+print(f"Día promedio, sin corregir:          {media_geo:.4f} kWh/kWp")
+print(f"Promedio de los días, sin corregir:  {por_dia:.4f}   ({por_dia / media_geo - 1:+.2%})")
+print(f"Factor de Duan:                      {factor_duan - 1:+.2%}")
+print(f"Error estándar de la predicción:     {ee_log:.2%}")
+print(f"Energía anual, día por día y con Duan: {5000 * 365 * por_dia * factor_duan / 1000:,.0f} MWh")
+```
+
+```{python}
+#| echo: false
+dif_dias = por_dia / media_geo - 1
+mwh_final = 5000 * 365 * por_dia * factor_duan / 1000
+assert abs(dif_dias) > factor_duan - 1 and ee_log > factor_duan - 1
+```
+
+**Lectura.** Promediar la predicción de los días en lugar de predecir el día promedio mueve
+la cifra `{python} es(dif_dias, 2, signo=True, pct=True)`, y el error estándar de la predicción es
+`{python} es(ee_log, 2, pct=True)`; el factor de Duan vale
+`{python} es(factor_duan - 1, 2, signo=True, pct=True)`. La cifra que se reporta es la que predice
+día por día y aplica el factor, `{python} es(mwh_final, 0)` MWh al año, con una incertidumbre de
+estimación cercana a `{python} es(2 * ee_log, 0, pct=True)` hacia cada lado. El factor de
+retransformación hay que aplicarlo siempre, porque omitirlo sesga en una dirección conocida,
+pero en un modelo que ajusta tan bien es la menor de las tres correcciones. Pesa cuando el
+error en logaritmos es grande, como en el caso de la desviación de 0,45.
+
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
