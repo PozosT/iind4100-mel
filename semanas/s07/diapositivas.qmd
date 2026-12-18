@@ -482,12 +482,38 @@ ax.legend(frameon=False, fontsize=10, ncol=2)
 plt.show()
 g_cv = cv_ed["10 pliegues"].idxmin()
 assert g_cv == cv_ed["dejar uno"].idxmin() == cv_ed["riesgo"].idxmin()
+
+# La misma cuenta en 500 muestras: qué escoge la validación y cuántas veces acierta.
+R_cv = 500
+rng_rep = np.random.default_rng(20260712)
+cv_rep = np.empty((R_cv, len(grados))); riesgo_rep = np.empty((R_cv, len(grados)))
+for r in range(R_cv):
+    T_r = rng_rep.uniform(10, 30, n_ed)
+    y_r = consumo_medio(T_r) + rng_rep.normal(0, sigma_ed, n_ed)
+    z_r = (T_r - 20) / 10
+    pliegues_r = list(KFold(n_splits=10, shuffle=True, random_state=r).split(z_r))
+    for j, g in enumerate(grados):
+        X = np.vander(z_r, g + 1, increasing=True)
+        b = np.linalg.lstsq(X, y_r, rcond=None)[0]
+        riesgo_rep[r, j] = sigma_ed ** 2 + np.mean(
+            (np.vander(z_malla, g + 1, increasing=True) @ b - consumo_medio(T_malla)) ** 2)
+        errores = []
+        for entren, valid in pliegues_r:
+            b_k = np.linalg.lstsq(X[entren], y_r[entren], rcond=None)[0]
+            errores.extend((y_r[valid] - X[valid] @ b_k) ** 2)
+        cv_rep[r, j] = np.mean(errores)
+escogido = cv_rep.argmin(axis=1)
+entre_2_y_4 = np.mean(np.isin(escogido, [1, 2, 3]))          # posiciones de los grados 2, 3 y 4
+coincide = np.mean(escogido == riesgo_rep.argmin(axis=1))
+assert entre_2_y_4 > 0.8 and coincide < 0.35 and np.mean(escogido == 0) == 0
 ```
 
-**Lectura.** Con una sola muestra de 40 días, las dos validaciones escogen el grado
-`{python} g_cv` (círculos), el de menor riesgo verdadero; el entrenamiento escoge el 9. Quedan
-por debajo del riesgo en esta muestra:
-la validación **ordena** bien los candidatos aunque su nivel tenga ruido.
+**Lectura.** En esta muestra las dos validaciones escogen el grado `{python} g_cv` (círculos),
+el de menor riesgo verdadero; el entrenamiento escoge el 9. **Esa coincidencia no es la
+regla:** en 500 muestras la validación escoge un grado entre 2 y 4 el
+`{python} es(100 * entre_2_y_4, 0)` % de las veces y nunca la recta, pero acierta el de menor
+riesgo solo el `{python} es(100 * coincide, 0)` %. Descarta los candidatos malos; entre los
+parecidos no distingue.
 
 ## Datos en el tiempo y datos agrupados
 
@@ -636,7 +662,7 @@ for nombre in [t4, gl, "grande"]:
 ```{python}
 #| echo: false
 assert rmse["grande"] > 2 * rmse["simple"] and rmse[t4] > rmse[gl] > rmse["simple"]
-fig, ax = plt.subplots(figsize=(10, 1.7))
+fig, ax = plt.subplots(figsize=(10, 1.45))
 ax.plot(prueba["dia"], prueba["viajes"], "o", color="k", ms=4, label="observados")
 ax.plot(prueba["dia"], simple.predict(prueba), color="#1f4e79", label="simple")
 ax.plot(prueba["dia"], grande.predict(prueba), color="#c0392b", ls="--", label="grande")
@@ -646,8 +672,8 @@ plt.show()
 ```
 
 El modelo del $R^2$ de `{python} es(grande.rsquared, 3)` falla
-`{python} es(rmse['grande'] / rmse['simple'], 1)` veces más que el simple, por dos causas: los
-coeficientes de más y, sobre todo, extrapolar el polinomio (8 coeficientes bastan para fallar).
+`{python} es(rmse['grande'] / rmse['simple'], 1)` veces más que el simple: por los coeficientes
+de más y, sobre todo, por extrapolar el polinomio.
 
 ## Resolución del voto
 

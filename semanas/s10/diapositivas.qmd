@@ -148,7 +148,8 @@ print(f"Ajustadas < 0: {(ajust < 0).sum()}  mín.: {ajust.min():.3f}")
 ```
 
 **Lectura.** «Un cierre sube el abandono `{python} es(100 * mlp.params['cierre'], 1)` puntos»,
-pero `{python} int((ajust < 0).sum())` usuarios tienen «probabilidad» negativa.
+pero `{python} int((ajust < 0).sum())` usuarios tienen «probabilidad» negativa. La cifra del
+cierre queda anotada: se compara más adelante con la de la logística.
 
 ## Las fallas de la recta
 
@@ -487,12 +488,20 @@ fr = ef.summary_frame()
 a_c, a_li, a_ls = fr.loc["cierre", ["dy/dx", "Conf. Int. Low", "Cont. Int. Hi."]]
 b_c, b_li, b_ls = [12_000 * v * 40_000 / 1e6 for v in (a_c, a_li, a_ls)]
 assert b_ls < 120 < benef
+# El mismo efecto según el modelo lineal de probabilidad y según el mecanismo de la simulación.
+eta_sin = 1.3 - 0.012 * usuarios["minutos"]
+verdad_c = (1 / (1 + np.exp(-(eta_sin + 1.0))) - 1 / (1 + np.exp(-eta_sin))).mean()
+assert abs(mlp.params["cierre"] - a_c) < 0.005 and a_li < verdad_c < a_ls
 ```
 
 **Lectura.** Un cierre sube el abandono `{python} es(100 * a_c, 1)` puntos (IC:
 `{python} es(100 * a_li, 1)` a `{python} es(100 * a_ls, 1)`). Beneficio:
 **`{python} es(b_c, 0)` millones** (`{python} es(b_li, 0)` a `{python} es(b_ls, 0)`), por debajo
 de los 120 del proyecto. La retención sola no lo justifica.
+
+El modelo lineal de probabilidad daba `{python} es(100 * mlp.params['cierre'], 1)` puntos y el
+mecanismo da `{python} es(100 * verdad_c, 1)`: para el **efecto promedio** los dos modelos
+coinciden. El lineal falla en las probabilidades por usuario y en la forma, no en esta cifra.
 
 ## El efecto del cierre en cada usuario
 

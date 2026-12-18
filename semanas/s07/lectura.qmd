@@ -651,15 +651,19 @@ g_cv = cv_ed["10 pliegues"].idxmin()
 assert g_cv == cv_ed["dejar uno fuera"].idxmin() == cv_ed["riesgo verdadero"].idxmin()
 assert cv_ed["entrenamiento"].idxmin() == 9
 assert cv_ed.loc[g_cv, "10 pliegues"] < cv_ed.loc[g_cv, "riesgo verdadero"]
+assert np.sqrt(cv_ed.loc[g_cv, "10 pliegues"]) < sigma_ed
 ```
 
-**Lectura.** Las dos validaciones escogen el grado `{python} g_cv`, el mismo que minimiza el
-riesgo verdadero, y el error de entrenamiento habría escogido el grado 9. Las estimaciones
-quedan por debajo del riesgo verdadero en esta muestra (el riesgo se mide sobre toda la malla
-de 10 a 30 °C, y una muestra concreta puede caer favorable); lo que la validación hace bien es
-**ordenar** los candidatos. Un modelo de grado `{python} g_cv` pronostica el consumo de un día
-con un error típico cercano a
-`{python} es(np.sqrt(cv_ed.loc[g_cv, '10 pliegues']), 0)` kWh, según los diez pliegues.
+**Lectura.** En esta muestra las dos validaciones escogen el grado `{python} g_cv`, el mismo
+que minimiza el riesgo verdadero, y el error de entrenamiento habría escogido el grado 9. Las
+estimaciones quedan por debajo del riesgo verdadero en todos los grados (el riesgo se mide
+sobre toda la malla de 10 a 30 °C, y una muestra concreta puede caer favorable). El menor
+error de diez pliegues equivale a un error típico de
+`{python} es(np.sqrt(cv_ed.loc[g_cv, '10 pliegues']), 0)` kWh, menos que los
+`{python} sigma_ed` kWh del ruido del mecanismo, que ningún modelo puede bajar. Es una
+estimación con ruido y, además, la menor de seis, así que tiende a quedarse corta. Una sola
+muestra tampoco dice si la coincidencia de los mínimos es la regla; después de la figura se
+repite el ejercicio en 500 muestras.
 
 ```{python}
 #| fig-cap: "Error de entrenamiento, las dos validaciones y el riesgo verdadero según el grado, en una muestra de 40 días. El círculo marca el mínimo de cada curva."
@@ -679,6 +683,87 @@ plt.show()
 
 Las dos validaciones van por debajo del riesgo verdadero en todos los grados de esta muestra,
 y aun así tienen el mínimo en el mismo grado. El entrenamiento tiene el suyo en el grado 9.
+
+Para saber qué estima la validación y qué tan seguido acierta, se generan 500 muestras de 40
+días. En cada una se calcula el error de diez pliegues de cada grado y el riesgo verdadero del
+polinomio ajustado, y se anota qué grado escoge la validación.
+
+```{python}
+R_cv = 500
+rng_rep = np.random.default_rng(20260712)
+cv_rep = np.empty((R_cv, len(grados)))       # error de diez pliegues, por muestra y grado
+riesgo_rep = np.empty((R_cv, len(grados)))   # riesgo verdadero del polinomio ajustado
+
+for r in range(R_cv):
+    # 1) Una muestra nueva de 40 días y sus diez pliegues.
+    T_r = rng_rep.uniform(10, 30, n_ed)
+    y_r = consumo_medio(T_r) + rng_rep.normal(0, sigma_ed, n_ed)
+    z_r = (T_r - 20) / 10
+    pliegues_r = list(KFold(n_splits=10, shuffle=True, random_state=r).split(z_r))
+    for j, g in enumerate(grados):
+        # 2) Riesgo verdadero del polinomio ajustado con los 40 días.
+        X = np.vander(z_r, g + 1, increasing=True)
+        b = np.linalg.lstsq(X, y_r, rcond=None)[0]
+        X_malla = np.vander(z_malla, g + 1, increasing=True)
+        riesgo_rep[r, j] = sigma_ed ** 2 + np.mean((X_malla @ b - consumo_medio(T_malla)) ** 2)
+        # 3) Error de diez pliegues de ese grado.
+        errores = []
+        for entren, valid in pliegues_r:
+            b_k = np.linalg.lstsq(X[entren], y_r[entren], rcond=None)[0]
+            errores.extend((y_r[valid] - X[valid] @ b_k) ** 2)
+        cv_rep[r, j] = np.mean(errores)
+
+# 4) Qué grado escoge la validación en cada muestra y cuál tenía el menor riesgo.
+escogido = cv_rep.argmin(axis=1)
+mejor = riesgo_rep.argmin(axis=1)
+rep_ed = pd.DataFrame({
+    "10 pliegues (media)": cv_rep.mean(axis=0),
+    "riesgo verdadero (media)": riesgo_rep.mean(axis=0),
+    "la validación lo escoge (%)": 100 * np.bincount(escogido, minlength=len(grados)) / R_cv,
+    "tiene el menor riesgo (%)": 100 * np.bincount(mejor, minlength=len(grados)) / R_cv,
+}, index=pd.Index(grados, name="grado"))
+print(rep_ed.round(0).to_string())
+
+coincide = np.mean(escogido == mejor)
+riesgo_escogido = riesgo_rep[np.arange(R_cv), escogido]
+corto = np.mean(cv_rep.min(axis=1) < riesgo_escogido)
+print(f"\nEl grado escogido es el de menor riesgo de la muestra en el {coincide:.0%} de las muestras")
+print(f"El menor error de validación queda bajo el riesgo del escogido en el {corto:.0%}")
+```
+
+```{python}
+#| echo: false
+bajos = rep_ed.loc[[1, 2, 3, 4]]
+dif_media = (bajos["10 pliegues (media)"] / bajos["riesgo verdadero (media)"] - 1).abs().max()
+entre_2_y_4 = rep_ed.loc[[2, 3, 4], "la validación lo escoge (%)"].sum()
+brecha_234 = rep_ed.loc[4, "riesgo verdadero (media)"] / rep_ed.loc[2, "riesgo verdadero (media)"] - 1
+assert dif_media < 0.02 and entre_2_y_4 > 80 and rep_ed.loc[1, "la validación lo escoge (%)"] == 0
+assert coincide < 0.35 and corto > 0.55 and brecha_234 < 0.06
+```
+
+**Lectura.** La tabla responde tres preguntas.
+
+La primera es qué estima la validación. Promediado sobre las muestras, el error de diez
+pliegues de los grados 1 a 4 coincide con el riesgo promedio de cada grado, con diferencias
+menores del `{python} es(np.ceil(100 * dif_media), 0)` %. La validación estima el riesgo
+esperado de ajustar un polinomio de ese grado con unos 40 días. El riesgo del polinomio
+concreto que salió de una muestra es otra cantidad, y por eso en la muestra anterior las dos
+curvas no coincidían. En los grados 6 y 9 los promedios dependen de unas pocas muestras en
+las que el polinomio extrapola, y la validación, que ajusta con 36 días, queda por encima.
+
+La segunda es qué escoge. Nunca escoge la recta, casi nunca el grado 9, y en el
+`{python} es(entre_2_y_4, 0)` % de las muestras escoge un grado entre 2 y 4. El grado
+escogido coincide con el de menor riesgo verdadero de esa muestra solo en el
+`{python} es(100 * coincide, 0)` %: los riesgos promedio de los grados 2 a 4 difieren menos
+del `{python} es(np.ceil(100 * brecha_234), 0)` %, menos de lo que varía la estimación de una
+muestra a otra, y la validación no los distingue. La coincidencia de la muestra anterior no
+es la regla. Lo que la validación hace de manera confiable es descartar los candidatos con
+riesgo mucho mayor.
+
+La tercera es el nivel. El menor de los seis errores de validación queda por debajo del
+riesgo verdadero del modelo escogido en el `{python} es(100 * corto, 0)` % de las muestras.
+Por eso el error del modelo ya escogido se mide en una prueba aparte, que no participó en la
+elección.
 
 ## Cuando las filas no son intercambiables
 

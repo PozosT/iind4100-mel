@@ -151,12 +151,24 @@ cv40 = np.sqrt(-cross_val_score(LinearRegression(), X, y, cv=cinco,
 cv5 = np.sqrt(-cross_val_score(LinearRegression(), X[cinco_rasgos], y, cv=cinco,
                                scoring="neg_mean_squared_error").mean())
 assert cv40 > cv5 > 110 > dentro
+# La misma validación con otras 30 particiones: la cifra cambia, el orden no.
+part40, part5 = [], []
+for semilla in range(1, 31):
+    pl_s = KFold(n_splits=5, shuffle=True, random_state=semilla)
+    part40.append(np.sqrt(-cross_val_score(LinearRegression(), X, y, cv=pl_s,
+                                           scoring="neg_mean_squared_error").mean()))
+    part5.append(np.sqrt(-cross_val_score(LinearRegression(), X[cinco_rasgos], y, cv=pl_s,
+                                          scoring="neg_mean_squared_error").mean()))
+part40, part5 = np.array(part40), np.array(part5)
+assert (part40 > part5).all() and part40.min() > 1.8 * dentro
 ```
 
-**Lectura.** En celdas que no vio, el modelo de 40 rasgos se equivoca en
-`{python} es(cv40, 0)` ciclos, `{python} es(cv40 / dentro, 1)` veces su error dentro de la muestra,
-y peor que cinco rasgos escogidos a mano (`{python} es(cv5, 0)`). **Ninguno de los dos cumple
-el umbral**: con estas cifras el laboratorio sigue ciclando.
+**Lectura.** La validación estima que, en celdas que no vio, el modelo de 40 rasgos se
+equivoca en `{python} es(cv40, 0)` ciclos, `{python} es(cv40 / dentro, 1)` veces su error
+dentro de la muestra, y peor que cinco rasgos escogidos a mano (`{python} es(cv5, 0)`). Con
+30 particiones la cifra va de `{python} es(part40.min(), 0)` a
+`{python} es(part40.max(), 0)`; en todas, 40 rasgos valida peor que cinco. Con estas cifras el
+laboratorio sigue ciclando.
 
 ## Ocho medidas de lo mismo
 
@@ -785,12 +797,39 @@ print(f"Rasgos activos: {np.sum(final[-1].coef_ != 0)} de 40")
 ```{python}
 #| echo: false
 assert recm_prueba < 110 < ls
+# A modo de constancia: mínimos cuadrados con los 40 rasgos en el mismo lote.
+recm_mco = np.sqrt(np.mean((prueba["vida"].values - LinearRegression().fit(X, y).predict(prueba[cols])) ** 2))
+assert recm_mco < 110 and abs(recm_mco - recm_prueba) < 5
+# Y lo que pasa en promedio: 200 muestras de desarrollo del mismo mecanismo, 2.000 celdas nuevas.
+from sklearn.linear_model import LassoCV
+rng_r = np.random.default_rng(20260914)
+R_rep, n_r = 200, 2080
+recm_rep = np.empty((R_rep, 2))
+for r in range(R_rep):
+    degrad = rng_r.normal(size=n_r)
+    resist = 0.5 * degrad + np.sqrt(0.75) * rng_r.normal(size=n_r)
+    termico = rng_r.normal(size=n_r)
+    capac = rng_r.normal(size=n_r)
+    X_r = np.hstack([
+        -4.0 + 0.5 * (degrad[:, None] + 0.35 * rng_r.normal(size=(n_r, 8))),
+        1.07 + 0.005 * (capac[:, None] + 0.3 * degrad[:, None] + 0.35 * rng_r.normal(size=(n_r, 6))),
+        0.016 + 0.001 * (resist[:, None] + 0.3 * rng_r.normal(size=(n_r, 6))),
+        33 + 1.5 * (termico[:, None] + 0.35 * rng_r.normal(size=(n_r, 6))),
+        rng_r.normal(size=(n_r, 14))])
+    y_r = 900 - 200 * degrad - 70 * resist + 25 * capac + rng_r.normal(0, 75, n_r)
+    mco_r = LinearRegression().fit(X_r[:80], y_r[:80])
+    lasso_r = make_pipeline(StandardScaler(), LassoCV(cv=5, max_iter=50000)).fit(X_r[:80], y_r[:80])
+    recm_rep[r, 0] = np.sqrt(np.mean((y_r[80:] - mco_r.predict(X_r[80:])) ** 2))
+    recm_rep[r, 1] = np.sqrt(np.mean((y_r[80:] - lasso_r.predict(X_r[80:])) ** 2))
+media_mco, media_lasso = recm_rep.mean(axis=0)
+assert media_mco > 110 > media_lasso and np.mean(recm_rep[:, 1] < recm_rep[:, 0]) > 0.95
 filas_f = [("MCO 40, dentro de la muestra", dentro, None), ("MCO 40, validación", cv40, None),
            ("MCO 5, validación", cv5, None)]
 for metodo in resumen.index:
     filas_f.append((f"{metodo} 1 EE, validación", resumen.loc[metodo, "RECM 1EE"], None))
 filas_f.append(("LASSO 1 EE, lote de prueba", recm_prueba, (li, ls)))
-fig, ax = plt.subplots(figsize=(11, 2.7))
+filas_f.append(("MCO 40, lote de prueba", recm_mco, (recm_mco, recm_mco)))
+fig, ax = plt.subplots(figsize=(11, 2.6))
 for i, (nombre, v, ic) in enumerate(filas_f):
     color = "#c0392b" if ic else "#1f4e79"
     if ic:
@@ -802,10 +841,12 @@ ax.invert_yaxis(); ax.set_xlabel("Error típico (ciclos)")
 plt.show()
 ```
 
-**Lectura.** La cifra equivocada era `{python} es(dentro, 0)` ciclos dentro de la muestra; el
-LASSO escogido se equivoca en `{python} es(recm_prueba, 0)` en celdas nuevas, bajo 110, con un
-intervalo que alcanza `{python} es(ls, 0)`. **Se adopta el pronóstico** y se sigue ciclando una
-muestra de cada lote hasta el fin de vida para confirmarlo.
+**Lectura.** El LASSO escogido se equivoca en `{python} es(recm_prueba, 0)` ciclos en celdas
+nuevas, bajo 110, con un intervalo que alcanza `{python} es(ls, 0)`. En este lote MCO con 40
+rasgos queda casi igual (`{python} es(recm_mco, 0)`): 60 celdas no separan los métodos. En 200
+muestras del mismo mecanismo sí: MCO `{python} es(media_mco, 0)` y LASSO
+`{python} es(media_lasso, 0)` en promedio. **Se adopta el pronóstico** y se sigue ciclando una
+muestra de cada lote para confirmarlo.
 
 ## La lista del LASSO no es estable
 
@@ -883,12 +924,13 @@ si $c > z_{1-a/2}$.
 
 ## Para quien decide
 
-1. El modelo con 40 rasgos parecía equivocarse en `{python} es(dentro, 0)` ciclos, pero en
-   celdas que no había visto se equivocaba en `{python} es(cv40, 0)`.
+1. El modelo con 40 rasgos parecía equivocarse en `{python} es(dentro, 0)` ciclos, pero la
+   validación estimó `{python} es(part40.mean(), 0)` en celdas que no había visto.
 2. Muchos rasgos miden lo mismo, y el modelo reparte el efecto entre ellos de una manera que
    cambia con cada lote.
-3. Encoger los coeficientes usa toda la información y bajó el error en un lote nuevo a
-   `{python} es(recm_prueba, 0)` ciclos, bajo los 110 que fijó el laboratorio.
+3. Encoger los coeficientes usa toda la información: `{python} es(recm_prueba, 0)` ciclos en
+   un lote nuevo, bajo los 110 del laboratorio, y `{python} es(media_lasso, 0)` en promedio
+   contra `{python} es(media_mco, 0)` de mínimos cuadrados.
 4. La lista de rasgos que escoge el método cambia de una muestra a otra: sirve para pronosticar
    y no para decidir qué medición eliminar.
 5. Se adopta el pronóstico y se verifica con una muestra de celdas cicladas hasta el fin de

@@ -32,8 +32,8 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 Esta semana responde la pregunta de **explicar**: cuánto cambia la probabilidad de un evento
 cuando cambia una característica, en unidades que alguien pueda usar, y con qué precisión se
 conoce ese cambio. La respuesta es binaria (un usuario abandona o no, una pieza se rechaza o
-no, una transacción es fraude o no), y el modelo lineal de las semanas 2 a 6 deja de servir
-tal cual. Al final de la lectura el mismo modelo se usa para **predecir** y para fijar una
+no, una transacción es fraude o no), y el modelo lineal de las semanas 2 a 6 se queda corto:
+da un efecto promedio, pero sus valores ajustados no son probabilidades. Al final de la lectura el mismo modelo se usa para **predecir** y para fijar una
 regla de decisión, que es una incursión en la primera pregunta del curso.
 
 Una aplicación para aprender idiomas sigue a 3.000 usuarios nuevos durante su primer mes.
@@ -173,6 +173,10 @@ La varianza del residual cambia de un grupo a otro y sigue de cerca a $p(1 - p)$
 robustos arreglan la inferencia, pero no las otras dos fallas: ninguna corrección de errores
 estándar devuelve la probabilidad al intervalo $[0, 1]$. Hace falta un modelo cuya media sea
 una probabilidad para cualquier valor de los regresores.
+
+Las fallas son de las probabilidades ajustadas y de la forma, no del coeficiente del cierre.
+Esos `{python} es(100 * mlp.params['cierre'], 1)` puntos quedan anotados y se comparan más
+adelante con el efecto promedio que da la logística.
 
 ## Momios, log-momios y la función logística
 
@@ -736,6 +740,70 @@ abandono cercana a 0,5. Aquí el perfil de 60 minutos da casi lo mismo que el pr
 perfil de 300 minutos daría `{python} es(efecto_300, 1)` puntos: el efecto en un punto depende
 del punto que se escoja, y el promedio sobre los usuarios reales es el que responde cuántos se
 retendrían.
+
+**El modelo lineal de probabilidad, otra vez.** Quedó anotado su coeficiente del cierre.
+Como los datos se simularon, también se conoce el efecto promedio verdadero: la diferencia de
+las probabilidades del mecanismo con y sin cierre, promediada sobre los 3.000 usuarios. La
+celda pone las tres cifras juntas, y hace lo mismo con 30 minutos más de práctica.
+
+```{python}
+# 1) Efecto promedio del cierre: modelo lineal, logística y mecanismo.
+ic_mlp = mlp.conf_int().loc["cierre"]
+eta_sin = 1.3 - 0.012 * usuarios["minutos"]                 # el mecanismo, sin cierre
+p_verd_sin = 1 / (1 + np.exp(-eta_sin))
+p_verd_con = 1 / (1 + np.exp(-(eta_sin + 1.0)))
+verdad_cierre = (p_verd_con - p_verd_sin).mean()
+print("Efecto promedio de un cierre, en puntos porcentuales")
+print(f"  modelo lineal de probabilidad: {100 * mlp.params['cierre']:5.1f}"
+      f"  ({100 * ic_mlp[0]:.1f} a {100 * ic_mlp[1]:.1f})")
+print(f"  logística, efecto promedio:    {100 * ame_cie:5.1f}  ({100 * ame_li:.1f} a {100 * ame_ls:.1f})")
+print(f"  mecanismo:                     {100 * verdad_cierre:5.1f}")
+print(f"Razón de momios: estimada {rm:.2f}, verdadera {np.exp(1.0):.2f}")
+
+# 2) Treinta minutos más de práctica, en dos perfiles sin cierre.
+perfiles = pd.DataFrame({"minutos": [60.0, 300.0], "cierre": [0, 0]})
+p_perfiles = modelo.predict(perfiles)
+p_verd_perfiles = 1 / (1 + np.exp(-(1.3 - 0.012 * perfiles["minutos"])))
+practica = pd.DataFrame({
+    "lineal": 100 * 30 * mlp.params["minutos"],
+    "logística": 100 * 30 * b_min * p_perfiles * (1 - p_perfiles),
+    "mecanismo": 100 * 30 * (-0.012) * p_verd_perfiles * (1 - p_verd_perfiles),
+})
+practica.index = ["60 minutos", "300 minutos"]
+print("\nCambio en la probabilidad por 30 minutos más de práctica, en puntos")
+print(practica.round(1))
+```
+
+```{python}
+#| echo: false
+benef_mlp = usuarios_con_cierre_al_anio * mlp.params["cierre"] * margen_por_usuario
+benef_verdad = usuarios_con_cierre_al_anio * verdad_cierre * margen_por_usuario
+assert abs(mlp.params["cierre"] - ame_cie) < 0.005
+assert ic_mlp[0] < verdad_cierre < ic_mlp[1] and ame_li < verdad_cierre < ame_ls
+assert benef_mlp < costo_proyecto and benef_verdad < costo_proyecto
+dif_300 = abs(practica.loc["300 minutos", "lineal"] - practica.loc["300 minutos", "mecanismo"])
+assert dif_300 > 2 * abs(practica.loc["300 minutos", "logística"] - practica.loc["300 minutos", "mecanismo"])
+```
+
+**Lectura.** Para el efecto promedio del cierre, los dos modelos dan lo mismo:
+`{python} es(100 * mlp.params['cierre'], 1)` puntos el lineal y
+`{python} es(100 * ame_cie, 1)` la logística, con intervalos casi iguales, y el efecto del
+mecanismo, `{python} es(100 * verdad_cierre, 1)` puntos, queda dentro de los dos. Con
+cualquiera de las tres cifras el beneficio va de `{python} es(benef_mlp / 1e6, 0)` a
+`{python} es(benef_verdad / 1e6, 0)` millones, por debajo de los 120 del proyecto. El modelo
+lineal de probabilidad con errores robustos habría llevado a la decisión correcta. La cifra
+equivocada del jefe de producto no vino de escoger la logística ni se arregla dejándola: vino
+de leer la razón de momios como una razón de probabilidades. Esta coincidencia es frecuente
+cuando se pregunta por el efecto promedio de un regresor binario [@angrist2009, sec. 3.4.2].
+
+Lo que el modelo lineal no da es lo que depende de la forma. Para él, 30 minutos más de
+práctica bajan el abandono `{python} es(-practica.loc['60 minutos', 'lineal'], 1)` puntos en
+cualquier usuario. En el mecanismo, la baja es de
+`{python} es(-practica.loc['60 minutos', 'mecanismo'], 1)` puntos para quien practica 60
+minutos y de `{python} es(-practica.loc['300 minutos', 'mecanismo'], 1)` para quien practica
+300, y la logística sigue ese cambio. Tampoco da probabilidades por usuario, que hacen falta
+para pronosticar y para fijar una regla de decisión: ahí aparecen las ajustadas negativas, y
+la sección de calibración lo vuelve a mostrar.
 
 ### La prueba $z$ y la razón de verosimilitudes
 

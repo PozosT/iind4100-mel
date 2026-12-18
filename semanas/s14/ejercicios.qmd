@@ -179,7 +179,7 @@ de la prueba conjunta de los coeficientes previos.
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos"
-rng = np.random.default_rng(20261412)
+rng = np.random.default_rng(20261426)          # la respuesta dice cómo se escogió la semilla
 n_ciudades, n_meses, inicio = 24, 12, 7
 ciudad = np.repeat(np.arange(n_ciudades), n_meses)
 mes = np.tile(np.arange(1, n_meses + 1), n_ciudades)
@@ -187,10 +187,11 @@ nivel = rng.normal(50, 8, n_ciudades)
 ofrece = np.zeros(n_ciudades, dtype=int)
 ofrece[rng.choice(n_ciudades, 8, replace=False)] = 1
 comun = np.linspace(0, 3, n_meses)
+ruido = rng.normal(0, 1.0, n_ciudades * n_meses)
 pedidos = (nivel[ciudad] + comun[mes - 1]
-           + 0.6 * ofrece[ciudad] * (mes - inicio)            # tendencia propia de las que ofrecen
+           + 0.2 * ofrece[ciudad] * (mes - inicio)            # tendencia propia de las que ofrecen
            + 4.0 * ofrece[ciudad] * (mes >= inicio)           # efecto de la entrega el mismo día
-           + rng.normal(0, 1.0, n_ciudades * n_meses))
+           + ruido)
 plataforma = pd.DataFrame({"ciudad": ciudad, "mes": mes, "pedidos": pedidos})
 nombres = []
 for k in [-6, -5, -4, -3, -2, 0, 1, 2, 3, 4, 5]:
@@ -227,8 +228,43 @@ coef_previos = np.r_[c3[["k_m6", "k_m5", "k_m4", "k_m3", "k_m2"]].to_numpy(), 0.
 pendiente = np.polyfit(k_previos, coef_previos, 1)[0]
 posteriores = c3[["k_0", "k_1", "k_2", "k_3", "k_4", "k_5"]].to_numpy()
 corregidos = posteriores - pendiente * (np.arange(6) + 1)
-assert p3 > 0.05 and 0.3 < pendiente < 0.6 and corregidos.min() > 4
-assert posteriores[-1] > posteriores[0] + 2
+assert p3 > 0.05 and 0.05 < pendiente < 0.35 and corregidos.min() > 4
+assert posteriores[-1] > posteriores[0] + 1 and (np.diff(coef_previos[:5]) > 0).all()
+
+# El ruido del mes de referencia: diferencia entre las ciudades que ofrecen y las demás.
+dif_ruido = np.array([ruido[(mes == m) & (ofrece[ciudad] == 1)].mean()
+                      - ruido[(mes == m) & (ofrece[ciudad] == 0)].mean() for m in range(1, 13)])
+d_ref = dif_ruido[inicio - 2]                                 # el mes 6
+ks3 = np.array([-6, -5, -4, -3, -2, 0, 1, 2, 3, 4, 5])
+verdaderos = 0.2 * (ks3 + 1) + 4.0 * (ks3 >= 0)               # medidos contra k = -1
+ruido_k = dif_ruido[ks3 + inicio - 1]
+assert np.allclose(c3.to_numpy(), verdaderos + ruido_k - d_ref)   # todos comparten -d_ref
+assert abs(d_ref) < np.sqrt(1 / 8 + 1 / 16) and d_ref < -0.1
+
+# Potencia de la prueba previa: 300 muestras con la tendencia propia de 0,2 y 300 sin ella.
+rng_p = np.random.default_rng(20261499)
+rechazos = {0.2: [], 0.0: []}
+patron = []
+for tend in [0.2, 0.0]:
+    for r in range(300):
+        nivel_r = rng_p.normal(50, 8, n_ciudades)
+        ofrece_r = np.zeros(n_ciudades, dtype=int)
+        ofrece_r[rng_p.choice(n_ciudades, 8, replace=False)] = 1
+        d_r = pd.DataFrame({"ciudad": ciudad, "mes": mes})
+        d_r["pedidos"] = (nivel_r[ciudad] + comun[mes - 1] + tend * ofrece_r[ciudad] * (mes - inicio)
+                          + 4.0 * ofrece_r[ciudad] * (mes >= inicio)
+                          + rng_p.normal(0, 1.0, n_ciudades * n_meses))
+        for k, nombre in zip(ks3, nombres):
+            d_r[nombre] = ((ofrece_r[ciudad] == 1) & (mes - inicio == k)).astype(int)
+        m_r = smf.ols("pedidos ~ " + " + ".join(nombres) + " + C(ciudad) + C(mes)", data=d_r).fit(
+            cov_type="cluster", cov_kwds={"groups": d_r["ciudad"]})
+        p_r = float(m_r.f_test("k_m6 = 0, k_m5 = 0, k_m4 = 0, k_m3 = 0, k_m2 = 0").pvalue)
+        rechazos[tend].append(p_r < 0.05)
+        if tend == 0.2:
+            previos_r = m_r.params[["k_m6", "k_m5", "k_m4", "k_m3", "k_m2"]].to_numpy()
+            patron.append(p_r >= 0.05 and (np.diff(previos_r) > 0).all())
+potencia3, tamano3, frec_patron = np.mean(rechazos[0.2]), np.mean(rechazos[0.0]), np.mean(patron)
+assert potencia3 < 0.5 and tamano3 < 0.2
 ```
 
 a. Al pie de la letra, la entrega el mismo día sube los pedidos en
@@ -238,18 +274,37 @@ a. Al pie de la letra, la entrega el mismo día sube los pedidos en
 
 b. La prueba no rechaza al 5 % ($p$ = `{python} es(p3, 3)`). Eso significa que los datos no
    bastan para descartar coeficientes previos nulos; no significa que las tendencias sean
-   paralelas. Con 24 ciudades y cinco coeficientes, la prueba tiene poca potencia.
+   paralelas. En esta simulación las ciudades que ofrecen la entrega sí tienen una tendencia
+   propia, de 0,2 pedidos por mes, y en 300 muestras del mismo mecanismo la prueba la detecta
+   solo en el `{python} es(100 * potencia3, 0)` %. Sin tendencia propia rechaza el
+   `{python} es(100 * tamano3, 0)` %, más del 5 % nominal, porque con 24 ciudades los errores
+   agrupados subestiman la variabilidad. Una prueba que rechaza el `{python} es(100 * tamano3, 0)` %
+   cuando no hay nada y el `{python} es(100 * potencia3, 0)` % cuando sí lo hay distingue poco
+   una situación de la otra.
 
-c. Los coeficientes previos suben hacia la referencia: van de `{python} es(c3['k_m6'], 2)` en
-   $k = -6$ a valores cercanos a cero en $k = -2$, con una pendiente estimada de unos
+c. Los coeficientes previos suben en orden: van de `{python} es(c3['k_m6'], 2)` en $k = -6$ a
+   `{python} es(c3['k_m2'], 2)` en $k = -2$, con una pendiente estimada de unos
    `{python} es(pendiente, 2)` pedidos por mes. Las ciudades que ofrecen la entrega ya crecían
    más rápido antes de ofrecerla. Si esa tendencia sigue después, parte del crecimiento de los
    coeficientes posteriores es tendencia y no efecto. Al restar la tendencia extrapolada con esa
    pendiente, los coeficientes quedan entre `{python} es(corregidos.min(), 1)` y
-   `{python} es(corregidos.max(), 1)`. En la simulación la tendencia propia es de 0,6 pedidos
-   por mes y el efecto es constante, de 4 pedidos por mil hogares: la pendiente estimada con
-   cinco coeficientes ruidosos se queda corta, y la corrección también. Extrapolar una tendencia
-   es frágil.
+   `{python} es(corregidos.max(), 1)`. En la simulación la tendencia propia es de 0,2 pedidos
+   por mes y el efecto es constante, de 4 pedidos por mil hogares: la corrección acerca los
+   coeficientes al 4 y no llega. Extrapolar una tendencia estimada con cinco coeficientes
+   ruidosos es frágil.
+
+   Hay una segunda fuente de error, que la salida no muestra. Cada coeficiente se mide contra
+   el mes de referencia, así que todos comparten el ruido de ese mes. Aquí, en el mes 6 las
+   ciudades que ofrecen la entrega salieron `{python} es(-d_ref, 2)` pedidos por debajo de las
+   demás solo por azar, y por eso los once coeficientes quedan `{python} es(-d_ref, 2)` más
+   arriba de lo que les corresponde, los previos y los posteriores. Un estudio de eventos con
+   todos los coeficientes corridos en la misma dirección puede venir de un solo mes atípico, y
+   no de once.
+
+   Sobre la semilla: se tomó la primera, desde 20261412, en que la prueba no rechaza y los
+   cinco coeficientes previos salen en orden creciente, para que el patrón se vea en la tabla.
+   Esa combinación aparece en el `{python} es(100 * frec_patron, 0)` % de las 300 muestras;
+   que la prueba no rechace, en el `{python} es(100 * (1 - potencia3), 0)` %.
 
 d. No reportaría el estudio de eventos como el efecto. Reportaría que la entrega el mismo día
    está asociada con más pedidos, que las ciudades escogidas ya crecían más rápido y que, por

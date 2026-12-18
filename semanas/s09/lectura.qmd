@@ -148,10 +148,51 @@ assert cv40 > cv5 > 110 > ecm_dentro
 **Lectura.** Fuera de la muestra, el modelo de 40 rasgos se equivoca en
 `{python} es(cv40, 0)` ciclos típicos, `{python} es(cv40 / ecm_dentro, 1)` veces lo que
 mostraba dentro de ella, y queda peor que el modelo de cinco rasgos
-(`{python} es(cv5, 0)` ciclos). Ninguno de los dos cumple el umbral de 110. El de cinco tira
-información: usa una sola de las ocho medidas de degradación, que es ruidosa. El de 40 la usa
-toda, pero de una manera que se desordena con cualquier cambio en las celdas de entrenamiento.
-La pregunta de la semana es si existe algo entre los dos.
+(`{python} es(cv5, 0)` ciclos). Con estos pliegues, ninguno de los dos cumple el umbral de 110.
+
+Los `{python} es(cv40, 0)` ciclos son una estimación, y dependen de cómo quedaron repartidas
+las 80 celdas en los cinco pliegues. La celda siguiente repite la validación de los dos
+modelos con 30 particiones distintas.
+
+```{python}
+part40, part5 = [], []
+for semilla in range(1, 31):
+    pliegues_s = KFold(n_splits=5, shuffle=True, random_state=semilla)
+    mse_40 = -cross_val_score(LinearRegression(), X, y, cv=pliegues_s,
+                              scoring="neg_mean_squared_error").mean()
+    mse_5 = -cross_val_score(LinearRegression(), X[cinco_rasgos], y, cv=pliegues_s,
+                             scoring="neg_mean_squared_error").mean()
+    part40.append(np.sqrt(mse_40))
+    part5.append(np.sqrt(mse_5))
+part40, part5 = np.array(part40), np.array(part5)
+print(f"40 rasgos: de {part40.min():.0f} a {part40.max():.0f} ciclos, media {part40.mean():.0f}")
+print(f" 5 rasgos: de {part5.min():.0f} a {part5.max():.0f} ciclos, media {part5.mean():.0f}")
+print(f"Particiones en que 40 rasgos valida peor que 5: {np.sum(part40 > part5)} de 30")
+print(f"Particiones en que 5 rasgos queda sobre 110:    {np.sum(part5 > 110)} de 30")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(part40[0], cv40) and (part40 > part5).all()
+assert cv40 > np.percentile(part40, 90) and part40.min() > 1.8 * ecm_dentro
+```
+
+**Lectura.** Con otras particiones el modelo de 40 rasgos valida entre
+`{python} es(part40.min(), 0)` y `{python} es(part40.max(), 0)` ciclos, con media de
+`{python} es(part40.mean(), 0)`; la partición de arriba es de las más desfavorables para él. El
+de cinco rasgos va de `{python} es(part5.min(), 0)` a `{python} es(part5.max(), 0)` y queda
+sobre el umbral en `{python} int(np.sum(part5 > 110))` de las 30. Dos cosas no cambian con la
+partición: en las 30 el modelo de 40 rasgos valida peor que el de cinco, y su error fuera de
+la muestra es al menos `{python} es(part40.min() / ecm_dentro, 1)` veces el de dentro. Hay
+además una diferencia que la validación no puede evitar: cada uno de sus ajustes usa 64
+celdas y no 80, y con 41 coeficientes esa diferencia pesa. El error de validación sirve para
+comparar candidatos con los mismos pliegues; el error del modelo final se mide al final, en
+el lote de prueba.
+
+El modelo de cinco rasgos tira información: usa una sola de las ocho medidas de degradación,
+que es ruidosa. El de 40 la usa toda, pero de una manera que se desordena con cualquier
+cambio en las celdas de entrenamiento. La pregunta de la semana es si existe algo entre los
+dos.
 
 ## Mínimos cuadrados con columnas correlacionadas y pocas filas
 
@@ -1161,17 +1202,33 @@ rng_b = np.random.default_rng(20260913)
 remuestras = [np.sqrt(np.mean(rng_b.choice(errores, 60) ** 2)) for _ in range(2000)]
 li, ls = np.percentile(remuestras, [5, 95])
 print(f"Intervalo bootstrap del 90 %: {li:.0f} a {ls:.0f} ciclos")
+
+# A modo de constancia, y no para escoger: mínimos cuadrados con los 40 rasgos en el mismo lote.
+errores_mco = yp - LinearRegression().fit(X, y).predict(Xp)
+recm_mco = np.sqrt(np.mean(errores_mco ** 2))
+print(f"\nMínimos cuadrados con 40 rasgos, lote de prueba: {recm_mco:.1f} ciclos")
+
+# La diferencia entre los dos, remuestreando las mismas 60 celdas para ambos.
+rng_d = np.random.default_rng(20260915)
+dif_b = []
+for _ in range(2000):
+    idx = rng_d.integers(0, 60, 60)
+    dif_b.append(np.sqrt(np.mean(errores_mco[idx] ** 2)) - np.sqrt(np.mean(errores[idx] ** 2)))
+li_d, ls_d = np.percentile(dif_b, [5, 95])
+print(f"Diferencia (MCO menos LASSO): {recm_mco - recm_prueba:.1f} ciclos, "
+      f"intervalo del 90 % de {li_d:.0f} a {ls_d:.0f}")
 ```
 
 ```{python}
 #| echo: false
 assert recm_prueba < 110 and ls > 110 and li < 110
+assert recm_mco < 110 and li_d < 0 < ls_d and abs(recm_mco - recm_prueba) < 5
 ```
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "Error típico de pronóstico de la vida útil según cómo se mide. Hueco: dentro de la muestra. Puntos con barras: validación cruzada en cinco pliegues con ± un error estándar, en el λ mínimo y con la regla de un error estándar. Rojo: el LASSO escogido en el lote de prueba, con su intervalo bootstrap del 90 %. La línea discontinua es el umbral de 110 ciclos."
+#| fig-cap: "Error típico de pronóstico de la vida útil según cómo se mide. Hueco: dentro de la muestra. Puntos con barras: validación cruzada en cinco pliegues con ± un error estándar, en el λ mínimo y con la regla de un error estándar. Rojo: el lote de prueba, con el LASSO escogido y su intervalo bootstrap del 90 %, y mínimos cuadrados con 40 rasgos a modo de constancia. La línea discontinua es el umbral de 110 ciclos."
 filas_f = [("MCO, 40 rasgos, dentro de la muestra", ecm_dentro, None, None),
            ("MCO, 40 rasgos, validación", cv40, None, None),
            ("MCO, 5 rasgos, validación", cv5, None, None)]
@@ -1184,14 +1241,16 @@ for metodo, c in curvas.items():
         ee_recm = c.loc[i, "EE"] / (2 * recm)               # error estándar en la escala de la raíz
         filas_f.append((f"{metodo}, {etiqueta}, validación", recm, recm - ee_recm, recm + ee_recm))
 filas_f.append(("LASSO 1 EE, lote de prueba", recm_prueba, li, ls))
-fig, ax = plt.subplots(figsize=(8, 4.2))
+filas_f.append(("MCO, 40 rasgos, lote de prueba", recm_mco, None, None))
+fig, ax = plt.subplots(figsize=(8, 4.4))
 for i, (nombre, v, bajo, alto) in enumerate(filas_f):
+    en_prueba = "lote de prueba" in nombre
+    color = "#c0392b" if en_prueba else "#1f4e79"
     if i == 0:
-        ax.plot(v, i, "o", mfc="white", color="#1f4e79")
+        ax.plot(v, i, "o", mfc="white", color=color)
     elif bajo is None:
-        ax.plot(v, i, "o", color="#1f4e79")
+        ax.plot(v, i, "o", color=color)
     else:
-        color = "#c0392b" if i == len(filas_f) - 1 else "#1f4e79"
         ax.plot([bajo, alto], [i, i], color=color)
         ax.plot(v, i, "o", color=color)
 ax.axvline(110, ls="--", color="#c0392b", lw=1)
@@ -1206,10 +1265,103 @@ plt.show()
 Con 60 celdas esa cifra tiene su propia variabilidad: el intervalo bootstrap del 90 % va de
 `{python} es(li, 0)` a `{python} es(ls, 0)` ciclos y alcanza a cruzar el umbral. La cifra
 equivocada del comienzo, `{python} es(ecm_dentro, 0)` ciclos con 40 rasgos, era un error
-dentro de la muestra; el mismo modelo validaba `{python} es(cv40, 0)`. La decisión que sostienen
-los datos es adoptar el pronóstico encogido para clasificar celdas y seguir ciclando hasta el
-fin de vida una muestra de cada lote durante los primeros meses, para confirmar que el error se
-mantiene bajo 110.
+dentro de la muestra.
+
+El lote confirma que el LASSO cumple. No muestra que sea mejor que mínimos cuadrados: en estas
+60 celdas, el modelo de 40 rasgos ajustado con las 80 de desarrollo se equivoca en
+`{python} es(recm_mco, 0)` ciclos, casi lo mismo. La diferencia es de
+`{python} es(recm_mco - recm_prueba, 1)` ciclos y su intervalo del 90 % va de
+`{python} es(li_d, 0)` a `{python} es(ls_d, 0)`, con el cero adentro. Los
+`{python} es(cv40, 0)` ciclos de la validación quedaron lejos de esa cifra por las dos razones
+que se vieron al comienzo: venían de una partición desfavorable y de ajustes con 64 celdas.
+
+### Lo que un lote de 60 celdas no alcanza a mostrar
+
+Como aquí el mecanismo es conocido, se puede medir lo que el laboratorio no puede: qué pasa
+en promedio. Se generan 200 muestras de desarrollo de 80 celdas con el mismo mecanismo. En
+cada una se ajustan mínimos cuadrados con los 40 rasgos y el LASSO, con $\lambda$ escogido
+por validación cruzada de cinco pliegues, y los dos se evalúan en 2.000 celdas nuevas.
+
+```{python}
+from sklearn.linear_model import LassoCV
+
+rng_r = np.random.default_rng(20260914)
+R_rep, n_r = 200, 2080                    # 80 celdas de desarrollo y 2.000 nuevas por muestra
+recm_rep = np.empty((R_rep, 2))           # columnas: mínimos cuadrados, LASSO
+recm_64 = np.empty(R_rep)                 # mínimos cuadrados ajustado con solo 64 celdas
+for r in range(R_rep):
+    # 1) El mismo mecanismo de las baterías, con los rasgos de cada familia en un bloque.
+    degrad = rng_r.normal(size=n_r)
+    resist = 0.5 * degrad + np.sqrt(0.75) * rng_r.normal(size=n_r)
+    termico = rng_r.normal(size=n_r)
+    capac = rng_r.normal(size=n_r)
+    X_r = np.hstack([
+        -4.0 + 0.5 * (degrad[:, None] + 0.35 * rng_r.normal(size=(n_r, 8))),
+        1.07 + 0.005 * (capac[:, None] + 0.3 * degrad[:, None] + 0.35 * rng_r.normal(size=(n_r, 6))),
+        0.016 + 0.001 * (resist[:, None] + 0.3 * rng_r.normal(size=(n_r, 6))),
+        33 + 1.5 * (termico[:, None] + 0.35 * rng_r.normal(size=(n_r, 6))),
+        rng_r.normal(size=(n_r, 14)),
+    ])
+    y_r = 900 - 200 * degrad - 70 * resist + 25 * capac + rng_r.normal(0, 75, n_r)
+    X_dev, y_dev, X_new, y_new = X_r[:80], y_r[:80], X_r[80:], y_r[80:]
+    # 2) Los dos métodos, ajustados con las 80 celdas y evaluados en las 2.000 nuevas.
+    mco_r = LinearRegression().fit(X_dev, y_dev)
+    lasso_r = make_pipeline(StandardScaler(), LassoCV(cv=5, max_iter=50000)).fit(X_dev, y_dev)
+    recm_rep[r, 0] = np.sqrt(np.mean((y_new - mco_r.predict(X_new)) ** 2))
+    recm_rep[r, 1] = np.sqrt(np.mean((y_new - lasso_r.predict(X_new)) ** 2))
+    # 3) Mínimos cuadrados con 64 celdas, que es lo que ajusta cada pliegue de la validación.
+    mco_64 = LinearRegression().fit(X_dev[:64], y_dev[:64])
+    recm_64[r] = np.sqrt(np.mean((y_new - mco_64.predict(X_new)) ** 2))
+
+print(f"Mínimos cuadrados ajustado con 64 celdas: {recm_64.mean():.0f} ciclos en promedio")
+print(f"Error típico medio en celdas nuevas: mínimos cuadrados {recm_rep[:, 0].mean():.0f}, "
+      f"LASSO {recm_rep[:, 1].mean():.0f} ciclos")
+print(f"Muestras en que el LASSO tiene menor error: {np.mean(recm_rep[:, 1] < recm_rep[:, 0]):.0%}")
+print(f"Muestras bajo 110 ciclos: mínimos cuadrados {np.mean(recm_rep[:, 0] < 110):.0%}, "
+      f"LASSO {np.mean(recm_rep[:, 1] < 110):.0%}")
+```
+
+```{python}
+#| echo: false
+media_mco, media_lasso = recm_rep.mean(axis=0)
+gana_lasso = np.mean(recm_rep[:, 1] < recm_rep[:, 0])
+bajo_mco, bajo_lasso = np.mean(recm_rep < 110, axis=0)
+assert media_mco > 110 > media_lasso and gana_lasso > 0.95 and bajo_lasso > 0.95 and bajo_mco < 0.6
+assert recm_mco < media_mco and recm_64.mean() > media_mco + 10
+assert abs(recm_64.mean() - part40.mean()) < 10
+```
+
+```{python}
+#| fig-cap: "Error típico en 2.000 celdas nuevas de los dos métodos, en 200 muestras de desarrollo de 80 celdas. La línea discontinua es el umbral de 110 ciclos."
+fig, ax = plt.subplots(figsize=(6.5, 3))
+bordes_r = np.linspace(recm_rep.min() - 2, recm_rep.max() + 2, 40)
+ax.hist(recm_rep[:, 0], bins=bordes_r, color="#c0392b", alpha=0.6, label="mínimos cuadrados, 40 rasgos")
+ax.hist(recm_rep[:, 1], bins=bordes_r, color="#1f4e79", alpha=0.7, label="LASSO")
+ax.axvline(110, ls="--", color="#c0392b", lw=1)
+ax.set_xlabel("Error típico en celdas nuevas (ciclos)")
+ax.set_ylabel("Muestras")
+ax.legend(frameon=False, fontsize=9)
+plt.show()
+```
+
+**Lectura.** En promedio, mínimos cuadrados con los 40 rasgos se equivoca en
+`{python} es(media_mco, 0)` ciclos en celdas nuevas y el LASSO en
+`{python} es(media_lasso, 0)`. El LASSO tiene el menor error en el
+`{python} es(100 * gana_lasso, 0)` % de las muestras y queda bajo el umbral en el
+`{python} es(100 * bajo_lasso, 0)` %; mínimos cuadrados, en el
+`{python} es(100 * bajo_mco, 0)` %. Los `{python} es(recm_mco, 0)` ciclos del lote están por
+debajo de ese promedio: entre la muestra de desarrollo que le tocó al laboratorio y las 60
+celdas del lote, a mínimos cuadrados le fue mejor de lo habitual. La misma réplica muestra
+cuánto pesa ajustar con menos celdas: con 64, que es lo que ajusta cada pliegue de la
+validación, mínimos cuadrados se equivoca en `{python} es(recm_64.mean(), 0)` ciclos, cerca
+de la media de las 30 particiones del comienzo (`{python} es(part40.mean(), 0)`). La ventaja de encoger existe
+y es grande, y un lote de 60 celdas es poco para verla. Por eso el método se escogió con la
+validación, antes de abrir el lote, y el lote se usó para lo que sí alcanza: comprobar que el
+modelo escogido cumple.
+
+La decisión que sostienen los datos es adoptar el pronóstico encogido para clasificar celdas
+y seguir ciclando hasta el fin de vida una muestra de cada lote durante los primeros meses,
+para confirmar que el error se mantiene bajo 110.
 
 ## El LASSO para seleccionar
 
@@ -1345,12 +1497,15 @@ inferencia condicional a la selección del LASSO [@lee2016] que quedan fuera del
 
 ## Para quien decide
 
-El modelo con los 40 rasgos parecía equivocarse en `{python} es(ecm_dentro, 0)` ciclos, pero en
-celdas que no había visto se equivocaba en `{python} es(cv40, 0)`, peor que un modelo con cinco
-rasgos escogidos a mano. El problema es que muchos rasgos miden lo mismo, y el modelo reparte el
-efecto entre ellos de una manera que cambia con cada lote. Los métodos que encogen los
-coeficientes usan toda la información y bajan el error en celdas nuevas a
-`{python} es(recm_prueba, 0)` ciclos, bajo el umbral de 110 que fijó el laboratorio. La lista de
+El modelo con los 40 rasgos parecía equivocarse en `{python} es(ecm_dentro, 0)` ciclos, pero la
+validación estimó que en celdas que no había visto se equivocaría en
+`{python} es(part40.mean(), 0)` ciclos en promedio, peor que un modelo con cinco rasgos
+escogidos a mano. El problema es que muchos rasgos miden lo mismo, y el modelo reparte el
+efecto entre ellos de una manera que cambia con cada lote. El LASSO, que encoge los
+coeficientes, se equivocó en `{python} es(recm_prueba, 0)` ciclos en un lote nuevo, bajo el
+umbral de 110 que fijó el laboratorio; en muestras repetidas del mismo proceso se equivoca en
+`{python} es(media_lasso, 0)` ciclos en promedio y mínimos cuadrados en
+`{python} es(media_mco, 0)`. La lista de
 rasgos que escoge el método cambia de una muestra a otra, así que sirve para pronosticar y no
 para decidir qué medición eliminar. Se adopta el pronóstico y se sigue verificando con una
 muestra de celdas cicladas hasta el fin de vida en cada lote.
