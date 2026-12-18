@@ -51,21 +51,22 @@ _limite = threadpool_limits(1)
 ::: {.column width="50%"}
 **Martes**
 
-1. Ocho zonas de ambulancias y dos cifras equivocadas
-2. Tendencias paralelas y el ATT
-3. La tabla de cuatro medias es una regresión
-4. Voto y resolución
+1. Dos comparaciones del despacho de ambulancias y voto
+2. Tendencias paralelas, el ATT y la tabla de cuatro medias
+3. Resolución del voto
+4. La diferencia en diferencias como regresión
 5. Muchos periodos: dos vías y estudio de eventos
-6. La potencia de la prueba de tendencias previas
+6. Potencia de la prueba de tendencias previas
 :::
 ::: {.column width="50%"}
 **Jueves**
 
-1. Pocos grupos: errores agrupados y permutación
-2. Adopción escalonada: una advertencia
-3. Variables instrumentales: relevancia y exclusión
-4. Wald y dos etapas con dos regresiones
-5. Instrumento débil y efecto local (LATE)
+1. Tres preguntas de la secretaría
+2. Pocos grupos: errores agrupados y permutación
+3. Adopción escalonada
+4. Variables instrumentales: endogeneidad, instrumento y Wald
+5. Dos etapas, instrumento débil y efecto local (LATE)
+6. El semestre en una tabla
 :::
 ::::
 
@@ -74,7 +75,7 @@ _limite = threadpool_limits(1)
 Angrist y Pischke (2015), caps. 3 y 5 · Gertler et al. (2016), caps. 5 y 7.
 :::
 
-## Ocho zonas, dos cifras
+## Dos comparaciones del despacho de ambulancias
 
 Despacho inteligente de ambulancias en las cuatro zonas más lentas (A–D). Tiempo de
 respuesta en minutos, un año antes y uno después.
@@ -93,25 +94,30 @@ print(m.rename(index={0: "sin sistema", 1: "con sistema"}))
 #| echo: false
 ad = m.loc[1, "despues"] - m.loc[1, "antes"]
 cs = m.loc[1, "despues"] - m.loc[0, "despues"]
+cambio0 = m.loc[0, "despues"] - m.loc[0, "antes"]
+dd_v = ad - cambio0
+sel = m.loc[1, "antes"] - m.loc[0, "antes"]
+assert len({ad, cs, dd_v, (ad + cs) / 2}) == 4
 ```
 
 - Secretaría: con el sistema, **`{python} es(ad, 0)` minutos**. Pide extenderlo.
 - Concejal: las zonas con sistema tardan **`{python} es(cs, 0, signo=True)` minutos** más que
   las demás. Pide retirarlo.
 
-## Voto: ¿qué hace la secretaría con estas cifras?
+## Voto: ¿cuánto cambió el sistema el tiempo de respuesta en A–D?
 
 Antes y después en A–D: `{python} es(ad, 0)` minutos. Después, A–D contra E–H:
-`{python} es(cs, 0, signo=True)` minutos.
+`{python} es(cs, 0, signo=True)` minutos. La secretaría extiende o retira el sistema según la
+cifra que se escoja.
 
 ::: {.voto}
-A. Usar `{python} es(ad, 0)`: son las mismas zonas antes y después, así que la comparación es justa.
+A. `{python} es(dd_v, 0)` minutos.
 
-B. Usar `{python} es(cs, 0, signo=True)`: el sistema no funciona y hay que retirarlo.
+B. `{python} es(ad, 0)` minutos.
 
-C. Promediar las dos: el efecto es de `{python} es((ad + cs) / 2, 1)` minutos, demasiado pequeño.
+C. `{python} es(cs, 0, signo=True)` minutos.
 
-D. No decidir con ninguna de las dos: cada una mezcla el efecto con otra cosa.
+D. `{python} es((ad + cs) / 2, 1)` minutos.
 :::
 
 Voto individual, discusión con el vecino, segundo voto.
@@ -135,23 +141,6 @@ $$
 
 Los grupos pueden diferir en **nivel**; el supuesto es sobre el **cambio**.
 
-## La tabla de cuatro medias
-
-```{python}
-m["cambio"] = m["despues"] - m["antes"]
-dd = m.loc[1, "cambio"] - m.loc[0, "cambio"]
-print(m.rename(index={0: "sin sistema", 1: "con sistema"}))
-print(f"\nDiferencia en diferencias: {dd:+.2f} minutos")
-```
-
-$$
-(11 - 14) - (9 - 10) = -3 - (-1) = -2 .
-$$
-
-El cambio de E–H (`{python} es(m.loc[0, "cambio"], 0)`) hace de contrafactual del cambio de
-A–D. En esta tabla de juguete se conoce la verdad: sin el sistema, A–D habrían cambiado
-también `{python} es(m.loc[0, "cambio"], 0)` minuto, y el ATT es `{python} es(dd, 0)`.
-
 ## La diferencia en diferencias identifica el ATT
 
 ::: {.teorema}
@@ -172,6 +161,23 @@ paralelas, los dos cambios sin tratamiento se cancelan. $\blacksquare$
 **Lectura.** No se pide sorteo ni grupos parecidos: se pide que, sin el tratamiento, las
 trayectorias promedio hubieran sido paralelas.
 
+## La tabla de cuatro medias
+
+```{python}
+m["cambio"] = m["despues"] - m["antes"]
+dd = m.loc[1, "cambio"] - m.loc[0, "cambio"]
+print(m.rename(index={0: "sin sistema", 1: "con sistema"}))
+print(f"\nDiferencia en diferencias: {dd:+.2f} minutos")
+```
+
+$$
+(11 - 14) - (9 - 10) = -3 - (-1) = -2 .
+$$
+
+El cambio de E–H (`{python} es(m.loc[0, "cambio"], 0)`) hace de contrafactual del cambio de
+A–D. Si las tendencias son paralelas, sin el sistema A–D habrían cambiado también
+`{python} es(m.loc[0, "cambio"], 0)` minuto, y el ATT es `{python} es(dd, 0)` minutos.
+
 ## Las dos cifras del debate
 
 ::: {.teorema}
@@ -182,11 +188,6 @@ $$
 \underbrace{\bar\mu_{11} - \bar\mu_{01}}_{\text{con y sin, después}} = \text{ATT} + \underbrace{\text{sesgo de selección}}_{\text{semana 1}} .
 $$
 :::
-
-```{python}
-#| echo: false
-sel = m.loc[1, "antes"] - m.loc[0, "antes"]
-```
 
 ```{python}
 #| echo: false
@@ -215,19 +216,20 @@ plt.show()
 
 ## Resolución del voto
 
-- **A. Usar `{python} es(ad, 0)`.** Las mismas zonas no garantizan que nada más cambió: la
-  ciudad entera mejoró `{python} es(-m.loc[0, "cambio"], 0)` minuto, y la cifra suma esa
-  mejora al efecto.
-- **B. Usar `{python} es(cs, 0, signo=True)`.** Compara zonas que ya eran
-  `{python} es(sel, 0)` minutos más lentas antes del sistema. Es el sesgo de selección de la
+- **A. `{python} es(dd_v, 0)` minutos.** ✔ Al cambio de A–D (`{python} es(ad, 0)`) le resta el
+  de E–H (`{python} es(cambio0, 0)`), que es lo que A–D habrían cambiado sin el sistema si las
+  tendencias son paralelas.
+- **B. `{python} es(ad, 0)` minutos.** Suma al efecto la mejora de
+  `{python} es(-cambio0, 0)` minuto que tuvo toda la ciudad: las mismas zonas antes y después
+  no garantizan que nada más cambió.
+- **C. `{python} es(cs, 0, signo=True)` minutos.** Compara zonas que ya eran
+  `{python} es(sel, 0)` minutos más lentas antes del sistema: es el sesgo de selección de la
   semana 1.
-- **C. Promediar.** Promediar dos cifras sesgadas no cancela los sesgos: da
-  `{python} es((ad + cs) / 2, 1)` cuando el efecto es `{python} es(dd, 0)`. Los sesgos tienen
-  tamaños distintos y no tienen por qué compensarse.
-- **D. No decidir con ninguna de las dos.** ✔ La diferencia en diferencias resta las dos cosas
-  a la vez: `{python} es(dd, 0)` minutos, si las tendencias son paralelas.
+- **D. `{python} es((ad + cs) / 2, 1)` minutos.** Promedia dos cifras sesgadas, y los sesgos
+  (`{python} es(cambio0, 0)` y `{python} es(sel, 0, signo=True)`) tienen tamaños distintos y no
+  se cancelan.
 
-## La diferencia en diferencias es una regresión
+## La diferencia en diferencias como regresión
 
 ```{python}
 largo = pd.DataFrame({
@@ -248,7 +250,7 @@ $\hat\beta_3 = (\bar Y_{11} - \bar Y_{10}) - (\bar Y_{01} - \bar Y_{00})$.
 Intercepto: E–H antes. `tratada`: diferencia de partida. `despues`: tendencia común.
 Interacción: **la diferencia en diferencias**.
 
-## 30 zonas, 8 trimestres
+## Panel de 30 zonas con adopción simultánea
 
 ```{python}
 #| code-fold: true
@@ -287,7 +289,7 @@ plt.show()
 ## Efectos fijos de dos vías
 
 $$
-y_{it} = \alpha_i + \lambda_t + \delta D_{it} + \varepsilon_{it}
+y_{it} = a_i + \lambda_t + \delta D_{it} + \varepsilon_{it}
 $$
 
 ```{python}
@@ -300,12 +302,15 @@ print(m_dv.summary2().tables[1].loc[["D"]].round(3))
 #| echo: false
 li, ls = m_dv.conf_int().loc["D"]
 assert li < efecto < ls < 0
+pp = panel.assign(post=panel["trimestre"] >= ini).groupby(["tratada", "post"])["minutos"].mean()
+assert abs((pp[(1, True)] - pp[(1, False)]) - (pp[(0, True)] - pp[(0, False)])
+           - m_dv.params["D"]) < 1e-8
 ```
 
 ::: {.resultado}
-**Proposición.** Con adopción simultánea y panel balanceado, por FWL (semana 6) y el doble
-centrado (semana 13), $\tilde D_{it} = (G_i - \pi)(P_t - p)$ y
-$\hat\delta = \bar\Delta_1 - \bar\Delta_0$: la diferencia de los cambios promedio.
+**Proposición.** Con adopción simultánea y panel balanceado, $\hat\delta$ es el cambio
+promedio de las tratadas, de antes a después de la adopción, menos el de las demás. Se deduce
+con FWL (semana 6) y el doble centrado (semana 13) en la teoría formal.
 :::
 
 **Lectura.** El sistema reduce `{python} es(-m_dv.params['D'], 2)` minutos (IC 95 %:
@@ -314,7 +319,7 @@ $\hat\delta = \bar\Delta_1 - \bar\Delta_0$: la diferencia de los cambios promedi
 ## El estudio de eventos
 
 $$
-y_{it} = \alpha_i + \lambda_t + \sum_{k \neq -1} \delta_k\, G_i\, \mathbf{1}\{t - t^\ast = k\} + \varepsilon_{it}
+y_{it} = a_i + \lambda_t + \sum_{k \neq -1} \delta_k\, G_i\, \mathbf{1}\{t - t^\ast = k\} + \varepsilon_{it}
 $$
 
 ```{python}
@@ -336,24 +341,27 @@ ax.set_xlabel("Trimestres desde la adopción"); ax.set_ylabel("Minutos")
 plt.show()
 ```
 
-Cada $\hat\delta_k$ es la diferencia en diferencias entre el periodo $k$ y el $-1$. Antes
-de adoptar deben valer cero; después, el efecto trimestre a trimestre.
+Cada $\hat\delta_k$ es la diferencia en diferencias entre el periodo $k$ y el $-1$. Con
+tendencias paralelas y no anticipación, los previos valen cero en esperanza; los posteriores
+dan el efecto trimestre a trimestre.
 
 ## La prueba de tendencias previas
 
 ```{python}
 prueba = m_ev.f_test("k_m4 = 0, k_m3 = 0, k_m2 = 0")
-print(prueba)
 ```
 
 ```{python}
 #| echo: false
 p_prev = float(prueba.pvalue)
+f_prev = float(np.squeeze(prueba.fvalue))
+gl_num, gl_den = int(prueba.df_num), int(prueba.df_denom)
 assert p_prev > 0.05
 ```
 
-**Lectura.** No se rechaza que los tres coeficientes previos valgan cero
-($p$ = `{python} es(p_prev, 2)`).
+**Lectura.** No se rechaza que los tres coeficientes previos valgan cero:
+$F$ = `{python} es(f_prev, 2)` con `{python} gl_num` y `{python} gl_den` grados de libertad,
+$p$ = `{python} es(p_prev, 2)`.
 
 ::: {.alerta}
 No rechazar **no confirma** tendencias paralelas. La prueba solo mira los trimestres previos,
@@ -361,7 +369,7 @@ y el supuesto se refiere a los posteriores. ¿Qué tan grande tiene que ser una 
 para que la prueba la vea?
 :::
 
-## La prueba casi no ve las tendencias que sesgan
+## Potencia de la prueba de tendencias previas
 
 ```{python}
 #| echo: false
@@ -418,10 +426,34 @@ diferencia en diferencias se sesga en $0{,}15 \times 4 = 0{,}6$ minutos, **un te
 - Sirve para descartar violaciones grandes. El supuesto se defiende con **cómo se escogieron**
   las unidades tratadas [@roth2022].
 
+## Lo decidido el martes y lo que falta
+
+- **Decidido.** Ni `{python} es(ad, 0)` ni `{python} es(cs, 0, signo=True)` miden el
+  sistema. Con las 30 zonas y efectos de zona y de trimestre, el sistema reduce el tiempo de
+  respuesta en `{python} es(-m_dv.params['D'], 2)` minutos (IC 95 %: `{python} es(li, 2)` a
+  `{python} es(ls, 2)`), si las tendencias son paralelas.
+- **Con reserva.** La prueba de tendencias previas no rechaza ($p$ =
+  `{python} es(p_prev, 2)`), pero detecta solo el `{python} es(pot, 0, pct=True)` de las veces
+  una tendencia propia que sesga un tercio del efecto.
+- **Falta.** Qué cifra reportar si el sistema llega a pocas zonas, si se extiende por etapas
+  o si cada zona decide si lo adopta.
+
+## Jueves: tres preguntas de la secretaría
+
+El martes quedó una cifra, `{python} es(m_dv.params['D'], 2)` minutos, que vale con adopción
+simultánea, muchas zonas y un grupo que la secretaría escogió. ¿Qué cambia si la asignación
+cambia?
+
+| Pregunta | Se responde con |
+|---|---|
+| 1. Si solo tres zonas tuvieran el sistema, ¿qué valor $p$ se reporta? | Una tarifa horaria sorteada en 3 de 16 municipios |
+| 2. Si el sistema se extiende por etapas, ¿qué estima el modelo de dos vías? | La misma tarifa adoptada en dos olas |
+| 3. Si cada unidad decide si adopta, ¿con qué se compara? | Un curso voluntario de conducción con invitación sorteada |
+
 ## Pocos grupos: la tarifa horaria
 
-Tarifa más cara de 6 a 9 p. m. en **3 de 16 municipios** (sorteados), desde el mes 13 de 24.
-Consumo por hogar en la franja cara, kWh al mes; efecto verdadero −3.
+Pregunta 1. Tarifa más cara de 6 a 9 p. m. en **3 de 16 municipios** (sorteados), desde el
+mes 13 de 24. Consumo por hogar en la franja cara, kWh al mes; efecto verdadero −3.
 
 ```{python}
 #| code-fold: true
@@ -453,6 +485,9 @@ El error agrupado es asintótico en el número de grupos: con **3 tratados** que
 
 ## Inferencia por permutación
 
+Si la tarifa no tuviera efecto en ningún municipio, los 16 cambios de consumo serían los
+mismos con cualquier trío sorteado. Se recalcula la diferencia en diferencias con cada trío.
+
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la permutación"
@@ -472,7 +507,7 @@ print(f"{len(estad)} tríos; valor p = {p_perm:.4f}")
 #| echo: false
 assert p_perm > 10 * m_en.pvalues["D"] and p_perm < 0.05
 estad = np.array(estad); ext = np.abs(estad) >= abs(obs) - 1e-12
-fig, ax = plt.subplots(figsize=(10.5, 2.7))
+fig, ax = plt.subplots(figsize=(10.5, 2.4))
 b = np.linspace(estad.min() - 0.1, estad.max() + 0.1, 41)
 ax.hist(estad[~ext], bins=b, color="0.75"); ax.hist(estad[ext], bins=b, color="#c0392b")
 ax.axvline(obs, color="#c0392b", lw=1.5)
@@ -491,9 +526,10 @@ el agrupado y aún por debajo del 5 %. El mínimo posible es 1/`{python} len(est
 sobre los $M$ conjuntos posibles, $P(p \leq \alpha) \leq \alpha$ para todo $\alpha$.
 :::
 
-*Idea.* Bajo la nula los datos no dependen de la asignación; cada estadístico es un número
-fijo y la asignación observada es una de las $M$ al azar. A lo sumo $\alpha M$ de ellas tienen
-valor $p \leq \alpha$. $\blacksquare$ (Completa en la teoría formal.)
+*Idea de la demostración.* Bajo la nula los datos no dependen de la asignación; cada
+estadístico es un número fijo y la asignación observada es una de las $M$ al azar. A lo sumo
+$\alpha M$ de ellas tienen valor $p \leq \alpha$. La demostración completa está en la teoría
+formal.
 
 ```{python}
 #| echo: false
@@ -520,7 +556,7 @@ for r in range(400):
         ext += abs(cc[asg].mean() - cc[~asg].mean()) >= abs(o) - 1e-12
     rp += ext / len(trios) <= 0.05
 assert ra / 400 > 0.10 and rp / 400 < 0.08
-fig, ax = plt.subplots(figsize=(10, 1.8))
+fig, ax = plt.subplots(figsize=(10, 1.6))
 tasas = [rp / 400, ra / 400]
 ax.barh([0, 1], tasas, color=["#1f4e79", "#c0392b"], height=0.55, zorder=2)
 banda = 1.96 * np.sqrt(0.05 * 0.95 / 400)
@@ -533,12 +569,13 @@ ax.set_xlim(0, max(tasas) + 0.04)
 plt.show()
 ```
 
-Con pocos grupos tratados, el valor $p$ que se reporta es el de **permutación**.
+Con pocos grupos tratados y la asignación **sorteada**, el valor $p$ que se reporta es el de
+permutación. Si los tratados se escogieron, como las zonas más lentas, el teorema no aplica.
 
 ## Adopción escalonada
 
-Dos olas: 8 municipios adoptan en el mes 3 y 8 en el mes 19; ninguno queda sin tarifa. El
-efecto crece 0,4 kWh por mes desde la adopción.
+Pregunta 2. Dos olas de 8 municipios adoptan en los meses 3 y 19, y ninguno queda sin
+tarifa; el efecto crece 0,4 kWh por mes desde la adopción.
 
 ```{python}
 #| code-fold: true
@@ -554,41 +591,36 @@ esc = pd.DataFrame({"municipio": mun, "mes": mes, "ola": ola, "D": De, "kwh": y}
 ```
 
 ```{python}
+#| echo: false
 m_esc = smf.ols("kwh ~ D + C(municipio) + C(mes)", data=esc).fit()
 att_v = ef[De == 1].mean()
-print(f"Dos vías: {m_esc.params['D']:+.2f}   ATT verdadero: {att_v:+.2f}")
-```
-
-```{python}
-#| echo: false
-assert m_esc.params["D"] > 0 > ef[De == 1].mean()
-```
-
-El modelo de dos vías dice que la tarifa **aumenta** el consumo, cuando lo reduce en todos
-los municipios y todos los meses. No es un error de programación.
-
-## Por qué: el control que ya está tratado
-
-```{python}
-#| echo: false
+assert m_esc.params["D"] > 0 > att_v
 v1 = esc[esc["mes"] <= 18]; c1 = v1.groupby([v1["ola"] == 3, v1["mes"] >= 3])["kwh"].mean()
 limpia = (c1[(True, True)] - c1[(True, False)]) - (c1[(False, True)] - c1[(False, False)])
 v2 = esc[esc["mes"] >= 3]; c2 = v2.groupby([v2["ola"] == 19, v2["mes"] >= 19])["kwh"].mean()
 contam = (c2[(True, True)] - c2[(True, False)]) - (c2[(False, True)] - c2[(False, False)])
 assert limpia < 0 < contam
+# Pesos de Goodman-Bacon con dos olas del mismo tamaño y sin unidades nunca tratadas.
+dk, dl = (24 - 3 + 1) / 24, (24 - 19 + 1) / 24
+s_k = (1 - dl) ** 2 * (dk - dl) / (1 - dl) * (1 - dk) / (1 - dl)
+s_l = dk ** 2 * (dl / dk) * (dk - dl) / dk
+w_l = s_k / (s_k + s_l)
+assert abs(w_l * limpia + (1 - w_l) * contam - m_esc.params["D"]) < 1e-8
 ```
 
-El coeficiente de dos vías promedia todas las comparaciones de dos por dos
-[@goodmanbacon2021]. La
-temprana contra la tardía (control aún sin tarifa) da `{python} es(limpia, 2)` kWh; la tardía
-contra la temprana (control **ya con tarifa**) da `{python} es(contam, 2, signo=True)` kWh.
+El modelo de dos vías da **`{python} es(m_esc.params['D'], 2, signo=True)` kWh**; el ATT
+verdadero es `{python} es(att_v, 2)`. Promedia la temprana contra la tardía aún sin tarifa
+(`{python} es(limpia, 2)` kWh, peso `{python} es(w_l, 2)`) y la tardía contra la temprana
+**ya con tarifa** (`{python} es(contam, 2, signo=True)` kWh, peso `{python} es(1 - w_l, 2)`),
+que resta el crecimiento del efecto de la temprana [@goodmanbacon2021]. Cada ola se compara
+con las que aún no adoptan [@callaway2021].
 
 ```{python}
 #| echo: false
 mm = np.arange(1, 25)
 fe = np.where(mm >= 3, -0.4 * (mm - 2), 0.0); fl = np.where(mm >= 19, -0.4 * (mm - 18), 0.0)
 a0, a1, l1 = fe[2:18].mean(), fe[18:].mean(), fl[18:].mean()
-fig, ax = plt.subplots(figsize=(11, 1.7))
+fig, ax = plt.subplots(figsize=(11, 1.45))
 ax.axvspan(2.5, 18.5, color="0.93"); ax.axvspan(18.5, 24.5, color="#f6dcd8")
 ax.plot(mm, fe, color="#c0392b", lw=1, label="efecto de la temprana")
 ax.plot(mm, fl, color="#1f4e79", lw=1, label="efecto de la tardía")
@@ -605,21 +637,11 @@ ax.legend(frameon=False, fontsize=9, loc="upper right")
 plt.show()
 ```
 
-::: {.resultado}
-**Proposición.** Bajo tendencias paralelas, la comparación de la tardía $\ell$ contra la
-temprana $e$ da
-$\text{ATT}_\ell(W_1) - [\text{ATT}_e(W_1) - \text{ATT}_e(W_0)]$: resta el **crecimiento**
-del efecto de la temprana.
-:::
+## Variables instrumentales: el tratamiento que escoge cada conductor
 
-Con adopción escalonada, las comparaciones se miran antes de reportar el coeficiente; el
-estimador de @callaway2021 usa solo controles limpios y el curso no lo desarrolla.
-
-## Cuando no hay grupo de comparación
-
-Curso voluntario de conducción eficiente para 2.000 conductores de bus. Los más **cuidadosos**
-se inscriben más y consumen menos: un confusor que no se mide. La empresa **sorteó**
-invitaciones personales.
+Pregunta 3. Curso voluntario de conducción eficiente para 2.000 conductores de bus. Los más
+**cuidadosos** se inscriben más y consumen menos; el cuidado no se mide. La empresa
+**sorteó** invitaciones personales.
 
 ```{python}
 #| code-fold: true
@@ -640,36 +662,79 @@ mco = smf.ols("consumo ~ curso", data=buses).fit(cov_type="HC1")
 print(mco.summary().tables[1])
 ```
 
-Inscritos contra no inscritos: `{python} es(mco.params['curso'], 2)` litros por cada 100 km,
-con el cuidado mezclado.
+En $Y_i = \beta_0 + \beta_1 D_i + u_i$, con $D_i$ el curso, el error $u_i$ contiene el
+cuidado, que también mueve la inscripción: $\operatorname{Cov}(D_i, u_i) \neq 0$ y $D_i$ es
+**endógena**. Inscritos contra no inscritos da `{python} es(mco.params['curso'], 2)` litros por
+cada 100 km, con el cuidado mezclado.
 
-## Relevancia, exclusión y el estimador de Wald
+## El instrumento: relevancia y exclusión
+
+:::: {.columns}
+::: {.column width="48%"}
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(5.2, 3.0))
+pos = {"Z": (0, 0), "D": (2.0, 0), "Y": (4.0, 0), "C": (3.0, 1.35)}
+etq = {"Z": "invitación Z\n(sorteada)", "D": "curso D", "Y": "consumo Y",
+       "C": "cuidado\n(no medido)"}
+for k, (x0, y0) in pos.items():
+    ax.text(x0, y0, etq[k], ha="center", va="center", fontsize=12,
+            bbox=dict(boxstyle="round", fc="white", ec="0.3", ls="--" if k == "C" else "-"))
+flechas = [((0.75, 0), (1.45, 0), "#1f4e79"), ((2.55, 0), (3.25, 0), "#1f4e79"),
+           ((2.75, 1.0), (2.2, 0.3), "#c0392b"), ((3.25, 1.0), (3.8, 0.3), "#c0392b")]
+for ini_f, fin_f, col in flechas:
+    ax.annotate("", xy=fin_f, xytext=ini_f, arrowprops=dict(arrowstyle="->", color=col, lw=2))
+ax.set_xlim(-0.8, 4.85); ax.set_ylim(-0.4, 1.75); ax.axis("off")
+plt.show()
+```
+
+No hay flecha de $Z$ a $Y$ ni del cuidado a $Z$: el sorteo no mira el cuidado y la carta no
+cambia la manera de conducir.
+:::
+::: {.column width="52%"}
+::: {.definicion}
+**Instrumento.** $Z$ con **relevancia**, $\operatorname{Cov}(Z, D) \neq 0$, y **exclusión**,
+$\operatorname{Cov}(Z, u) = 0$: mueve el tratamiento y afecta el resultado solo a través de él.
+:::
+
+**Sesgo de MCO.** Por variable omitida (semana 6),
+$$
+\frac{\operatorname{Cov}(D, Y)}{\operatorname{Var}(D)} = \beta_1 + \frac{\operatorname{Cov}(D, u)}{\operatorname{Var}(D)} .
+$$
+Con la exclusión, $\operatorname{Cov}(Z, Y) = \beta_1 \operatorname{Cov}(Z, D)$, y por la
+relevancia se despeja $\beta_1 = \operatorname{Cov}(Z, Y)/\operatorname{Cov}(Z, D)$.
+:::
+::::
+
+## El estimador de Wald
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código del estimador de Wald"
-e1 = smf.ols("curso ~ invitacion", data=buses).fit()
-rf = smf.ols("consumo ~ invitacion", data=buses).fit()
+e1 = smf.ols("curso ~ invitacion", data=buses).fit()   # primera etapa
+rf = smf.ols("consumo ~ invitacion", data=buses).fit()  # forma reducida
 wald = rf.params["invitacion"] / e1.params["invitacion"]
 ```
 
-::: {.columns}
+:::: {.columns}
 ::: {.column width="50%"}
-::: {.definicion}
-**Instrumento.** $Z$ con **relevancia**, $\operatorname{Cov}(Z, D) \neq 0$, y **exclusión**,
-$\operatorname{Cov}(Z, u) = 0$ en $Y = \beta_0 + \beta_1 D + u$.
-:::
-
 ::: {.teorema}
-**Teorema.** $\beta_1 = \dfrac{\operatorname{Cov}(Z, Y)}{\operatorname{Cov}(Z, D)}$, y con $Z$ binario
+**Teorema.** Con $Z$ binario,
 $$
 \beta_1 = \frac{\operatorname{E}[Y \mid Z{=}1] - \operatorname{E}[Y \mid Z{=}0]}{\operatorname{E}[D \mid Z{=}1] - \operatorname{E}[D \mid Z{=}0]}
 \quad \text{(Wald)}.
 $$
 :::
 
-**Lectura.** La pendiente entre los dos grupos del sorteo es el salto en el consumo
-dividido por el salto en la inscripción ($F$ = `{python} es(e1.fvalue, 0)`).
+*Demostración.* Con $q = P(Z = 1)$, para toda variable $W$,
+$\operatorname{Cov}(Z, W) = q(1 - q)\big(\operatorname{E}[W \mid Z{=}1] - \operatorname{E}[W \mid Z{=}0]\big)$.
+Se aplica a $Y$ y a $D$, y $q(1 - q)$ se cancela. $\blacksquare$
+
+**Lectura.** La invitación subió la inscripción del
+`{python} es(e1.params['Intercept'], 0, pct=True)` al
+`{python} es(e1.params['Intercept'] + e1.params['invitacion'], 0, pct=True)` y cambió el
+consumo en `{python} es(rf.params['invitacion'], 3)` litros. El cociente es
+`{python} es(wald, 2)` litros por cada 100 km.
 :::
 ::: {.column width="50%"}
 ```{python}
@@ -686,7 +751,7 @@ ax.legend(frameon=False, fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0
 plt.show()
 ```
 :::
-:::
+::::
 
 ## Dos etapas con dos regresiones
 
@@ -695,28 +760,31 @@ plt.show()
 buses["curso_aj"] = e1.fittedvalues
 # 2) Segunda etapa: el consumo sobre esa parte.
 e2 = smf.ols("consumo ~ curso_aj", data=buses).fit()
-print(e2.summary().tables[1])
+# 3) El error correcto usa el residual con el curso observado.
+b0, b1 = e2.params["Intercept"], e2.params["curso_aj"]
+res = buses["consumo"] - b0 - b1 * buses["curso"]
+ee_ok = e2.bse["curso_aj"] * np.sqrt(((res**2).sum() / (n - 2)) / e2.scale)
+print(f"pendiente {b1:.3f}   ee manual {e2.bse['curso_aj']:.3f}   ee correcto {ee_ok:.3f}")
 ```
 
 ```{python}
 #| echo: false
-b0, b1 = e2.params["Intercept"], e2.params["curso_aj"]
-res = buses["consumo"] - b0 - b1 * buses["curso"]
-ee_ok = e2.bse["curso_aj"] * np.sqrt(((res**2).sum() / (n - 2)) / e2.scale)
 assert abs(b1 - wald) < 1e-9
+li_iv, ls_iv = b1 - 1.96 * ee_ok, b1 + 1.96 * ee_ok
+assert ls_iv < 0 and abs(e2.bse["curso_aj"] - ee_ok) / ee_ok > 0.1
 ```
 
-- La pendiente es **el estimador de Wald**: $\hat d - \bar{\hat d} = \hat\pi_1 (z - \bar z)$.
-- El error estándar **está mal**: el residual manual es
-  $\tilde e_i = e_i + \hat\beta_1 (d_i - \hat d_i)$, con el curso ajustado en lugar del
-  observado.
-- Manual: `{python} es(e2.bse['curso_aj'], 3)`. Correcto: `{python} es(ee_ok, 3)`. Puede
-  errar en cualquier dirección; nunca se reporta.
+- Primera etapa: $\hat d_i = \hat\pi_0 + \hat\pi_1 z_i$. La pendiente de la segunda es **el
+  estimador de Wald**, porque $\hat d_i - \bar{\hat d} = \hat\pi_1 (z_i - \bar z)$.
+- La segunda etapa manual calcula su residual con $\hat d_i$; el del modelo es
+  $\hat u_i = y_i - \hat\beta_0 - \hat\beta_1 d_i$, con el curso **observado**. El error manual
+  puede errar en cualquier dirección y nunca se reporta.
+- Con el correcto, IC 95 %: `{python} es(li_iv, 2)` a `{python} es(ls_iv, 2)` litros por cada
+  100 km.
 
 ## Instrumento débil
 
-Una invitación por correo masivo que casi nadie abre. 2.000 estudios simulados, efecto
-constante de −2,5 litros.
+Una invitación por correo masivo que casi nadie abre: 2.000 estudios, efecto constante de −2,5 litros.
 
 ```{python}
 #| echo: false
@@ -741,7 +809,7 @@ debil = pd.DataFrame(filas).set_index("invitación")
 assert debil.loc["débil", "F mediana"] < 10 < debil.loc["fuerte", "F mediana"]
 assert debil.loc["débil", "mediana MCO"] < debil.loc["débil", "mediana IV"] < -2.5
 b = np.linspace(-15, 10, 101)
-fig, ax = plt.subplots(figsize=(10.5, 2.7))
+fig, ax = plt.subplots(figsize=(10.5, 2.2))
 ax.hist(todas["fuerte"], bins=b, density=True, color="#1f4e79", alpha=0.75,
         label=f"fuerte (F mediano {es(debil.loc['fuerte', 'F mediana'], 0)})")
 ax.hist(todas["débil"], bins=b, density=True, color="#c0392b", alpha=0.6,
@@ -752,22 +820,25 @@ ax.set_ylabel("Densidad"); ax.legend(frameon=False, fontsize=10)
 plt.show()
 ```
 
-- Con F bajo, el 90 % de las estimaciones va de
+- El $F$ de la primera etapa contrasta la hipótesis de que el instrumento no mueve el
+  tratamiento. Con la invitación personal vale `{python} es(e1.fvalue, 0)`.
+- Con $F$ bajo, el 90 % de las estimaciones va de
   `{python} es(debil.loc['débil', 'IV p5'], 0)` a `{python} es(debil.loc['débil', 'IV p95'], 0)`
   litros, y la mediana se corre hacia la de MCO.
-- Regla práctica: F de la primera etapa **menor que 10** es alarma [@staiger1997].
+- Regla práctica: $F$ **menor que 10** es alarma [@staiger1997]; se enuncia sin demostración
+  y no se evalúa.
 
 ## Qué efecto mide el instrumento
 
 ::: {.definicion}
-**Tipos.** Siempre tratados, nunca tratados, **cumplidores** ($D(1) = 1$, $D(0) = 0$) y
-desafiantes. *Monotonía:* no hay desafiantes.
+**Tipos** según $D(z)$, la decisión con invitación $z$: siempre, nunca, **cumplidores**
+($D(1) = 1$, $D(0) = 0$) y desafiantes. *Monotonía:* no hay desafiantes.
 :::
 
 ::: {.teorema}
-**Teorema** [@imbens1994]. Con independencia, exclusión, relevancia y monotonía, Wald
-$= \operatorname{E}[Y(1) - Y(0) \mid \text{cumplidor}]$, el **LATE**. Se enuncia sin
-demostración y no se evalúa.
+**Teorema** [@imbens1994]. Con el instrumento sorteado, la exclusión, la relevancia y la
+monotonía, Wald $= \operatorname{E}[Y(1) - Y(0) \mid \text{cumplidor}]$, el **LATE**. Se
+enuncia sin demostración y no se evalúa.
 :::
 
 ```{python}
@@ -775,7 +846,7 @@ demostración y no se evalúa.
 cumple = (-1.9 + 2.0 + 1.2 * cuidado + impulso > 0) & ~(-1.9 + 1.2 * cuidado + impulso > 0)
 siem = -1.9 + 1.2 * cuidado + impulso > 0
 tipos = {"siempre inscritos": siem, "cumplidores": cumple, "nunca inscritos": ~(siem | cumple)}
-fig, ax = plt.subplots(figsize=(11, 1.7))
+fig, ax = plt.subplots(figsize=(11, 1.25))
 ax.boxplot([tau[f] for f in tipos.values()], vert=False, whis=(5, 95), showfliers=False, widths=0.5,
            tick_labels=[f"{k} ({es(f.mean(), 0, pct=True)})" for k, f in tipos.items()],
            medianprops={"color": "k"})
@@ -787,8 +858,14 @@ ax.set_xlabel("Efecto individual del curso (L/100 km)")
 plt.show()
 ```
 
-El curso rinde menos en los más cuidadosos, y los cumplidores no son un grupo cualquiera.
-El LATE responde qué pasa con **quienes cambian de decisión por la invitación**.
+```{python}
+#| echo: false
+assert li_iv < tau[cumple].mean() < ls_iv
+```
+
+El curso rinde menos en los más cuidadosos. A la empresa le sirve el LATE, porque su palanca
+es la invitación: en quienes se inscriben por ella, el consumo cambia en `{python} es(wald, 2)` litros por cada 100 km (`{python} es(li_iv, 2)` a
+`{python} es(ls_iv, 2)`).
 
 ## Lo que la herramienta no resuelve
 
@@ -806,15 +883,30 @@ El LATE responde qué pasa con **quienes cambian de decisión por la invitación
 
 ## Para quien decide
 
-La caída de `{python} es(-ad, 0)` minutos en las zonas con el sistema incluye una mejora que tuvo
-toda la ciudad, y la desventaja de `{python} es(cs, 0)` minutos frente a las demás incluye que el
-sistema se instaló en las zonas más lentas. Comparar cuánto cambiaron las zonas con sistema
-contra cuánto cambiaron las demás quita las dos cosas a la vez. Con los ocho trimestres de las
-30 zonas, el sistema reduce el tiempo de respuesta en `{python} es(-m_dv.params['D'], 1)`
-minutos, con un margen de `{python} es(-ls, 1)` a `{python} es(-li, 1)`. La cifra es válida si,
-sin el sistema, los dos grupos de zonas habrían cambiado igual, algo que los trimestres
-previos no contradicen pero no garantizan. Se recomienda extender el sistema por etapas,
-sorteando el orden de las zonas, para conservar un grupo de comparación mientras se extiende.
+La cifra de la secretaría incluye una mejora que tuvo toda la ciudad, y la del concejal, la
+desventaja de partida de las zonas más lentas, donde se instaló el sistema. Comparar cuánto cambiaron las zonas con
+sistema contra cuánto cambiaron las demás quita las dos cosas a la vez: con las 30 zonas, el
+sistema reduce el tiempo de respuesta en `{python} es(-m_dv.params['D'], 1)` minutos (de
+`{python} es(-ls, 1)` a `{python} es(-li, 1)`). La cifra vale si, sin el sistema, los dos
+grupos habrían cambiado igual, algo que los trimestres previos no contradicen pero no
+garantizan. Se recomienda extender el sistema por etapas, en un orden sorteado, y medir cada
+etapa contra las zonas que todavía no lo tienen: un solo modelo con todas las etapas puede
+invertir el signo.
+
+## El semestre en una tabla
+
+::: {.chico}
+| Pregunta | Datos | Herramienta (semana) | Lo que la sostiene | Qué se reporta |
+|---|---|---|---|---|
+| Predecir | Muestra del proceso que se pronostica | Validación cruzada, bootstrap (7); ridge, LASSO, Elastic Net (9) | Datos nuevos del mismo proceso | Error fuera de muestra |
+| Explicar | Respuesta continua | Modelo lineal, inferencia, forma funcional, diagnóstico (2–5) | Media bien especificada; errores robustos | Coeficiente en unidades, con intervalo |
+| Explicar | Binaria, conteo o positiva | Logística, Poisson, modelo lineal generalizado (10–12) | Familia y enlace | Razón de momios o de tasas, con intervalo |
+| Decidir | Tratamiento sorteado | Diferencia de medias (1) | El sorteo | Efecto promedio, con intervalo |
+| Decidir | Confusores medidos | Controles y FWL (6) | Sin omitidos ni malos controles | Coeficiente del tratamiento |
+| Decidir | Panel | Efectos fijos (13) | Exogeneidad estricta | Efecto dentro, error agrupado |
+| Decidir | Grupos antes y después | Diferencia en diferencias (14) | Tendencias paralelas, no anticipación | ATT, prueba previa, permutación |
+| Decidir | Tratamiento escogido, con instrumento | Variables instrumentales (14) | Relevancia, exclusión, monotonía | LATE y $F$ de la primera etapa |
+:::
 
 ## Referencias
 

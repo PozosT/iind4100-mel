@@ -45,20 +45,20 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 ::: {.column width="50%"}
 **Martes**
 
-1. Un reclamo al proveedor y una cifra equivocada
-2. Distribución de $\hat\beta$ y de $s^2$
-3. La prueba $t$, el intervalo y el valor $p$
-4. Voto
-5. Potencia: qué la mueve
+1. Un reclamo al proveedor, una cifra y un voto
+2. Distribución de $\hat\beta$ y de $s^2$; la prueba $t$
+3. El intervalo y el valor $p$: cinco camiones
+4. Heterocedasticidad y errores robustos
+5. Resolución del voto
 :::
 ::: {.column width="50%"}
 **Jueves**
 
-1. Combinaciones lineales y la prueba $F$
-2. Las $t$ no significativas, la $F$ enorme y la región conjunta
-3. Media contra predicción: las dos bandas
-4. Bonferroni y Holm
-5. Heterocedasticidad y errores robustos; resolución del voto
+1. Furgonetas: las $t$ no significativas y la prueba $F$
+2. Combinaciones lineales y región conjunta
+3. Potencia: qué la mueve
+4. Media contra predicción: la batería
+5. Comparaciones múltiples: Bonferroni y Holm
 :::
 ::::
 
@@ -66,7 +66,7 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 **Lecturas:** Wooldridge (2019), caps. 4 y 8 · Kutner et al. (2005), caps. 2, 4, 6 y 7.
 :::
 
-## Explicar exige un error estándar
+## Las columnas de `summary()` y lo que responde cada una
 
 Hoy: **explicar**. Un coeficiente es un número que cambiaría con otra muestra.
 
@@ -77,8 +77,7 @@ Hoy: **explicar**. Un coeficiente es un número que cambiaría con otra muestra.
 | `t`, `P>|t|` | $\hat\beta_j/\operatorname{ee}$, valor $p$ | ¿Es compatible con $\beta_j = 0$? |
 | `[0.025 0.975]` | $\hat\beta_j \pm t\cdot\operatorname{ee}$ | ¿Qué valores son compatibles con los datos? |
 
-Todas las columnas salvo la primera dependen de $\operatorname{ee}(\hat\beta_j)$, y este de un
-supuesto sobre la varianza del error.
+Todas las columnas salvo la primera dependen de $\operatorname{ee}(\hat\beta_j)$.
 
 ## Un reclamo al proveedor de cómputo
 
@@ -118,9 +117,11 @@ A. Enviar el reclamo: el intervalo entero supera 0,30.
 
 B. Enviar el reclamo solo si el valor $p$ de `gb` es menor que 0,05.
 
-C. No enviarlo todavía: revisar si la varianza del error es la misma en todos los trabajos.
+C. Enviar el reclamo: con un $R^2$ de `{python} es(clasico.rsquared, 2)` y 200 trabajos, el
+ajuste es bueno y el intervalo es confiable.
 
-D. No enviarlo: con un $R^2$ de `{python} es(clasico.rsquared, 2)` el modelo no sirve para esto.
+D. No enviar el reclamo: el ancho del intervalo supone que todos los trabajos varían igual,
+y eso no se ha revisado.
 :::
 
 Voto individual, discusión con el vecino, segundo voto.
@@ -128,13 +129,13 @@ Voto individual, discusión con el vecino, segundo voto.
 ## La distribución de $\hat\beta$
 
 ::: {.definicion}
-**Modelo lineal normal.** $y = \mathbf{X}\beta + \varepsilon$, rango de $\mathbf{X}$ igual a
-$p$, $\varepsilon \mid \mathbf{X} \sim N(0, \sigma^2\mathbf{I})$. Error $\varepsilon_i$: no se
-observa. Residual $e_i = y_i - \hat y_i$: se calcula, y $e = \mathbf{M}y = \mathbf{M}\varepsilon$.
+**Modelo lineal normal.** $\mathbf{y} = \mathbf{X}\beta + \varepsilon$, rango de $\mathbf{X}$ igual a
+$p$, $\varepsilon \mid \mathbf{X} \sim N(\mathbf{0}, \sigma^2\mathbf{I})$. Error $\varepsilon_i$: no se
+observa. Residual $e_i = y_i - \hat y_i$: se calcula, y $\mathbf{e} = \mathbf{M}\mathbf{y} = \mathbf{M}\varepsilon$.
 :::
 
 ::: {.teorema}
-**Teorema.** $\hat\beta \sim N\big(\beta,\ \sigma^2(\mathbf{X}'\mathbf{X})^{-1}\big)$.
+**Teorema.** Dado $\mathbf{X}$, $\hat\beta \sim N\big(\beta,\ \sigma^2(\mathbf{X}'\mathbf{X})^{-1}\big)$.
 :::
 
 *Demostración.* $\hat\beta = \beta + (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon$ es una
@@ -147,22 +148,22 @@ calcular probabilidades.
 ## $s^2$ y su independencia de $\hat\beta$
 
 ::: {.teorema}
-**Teorema.** $\dfrac{(n-p)s^2}{\sigma^2} = \dfrac{\text{SCR}}{\sigma^2} \sim \chi^2_{n-p}$, y
+**Teorema.** Con $s^2 = \text{SCR}/(n - p)$, el $\hat\sigma^2$ de la semana 2, y dado
+$\mathbf{X}$, $\dfrac{(n-p)s^2}{\sigma^2} = \dfrac{\text{SCR}}{\sigma^2} \sim \chi^2_{n-p}$, y
 $s^2$ es independiente de $\hat\beta$.
 :::
 
-*Demostración.* Con $Z = \varepsilon/\sigma \sim N(0, \mathbf{I})$,
-$\text{SCR}/\sigma^2 = Z'\mathbf{M}Z$. $\mathbf{M}$ es simétrica, idempotente y de rango
-$\operatorname{tr}(\mathbf{M}) = n - p$; por la descomposición espectral,
-$Z'\mathbf{M}Z$ es una suma de $n - p$ normales estándar al cuadrado.
-Además $\hat\beta - \beta$ y $e = \mathbf{M}\varepsilon$ son conjuntamente normales con
+*Demostración de la independencia.* $\hat\beta - \beta$ y $\mathbf{e} = \mathbf{M}\varepsilon$
+son conjuntamente normales con
 
 $$
 \operatorname{Cov}\big((\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\varepsilon,\ \mathbf{M}\varepsilon\big)
-= \sigma^2(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{M}\mathbf{X})' = 0,
+= \sigma^2(\mathbf{X}'\mathbf{X})^{-1}(\mathbf{M}\mathbf{X})' = \mathbf{0},
 $$
 
-y no correlación implica independencia en la normal. $\blacksquare$
+y no correlación implica independencia en la normal. $\blacksquare$ La distribución
+$\chi^2_{n-p}$ sale de que $\mathbf{M}$ es idempotente de rango $n - p$; esa demostración está
+en la teoría formal.
 
 **Lectura.** $\hat\beta$ vive en el espacio columna; $s^2$, en su complemento ortogonal, de
 dimensión $n - p$.
@@ -180,7 +181,7 @@ $$
 $(n-p)s^2/\sigma^2$ es $\chi^2_{n-p}$ e independiente. El cociente $Z/\sqrt{U/(n-p)}$ es una
 $t_{n-p}$, y $\sigma$ se cancela. $\blacksquare$
 
-- $c = e_j$: la $t$ de un coeficiente.
+- $c = \mathbf{u}_j$, la columna $j$ de la identidad: la $t$ de un coeficiente.
 - Intervalo de nivel $1 - \alpha$: $c'\hat\beta \pm t_{n-p,\,1-\alpha/2}\ s\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}$.
 - Se rechaza $H_0: c'\beta = r$ al nivel $\alpha$ si y solo si $r$ queda fuera del intervalo.
 
@@ -205,12 +206,11 @@ t_cam = (m_cam.params["estibas"] - 2.5) / m_cam.bse["estibas"]
 assert ic_cam[0] < 2.5 < ic_cam[1]
 ```
 
-A mano: $S_{xx}$ = `{python} es(sxx, 0)`, $S_{xy}$ = `{python} es(sxy, 0)`,
-$\hat\beta_1 = S_{xy}/S_{xx}$ = `{python} es(sxy / sxx, 0)`, residuales
-`{python} ", ".join(es(r, 0) for r in m_cam.resid)`, SCR = `{python} es(m_cam.ssr, 0)`,
-$s^2$ = `{python} es(s2_cam, 3)`, $\operatorname{ee} = \sqrt{s^2/S_{xx}}$ =
-`{python} es(m_cam.bse['estibas'], 4)`, $t$ = `{python} es(t_cam, 2)` contra
-$t_{3;\,0{,}975}$ = `{python} es(stats.t.ppf(0.975, 3), 3)`.
+| $S_{xx}$ | $S_{xy}$ | $\hat\beta_1 = S_{xy}/S_{xx}$ | SCR | $s^2 = \text{SCR}/3$ | $\operatorname{ee} = \sqrt{s^2/S_{xx}}$ | $t = (\hat\beta_1 - 2{,}5)/\operatorname{ee}$ | $t_{3;\,0{,}975}$ |
+|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `{python} es(sxx, 0)` | `{python} es(sxy, 0)` | `{python} es(sxy / sxx, 0)` | `{python} es(m_cam.ssr, 0)` | `{python} es(s2_cam, 3)` | `{python} es(m_cam.bse['estibas'], 4)` | `{python} es(t_cam, 2)` | `{python} es(stats.t.ppf(0.975, 3), 3)` |
+
+Residuales: `{python} ", ".join(es(r, 0) for r in m_cam.resid)`.
 
 **Lectura.** No se rechaza el estándar, pero el intervalo admite de
 `{python} es(ic_cam[0], 2)` a `{python} es(ic_cam[1], 2)` minutos por estiba: con cinco
@@ -304,7 +304,7 @@ for frac_real in [0.1, 0.2, 0.5]:
             nulas += not real
     frac_nula[frac_real] = nulas / (nulas + reales)
 fig, ejes = plt.subplots(1, 3, gridspec_kw={"width_ratios": [1, 1, 1.2]}, figsize=(11, 2.6))
-for ax, pend, titulo in [(ejes[0], 0.0, "$H_0$ cierta"), (ejes[1], 0.17, "pendiente de 0,17")]:
+for ax, pend, titulo in [(ejes[0], 0.0, "$H_0$ cierta"), (ejes[1], 0.17, "pendiente verdadera 0,17, n = 30")]:
     ax.hist(valores_p[pend], bins=np.linspace(0, 1, 21), color="#1f4e79", alpha=0.8)
     ax.axvline(0.05, color="#c0392b", ls="--", lw=1)
     ax.set_title(titulo, fontsize=12)
@@ -325,137 +325,139 @@ mitad, `{python} es(frac_nula[0.5], 0, pct=True)`. Un $p$ grande **no demuestra*
 camiones el intervalo admite un efecto `{python} es(ic_cam[1] / 2.5 - 1, 0, pct=True)` mayor que el estándar.
 :::
 
-## La potencia: dos distribuciones
-
-::: {.teorema}
-**Potencia** (con $\sigma$ conocida): con
-$\delta = (c'\beta - r)/\big(\sigma\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}\big)$,
-$P(\text{rechazar}) = \Phi(\delta - z_{1-\alpha/2}) + \Phi(-\delta - z_{1-\alpha/2})$.
-Si el diseño se repite $m$ veces, $\delta_m = \sqrt{m}\,\delta \to \infty$.
-:::
-
-```{python}
-#| echo: false
-#| fig-width: 11
-#| fig-height: 2.5
-# Firmware que ahorra 0,05 kWh; σ = 1,5; la mitad de la flota con él: ee = 1,5·2/√n.
-z_c = stats.norm.ppf(0.975)
-fig, ejes = plt.subplots(1, 3, sharey=True, figsize=(11, 2.5))
-potencia_n = {}
-for ax, n_i in zip(ejes, [60, 1000, 40000]):
-    delta_i = 0.05 / (1.5 * 2 / np.sqrt(n_i))
-    potencia_n[n_i] = stats.norm.cdf(delta_i - z_c) + stats.norm.cdf(-delta_i - z_c)
-    z = np.linspace(-4, 9, 600)
-    fuera = np.abs(z) > z_c
-    ax.plot(z, stats.norm.pdf(z), color="#9aa5b1")
-    ax.plot(z, stats.norm.pdf(z, delta_i), color="#1f4e79")
-    ax.fill_between(z, stats.norm.pdf(z, delta_i), where=fuera, color="#1f4e79", alpha=0.45)
-    ax.fill_between(z, stats.norm.pdf(z), where=fuera, color="#c0392b", alpha=0.6)
-    ax.set_title(f"{n_i:,} rutas".replace(",", ".") + ": potencia " + es(potencia_n[n_i], 2), fontsize=11)
-    ax.set_xlabel("Estadístico de la prueba")
-plt.tight_layout()
-plt.show()
-assert potencia_n[60] < 0.07 and potencia_n[40000] > 0.85
-```
-
-Un firmware que ahorra **0,05 kWh por ruta** ($\sigma = 1{,}5$, mitad de la flota con él). En
-gris el estadístico bajo $H_0$, en azul con el ahorro; en rojo el 5 % de falsas alarmas, en azul
-la potencia. El ahorro es el mismo en los tres paneles; lo que cambia es el error estándar.
-
-## La curva de potencia
-
-```{python}
-#| echo: false
-#| fig-width: 10
-#| fig-height: 3.2
-def potencia_t(efecto, n_i, sigma=1.5, frac=0.5):
-    ee_i = sigma / np.sqrt(n_i * frac * (1 - frac))
-    t_c = stats.t.ppf(0.975, n_i - 3)
-    return stats.nct.sf(t_c, n_i - 3, efecto / ee_i) + stats.nct.cdf(-t_c, n_i - 3, efecto / ee_i)
-efectos = np.linspace(0, 0.6, 61)
-fig, ax = plt.subplots(figsize=(10, 3))
-for n_i, color in [(60, "#9aa5b1"), (1000, "#2f855a"), (40000, "#1f4e79")]:
-    ax.plot(efectos, [potencia_t(e, n_i) for e in efectos], color=color,
-            label=f"{n_i:,} rutas".replace(",", "."))
-ax.axvline(0.05, color="#c0392b", ls=":", lw=1)
-ax.axvline(0.5, color="k", ls="--", lw=1)
-ax.axhline(0.05, color="#c0392b", lw=0.6)
-ax.set_xlabel("Ahorro verdadero por ruta (kWh)")
-ax.set_ylabel("Potencia")
-ax.legend(frameon=False, loc="center right")
-plt.show()
-```
-
-Rojo punteado: los 0,05 kWh del firmware, irrelevantes para la operación. Negro: un ahorro de
-0,5 kWh, que sí cambiaría la asignación de rutas. Con 60 rutas ese ahorro se detecta con
-probabilidad `{python} es(potencia_t(0.5, 60), 2)`; con 40.000, el de 0,05 con probabilidad
-`{python} es(potencia_t(0.05, 40000), 2)`. **Significancia** depende de $\delta$;
-**relevancia**, de $c'\beta$ en kWh.
-
-## La potencia, en sus cuatro ingredientes
+## Heterocedasticidad: qué daña y qué no
 
 :::: {.columns}
-::: {.column width="34%"}
-```{ojs}
-//| echo: false
-viewof pot_n = Inputs.range([20, 200000], {label: "Rutas", value: 1000, step: 10, transform: Math.log})
-viewof pot_ef = Inputs.range([0, 0.6], {label: "Ahorro (kWh)", value: 0.05, step: 0.01})
-viewof pot_sigma = Inputs.range([0.25, 3], {label: "Ruido σ", value: 1.5, step: 0.05})
-viewof pot_frac = Inputs.range([0.05, 0.95], {label: "Con firmware", value: 0.5, step: 0.05})
-```
-
-```{ojs}
-//| echo: false
-md`ee = **${pot_ee.toFixed(4).replace(".", ",")}** kWh
-
-δ = ahorro / ee = **${pot_delta.toFixed(2).replace(".", ",")}**
-
-Potencia al 5 %: **${(100 * pot_valor).toFixed(1).replace(".", ",")} %**`
+::: {.column width="42%"}
+```{python}
+#| echo: false
+#| fig-width: 4.6
+#| fig-height: 3.6
+fig, ax = plt.subplots(figsize=(4.6, 3))
+ax.scatter(trabajos["gb"], clasico.resid, s=10, alpha=0.6, color="#1f4e79")
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xlabel("Tamaño de la entrada (GB)"); ax.set_ylabel("Residual (min)")
+plt.show()
 ```
 :::
-::: {.column width="66%"}
-```{ojs}
-//| echo: false
-Phi = function(z) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
-  const poli = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
-  const erf = 1 - poli * Math.exp(-(z * z) / 2);
-  return z >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
-}
-pot_ee = pot_sigma / Math.sqrt(pot_n * pot_frac * (1 - pot_frac))
-pot_delta = pot_ef / pot_ee
-pot_valor = Phi(pot_delta - 1.96) + Phi(-pot_delta - 1.96)
-pot_malla = d3.range(-4.5, Math.max(8, pot_delta + 4), 0.02).map(z => ({
-  z,
-  nula: Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI),
-  alterna: Math.exp(-((z - pot_delta) ** 2) / 2) / Math.sqrt(2 * Math.PI)
-}))
-Plot.plot({
-  width: 740, height: 400, marginLeft: 50, marginBottom: 40, style: {fontSize: "14px"},
-  x: {label: "Estadístico de la prueba", labelAnchor: "center", labelArrow: "none"},
-  y: {label: "Densidad"},
-  marks: [
-    Plot.areaY(pot_malla.filter(d => d.z > 1.96), {x: "z", y: "alterna", fill: "#1f4e79", fillOpacity: 0.45}),
-    Plot.areaY(pot_malla.filter(d => d.z < -1.96), {x: "z", y: "alterna", fill: "#1f4e79", fillOpacity: 0.45}),
-    Plot.areaY(pot_malla.filter(d => d.z > 1.96), {x: "z", y: "nula", fill: "#c0392b", fillOpacity: 0.6}),
-    Plot.areaY(pot_malla.filter(d => d.z < -1.96), {x: "z", y: "nula", fill: "#c0392b", fillOpacity: 0.6}),
-    Plot.line(pot_malla, {x: "z", y: "nula", stroke: "#9aa5b1"}),
-    Plot.line(pot_malla, {x: "z", y: "alterna", stroke: "#1f4e79"}),
-    Plot.ruleX([-1.96, 1.96], {strokeDasharray: "3,3"})
-  ]
-})
-```
+::: {.column width="58%"}
+Los residuales del clúster se abren con el tamaño: los errores son **heterocedásticos**.
+
+::: {.resultado}
+**Proposición.** Si $\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \boldsymbol{\Omega} = \operatorname{diag}(\sigma_1^2, \dots, \sigma_n^2)$,
+$\operatorname{E}[\hat\beta] = \beta$ y
+$$\operatorname{Var}(\hat\beta) = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\boldsymbol{\Omega}\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1} \ne \sigma^2(\mathbf{X}'\mathbf{X})^{-1}.$$
+Se demuestra en la teoría formal.
+:::
+
+En la regresión simple, la fórmula clásica **subestima** la varianza si los $\sigma_i^2$
+grandes están lejos de $\bar x$: los trabajos grandes son pocos, pesan mucho y son los más
+variables.
 :::
 ::::
 
-::: {.chico}
-$\operatorname{ee} = \sigma/\sqrt{n f(1-f)}$, con $f$ la fracción con firmware. Calculado en el
-navegador con la fórmula del teorema.
+## El estimador sándwich
+
+$$
+\widehat{\mathbf{V}} = (\mathbf{X}'\mathbf{X})^{-1}\Big(\sum_i w_i\,e_i^2\,x_ix_i'\Big)(\mathbf{X}'\mathbf{X})^{-1}
+$$
+
+| Variante | Peso $w_i$ | Motivo |
+|---|---|---|
+| HC0 [@white1980] | $1$ | $e_i^2$ en lugar de $\sigma_i^2$ |
+| HC1 | $n/(n-p)$ | El ajuste que lleva de $\text{SCR}/n$ a $s^2$ |
+| HC2 | $1/(1-h_{ii})$ | Con varianza constante, $\operatorname{E}[e_i^2] = \sigma^2(1 - h_{ii})$, con $h_{ii}$ la diagonal de $\mathbf{P}$ (semana 5) |
+| HC3 [@mackinnon1985] | $1/(1-h_{ii})^2$ | Corrige de más; mejor con muestras pequeñas |
+
+::: {.teorema}
+**Teorema (White).** Con observaciones independientes y momentos finitos,
+$(c'\hat\beta - c'\beta)/\sqrt{c'\widehat{\mathbf{V}}c} \to N(0,1)$, haya o no
+heterocedasticidad. Se enuncia sin demostración y no se evalúa (Wooldridge, cap. 8).
 :::
 
-## Furgonetas eléctricas: las paradas
+En `statsmodels`, `.fit(cov_type="HC1")`: `t_test` y `f_test` usan la matriz robusta y la tabla
+reporta `z` (`use_t=True` da la $t$).
 
-Energía por ruta (kWh) contra distancia, carga, paradas y minutos detenido. Cada parada dura
+## El clúster con errores robustos
+
+```{python}
+robusto = smf.ols("tiempo ~ gb", data=trabajos).fit(cov_type="HC1")
+print(robusto.summary().tables[1])
+ees = pd.DataFrame({"clásico": clasico.bse, "HC0": clasico.HC0_se,
+                    "HC1": clasico.HC1_se, "HC2": clasico.HC2_se,
+                    "HC3": clasico.HC3_se})
+print(ees.round(4))
+```
+
+```{python}
+#| echo: false
+li_r, ls_r = robusto.conf_int().loc["gb"]
+assert li_r < 0.30 < ls_r
+```
+
+**Lectura.** El coeficiente no cambia. El error estándar robusto es
+`{python} es(robusto.bse['gb'] / clasico.bse['gb'], 1)` veces el clásico, y el intervalo,
+`{python} es(li_r, 3)` a `{python} es(ls_r, 3)`, **contiene 0,30**: no hay evidencia para el
+reclamo.
+
+## Cobertura simulada de los intervalos del clúster
+
+```{python}
+#| echo: false
+rng = np.random.default_rng(3307)
+res = []
+for n_i in [200, 40]:
+    cub = {"clásico": 0, "HC0": 0, "HC1": 0, "HC3": 0}
+    ala = {"clásico": 0, "HC0": 0, "HC1": 0, "HC3": 0}
+    for r in range(2000):
+        g = rng.gamma(2, 15, n_i)
+        a = sm.OLS(5 + 0.3 * g + rng.normal(0, 0.1 * g), sm.add_constant(g)).fit()
+        b = a.params[1]
+        ees_r = {"clásico": a.bse[1], "HC0": a.HC0_se[1], "HC1": a.HC1_se[1], "HC3": a.HC3_se[1]}
+        for k, ee in ees_r.items():
+            q = stats.t.ppf(0.975, n_i - 2) if k == "clásico" else 1.96
+            cub[k] += (b - q * ee < 0.3 < b + q * ee)
+            ala[k] += (b - q * ee > 0.3)
+    for k in cub:
+        res.append({"n": n_i, "intervalo": k, "cobertura": cub[k] / 2000,
+                    "falsa alarma": ala[k] / 2000})
+cob = pd.DataFrame(res).pivot(index="intervalo", columns="n")
+cob = cob.loc[["clásico", "HC0", "HC1", "HC3"]]
+print(cob.round(3).to_string())
+```
+
+2.000 meses simulados con la verdad del contrato (0,30). **Falsa alarma** = límite inferior por
+encima de 0,30; el nivel nominal es 2,5 %.
+
+- Con 200 trabajos, el clásico cubre `{python} es(cob.loc['clásico', ('cobertura', 200)], 0, pct=True)`
+  y alarma en `{python} es(cob.loc['clásico', ('falsa alarma', 200)], 0, pct=True)` de los meses.
+- HC1 cubre `{python} es(cob.loc['HC1', ('cobertura', 200)], 0, pct=True)`; con 40 trabajos,
+  HC3 (`{python} es(cob.loc['HC3', ('cobertura', 40)], 0, pct=True)`) supera a HC1
+  (`{python} es(cob.loc['HC1', ('cobertura', 40)], 0, pct=True)`) [@long2000].
+- Con pocos trabajos muy grandes el robusto también se queda corto; con muestras pequeñas,
+  HC3. El centro, $\hat\beta$, no cambia: el problema era el ancho.
+
+## Resolución del voto
+
+- **A. El intervalo entero supera 0,30.** Confía en un ancho calculado con varianza
+  constante; con estos datos ese intervalo falla en
+  `{python} es(1 - cob.loc['clásico', ('cobertura', 200)], 0, pct=True)` de las muestras.
+- **B. Si el valor $p$ de `gb` es menor que 0,05.** Ese valor $p$ contrasta $\beta = 0$, no
+  $\beta = 0{,}30$; el contrato se contrasta con el intervalo o con `t_test("gb = 0.30")`.
+- **C. El $R^2$ es alto.** El $R^2$ mide qué fracción de la variación explica la recta; no
+  dice si el error estándar está bien calculado.
+- **D. No enviarlo: el ancho supone varianza constante.** ✔ Los residuales se abren con el
+  tamaño, y con HC1 el intervalo contiene 0,30: no hay evidencia para reclamar.
+
+::: {.chico}
+**Queda decidido:** no se envía el reclamo. **Falta** para el jueves: pruebas sobre varios
+coeficientes a la vez y sobre una observación nueva.
+:::
+
+## Jueves: furgonetas eléctricas y sus paradas
+
+El martes, el error estándar decidió un reclamo con un coeficiente. Hoy, varios a la vez.
+Energía por ruta (kWh) contra distancia, carga, paradas y minutos detenido; cada parada dura
 unos cuatro minutos.
 
 ```{python}
@@ -479,7 +481,8 @@ m_ev = smf.ols("energia ~ dist + carga + paradas + minutos",
 print(m_ev.summary().tables[1])
 ```
 
-Ni `paradas` ni `minutos` son significativos. ¿Reducir paradas no ahorra energía?
+Ni `paradas` ni `minutos` son significativos. **Apuesta:** ¿reducir paradas ahorra energía?
+Sí, no, o con esta tabla no se sabe.
 
 ## La prueba $F$ para $\mathbf{R}\beta = r$
 
@@ -496,18 +499,21 @@ bajo $H_0$. Si $W \sim N(0, \boldsymbol{\Sigma})$, $W'\boldsymbol{\Sigma}^{-1}W 
 de $s^2$, y el cociente de dos $\chi^2$ independientes entre sus grados de libertad es una
 $F$. $\blacksquare$
 
-Con $q = 1$, $F = T^2$.
+Con $q = 1$, $F = T^2$. En las furgonetas, $H_0$: $\beta_{\text{par}} = \beta_{\text{min}} = 0$, con
+$q = 2$, $r = \mathbf{0}$ y $\mathbf{R}$ de dos filas con un 1 en la columna de cada una.
 
 ## La $F$ como comparación de modelos
 
 ::: {.resultado}
 **Proposición.** Si $\text{SCR}_R$ es la suma de cuadrados del modelo restringido
-($\min \lVert y - \mathbf{X}b\rVert^2$ sujeto a $\mathbf{R}b = r$, por Lagrange),
+($\min \lVert \mathbf{y} - \mathbf{X}b\rVert^2$ sujeto a $\mathbf{R}b = r$; se demuestra en
+la teoría formal),
 $$F = \frac{(\text{SCR}_R - \text{SCR})/q}{\text{SCR}/(n-p)}.$$
 :::
 
 ```{python}
-print(m_ev.f_test("paradas = 0, minutos = 0"))
+prueba = m_ev.f_test("paradas = 0, minutos = 0")
+print(f"f_test: F = {prueba.fvalue:.2f}, p = {prueba.pvalue:.2e}")
 m_sin = smf.ols("energia ~ dist + carga", data=rutas).fit()
 f_scr = ((m_sin.ssr - m_ev.ssr) / 2) / (m_ev.ssr / m_ev.df_resid)
 print(f"SCR_R = {m_sin.ssr:.1f}  SCR = {m_ev.ssr:.1f}  F = {f_scr:.2f}")
@@ -516,7 +522,7 @@ print(f"SCR_R = {m_sin.ssr:.1f}  SCR = {m_ev.ssr:.1f}  F = {f_scr:.2f}")
 **Lectura.** Quitar las dos columnas multiplica la SCR por
 `{python} es(m_sin.ssr / m_ev.ssr, 1)`: las paradas, **en conjunto**, consumen energía.
 
-## ¿Por qué las $t$ no ven lo que ve la $F$?
+## Regresores correlacionados: varianzas, covarianza y combinación lineal
 
 ::: {.resultado}
 **Proposición.** Dos regresores con igual dispersión $S$ y correlación $\rho$:
@@ -538,13 +544,15 @@ print(m_ev.t_test("paradas + 4 * minutos = 0"))
 #| echo: false
 cmb = m_ev.t_test("paradas + 4 * minutos = 0")
 ee_cmb = float(np.squeeze(cmb.sd)); ic_cmb = np.squeeze(cmb.conf_int())
+ef_cmb = float(np.squeeze(cmb.effect))
 assert ic_cmb[0] > 0
 ```
 
 $\operatorname{ee}$ = `{python} es(ee_cmb, 3)` contra `{python} es(m_ev.bse['paradas'], 3)` de
-las paradas solas: la covarianza negativa cancela casi toda la incertidumbre.
+las paradas solas: la covarianza negativa cancela casi toda la incertidumbre. Una parada con
+sus cuatro minutos consume `{python} es(ef_cmb, 2)` kWh.
 
-## Uno por uno contra en conjunto
+## Intervalos individuales y región conjunta
 
 ```{python}
 #| echo: false
@@ -555,15 +563,14 @@ c_pm = m_ev.params[nom].to_numpy()
 V_pm = m_ev.cov_params().loc[nom, nom].to_numpy()
 ee_pm = np.sqrt(np.diag(V_pm))
 gl_ev = m_ev.df_resid
-t_ind, t_bon = stats.t.ppf(0.975, gl_ev), stats.t.ppf(1 - 0.05 / 4, gl_ev)
+t_ind = stats.t.ppf(0.975, gl_ev)
 ang = np.linspace(0, 2 * np.pi, 400)
 elipse = c_pm[:, None] + np.sqrt(2 * stats.f.ppf(0.95, 2, gl_ev)) * np.linalg.cholesky(V_pm) @ np.vstack([np.cos(ang), np.sin(ang)])
 dentro = lambda q: (q - c_pm) @ np.linalg.solve(V_pm, q - c_pm) <= 2 * stats.f.ppf(0.95, 2, gl_ev)
 fig, ejes = plt.subplots(1, 2, figsize=(10.5, 3))
 for ax in ejes:
-    for t_k, color, nombre in [(t_bon, "#9aa5b1", "Bonferroni"), (t_ind, "#2f855a", "individuales")]:
-        lo, hi = c_pm - t_k * ee_pm, c_pm + t_k * ee_pm
-        ax.add_patch(plt.Rectangle(lo, *(hi - lo), fill=False, color=color, lw=1.5, label=nombre))
+    lo, hi = c_pm - t_ind * ee_pm, c_pm + t_ind * ee_pm
+    ax.add_patch(plt.Rectangle(lo, *(hi - lo), fill=False, color="#2f855a", lw=1.5, label="intervalos individuales"))
     ax.fill(*elipse, color="#1f4e79", alpha=0.35, label="región conjunta")
     ax.plot(0, 0, "o", color="#c0392b", label="(0, 0)")
     ax.plot(0.10, 0.03, "*", color="k", ms=11, label="mecanismo")
@@ -572,7 +579,7 @@ ejes[0].autoscale_view()
 ejes[0].set_ylabel("Coef. de los minutos (kWh)")
 ejes[1].set_xlim(-0.08, 0.30); ejes[1].set_ylim(-0.02, 0.10)
 ejes[1].set_title("Zona del origen", fontsize=11)
-fig.legend(*ejes[0].get_legend_handles_labels(), loc="upper center", ncol=5,
+fig.legend(*ejes[0].get_legend_handles_labels(), loc="upper center", ncol=4,
            frameon=False, fontsize=9)
 plt.tight_layout(rect=[0, 0, 1, 0.88])
 plt.show()
@@ -582,46 +589,84 @@ assert np.all(np.abs(c_pm) <= t_ind * ee_pm)
 
 Correlación entre los dos estimadores: `{python} es(V_pm[0, 1] / np.prod(ee_pm), 3)`. El origen está
 **dentro de los dos intervalos y fuera de la elipse**: esa es la contradicción entre las $t$ y la
-$F$, vista en el plano. Los datos saben que las paradas consumen; no saben repartir el consumo
-entre su número y su duración.
+$F$, vista en el plano. Los datos estiman bien el consumo de una parada completa y mal su
+reparto entre número y duración. **Reducir paradas sí ahorra energía.**
 
-## ¿Cuánto cubre cada región?
+## La potencia y de qué depende
 
-$\{\theta : (\mathbf{R}\hat\beta - \theta)'\big[s^2\mathbf{R}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{R}'\big]^{-1}(\mathbf{R}\hat\beta - \theta) \le q\,F_{q,\,n-p,\,0{,}95}\}$
-cubre $\mathbf{R}\beta$ con probabilidad 0,95, por el teorema de la $F$. Bonferroni, al menos
-0,95, por la desigualdad de Boole. 4.000 muestras con los mismos regresores:
+::: {.teorema}
+**Potencia:** la probabilidad de rechazar $H_0$ cuando es falsa; su complemento es el **error
+de tipo II**. Con $\sigma$ conocida y
+$\delta = (c'\beta - r)/\big(\sigma\sqrt{c'(\mathbf{X}'\mathbf{X})^{-1}c}\big)$,
+$P(\text{rechazar}) = \Phi(\delta - z_{1-\alpha/2}) + \Phi(-\delta - z_{1-\alpha/2})$
+(se demuestra en la teoría formal).
+:::
 
 ```{python}
 #| echo: false
-rng = np.random.default_rng(3332)
-X_ev = m_ev.model.exog
-beta_ev = np.array([1.5, 0.20, 0.006, 0.10, 0.03])
-XtX_inv = np.linalg.inv(X_ev.T @ X_ev)
-f_crit = stats.f.ppf(0.95, 2, gl_ev)
-pares = {"paradas y minutos": [3, 4], "distancia y carga": [1, 2]}
-conteo = {par: {"individuales": 0, "Bonferroni": 0, "región conjunta": 0} for par in pares}
-for r in range(4000):
-    y_r = X_ev @ beta_ev + rng.normal(0, 1.5, len(X_ev))
-    b_r = XtX_inv @ X_ev.T @ y_r
-    s2_r = np.sum((y_r - X_ev @ b_r) ** 2) / gl_ev
-    for par, idx in pares.items():
-        d = b_r[idx] - beta_ev[idx]
-        V_r = s2_r * XtX_inv[np.ix_(idx, idx)]
-        ee_r = np.sqrt(np.diag(V_r))
-        conteo[par]["individuales"] += np.all(np.abs(d) <= t_ind * ee_r)
-        conteo[par]["Bonferroni"] += np.all(np.abs(d) <= t_bon * ee_r)
-        conteo[par]["región conjunta"] += d @ np.linalg.solve(V_r, d) <= 2 * f_crit
-cobertura_par = pd.DataFrame(conteo) / 4000
-print(cobertura_par.round(3).to_string())
-assert cobertura_par.loc["individuales", "distancia y carga"] < 0.92
-assert cobertura_par.loc["Bonferroni"].min() > 0.95
-assert (cobertura_par.loc["región conjunta"] - 0.95).abs().max() < 0.012
+def potencia_t(efecto, n_i, sigma=1.5, frac=0.5):
+    ee_i = sigma / np.sqrt(n_i * frac * (1 - frac))
+    t_c = stats.t.ppf(0.975, n_i - 3)
+    return stats.nct.sf(t_c, n_i - 3, efecto / ee_i) + stats.nct.cdf(-t_c, n_i - 3, efecto / ee_i)
+assert potencia_t(0.05, 60) < 0.07 and potencia_t(0.05, 40000) > 0.85
 ```
 
-**Lectura.** Con dos estimadores casi independientes (distancia y carga), los dos intervalos
-aciertan a la vez cerca de $0{,}95^2 = 0{,}9025$. Con las paradas y los minutos el rectángulo
-cubre casi el 95 %, pero tiene la forma equivocada: incluye esquinas que la elipse descarta,
-como el origen. Una afirmación sobre dos coeficientes a la vez se hace con la región conjunta.
+
+:::: {.columns}
+::: {.column width="42%"}
+```{ojs}
+//| echo: false
+viewof pot_n = Inputs.range([20, 200000], {label: "Rutas", value: 1000, step: 10, transform: Math.log})
+viewof pot_ef = Inputs.range([0, 0.6], {label: "Ahorro", value: 0.05, step: 0.01})
+viewof pot_sigma = Inputs.range([0.25, 3], {label: "Ruido σ", value: 1.5, step: 0.05})
+viewof pot_frac = Inputs.range([0.05, 0.95], {label: "Fracción", value: 0.5, step: 0.05})
+```
+
+```{ojs}
+//| echo: false
+md`ee = **${pot_ee.toFixed(4).replace(".", ",")}** kWh · δ = **${pot_delta.toFixed(2).replace(".", ",")}**<br>Potencia al 5 %: **${(100 * pot_valor).toFixed(1).replace(".", ",")} %**`
+```
+:::
+::: {.column width="58%"}
+```{ojs}
+//| echo: false
+Phi = function(z) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const poli = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  const erf = 1 - poli * Math.exp(-(z * z) / 2);
+  return z >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+}
+pot_ee = pot_sigma / Math.sqrt(pot_n * pot_frac * (1 - pot_frac))
+pot_delta = pot_ef / pot_ee
+pot_valor = Phi(pot_delta - 1.96) + Phi(-pot_delta - 1.96)
+pot_malla = d3.range(-4.5, Math.max(8, pot_delta + 4), 0.02).map(z => ({
+  z,
+  nula: Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI),
+  alterna: Math.exp(-((z - pot_delta) ** 2) / 2) / Math.sqrt(2 * Math.PI)
+}))
+Plot.plot({
+  width: 640, height: 200, marginLeft: 50, marginBottom: 40, style: {fontSize: "14px"},
+  x: {label: "Estadístico de la prueba", labelAnchor: "center", labelArrow: "none"},
+  y: {label: "Densidad"},
+  marks: [
+    Plot.areaY(pot_malla.filter(d => d.z > 1.96), {x: "z", y: "alterna", fill: "#1f4e79", fillOpacity: 0.45}),
+    Plot.areaY(pot_malla.filter(d => d.z < -1.96), {x: "z", y: "alterna", fill: "#1f4e79", fillOpacity: 0.45}),
+    Plot.areaY(pot_malla.filter(d => d.z > 1.96), {x: "z", y: "nula", fill: "#c0392b", fillOpacity: 0.6}),
+    Plot.areaY(pot_malla.filter(d => d.z < -1.96), {x: "z", y: "nula", fill: "#c0392b", fillOpacity: 0.6}),
+    Plot.line(pot_malla, {x: "z", y: "nula", stroke: "#9aa5b1"}),
+    Plot.line(pot_malla, {x: "z", y: "alterna", stroke: "#1f4e79"}),
+    Plot.ruleX([-1.96, 1.96], {strokeDasharray: "3,3"})
+  ]
+})
+```
+:::
+::::
+
+::: {.chico}
+$\operatorname{ee} = \sigma/\sqrt{n f(1-f)}$, con $f$ la fracción con el firmware y $\sigma = 1{,}5$. Con 60 rutas, 0,5 kWh
+se detecta con probabilidad `{python} es(potencia_t(0.5, 60), 2)`; con 40.000, 0,05 kWh con
+`{python} es(potencia_t(0.05, 40000), 2)`. Un resultado no significativo no prueba un efecto nulo: la significancia depende de $\delta$; la relevancia, de $c'\beta$ en kWh.
+:::
 
 ## Media contra predicción
 
@@ -644,29 +689,6 @@ $s^2$. $\blacksquare$
 
 En la regresión simple, $h_0 = 1/n + (x_0 - \bar x)^2/S_{xx}$: mínima en el centro de los datos,
 creciente con el cuadrado de la distancia a él.
-
-## ¿Le alcanza la batería?
-
-Furgoneta con **36 kWh** utilizables; ruta de 110 km, 700 kg, 28 paradas, 112 minutos.
-
-```{python}
-nueva = pd.DataFrame({"dist": [110], "carga": [700],
-                      "paradas": [28], "minutos": [112]})
-pred = m_ev.get_prediction(nueva).summary_frame(alpha=0.05)
-print(pred.round(2).to_string(index=False))
-```
-
-```{python}
-#| echo: false
-f = pred.iloc[0]
-ee_p = np.sqrt(f["mean_se"] ** 2 + m_ev.scale)
-p_ag = stats.t.sf((36 - f["mean"]) / ee_p, m_ev.df_resid)
-assert f["mean_ci_upper"] < 36 < f["obs_ci_upper"]
-```
-
-**Lectura.** La media cabe (hasta `{python} es(f['mean_ci_upper'], 1)` kWh); la ruta concreta
-puede llegar a `{python} es(f['obs_ci_upper'], 1)` kWh, con probabilidad estimada de agotar la
-batería de `{python} es(p_ag, 0, pct=True)`. La ruta se asigna con una recarga intermedia.
 
 ## Las dos bandas
 
@@ -719,84 +741,34 @@ ruta concreta puede llegar a `{python} es(r110['obs_ci_upper'], 1)`. En 2.000 mu
 intervalo de la media contiene la ruta nueva en `{python} es(cubre_ruta['media'] / 2000, 0, pct=True)`
 de los casos; el de predicción, en `{python} es(cubre_ruta['predicción'] / 2000, 0, pct=True)`.
 
-## Cuando crece la muestra
+## Predicción para una ruta nueva: la batería
+
+Furgoneta con **36 kWh** utilizables; ruta de 110 km, 700 kg, 28 paradas, 112 minutos.
+
+```{python}
+nueva = pd.DataFrame({"dist": [110], "carga": [700],
+                      "paradas": [28], "minutos": [112]})
+pred = m_ev.get_prediction(nueva).summary_frame(alpha=0.05)
+print(pred.round(2).to_string(index=False))
+```
 
 ```{python}
 #| echo: false
-resumenes = []
-for n_k, semilla in [(20, 3342), (200, 3343), (2000, 3344)]:
-    rng_k = np.random.default_rng(semilla)
-    km_k = rng_k.uniform(20, 120, n_k)
-    y_k = 11.86 + 0.20 * km_k + rng_k.normal(0, 1.5, n_k)
-    aj = sm.OLS(y_k, sm.add_constant(km_k)).fit()
-    muestra = np.arange(min(n_k, 200))
-    resumenes.append({"n": n_k, "b0": aj.params[0], "b1": aj.params[1], "s": np.sqrt(aj.scale),
-                      "xbar": km_k.mean(), "sxx": ((km_k - km_k.mean()) ** 2).sum(),
-                      "t": stats.t.ppf(0.975, n_k - 2),
-                      "x": km_k[muestra].round(2).tolist(), "y": y_k[muestra].round(2).tolist()})
-ojs_define(bandas_datos=resumenes)
+f = pred.iloc[0]
+ee_p = np.sqrt(f["mean_se"] ** 2 + m_ev.scale)
+p_ag = stats.t.sf((36 - f["mean"]) / ee_p, m_ev.df_resid)
+assert f["mean_ci_upper"] < 36 < f["obs_ci_upper"]
 ```
 
-:::: {.columns}
-::: {.column width="30%"}
-```{ojs}
-//| echo: false
-viewof n_bandas = Inputs.radio([20, 200, 2000], {label: "Rutas", value: 20, format: x => x.toLocaleString("es-CO")})
-viewof x0_bandas = Inputs.range([0, 160], {label: "Ruta nueva (km)", step: 1, value: 110})
-```
-
-```{ojs}
-//| echo: false
-md`h₀ = **${bandas_x0.h.toFixed(4).replace(".", ",")}**
-
-Media: **${fmt_bandas(bandas_x0.mLo)}** a **${fmt_bandas(bandas_x0.mHi)}** kWh
-
-Una ruta: **${fmt_bandas(bandas_x0.pLo)}** a **${fmt_bandas(bandas_x0.pHi)}** kWh`
-```
-:::
-::: {.column width="70%"}
-```{ojs}
-//| echo: false
-bandas_sel = bandas_datos.find(d => d.n === n_bandas)
-bandas_en = function(x) {
-  const h = 1 / bandas_sel.n + (x - bandas_sel.xbar) ** 2 / bandas_sel.sxx;
-  const yh = bandas_sel.b0 + bandas_sel.b1 * x;
-  const m = bandas_sel.t * bandas_sel.s * Math.sqrt(h);
-  const p = bandas_sel.t * bandas_sel.s * Math.sqrt(1 + h);
-  return {x, yh, h, mLo: yh - m, mHi: yh + m, pLo: yh - p, pHi: yh + p};
-}
-bandas_malla = d3.range(0, 161, 2).map(bandas_en)
-bandas_x0 = bandas_en(x0_bandas)
-fmt_bandas = v => v.toFixed(1).replace(".", ",")
-Plot.plot({
-  width: 780, height: 430, marginLeft: 50, marginBottom: 40, style: {fontSize: "14px"},
-  x: {label: "Distancia de la ruta (km)", domain: [0, 160], labelAnchor: "center", labelArrow: "none"},
-  y: {label: "Energía (kWh)", domain: [5, 50]},
-  marks: [
-    Plot.areaY(bandas_malla, {x: "x", y1: "pLo", y2: "pHi", fill: "#9aa5b1", fillOpacity: 0.35}),
-    Plot.areaY(bandas_malla, {x: "x", y1: "mLo", y2: "mHi", fill: "#1f4e79", fillOpacity: 0.45}),
-    Plot.line(bandas_malla, {x: "x", y: "yh", stroke: "#1f4e79"}),
-    Plot.dot(bandas_sel.x.map((x, i) => ({x, y: bandas_sel.y[i]})), {x: "x", y: "y", r: 1.8, fill: "black"}),
-    Plot.ruleY([36], {stroke: "#c0392b", strokeDasharray: "4,3"}),
-    Plot.ruleX([x0_bandas], {stroke: "black", strokeDasharray: "2,3"}),
-    Plot.rect([{x1: 20, x2: 120, y1: 5, y2: 6}], {x1: "x1", x2: "x2", y1: "y1", y2: "y2", fill: "#2f855a", fillOpacity: 0.4})
-  ]
-})
-```
-:::
-::::
-
-::: {.chico}
-La banda de la media se cierra sobre la recta al crecer la muestra; la de predicción se queda en
-$\pm 1{,}96\,\sigma$. Franja verde: distancias observadas. Fuera de ella, los datos no confirman
-que la recta siga valiendo.
-:::
+**Lectura.** La media cabe (hasta `{python} es(f['mean_ci_upper'], 1)` kWh); la ruta concreta
+puede llegar a `{python} es(f['obs_ci_upper'], 1)` kWh, con probabilidad estimada de agotar la
+batería de `{python} es(p_ag, 0, pct=True)`. La ruta se asigna con una recarga intermedia.
 
 ## Comparaciones múltiples
 
 ::: {.definicion}
-**Error por familia (FWER):** probabilidad de rechazar al menos una hipótesis cierta entre
-$m$ pruebas. Con $m$ pruebas independientes al 5 %, $1 - 0{,}95^m$.
+**Tasa de error por familia** (*familywise error rate*, FWER): probabilidad de rechazar al
+menos una hipótesis cierta entre $m$ pruebas. Con $m$ pruebas independientes al 5 %, $1 - 0{,}95^m$.
 :::
 
 ::: {.teorema}
@@ -807,10 +779,8 @@ $p_{(k)} \le \alpha/(m - k + 1)$ y detenerse en el primero que no cumple. FWER $
 rechaza al menos lo que Bonferroni rechaza.
 :::
 
-*Idea de la demostración de Holm.* Si la primera hipótesis cierta rechazada está en el paso
-$k$, antes hubo a lo sumo $m - m_0$ falsas, así que $p_{(k)} \le \alpha/m_0$; ese evento tiene
-probabilidad $\le \alpha$ por la unión sobre las $m_0$ ciertas. La demostración completa está
-en la teoría formal. $\blacksquare$
+Las dos garantías se demuestran en la teoría formal. En la misma flota se prueban doce
+señales del bus de datos a la vez.
 
 ## Doce señales del vehículo
 
@@ -842,129 +812,9 @@ print(tab.head(4).to_string())
 assert set(holm) == {"s03", "s08"} and set(p_can.index[p_can < 0.05]) == {"s03", "s06", "s08"}
 ```
 
-**Lectura.** Sin corregir, la 06 es una falsa alarma. Bonferroni pierde la 08 por poco; Holm
-conserva la 03 y la 08. La muestra se escogió para exhibir los tres casos; la lectura mide con
+**Lectura.** Sin corregir, la 06 es una falsa alarma. Bonferroni no rechaza la 08; Holm
+rechaza la 03 y la 08. La muestra se escogió para exhibir los tres casos; la lectura mide con
 1.000 repeticiones la frecuencia de falsas alarmas de cada método.
-
-## Heterocedasticidad: qué daña y qué no
-
-:::: {.columns}
-::: {.column width="42%"}
-```{python}
-#| echo: false
-#| fig-width: 4.6
-#| fig-height: 3.6
-fig, ax = plt.subplots(figsize=(4.6, 3))
-ax.scatter(trabajos["gb"], clasico.resid, s=10, alpha=0.6, color="#1f4e79")
-ax.axhline(0, color="k", lw=0.8)
-ax.set_xlabel("Tamaño de la entrada (GB)"); ax.set_ylabel("Residual (min)")
-plt.show()
-```
-:::
-::: {.column width="58%"}
-Los residuales del clúster se abren con el tamaño: los errores son **heterocedásticos**.
-
-::: {.resultado}
-**Proposición.** Si $\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \boldsymbol{\Omega} = \operatorname{diag}(\sigma_1^2, \dots, \sigma_n^2)$,
-$\operatorname{E}[\hat\beta] = \beta$ y
-$$\operatorname{Var}(\hat\beta) = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\boldsymbol{\Omega}\mathbf{X}(\mathbf{X}'\mathbf{X})^{-1} \ne \sigma^2(\mathbf{X}'\mathbf{X})^{-1}.$$
-:::
-
-En la regresión simple, la fórmula clásica **subestima** la varianza si los $\sigma_i^2$
-grandes están lejos de $\bar x$: los trabajos grandes son pocos, pesan mucho y son los más
-variables.
-:::
-::::
-
-## El estimador sándwich
-
-$$
-\widehat{\mathbf{V}} = (\mathbf{X}'\mathbf{X})^{-1}\Big(\sum_i w_i\,e_i^2\,x_ix_i'\Big)(\mathbf{X}'\mathbf{X})^{-1}
-$$
-
-| Variante | Peso $w_i$ | Motivo |
-|---|---|---|
-| HC0 [@white1980] | $1$ | $e_i^2$ en lugar de $\sigma_i^2$ |
-| HC1 | $n/(n-p)$ | El mismo ajuste que lleva de $\text{SCR}/n$ a $s^2$ |
-| HC3 [@mackinnon1985] | $1/(1-h_{ii})^2$ | La palanca achica el residual, $\operatorname{E}[e_i^2] = \sigma^2(1 - h_{ii})$. Dividir una vez lo compensa (HC2); HC3 divide dos veces y cubre mejor con muestras pequeñas |
-
-::: {.teorema}
-**Teorema (White).** Con observaciones independientes y momentos finitos,
-$(c'\hat\beta - c'\beta)/\sqrt{c'\widehat{\mathbf{V}}c} \to N(0,1)$, haya o no
-heterocedasticidad. Se enuncia sin demostración y no se evalúa (Wooldridge, cap. 8).
-:::
-
-En `statsmodels`: `.fit(cov_type="HC1")`; `t_test` y `f_test` usan entonces la matriz robusta.
-
-## El clúster con errores robustos
-
-```{python}
-robusto = smf.ols("tiempo ~ gb", data=trabajos).fit(cov_type="HC1")
-print(robusto.summary().tables[1])
-ees = pd.DataFrame({"clásico": clasico.bse, "HC0": clasico.HC0_se,
-                    "HC1": clasico.HC1_se, "HC3": clasico.HC3_se})
-print(ees.round(4))
-```
-
-```{python}
-#| echo: false
-li_r, ls_r = robusto.conf_int().loc["gb"]
-assert li_r < 0.30 < ls_r
-```
-
-**Lectura.** El coeficiente no cambia. El error estándar robusto es
-`{python} es(robusto.bse['gb'] / clasico.bse['gb'], 1)` veces el clásico, y el intervalo,
-`{python} es(li_r, 3)` a `{python} es(ls_r, 3)`, **contiene 0,30**: no hay evidencia para el
-reclamo.
-
-## ¿Qué tan a menudo se equivoca cada intervalo?
-
-```{python}
-#| echo: false
-rng = np.random.default_rng(3307)
-res = []
-for n_i in [200, 40]:
-    cub = {"clásico": 0, "HC0": 0, "HC1": 0, "HC3": 0}
-    ala = {"clásico": 0, "HC0": 0, "HC1": 0, "HC3": 0}
-    for r in range(2000):
-        g = rng.gamma(2, 15, n_i)
-        a = sm.OLS(5 + 0.3 * g + rng.normal(0, 0.1 * g), sm.add_constant(g)).fit()
-        b = a.params[1]
-        ees_r = {"clásico": a.bse[1], "HC0": a.HC0_se[1], "HC1": a.HC1_se[1], "HC3": a.HC3_se[1]}
-        for k, ee in ees_r.items():
-            q = stats.t.ppf(0.975, n_i - 2) if k == "clásico" else 1.96
-            cub[k] += (b - q * ee < 0.3 < b + q * ee)
-            ala[k] += (b - q * ee > 0.3)
-    for k in cub:
-        res.append({"n": n_i, "intervalo": k, "cobertura": cub[k] / 2000,
-                    "falsa alarma": ala[k] / 2000})
-cob = pd.DataFrame(res).pivot(index="intervalo", columns="n")
-cob = cob.loc[["clásico", "HC0", "HC1", "HC3"]]
-print(cob.round(3).to_string())
-```
-
-2.000 meses simulados con la verdad del contrato (0,30). **Falsa alarma** = límite inferior por
-encima de 0,30; el nivel nominal es 2,5 %.
-
-- Con 200 trabajos, el clásico cubre `{python} es(cob.loc['clásico', ('cobertura', 200)], 0, pct=True)`
-  y alarma en `{python} es(cob.loc['clásico', ('falsa alarma', 200)], 0, pct=True)` de los meses.
-- HC1 cubre `{python} es(cob.loc['HC1', ('cobertura', 200)], 0, pct=True)`; con 40 trabajos,
-  HC3 (`{python} es(cob.loc['HC3', ('cobertura', 40)], 0, pct=True)`) supera a HC1
-  (`{python} es(cob.loc['HC1', ('cobertura', 40)], 0, pct=True)`) [@long2000].
-- $\hat\beta$ se centra en 0,30 en todos los casos: el problema era el ancho, no el centro.
-
-## Resolución del voto
-
-- **A. Enviar el reclamo.** Confía en un ancho calculado con varianza constante. Con estos
-  datos ese intervalo falla en `{python} es(1 - cob.loc['clásico', ('cobertura', 200)], 0, pct=True)`
-  de las muestras, y la muestra del analista es una de ellas.
-- **B. Si el valor $p$ de `gb` es menor que 0,05.** Ese valor $p$ contrasta $\beta = 0$, no
-  $\beta = 0{,}30$. La hipótesis del contrato se contrasta con el intervalo o con
-  `t_test("gb = 0.30")`.
-- **C. Revisar la varianza antes de confiar en el ancho.** ✔ Los residuales se abren con el
-  tamaño, y con HC1 el intervalo contiene 0,30.
-- **D. El $R^2$.** El $R^2$ mide qué fracción de la variación explica la recta; no dice si el
-  error estándar está bien calculado. Un $R^2$ alto convive con un intervalo equivocado.
 
 ## Lo que la herramienta no resuelve
 
@@ -982,13 +832,15 @@ encima de 0,30; el nivel nominal es 2,5 %.
 ## Para quien decide
 
 El tiempo marginal que medimos en el clúster es compatible con el valor del contrato, así que
-no tenemos evidencia para reclamarle al proveedor. El primer cálculo decía lo contrario porque
-suponía que todos los trabajos varían igual, cuando los grandes varían mucho más. Con ese
-supuesto, un intervalo que se anuncia del 95 % acierta en
-`{python} es(cob.loc['clásico', ('cobertura', 200)], 0, pct=True)` de los casos y produce una
-falsa alarma en `{python} es(cob.loc['clásico', ('falsa alarma', 200)], 0, pct=True)`. Desde
-ahora cualquier cifra con su margen de error debe calcularse con errores robustos. Que un efecto
-sea «estadísticamente significativo» no dice si es grande, y para decidir hay que leer el
+no tenemos evidencia para reclamarle al proveedor; el primer cálculo decía lo contrario porque
+suponía que todos los trabajos varían igual, y con ese supuesto un intervalo del 95 % acierta
+en `{python} es(cob.loc['clásico', ('cobertura', 200)], 0, pct=True)` de los casos. Desde ahora
+cualquier margen de error se calcula con errores robustos, y con pocos trabajos con la variante
+HC3. En la flota, una parada con sus cuatro minutos consume `{python} es(ef_cmb, 2)` kWh, así
+que reducir paradas ahorra energía aunque ninguna de las dos cifras por separado sea
+significativa. La ruta de 110 km cabe en la batería en promedio, pero esa ruta concreta la
+agota con probabilidad `{python} es(p_ag, 0, pct=True)` y va con una recarga intermedia. Que un
+efecto sea «estadísticamente significativo» no dice si es grande: para decidir hay que leer el
 intervalo en minutos, kilovatios hora o pesos.
 
 ## Referencias

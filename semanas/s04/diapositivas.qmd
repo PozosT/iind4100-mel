@@ -45,11 +45,11 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 ::: {.column width="50%"}
 **Martes**
 
-1. Una cifra sobre el tiempo de carga de una página
-2. Indicadoras, referencia y la trampa
-3. Dos rectas: una indicadora por una continua
-4. El efecto marginal y su error estándar
-5. Voto y resolución; centrado y jerarquía
+1. Una cifra sobre el tiempo de carga y un voto
+2. Dos rectas: una indicadora por una continua
+3. El efecto marginal, su error estándar y la resolución
+4. Rectas paralelas, centrado y jerarquía
+5. Indicadoras, la trampa y la reparametrización
 :::
 ::: {.column width="50%"}
 **Jueves**
@@ -58,7 +58,7 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 2. Logaritmos: tres modelos y la lectura exacta
 3. De vuelta a niveles: el factor de Duan
 4. Polinomios: vértice, método delta, extrapolación
-5. Lo que la forma funcional no resuelve
+5. Las tres respuestas de la planta
 :::
 ::::
 
@@ -73,6 +73,8 @@ Una tienda en línea comprimiría las imágenes (−1,5 MB por página) solo si 
 **en móvil** baja al menos 1 s. Hoy: **explicar**.
 
 ```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
 rng = np.random.default_rng(20260401)
 n = 500
 peso = rng.uniform(0.5, 5.0, n)                    # MB
@@ -80,6 +82,9 @@ movil = rng.binomial(1, 0.6, n)                    # 1 = teléfono
 tiempo = (1.0 + 0.30 * peso + 0.10 * movil
           + 0.50 * peso * movil + rng.normal(0, 0.45, n))
 web = pd.DataFrame({"tiempo": tiempo, "peso": peso, "movil": movil})
+```
+
+```{python}
 modelo = smf.ols("tiempo ~ peso * movil", data=web).fit()
 print(modelo.summary().tables[1])
 ```
@@ -99,129 +104,21 @@ assert p_movil > 0.05 and 1.5 * b["peso"] < 1
   `{python} es(p_movil, 2)`: **el dispositivo no importa**.»
 - Recomendación: **no comprimir**.
 
-::: {.alerta}
-Las dos lecturas tratan cada coeficiente como «el efecto» de su variable. En un modelo con
-interacción eso no es cierto.
-:::
-
 ## Voto: ¿cuánto ahorra en móvil quitar 1,5 MB?
 
 Con la salida del modelo `tiempo ~ peso * movil`:
 
 ::: {.voto}
-A. `{python} es(1.5 * b['peso'], 2)` s: 1,5 por el coeficiente de `peso`.
+A. `{python} es(1.5 * (b['peso'] + b['peso:movil']), 2)` s: 1,5 por la suma de los dos.
 
-B. `{python} es(1.5 * b['peso:movil'], 2)` s: 1,5 por el coeficiente de la interacción.
+B. `{python} es(1.5 * b['peso'], 2)` s: 1,5 por el coeficiente de `peso`.
 
-C. `{python} es(1.5 * (b['peso'] + b['peso:movil']), 2)` s: 1,5 por la suma de los dos.
+C. `{python} es(1.5 * b['peso:movil'], 2)` s: 1,5 por el coeficiente de la interacción.
 
 D. No se puede saber sin ajustar otro modelo solo con las visitas desde móvil.
 :::
 
 Voto individual, discusión con el vecino, segundo voto.
-
-## Indicadoras y la trampa
-
-::: {.definicion}
-**Definición.** Un factor con $K$ niveles entra con indicadoras $D_{ik} \in \{0, 1\}$. La
-**codificación con referencia** usa la constante y $K - 1$ indicadoras; el nivel omitido es la
-**categoría de referencia**.
-:::
-
-::: {.teorema}
-**Proposición (trampa de las indicadoras).** Con la constante y las $K$ indicadoras,
-$\sum_k D_{ik} = 1$ para todo $i$: las columnas son linealmente dependientes y
-$\mathbf{X}'\mathbf{X}$ es singular.
-:::
-
-::: {.teorema}
-**Proposición.** Sin otros regresores, $\hat\beta_0 = \bar y_{\text{ref}}$ y cada coeficiente
-de una indicadora es $\bar y_k - \bar y_{\text{ref}}$: una **diferencia**, nunca un nivel.
-:::
-
-## Ejemplo a mano: latencia por tipo de enlace
-
-```{python}
-enlaces = pd.DataFrame({
-    "enlace": ["fibra", "fibra", "cobre", "cobre", "radio", "radio"],
-    "latencia": [4, 6, 9, 11, 19, 25],           # ms
-})
-orden = ["fibra", "cobre", "radio"]        # la primera es la referencia
-enlaces["enlace"] = pd.Categorical(enlaces["enlace"], categories=orden)
-m_fibra = smf.ols("latencia ~ enlace", data=enlaces).fit()
-print(m_fibra.params)
-```
-
-```{python}
-#| echo: false
-med = enlaces.groupby("enlace", observed=True)["latencia"].mean()
-```
-
-**Lectura.** Medias de `{python} es(med['fibra'], 0)`, `{python} es(med['cobre'], 0)` y
-`{python} es(med['radio'], 0)` ms. La constante es la fibra; el cobre es
-`{python} es(m_fibra.params['enlace[T.cobre]'], 0)` ms más lento y el radioenlace
-`{python} es(m_fibra.params['enlace[T.radio]'], 0)` ms más lento **que la fibra**.
-
-## La trampa en el computador
-
-```{python}
-X = pd.get_dummies(enlaces["enlace"], dtype=float)
-X.insert(0, "constante", 1.0)
-print("Rango:", np.linalg.matrix_rank(X.to_numpy()), "de", X.shape[1])
-print(sm.OLS(enlaces["latencia"], X).fit().params.round(2))
-```
-
-```{python}
-#| echo: false
-assert np.linalg.matrix_rank(X.to_numpy()) == 3
-```
-
-- `statsmodels` no se niega: usa la seudoinversa y entrega **una** de infinitas soluciones.
-- La constante no es la media de ningún grupo. Esos coeficientes no tienen lectura.
-- La interfaz de fórmulas omite sola la primera categoría.
-
-## Reparametrizar no cambia el ajuste
-
-::: {.teorema}
-**Teorema.** Si $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$ con $\mathbf{A}$ invertible, las dos
-regresiones tienen la misma $\mathbf{P}$, los mismos ajustados y residuales, y
-$\hat\gamma = \mathbf{A}^{-1}\hat\beta$. Las pruebas $F$ entre modelos no cambian.
-:::
-
-*Demostración.* $\tilde{\mathbf{P}} = \mathbf{X}\mathbf{A}\big(\mathbf{A}'\mathbf{X}'\mathbf{X}\mathbf{A}\big)^{-1}\mathbf{A}'\mathbf{X}'
-= \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}' = \mathbf{P}$. $\blacksquare$
-
-```{python}
-#| code-fold: true
-#| code-summary: "Código: la misma regresión con cobre de referencia"
-orden_b = ["cobre", "fibra", "radio"]
-enlaces["enlace_b"] = pd.Categorical(enlaces["enlace"].astype(str), categories=orden_b)
-m_cobre = smf.ols("latencia ~ enlace_b", data=enlaces).fit()
-```
-
-```{python}
-#| echo: false
-fig, axes = plt.subplots(1, 2, figsize=(11, 2.35), sharey=True)
-for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
-                                   (axes[1], "cobre", m_cobre, "enlace_b[T.")]:
-    for j, nombre in enumerate(orden):
-        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
-        ax.plot([j, j], ys, "o", color="0.5", ls="none")
-        ax.plot([j - 0.25, j + 0.25], [med[nombre]] * 2, color="k", lw=2.5)
-        if nombre != ref:
-            coef = modelo_r.params[prefijo + nombre + "]"]
-            ax.annotate("", xy=(j + 0.32, med[ref] + coef), xytext=(j + 0.32, med[ref]),
-                        arrowprops=dict(arrowstyle="->", color="#c0392b", lw=1.8))
-            ax.text(j + 0.38, med[ref] + coef / 2, es(coef, 0, signo=True), color="#c0392b", va="center")
-    ax.axhline(med[ref], color="#1f4e79", ls=":", lw=1)
-    ax.set_xticks(range(3), orden); ax.set_xlim(-0.5, 2.9)
-    ax.set_title(f"Referencia: {ref}   F = {es(modelo_r.fvalue, 2)}", fontsize=12)
-axes[0].set_ylabel("ms")
-plt.tight_layout()
-plt.show()
-```
-
-Las flechas (coeficientes) cambian; las barras (ajustados) y la $F$ del factor, **no**.
 
 ## Dos rectas
 
@@ -238,6 +135,11 @@ $$
 - $\beta_1$ es la pendiente **de los computadores**, no «el efecto del peso».
 - $\beta_2$ compara los dispositivos **en una página de 0 MB**, que no existe.
 - $\beta_3$ es cuánto más pesa cada MB en móvil.
+
+::: {.alerta}
+Las dos lecturas del analista tratan cada coeficiente como «el efecto» de su variable. En un
+modelo con interacción eso no es cierto.
+:::
 
 ## Las dos rectas en los datos
 
@@ -267,9 +169,10 @@ separadas: $\hat\beta_0, \hat\beta_1$ son los del grupo $D = 0$, y
 $\hat\beta_0 + \hat\beta_2$, $\hat\beta_1 + \hat\beta_3$ los del grupo $D = 1$.
 :::
 
-*Idea de la demostración.* Las columnas $1 - D,\ x(1 - D),\ D,\ xD$ son una reparametrización
-de $1, x, D, xD$, y en ellas $\tilde{\mathbf{X}}'\tilde{\mathbf{X}}$ es diagonal por bloques: las
-ecuaciones normales se separan por grupo. $\blacksquare$
+*Idea de la demostración* (completa en la teoría formal). Las columnas
+$1 - D,\ x(1 - D),\ D,\ xD$ generan el mismo espacio que $1, x, D, xD$, y en ellas
+$\tilde{\mathbf{X}}'\tilde{\mathbf{X}}$ es diagonal por bloques: las ecuaciones normales se
+separan por grupo.
 
 ```{python}
 solo_movil = smf.ols("tiempo ~ peso", data=web[web["movil"] == 1]).fit()
@@ -285,20 +188,28 @@ Los errores estándar clásicos difieren: el modelo conjunto usa **una** varianz
 
 ::: {.definicion}
 **Definición.** El **efecto marginal** de $x$ es $\partial\operatorname{E}[y \mid \mathbf{x}]/\partial x$.
-En los modelos de hoy es una combinación lineal $\mathbf{c}'\beta$:
-$\beta_1 + \beta_3$, $\ \beta_1 + \beta_3 z$, $\ \beta_1 + 2\beta_2 x$.
-:::
-
-::: {.teorema}
-**Proposición.** $\operatorname{Var}(\mathbf{c}'\hat\beta) = \mathbf{c}'\operatorname{Var}(\hat\beta)\,\mathbf{c}$.
-Para dos términos,
+En móvil es la combinación lineal $\beta_1 + \beta_3$. Su varianza sale de la semana 3:
 $\operatorname{Var}(\hat\beta_1 + \hat\beta_3) = \operatorname{Var}(\hat\beta_1) + \operatorname{Var}(\hat\beta_3) + 2\operatorname{Cov}(\hat\beta_1, \hat\beta_3)$.
 :::
 
 ```{python}
+V_m = modelo.cov_params()
+var_suma = (V_m.loc["peso", "peso"] + V_m.loc["peso:movil", "peso:movil"]
+            + 2 * V_m.loc["peso", "peso:movil"])
+print(f"Var(b1) = {V_m.loc['peso', 'peso']:.5f}   Var(b3) = "
+      f"{V_m.loc['peso:movil', 'peso:movil']:.5f}   Cov = {V_m.loc['peso', 'peso:movil']:.5f}")
+print(f"ee de b1 + b3 = {np.sqrt(var_suma):.4f}")
 ahorro = modelo.t_test("1.5 * peso + 1.5 * peso:movil = 0")
-print(ahorro)
+print(ahorro.summary_frame().round(4).to_string())
 ```
+
+```{python}
+#| echo: false
+assert V_m.loc["peso", "peso:movil"] < 0
+```
+
+**Lectura.** La covarianza es negativa y achica el error estándar de la suma: la pendiente en
+móvil se estima con un error de `{python} es(np.sqrt(var_suma), 3)` s por MB.
 
 ## Resolución del voto
 
@@ -309,14 +220,14 @@ li, ls = ahorro.conf_int()[0]
 assert li > 1
 ```
 
-- **A. `{python} es(1.5 * b['peso'], 2)` s.** Usa la pendiente de los **computadores**. Es la
-  lectura del analista.
-- **B. `{python} es(1.5 * b['peso:movil'], 2)` s.** La interacción es lo que el móvil agrega
-  **sobre** la pendiente de los computadores, no la pendiente del móvil.
-- **C. `{python} es(ah, 2)` s.** ✔ Pendiente del móvil, $\beta_1 + \beta_3$, por 1,5. Intervalo
+- **A. `{python} es(ah, 2)` s.** ✔ Pendiente del móvil, $\beta_1 + \beta_3$, por 1,5. Intervalo
   del 95 %: `{python} es(li, 2)` a `{python} es(ls, 2)` s. **Se comprime.**
-- **D. Otro modelo.** La proposición dice que el modelo con interacción **ya es** la regresión
-  separada; además da en la misma salida la prueba de si las pendientes difieren.
+- **B. `{python} es(1.5 * b['peso'], 2)` s.** Usa la pendiente de los **computadores**. Es la
+  lectura del analista.
+- **C. `{python} es(1.5 * b['peso:movil'], 2)` s.** La interacción es lo que el móvil agrega
+  **sobre** la pendiente de los computadores, no la pendiente del móvil.
+- **D. Otro modelo.** El modelo con interacción **ya es** la regresión separada, y da en la
+  misma salida la prueba de si las pendientes difieren.
 
 ## Pendientes paralelas y rectas iguales
 
@@ -330,15 +241,20 @@ f_par = anova_lm(paralelas, modelo).iloc[1]
 f_igu = anova_lm(una_recta, modelo).iloc[1]
 gl = modelo.df_resid
 t_int = modelo.tvalues["peso:movil"]
-print(f"Paralelas: F = {f_par['F']:.1f}, gl = (1, {gl:.0f})")
-print(f"Iguales:   F = {f_igu['F']:.1f}, gl = (2, {gl:.0f})")
+print(f"Paralelas: F = {f_par['F']:.1f}, gl = (1, {gl:.0f}), p = {f_par['Pr(>F)']:.1e}")
+print(f"Iguales:   F = {f_igu['F']:.1f}, gl = (2, {gl:.0f}), p = {f_igu['Pr(>F)']:.1e}")
 print(f"t de la interacción al cuadrado: {t_int ** 2:.1f}")
 ```
 
-$F = (\text{SCR}_R - \text{SCR})/q \big/ \text{SCR}/(n - p)$, de la semana 3. Con una sola
+```{python}
+#| echo: false
+assert f_par["Pr(>F)"] < 0.001 and f_igu["Pr(>F)"] < 0.001
+```
+
+$F = \dfrac{(\text{SCR}_R - \text{SCR})/q}{\text{SCR}/(n - p)}$, de la semana 3; con una sola
 restricción, $F = t^2$. Las dos se rechazan: una sola pendiente no sirve.
 
-## Centrar cambia el coeficiente, no el ajuste
+## Centrado del regresor en un modelo con interacción
 
 ::: {.teorema}
 **Proposición.** Con $\tilde x = x - a$ en $\beta_0 + \beta_1 x + \beta_2 z + \beta_3 xz$, el
@@ -378,7 +294,7 @@ tarda **`{python} es(centrado.params['movil'], 2)` s más**. El dispositivo sí 
 :::
 ::::
 
-## Jerarquía: el término principal se queda
+## Principio de jerarquía
 
 ```{python}
 #| code-fold: true
@@ -412,8 +328,115 @@ de $z$ sea cero **en $x = 0$**, y su espacio columna cambia al mover el origen d
 Si un producto o una potencia está en el modelo, sus factores también. La pregunta «¿importa
 el dispositivo?» se contesta con la $F$ de $\beta_2 = \beta_3 = 0$, no con la $t$ de $\beta_2$.
 
-## Una planta solar: los datos
+## Indicadoras y la trampa
 
+::: {.definicion}
+**Definición.** Un factor con $K$ niveles entra con indicadoras $D_{ik} \in \{0, 1\}$. La
+**codificación con referencia** usa la constante y $K - 1$ indicadoras; el nivel omitido es la
+**categoría de referencia**.
+:::
+
+::: {.teorema}
+**Proposición (trampa de las indicadoras).** Con la constante y las $K$ indicadoras,
+$\sum_k D_{ik} = 1$ para todo $i$: las columnas son linealmente dependientes y
+$\mathbf{X}'\mathbf{X}$ es singular.
+:::
+
+::: {.teorema}
+**Proposición.** Sin otros regresores, $\hat\beta_0 = \bar y_{\text{ref}}$ y cada coeficiente
+de una indicadora es $\bar y_k - \bar y_{\text{ref}}$: una **diferencia**, nunca un nivel.
+:::
+
+Las dos proposiciones se demuestran en la teoría formal. Hasta aquí el factor tenía dos
+niveles (computador y móvil); con $K$ niveles vale lo mismo.
+
+## Ejemplo a mano: latencia por tipo de enlace
+
+```{python}
+enlaces = pd.DataFrame({
+    "enlace": ["fibra", "fibra", "cobre", "cobre", "radio", "radio"],
+    "latencia": [4, 6, 9, 11, 19, 25],           # ms
+})
+orden = ["fibra", "cobre", "radio"]        # la primera es la referencia
+enlaces["enlace"] = pd.Categorical(enlaces["enlace"], categories=orden)
+m_fibra = smf.ols("latencia ~ enlace", data=enlaces).fit()
+print(m_fibra.params)
+```
+
+```{python}
+#| echo: false
+med = enlaces.groupby("enlace", observed=True)["latencia"].mean()
+```
+
+**Lectura.** Medias de `{python} es(med['fibra'], 0)`, `{python} es(med['cobre'], 0)` y
+`{python} es(med['radio'], 0)` ms. La constante es la fibra; el cobre es
+`{python} es(m_fibra.params['enlace[T.cobre]'], 0)` ms más lento y el radioenlace
+`{python} es(m_fibra.params['enlace[T.radio]'], 0)` ms más lento **que la fibra**.
+
+## Constante más $K$ indicadoras: rango y lo que devuelve `statsmodels`
+
+```{python}
+X = pd.get_dummies(enlaces["enlace"], dtype=float)
+X.insert(0, "constante", 1.0)
+print("Rango:", np.linalg.matrix_rank(X.to_numpy()), "de", X.shape[1])
+print(sm.OLS(enlaces["latencia"], X).fit().params.round(2))
+```
+
+```{python}
+#| echo: false
+assert np.linalg.matrix_rank(X.to_numpy()) == 3
+```
+
+- `statsmodels` no se niega: usa la seudoinversa y entrega **una** de infinitas soluciones.
+- La constante no es la media de ningún grupo. Esos coeficientes no tienen lectura.
+- La interfaz de fórmulas omite sola la primera categoría.
+
+## Reparametrizar no cambia el ajuste
+
+::: {.teorema}
+**Teorema.** Si $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{A}$ con $\mathbf{A}$ invertible, las dos
+regresiones tienen la misma $\mathbf{P}$, los mismos ajustados y residuales, y
+$\hat\gamma = \mathbf{A}^{-1}\hat\beta$. Las pruebas $F$ entre modelos no cambian.
+:::
+
+*Demostración de $\tilde{\mathbf{P}} = \mathbf{P}$* (el resto, en la teoría formal). $\tilde{\mathbf{P}} = \mathbf{X}\mathbf{A}\big(\mathbf{A}'\mathbf{X}'\mathbf{X}\mathbf{A}\big)^{-1}\mathbf{A}'\mathbf{X}'
+= \mathbf{X}(\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}' = \mathbf{P}$. $\blacksquare$
+
+```{python}
+#| echo: false
+orden_b = ["cobre", "fibra", "radio"]          # la misma regresión con cobre de referencia
+enlaces["enlace_b"] = pd.Categorical(enlaces["enlace"].astype(str), categories=orden_b)
+m_cobre = smf.ols("latencia ~ enlace_b", data=enlaces).fit()
+fig, axes = plt.subplots(1, 2, figsize=(11, 1.75), sharey=True)
+for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
+                                   (axes[1], "cobre", m_cobre, "enlace_b[T.")]:
+    for j, nombre in enumerate(orden):
+        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
+        ax.plot([j, j], ys, "o", color="0.5", ls="none")
+        ax.plot([j - 0.25, j + 0.25], [med[nombre]] * 2, color="k", lw=2.5)
+        if nombre != ref:
+            coef = modelo_r.params[prefijo + nombre + "]"]
+            ax.annotate("", xy=(j + 0.32, med[ref] + coef), xytext=(j + 0.32, med[ref]),
+                        arrowprops=dict(arrowstyle="->", color="#c0392b", lw=1.8))
+            ax.text(j + 0.38, med[ref] + coef / 2, es(coef, 0, signo=True), color="#c0392b", va="center")
+    ax.axhline(med[ref], color="#1f4e79", ls=":", lw=1)
+    ax.set_xticks(range(3), orden); ax.set_xlim(-0.5, 2.9)
+    ax.set_title(f"Referencia: {ref}   F = {es(modelo_r.fvalue, 2)}", fontsize=12)
+axes[0].set_ylabel("ms")
+plt.tight_layout()
+plt.show()
+```
+
+Fibra y cobre como referencia: las flechas (coeficientes) cambian; las barras (ajustados) y la
+$F$ del factor, **no**.
+
+::: {.chico}
+**Queda decidido:** la compresión se aprueba. **Falta:** la forma funcional con regresores continuos.
+:::
+
+## Jueves: una planta solar y tres preguntas
+
+El martes la forma funcional decidió con una indicadora. Hoy, con regresores continuos.
 Mesas de paneles en La Guajira, inclinadas de 0° a 30°. Por mesa y día: energía (kWh por kWp),
 irradiancia (kWh/m²), temperatura del módulo (°C), inclinación y lavado.
 
@@ -437,27 +460,44 @@ solar = pd.DataFrame({"energia": np.exp(log_e), "irradiancia": irr,
                       "limpio": limpio})
 ```
 
-- La energía es **proporcional** a la irradiancia y cae un **porcentaje** fijo por grado.
-- La inclinación actúa por un **coseno** con máximo en 12°; algunos días el inversor recorta.
+::: {.voto}
+1. ¿Importa el calor de los módulos en la producción?
+2. ¿Cuánto sube la producción al lavar los paneles?
+3. ¿A qué inclinación va una sección nueva de mesas?
+:::
+
+## La lectura en niveles: «la temperatura no importa»
+
+```{python}
+niv0 = smf.ols("energia ~ irradiancia * temp + limpio",
+               data=solar).fit(cov_type="HC1")
+print(niv0.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+assert niv0.pvalues["temp"] > 0.5 and niv0.pvalues["irradiancia:temp"] < 0.05
+```
+
+El analista lee la fila de `temp`: `{python} es(niv0.params['temp'], 4)` kWh/kWp por grado, con
+$p$ = `{python} es(niv0.pvalues['temp'], 2)`. «**La temperatura no importa**; no hace falta
+enfriar los módulos.» ¿Qué compara esa fila?
 
 ## Interacción entre continuas: el efecto de un grado según el sol
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código: el modelo en niveles, sin centrar y centrado"
-f_niv = ("energia ~ irradiancia * temp + limpio"
-         " + inclinacion + I(inclinacion**2)")
-niveles = smf.ols(f_niv, data=solar).fit(cov_type="HC1")
+niveles = niv0                     # el modelo de la lámina anterior
 solar["irr_c"] = solar["irradiancia"] - solar["irradiancia"].mean()
 solar["temp_c"] = solar["temp"] - solar["temp"].mean()
-f_c = ("energia ~ irr_c * temp_c + limpio"
-       " + inclinacion + I(inclinacion**2)")
-niveles_c = smf.ols(f_c, data=solar).fit(cov_type="HC1")
+niveles_c = smf.ols("energia ~ irr_c * temp_c + limpio",
+                    data=solar).fit(cov_type="HC1")
 ```
 
 ```{python}
 #| echo: false
-assert niveles.pvalues["temp"] > 0.05 and niveles.pvalues["irradiancia:temp"] < 0.05
+assert niveles_c.pvalues["temp_c"] < 0.001 and niveles_c.params["temp_c"] < 0
 irrs = np.linspace(0, 7.5, 61)
 pr = [niveles.t_test(f"temp + {v:.4f} * irradiancia:temp = 0") for v in irrs]
 fig, ax = plt.subplots(figsize=(10.5, 2.5))
@@ -471,13 +511,17 @@ ax.set_xlabel("Irradiancia del día (kWh/m²)"); ax.set_ylabel("kWh/kWp por grad
 plt.show()
 ```
 
-- Sin centrar, `temp` vale `{python} es(niveles.params['temp'], 4)` con $p$ =
-  `{python} es(niveles.pvalues['temp'], 2)`: es el efecto **con irradiancia cero**, de noche.
+- Sin centrar, `temp` es el efecto de un grado **con irradiancia cero**, de noche. La
+  semana 2 supuso que un grado resta lo mismo con cualquier sol; aquí no.
 - Centrado, con la irradiancia media, un grado quita
   `{python} es(-niveles_c.params['temp_c'], 4)` kWh/kWp (ee `{python} es(niveles_c.bse['temp_c'], 4)`), y la
-  pérdida crece `{python} es(-niveles_c.params['irr_c:temp_c'], 4)` por cada kWh/m².
+  pérdida crece `{python} es(-niveles_c.params['irr_c:temp_c'], 4)` por cada kWh/m². **El calor sí
+importa.**
 
 ## Logaritmos: tres modelos
+
+La pérdida por grado crece con el sol. Si el mecanismo es multiplicativo, el logaritmo lo
+vuelve aditivo y esa interacción sobra.
 
 | Modelo | Ecuación | Lectura de $\beta_1$ |
 |---|---|---|
@@ -487,30 +531,40 @@ plt.show()
 
 ::: {.teorema}
 **Proposición.** Si $\log y = \mathbf{x}'\beta + u$ con $u$ independiente de $\mathbf{x}$,
-aumentar $x_j$ en una unidad multiplica la media y la mediana de $y$ por $e^{\beta_j}$, y
-$\big|e^{b} - 1 - b\big| \le \tfrac12 b^2 e^{|b|}$.
+aumentar $x_j$ en una unidad multiplica la media y la mediana de $y$ por $e^{\beta_j}$.
 :::
 
 *Demostración.* $\operatorname{E}[y \mid \mathbf{x}] = e^{\mathbf{x}'\beta}\operatorname{E}[e^u]$ y el
-factor $\operatorname{E}[e^u]$ se cancela en el cociente; la cota es Taylor con residuo de
-Lagrange. $\blacksquare$
+factor $\operatorname{E}[e^u]$ se cancela en el cociente; con la mediana, igual. $\blacksquare$
 
-## La planta en logaritmos: el producto se vuelve suma
+## La planta en logaritmos
 
-:::: {.columns}
-::: {.column width="55%"}
+La inclinación entra con un término al cuadrado, que se estudia al final de la sesión.
+
 ```{python}
 f_log = ("np.log(energia) ~ np.log(irradiancia) + temp + limpio"
          " + inclinacion + I(inclinacion**2)")
 logs = smf.ols(f_log, data=solar).fit(cov_type="HC1")
-print(pd.DataFrame({"coef": logs.params, "ee": logs.bse}).round(5))
+print(logs.summary().tables[1])
 ```
-:::
-::: {.column width="45%"}
+
+```{python}
+#| echo: false
+bl = logs.params
+ic_t = logs.conf_int().loc["temp"]
+```
+
+**Lectura.** Elasticidad de la irradiancia `{python} es(bl['np.log(irradiancia)'], 3)` (la física
+dice 1). Cada grado multiplica la producción por $e^{\hat\beta}$: la baja
+`{python} es(1 - np.exp(bl['temp']), 2, pct=True)`, con cualquier sol (IC: de
+`{python} es(1 - np.exp(ic_t[1]), 2, pct=True)` a `{python} es(1 - np.exp(ic_t[0]), 2, pct=True)`).
+
+## Curvas en kWh y en logaritmos
+
 ```{python}
 #| echo: false
 irr_m = np.linspace(3, 7.5, 40)
-fig, axes = plt.subplots(2, 1, figsize=(5.2, 3.9))
+fig, axes = plt.subplots(1, 2, figsize=(10, 2.9))
 for t_m, color in [(35, "#1f4e79"), (45, "0.45"), (55, "#c0392b")]:
     grid = pd.DataFrame({"irradiancia": irr_m, "temp": t_m, "limpio": 1, "inclinacion": 12})
     pl = logs.predict(grid)
@@ -518,21 +572,14 @@ for t_m, color in [(35, "#1f4e79"), (45, "0.45"), (55, "#c0392b")]:
     axes[1].plot(np.log(irr_m), pl, color=color, lw=2)
 axes[0].set_ylabel("kWh/kWp"); axes[0].set_xlabel("irradiancia", labelpad=0)
 axes[1].set_ylabel("log energía"); axes[1].set_xlabel("log irradiancia", labelpad=0)
-axes[0].legend(frameon=False, fontsize=9, ncol=3)
+axes[0].legend(frameon=False, fontsize=10)
 plt.tight_layout(pad=0.3)
 plt.show()
 ```
-:::
-::::
 
-```{python}
-#| echo: false
-bl = logs.params
-```
-
-**Lectura.** Elasticidad `{python} es(bl['np.log(irradiancia)'], 3)` (la física dice 1); cada
-grado quita `{python} es(-bl['temp'], 2, pct=True)` de la producción, con cualquier sol: en kWh las
-curvas se abren, en logaritmos son paralelas.
+Las mismas tres temperaturas (35, 45 y 55 °C), con lavado e inclinación de 12°. En kWh las
+curvas se abren con el sol, que es la interacción de la lámina de niveles; en logaritmos son
+paralelas, porque cada grado quita el mismo porcentaje.
 
 ## La lectura exacta del lavado
 
@@ -546,7 +593,8 @@ for beta in [bl["limpio"], 0.3, 0.7, -1.4]:
   **`{python} es(np.exp(bl['limpio']) - 1, 1, pct=True)`**, no
   `{python} es(bl['limpio'], 1, pct=True)` [@halvorsen1980].
 - Con $\beta = -1{,}4$, «$100\beta$ %» da una caída de más del 100 %: imposible.
-- Error relativo de la aproximación: cerca de $|\beta|/2$.
+- Error de la aproximación: $\big|e^{\beta} - 1 - \beta\big| \le \tfrac12 \beta^2 e^{|\beta|}$
+  (Taylor con residuo de Lagrange); en relativo, cerca de $|\beta|/2$.
 
 ## De vuelta a kWh: la retransformación
 
@@ -601,8 +649,9 @@ $x^* = -\beta_1/(2\beta_2)$.
 ```{python}
 b1 = logs.params["inclinacion"]
 b2 = logs.params["I(inclinacion ** 2)"]
-r = logs.t_test("-8 * inclinacion - 256 * I(inclinacion ** 2) = 0")   # de 20° a 12°
-print(f"Vértice: {-b1 / (2 * b2):.2f} grados   de 20° a 12°: {r.effect[0]:.4f} en log")
+# de 20° a 12°: 12 − 20 = −8 en el término lineal, 144 − 400 = −256 en el cuadrático
+r = logs.t_test("-8 * inclinacion - 256 * I(inclinacion ** 2) = 0")
+print(f"de 20° a 12°: {r.effect[0]:.4f} en log")
 ```
 
 :::: {.columns}
@@ -636,9 +685,10 @@ plt.show()
 assert r.conf_int()[0][0] > 0
 ```
 
-**Lectura.** Bajar las mesas de 20° a 12° sube la producción cerca de
-`{python} es(r.effect[0], 1, pct=True)` (IC: `{python} es(r.conf_int()[0][0], 1, pct=True)` a
-`{python} es(r.conf_int()[0][1], 1, pct=True)`). La sección nueva va a 12°.
+**Lectura.** Bajar las mesas de 20° a 12° sube la producción
+`{python} es(np.exp(r.effect[0]) - 1, 1, pct=True)` (IC: `{python} es(np.exp(r.conf_int()[0][0]) - 1, 1, pct=True)` a
+`{python} es(np.exp(r.conf_int()[0][1]) - 1, 1, pct=True)`). Falta saber con qué precisión se
+conoce el vértice.
 :::
 ::::
 
@@ -650,7 +700,9 @@ y $g$ es diferenciable con $\nabla g(\beta) \neq \mathbf{0}$, entonces
 $\sqrt{n}\big(g(\hat\beta) - g(\beta)\big) \to N\big(0, \nabla g'\boldsymbol\Sigma\nabla g\big)$.
 :::
 
-Se enuncia **sin demostración y no se evalúa** [@wasserman2004, cap. 9].
+Se enuncia **sin demostración y no se evalúa** [@wasserman2004, cap. 9]. Para el vértice
+$g(\beta) = -\beta_1/(2\beta_2)$: $\operatorname{ee}\big(g(\hat\beta)\big) \approx \sqrt{\nabla g'\,\hat{\mathbf{V}}\,\nabla g}$,
+con $\nabla g = \big(-1/(2\beta_2),\ \beta_1/(2\beta_2^2)\big)$.
 
 ```{python}
 nombres = ["inclinacion", "I(inclinacion ** 2)"]
@@ -660,7 +712,14 @@ ee = np.sqrt(grad @ V @ grad)
 print(f"Vértice {-b1 / (2 * b2):.2f}°, error estándar {ee:.2f}°")
 ```
 
-Es mala aproximación si $\hat\beta_2$ está cerca de cero.
+```{python}
+#| echo: false
+vert = -b1 / (2 * b2)
+assert vert - 2 * ee < 12 < vert + 2 * ee
+```
+
+**Lectura.** Vértice de `{python} es(vert, 1)`° ± `{python} es(2 * ee, 1)`°; 12° queda dentro: **la
+sección nueva va a 12°**. La aproximación es mala si $\hat\beta_2$ está cerca de cero.
 
 ## Extrapolar: la parábola fuera de los datos
 
@@ -683,17 +742,25 @@ Cerca del máximo, toda curva suave se parece a una parábola (Taylor). Fuera de
 forma la decide el grado escogido. Para curvas con quiebres: *splines*, que se mencionan y no
 se evalúan [@islp2023, cap. 7].
 
-## Lo que la forma funcional no resuelve
+## Las tres respuestas de la planta
 
-::: {.alerta}
-- **No se descubre en la tabla de coeficientes.** Se escoge con el mecanismo y con gráficos, y
-  se contrasta con $F$ entre modelos anidados. La semana 5 trae el diagnóstico.
-- **Un polinomio o una interacción son aproximaciones locales.** No extrapolan.
-- **Potencias y productos están correlacionados con sus factores.** Centrar cambia los
-  coeficientes individuales, no la curva.
-- **Explicar no es decidir.** Que comprimir produzca el ahorro supone que las páginas pesadas no
-  difieren en otra cosa que demore la carga: semana 6.
-:::
+```{python}
+#| echo: false
+ic_l = logs.conf_int().loc["limpio"]
+```
+
+- **¿Importa el calor?** Sí. Cada grado baja la producción
+  `{python} es(1 - np.exp(bl['temp']), 2, pct=True)` con cualquier sol. El $p$ de
+  `{python} es(niv0.pvalues['temp'], 2)` medía el efecto de un grado con irradiancia cero.
+- **¿Cuánto sube al lavar?** `{python} es(np.exp(bl['limpio']) - 1, 1, pct=True)` (IC:
+  `{python} es(np.exp(ic_l[0]) - 1, 1, pct=True)` a `{python} es(np.exp(ic_l[1]) - 1, 1, pct=True)`).
+  Se lava si el costo de un lavado es menor que ese aumento de producción.
+- **¿A qué inclinación va la sección nueva?** A 12°: el vértice estimado es
+  `{python} es(vert, 1)`° con error estándar de `{python} es(ee, 2)`°, y la parábola no se usa
+  fuera de 0° a 30°.
+
+Las tres respuestas salen de la misma tabla en logaritmos; la del calor exigía cambiar la
+forma funcional, y las otras dos, leerla en porcentaje exacto y en el vértice.
 
 ## Para quien decide
 
@@ -705,12 +772,14 @@ pend = b["peso"] + b["peso:movil"]
 El modelo del tiempo de carga tiene una pendiente para los computadores y otra para los
 teléfonos, y la cifra de `{python} es(b['peso'], 1)` segundos por megabyte que se leyó primero es
 la de los computadores. En los teléfonos cada megabyte agrega `{python} es(pend, 1)` segundos,
-así que quitar 1,5 MB ahorra cerca de `{python} es(ah, 1)` segundos, con un margen que va de
-`{python} es(li, 2)` a `{python} es(ls, 2)` segundos. Ese ahorro supera el segundo que exige la
-regla del equipo, y la compresión se aprueba. El teléfono es más lento que el computador: en
-una página de peso medio tarda `{python} es(centrado.params['movil'], 1)` segundos más. La
-estimación supone que las páginas pesadas no se diferencian de las livianas en otra cosa que
-demore la carga, y un piloto con la compresión en una parte del catálogo lo confirmaría.
+así que quitar 1,5 MB ahorra cerca de `{python} es(ah, 1)` segundos (de `{python} es(li, 2)` a
+`{python} es(ls, 2)`), más del segundo que exige la regla: la compresión se aprueba. En una
+página de peso medio el teléfono tarda `{python} es(centrado.params['movil'], 1)` segundos más
+que el computador. En la planta solar, cada grado de temperatura quita
+`{python} es(1 - np.exp(bl['temp']), 1, pct=True)` de la producción con cualquier sol, lavar la
+sube `{python} es(np.exp(bl['limpio']) - 1, 0, pct=True)` y la sección nueva va a 12°. Las dos
+estimaciones suponen que lo comparado no difiere en otra cosa que mueva el resultado, y un
+piloto con la compresión en una parte del catálogo lo confirmaría.
 
 ## Referencias
 

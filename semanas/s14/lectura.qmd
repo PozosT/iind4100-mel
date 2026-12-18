@@ -1275,94 +1275,6 @@ Aquí el error manual es de `{python} es(etapa2.bse['curso_ajustado'], 3)` y el 
 estiman variables instrumentales hacen esta corrección; la regla es no reportar nunca el error
 estándar de una segunda etapa hecha a mano.
 
-### Qué efecto mide el instrumento
-
-En la simulación se conocen los tipos de conductor. Algunos se inscriben con o sin invitación,
-otros nunca, y otros, los **cumplidores** (*compliers*), se inscriben solo si los invitan. La
-invitación no mueve a los dos primeros tipos, así que el estimador de Wald solo puede
-informar sobre los cumplidores.
-
-```{python}
-#| echo: false
-print(f"Efecto promedio en todos los conductores (ATE):   {ate_v:+.2f}")
-print(f"Efecto promedio en los inscritos (ATT):           {tau[curso == 1].mean():+.2f}")
-print(f"Efecto promedio en los cumplidores (LATE):        {late_v:+.2f}")
-print(f"Estimador de Wald:                                {wald:+.2f}")
-print(f"Comparación de inscritos y no inscritos (MCO):    {m_mco.params['curso']:+.2f}")
-```
-
-```{python}
-#| code-fold: true
-#| code-summary: "Código de la figura"
-#| fig-cap: "Izquierda, la proporción de cada tipo de conductor según su respuesta a la invitación. Derecha, el efecto individual del curso en cada tipo (caja del 25 % al 75 %, bigotes del 5 % al 95 %), con los promedios en todos los conductores (ATE), en los inscritos (ATT) y en los cumplidores (LATE), y el estimador de Wald."
-siempre = -1.9 + 1.2 * cuidado + impulso > 0                    # se inscribe sin invitación
-con_inv = -1.9 + 2.0 + 1.2 * cuidado + impulso > 0              # se inscribe con invitación
-tipos = {"siempre inscritos": siempre, "cumplidores": con_inv & ~siempre,
-         "nunca inscritos": ~con_inv}
-colores = {"siempre inscritos": "0.6", "cumplidores": "#c0392b", "nunca inscritos": "#1f4e79"}
-
-fig, axes = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1, 4]})
-ax = axes[0]
-base = 0
-for nombre, filtro in tipos.items():
-    ax.bar(0, filtro.mean(), bottom=base, color=colores[nombre], width=0.6)
-    ax.text(0, base + filtro.mean() / 2, f"{es(filtro.mean(), 0, pct=True)}", ha="center",
-            va="center", color="white", fontsize=9)
-    base += filtro.mean()
-ax.set_xticks([])
-ax.set_ylabel("Proporción de conductores")
-ax = axes[1]
-nombres_tipo = list(tipos)
-ax.boxplot([tau[tipos[k]] for k in nombres_tipo], vert=False, whis=(5, 95), showfliers=False,
-           widths=0.5, tick_labels=nombres_tipo, medianprops={"color": "k"})
-for i, k in enumerate(nombres_tipo):
-    ax.get_yticklabels()[i].set_color(colores[k])
-marcas = [("ATE", ate_v, "k", "-"), ("ATT", tau[curso == 1].mean(), "0.5", "-"),
-          ("LATE", late_v, "#c0392b", "-"), ("Wald", wald, "#c0392b", ":")]
-for i, (etiqueta, valor, color, estilo) in enumerate(marcas):
-    ax.axvline(valor, color=color, ls=estilo, lw=1.2)
-    ax.text(valor, 3.45 + 0.2 * i, etiqueta, color=color, ha="center", fontsize=9)
-ax.set_ylim(0.5, 4.35)
-ax.set_xlabel("Efecto individual del curso (L/100 km)")
-plt.tight_layout()
-plt.show()
-```
-
-```{python}
-#| echo: false
-assert abs(tipos["cumplidores"].mean() - (etapa1.params["invitacion"])) < 0.03
-assert tau[tipos["cumplidores"]].mean() < tau[tipos["siempre inscritos"]].mean()
-```
-
-**Lectura.** La invitación solo cambia la decisión de los cumplidores, el
-`{python} es(tipos["cumplidores"].mean(), 0, pct=True)` de los conductores, una proporción
-cercana al salto de la primera etapa. Los siempre inscritos son los más cuidadosos y el curso
-les rinde menos; los cumplidores están en el medio. El estimador de Wald estima el promedio
-de los cumplidores, `{python} es(late_v, 2)`, y no el de todos los conductores,
-`{python} es(ate_v, 2)`. En esta muestra dio `{python} es(wald, 2)`, con un error estándar de
-`{python} es(ee_correcto, 2)`, mayor que la distancia entre los dos promedios: una sola
-muestra de este tamaño no distingue uno del otro, y la diferencia se ve al repetir el
-estudio.
-
-En símbolos, sean $D_i(1)$ y $D_i(0)$ los **tratamientos potenciales**, lo que el conductor
-haría con invitación y sin ella. Los siempre inscritos tienen $D_i(1) = D_i(0) = 1$, los nunca
-inscritos $D_i(1) = D_i(0) = 0$ y los cumplidores $D_i(1) = 1$, $D_i(0) = 0$
-([definición](teoria.qmd#def-tipos)). La **monotonía** pide que no haya desafiantes, conductores
-que se inscribirían sin invitación y dejarían de hacerlo con ella. Con el instrumento sorteado,
-la exclusión y la monotonía, el cociente de Wald es el efecto promedio en los cumplidores
-([teorema](teoria.qmd#thm-late), que se enuncia sin demostración y no se evalúa):
-
-$$
-\frac{\operatorname{E}[Y_i \mid Z_i = 1] - \operatorname{E}[Y_i \mid Z_i = 0]}{\operatorname{E}[D_i \mid Z_i = 1] - \operatorname{E}[D_i \mid Z_i = 0]}
-= \operatorname{E}\big[Y_i(1) - Y_i(0) \mid D_i(1) = 1,\ D_i(0) = 0\big] .
-$$
-
-El estimador de Wald estima entonces el **efecto promedio local** (LATE, *local average treatment
-effect*) de @imbens1994: el efecto en los cumplidores. Aquí difiere del efecto en todos los
-conductores porque el curso rinde menos en los más cuidadosos, y los cumplidores no son un
-grupo cualquiera. Para la empresa es el número correcto si la pregunta es qué pasa con quienes
-responden a una invitación, que es justo la palanca que tiene para extender el curso.
-
 ### El instrumento débil
 
 Si la invitación hubiera sido un correo masivo que casi nadie abre, la primera etapa sería
@@ -1377,8 +1289,8 @@ denominador es pequeño y cambia mucho de una muestra a otra, y el cociente ampl
 además, la parte de $d$ correlacionada con $u$ pesa más en el denominador y arrastra la
 estimación hacia la de mínimos cuadrados. La regla práctica de @staiger1997 trata como débil una
 primera etapa con estadístico $F$ menor que 10; se enuncia sin demostración y no se evalúa. La siguiente simulación repite el estudio 2.000 veces con dos invitaciones, una fuerte
-y una débil, y un efecto igual para todos de −2,5 litros, para que la verdad no dependa de
-quiénes cumplen.
+y una débil, y un efecto igual para todos de −2,5 litros, para que el valor verdadero no
+cambie con la fuerza de la invitación.
 
 ```{python}
 rng_debil = np.random.default_rng(20261407)
@@ -1540,6 +1452,94 @@ la distribución se cierra alrededor de −2,5. La $F$ mediana pasa de 10 desde 
 coeficiente 2 va de `{python} es(fila_dos["p5"], 1)` a `{python} es(fila_dos["p95"], 1)`. Una
 $F$ apenas mayor que 10 evita las estimaciones absurdas, pero no da una estimación precisa.
 
+
+### Qué efecto mide el instrumento
+
+En la simulación se conocen los tipos de conductor. Algunos se inscriben con o sin invitación,
+otros nunca, y otros, los **cumplidores** (*compliers*), se inscriben solo si los invitan. La
+invitación no mueve a los dos primeros tipos, así que el estimador de Wald solo puede
+informar sobre los cumplidores.
+
+```{python}
+#| echo: false
+print(f"Efecto promedio en todos los conductores (ATE):   {ate_v:+.2f}")
+print(f"Efecto promedio en los inscritos (ATT):           {tau[curso == 1].mean():+.2f}")
+print(f"Efecto promedio en los cumplidores (LATE):        {late_v:+.2f}")
+print(f"Estimador de Wald:                                {wald:+.2f}")
+print(f"Comparación de inscritos y no inscritos (MCO):    {m_mco.params['curso']:+.2f}")
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Izquierda, la proporción de cada tipo de conductor según su respuesta a la invitación. Derecha, el efecto individual del curso en cada tipo (caja del 25 % al 75 %, bigotes del 5 % al 95 %), con los promedios en todos los conductores (ATE), en los inscritos (ATT) y en los cumplidores (LATE), y el estimador de Wald."
+siempre = -1.9 + 1.2 * cuidado + impulso > 0                    # se inscribe sin invitación
+con_inv = -1.9 + 2.0 + 1.2 * cuidado + impulso > 0              # se inscribe con invitación
+tipos = {"siempre inscritos": siempre, "cumplidores": con_inv & ~siempre,
+         "nunca inscritos": ~con_inv}
+colores = {"siempre inscritos": "0.6", "cumplidores": "#c0392b", "nunca inscritos": "#1f4e79"}
+
+fig, axes = plt.subplots(1, 2, figsize=(10, 3.4), gridspec_kw={"width_ratios": [1, 4]})
+ax = axes[0]
+base = 0
+for nombre, filtro in tipos.items():
+    ax.bar(0, filtro.mean(), bottom=base, color=colores[nombre], width=0.6)
+    ax.text(0, base + filtro.mean() / 2, f"{es(filtro.mean(), 0, pct=True)}", ha="center",
+            va="center", color="white", fontsize=9)
+    base += filtro.mean()
+ax.set_xticks([])
+ax.set_ylabel("Proporción de conductores")
+ax = axes[1]
+nombres_tipo = list(tipos)
+ax.boxplot([tau[tipos[k]] for k in nombres_tipo], vert=False, whis=(5, 95), showfliers=False,
+           widths=0.5, tick_labels=nombres_tipo, medianprops={"color": "k"})
+for i, k in enumerate(nombres_tipo):
+    ax.get_yticklabels()[i].set_color(colores[k])
+marcas = [("ATE", ate_v, "k", "-"), ("ATT", tau[curso == 1].mean(), "0.5", "-"),
+          ("LATE", late_v, "#c0392b", "-"), ("Wald", wald, "#c0392b", ":")]
+for i, (etiqueta, valor, color, estilo) in enumerate(marcas):
+    ax.axvline(valor, color=color, ls=estilo, lw=1.2)
+    ax.text(valor, 3.45 + 0.2 * i, etiqueta, color=color, ha="center", fontsize=9)
+ax.set_ylim(0.5, 4.35)
+ax.set_xlabel("Efecto individual del curso (L/100 km)")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| echo: false
+assert abs(tipos["cumplidores"].mean() - (etapa1.params["invitacion"])) < 0.03
+assert tau[tipos["cumplidores"]].mean() < tau[tipos["siempre inscritos"]].mean()
+```
+
+**Lectura.** La invitación solo cambia la decisión de los cumplidores, el
+`{python} es(tipos["cumplidores"].mean(), 0, pct=True)` de los conductores, una proporción
+cercana al salto de la primera etapa. Los siempre inscritos son los más cuidadosos y el curso
+les rinde menos; los cumplidores están en el medio. El estimador de Wald estima el promedio
+de los cumplidores, `{python} es(late_v, 2)`, y no el de todos los conductores,
+`{python} es(ate_v, 2)`. En esta muestra dio `{python} es(wald, 2)`, con un error estándar de
+`{python} es(ee_correcto, 2)`, mayor que la distancia entre los dos promedios: una sola
+muestra de este tamaño no distingue uno del otro, y la diferencia se ve al repetir el
+estudio.
+
+En símbolos, sean $D_i(1)$ y $D_i(0)$ los **tratamientos potenciales**, lo que el conductor
+haría con invitación y sin ella. Los siempre inscritos tienen $D_i(1) = D_i(0) = 1$, los nunca
+inscritos $D_i(1) = D_i(0) = 0$ y los cumplidores $D_i(1) = 1$, $D_i(0) = 0$
+([definición](teoria.qmd#def-tipos)). La **monotonía** pide que no haya desafiantes, conductores
+que se inscribirían sin invitación y dejarían de hacerlo con ella. Con el instrumento sorteado,
+la exclusión y la monotonía, el cociente de Wald es el efecto promedio en los cumplidores
+([teorema](teoria.qmd#thm-late), que se enuncia sin demostración y no se evalúa):
+
+$$
+\frac{\operatorname{E}[Y_i \mid Z_i = 1] - \operatorname{E}[Y_i \mid Z_i = 0]}{\operatorname{E}[D_i \mid Z_i = 1] - \operatorname{E}[D_i \mid Z_i = 0]}
+= \operatorname{E}\big[Y_i(1) - Y_i(0) \mid D_i(1) = 1,\ D_i(0) = 0\big] .
+$$
+
+El estimador de Wald estima entonces el **efecto promedio local** (LATE, *local average treatment
+effect*) de @imbens1994: el efecto en los cumplidores. Aquí difiere del efecto en todos los
+conductores porque el curso rinde menos en los más cuidadosos, y los cumplidores no son un
+grupo cualquiera. Para la empresa es el número correcto si la pregunta es qué pasa con quienes
+responden a una invitación, que es justo la palanca que tiene para extender el curso.
 
 ## Lo que la herramienta no resuelve
 
