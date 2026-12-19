@@ -100,86 +100,89 @@ d. La exposición del mes es 3 × 0,72 = `{python} es(3 * 0.72, 2)` mil horas, y
    demasiado bajo (ejercicio 4).
 :::
 
-## Ejercicio 2. Llamadas caídas en una red celular
+## Ejercicio 2. Defectos de pintura en una planta de muebles metálicos
 
-Un operador de telefonía móvil registra, para 150 celdas, el número de llamadas caídas en un
-mes, el número de llamadas cursadas (en millones), el porcentaje de horas del mes en que la
-celda estuvo por encima del 80 % de su capacidad (`congestion`, en puntos porcentuales) y si la
-celda es rural. Ajusta una regresión de Poisson con las llamadas cursadas como exposición.
+Una planta de muebles metálicos pinta por lotes en una cabina de pintura electrostática.
+Registra, para 150 lotes, el número de defectos de pintura que encontró la inspección, la
+superficie pintada (miles de m²), el porcentaje de las horas del lote en que la cabina trabajó
+por encima del 80 % de su capacidad (`carga`, en puntos porcentuales) y si el lote usó la
+pintura en polvo del proveedor nuevo. Ajusta una regresión de Poisson con la superficie pintada
+como exposición.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos"
 rng = np.random.default_rng(20261124)
 n = 150
-llamadas = rng.uniform(0.5, 6, n)                 # millones de llamadas cursadas
-congestion = rng.uniform(0, 40, n)                # % de horas sobre el 80 % de capacidad
-rural = rng.binomial(1, 0.3, n)
-media = llamadas * np.exp(1.2 + 0.025 * congestion + 0.35 * rural)
-celdas = pd.DataFrame({"caidas": rng.poisson(media), "llamadas": llamadas,
-                       "congestion": congestion, "rural": rural})
+superficie = rng.uniform(0.5, 6, n)               # miles de m² pintados
+carga = rng.uniform(0, 40, n)                     # % de horas sobre el 80 % de capacidad
+nuevo = rng.binomial(1, 0.3, n)                   # 1 = pintura del proveedor nuevo
+media = superficie * np.exp(1.2 + 0.025 * carga + 0.35 * nuevo)
+lotes = pd.DataFrame({"defectos": rng.poisson(media), "superficie": superficie,
+                      "carga": carga, "nuevo": nuevo})
 ```
 
 ```{python}
 #| echo: false
-m2 = smf.poisson("caidas ~ congestion + rural", data=celdas,
-                 exposure=celdas["llamadas"]).fit(disp=0)
+m2 = smf.poisson("defectos ~ carga + nuevo", data=lotes,
+                 exposure=lotes["superficie"]).fit(disp=0)
 print(m2.summary().tables[1])
-g2 = smf.glm("caidas ~ congestion + rural", data=celdas, family=sm.families.Poisson(),
-             exposure=celdas["llamadas"]).fit()
+g2 = smf.glm("defectos ~ carga + nuevo", data=lotes, family=sm.families.Poisson(),
+             exposure=lotes["superficie"]).fit()
 print(f"\nX2/(n - p) = {g2.pearson_chi2 / g2.df_resid:.2f}")
-print(f"Caídas promedio por celda: {celdas['caidas'].mean():.2f}")
+print(f"Defectos promedio por lote: {lotes['defectos'].mean():.2f}")
 ```
 
 a. Interprete $e^{\hat\beta_0}$ en las unidades del problema.
-b. ¿Cuánto cambia la tasa de llamadas caídas cuando la congestión sube 10 puntos, con la
-   ruralidad fija? Dé un intervalo del 95 %.
-c. ¿Cuántas veces más llamadas caídas por millón tiene una celda rural que una urbana con la
-   misma congestión?
-d. Calcule el efecto marginal promedio de un punto de congestión, en caídas al mes por celda.
+b. ¿Cuánto cambia la tasa de defectos cuando la carga sube 10 puntos, con el proveedor fijo?
+   Dé un intervalo del 95 %.
+c. ¿Cuántas veces más defectos por mil m² tiene un lote con la pintura nueva que uno con la de
+   siempre, con la misma carga?
+d. Calcule el efecto marginal promedio de un punto de carga, en defectos por lote.
    (Sugerencia: el modelo tiene constante.)
 e. ¿Hay evidencia de sobredispersión? ¿Qué implica para los errores estándar de la salida?
-f. El operador puede ampliar la capacidad de una celda urbana con 30 puntos de congestión para
-   bajarla a 10. ¿Qué reducción porcentual de llamadas caídas sugiere el modelo, y qué supuesto
-   haría falta para leerla como el efecto de la ampliación?
+f. La planta puede repartir la producción entre más turnos para que un lote con la pintura de
+   siempre pase de 30 a 10 puntos de carga. ¿Qué reducción porcentual de defectos sugiere el
+   modelo, y qué supuesto haría falta para leerla como el efecto de repartir la producción?
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
 ```{python}
 #| echo: false
 b = m2.params; ci = m2.conf_int()
 phi2 = g2.pearson_chi2 / g2.df_resid
-emp = b["congestion"] * celdas["caidas"].mean()
-assert np.isclose(emp, b["congestion"] * m2.predict().mean())
+emp = b["carga"] * lotes["defectos"].mean()
+assert np.isclose(emp, b["carga"] * m2.predict().mean())
 assert 0.8 < phi2 < 1.2
-red_amp = 1 - np.exp(-20 * b["congestion"])
+red_amp = 1 - np.exp(-20 * b["carga"])
 ```
 
-a. $e^{\hat\beta_0}$ = `{python} es(np.exp(b['Intercept']), 2)` es la tasa de llamadas caídas
-   por millón de llamadas cursadas en una celda urbana sin horas de congestión.
+a. $e^{\hat\beta_0}$ = `{python} es(np.exp(b['Intercept']), 2)` es la tasa de defectos por
+   cada mil m² pintados en un lote con la pintura de siempre y sin horas de carga alta.
 
 b. La razón de tasas para 10 puntos es $e^{10\hat\beta_1}$ =
-   `{python} es(np.exp(10 * b['congestion']), 3)`, un aumento de
-   `{python} es(np.exp(10 * b['congestion']) - 1, 1, pct=True)`. El intervalo se obtiene
+   `{python} es(np.exp(10 * b['carga']), 3)`, un aumento de
+   `{python} es(np.exp(10 * b['carga']) - 1, 1, pct=True)`. El intervalo se obtiene
    multiplicando por 10 los extremos del intervalo de $\beta_1$ y exponenciando: de
-   `{python} es(np.exp(10 * ci.loc['congestion', 0]) - 1, 1, pct=True)` a
-   `{python} es(np.exp(10 * ci.loc['congestion', 1]) - 1, 1, pct=True)`.
+   `{python} es(np.exp(10 * ci.loc['carga', 0]) - 1, 1, pct=True)` a
+   `{python} es(np.exp(10 * ci.loc['carga', 1]) - 1, 1, pct=True)`.
 
-c. $e^{\hat\beta_2}$ = `{python} es(np.exp(b['rural']), 2)` veces, con intervalo de
-   `{python} es(np.exp(ci.loc['rural', 0]), 2)` a `{python} es(np.exp(ci.loc['rural', 1]), 2)`.
+c. $e^{\hat\beta_2}$ = `{python} es(np.exp(b['nuevo']), 2)` veces, con intervalo de
+   `{python} es(np.exp(ci.loc['nuevo', 0]), 2)` a `{python} es(np.exp(ci.loc['nuevo', 1]), 2)`.
 
 d. El efecto marginal promedio es $\hat\beta_1 \cdot \frac1n\sum_i\hat\mu_i$, y con constante
    $\sum_i\hat\mu_i = \sum_i y_i$, así que vale $\hat\beta_1\,\bar y$ =
-   `{python} es(b['congestion'], 4)` × `{python} es(celdas['caidas'].mean(), 2)` =
-   `{python} es(emp, 3)` caídas al mes por celda y por punto de congestión.
+   `{python} es(b['carga'], 4)` × `{python} es(lotes['defectos'].mean(), 2)` =
+   `{python} es(emp, 3)` defectos por lote y por punto de carga.
 
 e. No. $X^2/(n-p)$ = `{python} es(phi2, 2)`, cerca de 1: la variabilidad de los conteos es la
    que supone la Poisson, y los errores estándar de la salida se pueden usar tal cual.
 
 f. Pasar de 30 a 10 puntos multiplica la tasa por $e^{-20\hat\beta_1}$, una reducción del
-   `{python} es(red_amp, 0, pct=True)`. El modelo describe cómo difieren las celdas con distinta
-   congestión; para leerlo como efecto de la ampliación hay que suponer que las celdas
-   congestionadas no difieren de las demás en otras causas de caídas (equipos más viejos,
-   zonas con más interferencia), que es el problema de la variable omitida de la semana 6.
+   `{python} es(red_amp, 0, pct=True)`. El modelo describe cómo difieren los lotes con distinta
+   carga; para leerlo como efecto de repartir la producción hay que suponer que los lotes
+   pintados con la cabina muy cargada no difieren de los demás en otras causas de defectos
+   (pedidos urgentes, piezas de geometría difícil, operarios de refuerzo), que es el problema
+   de la variable omitida de la semana 6.
 :::
 
 ## Ejercicio 3. Fallas de cargadores de vehículos eléctricos

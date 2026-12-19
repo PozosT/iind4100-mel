@@ -190,15 +190,15 @@ categoría.
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "Las latencias de seis sucursales de la lectura, con las medias de cada enlace (barras) y los coeficientes de las indicadoras (flechas desde la media de la referencia). Con fibra de referencia, a la izquierda, y con cobre, a la derecha, los coeficientes cambian; las medias ajustadas no."
-enlaces = pd.DataFrame({"enlace": ["fibra", "fibra", "cobre", "cobre", "radio", "radio"],
-                        "latencia": [4, 6, 9, 11, 19, 25]})
-medias = enlaces.groupby("enlace")["latencia"].mean()
-orden = ["fibra", "cobre", "radio"]
+#| fig-cap: "Los días de entrega de los seis envíos de la lectura, con las medias de cada modo de transporte (barras) y los coeficientes de las indicadoras (flechas desde la media de la referencia). Con el aéreo de referencia, a la izquierda, y con el terrestre, a la derecha, los coeficientes cambian; las medias ajustadas no."
+envios = pd.DataFrame({"modo": ["aéreo", "aéreo", "terrestre", "terrestre", "marítimo", "marítimo"],
+                        "dias": [4, 6, 9, 11, 19, 25]})
+medias = envios.groupby("modo")["dias"].mean()
+orden = ["aéreo", "terrestre", "marítimo"]
 fig, axes = plt.subplots(1, 2, figsize=(9, 3.4), sharey=True)
-for ax, ref in [(axes[0], "fibra"), (axes[1], "cobre")]:
+for ax, ref in [(axes[0], "aéreo"), (axes[1], "terrestre")]:
     for j, nombre in enumerate(orden):
-        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
+        ys = envios.loc[envios["modo"] == nombre, "dias"]
         ax.plot([j, j], ys, "o", color="0.5", ls="none")
         ax.plot([j - 0.25, j + 0.25], [medias[nombre]] * 2, color="k", lw=2.5)
         if nombre != ref:
@@ -210,7 +210,7 @@ for ax, ref in [(axes[0], "fibra"), (axes[1], "cobre")]:
     ax.axhline(medias[ref], color="#1f4e79", ls=":", lw=1)
     ax.set_xticks(range(3), orden); ax.set_xlim(-0.5, 3.0)
     ax.set_title(f"Referencia: {ref}", fontsize=10)
-axes[0].set_ylabel("Latencia (ms)")
+axes[0].set_ylabel("Días de entrega")
 plt.tight_layout()
 plt.show()
 ```

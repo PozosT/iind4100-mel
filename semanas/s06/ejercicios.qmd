@@ -189,46 +189,49 @@ d. Con los mismos montacargas, un operario más en el turno se asocia con
    haría falta registrar muchos más turnos.
 :::
 
-## Ejercicio 4. Qué controlar en una red celular
+## Ejercicio 4. Qué controlar en una tejeduría
 
-Un operador de telecomunicaciones actualizó el firmware de una parte de sus 400 torres
-celulares y quiere saber cuánto bajaron las llamadas caídas por cada mil llamadas. Actualizar
-todas las torres es rentable si la actualización reduce las caídas en al menos 2 por mil. La
-base trae, además, cinco columnas: el tráfico de la torre antes de la actualización (miles de
-llamadas al día), la lluvia del mes en la zona (mm), si la torre la atiende la cuadrilla
-norte (que priorizó la actualización), los reinicios del equipo en el mes siguiente y las
-alertas que abrió el centro de operaciones ese mes. El centro abre alertas cuando sube la tasa
-de caídas y también registra como alerta cada actualización.
+Una textilera actualizó el control de tensión del hilo en una parte de sus 400 telares y quiere
+saber cuánto bajaron las roturas de hilo por cada mil metros de tela. Actualizar todos los
+telares es rentable si la actualización reduce las roturas en al menos 2 por cada mil metros.
+La base trae, además, cinco columnas: la producción del telar antes de la actualización (miles
+de metros al mes), las horas del mes con humedad relativa alta en su sección de la planta, si
+el telar está en la nave norte (cuyo jefe priorizó la actualización), los paros por tensión
+fuera de rango en el mes siguiente y los reportes que abrió el laboratorio de calidad ese mes.
+El laboratorio abre un reporte cuando suben las roturas y también registra como reporte cada
+actualización.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos (modelo estructural)"
 rng = np.random.default_rng(20260633)
 n = 400
-trafico = rng.uniform(5, 25, n)                      # miles de llamadas por día
-lluvia = rng.gamma(2, 60, n)                         # mm en el mes
-norte = rng.binomial(1, 0.5, n)                      # cuadrilla norte
-act = rng.binomial(1, 1 / (1 + np.exp(-(-2.2 + 0.12 * trafico + 1.5 * norte))))
-reinicios = 6 - 3 * act + rng.normal(0, 1, n)        # en el mes siguiente
-caidas = 8 + 0.3 * trafico + 0.02 * lluvia - 1.0 * act + 0.5 * reinicios + rng.normal(0, 1.2, n)
-alertas = 2 + 1.5 * act + 1.2 * caidas + rng.normal(0, 1.5, n)
-torres = pd.DataFrame({"caidas": caidas, "act": act, "trafico": trafico, "lluvia": lluvia,
-                       "norte": norte, "reinicios": reinicios, "alertas": alertas})
+produccion = rng.uniform(5, 25, n)                   # miles de metros al mes
+humedad = rng.gamma(2, 60, n)                        # horas del mes con humedad alta
+norte = rng.binomial(1, 0.5, n)                      # nave norte
+act = rng.binomial(1, 1 / (1 + np.exp(-(-2.2 + 0.12 * produccion + 1.5 * norte))))
+paros = 6 - 3 * act + rng.normal(0, 1, n)            # en el mes siguiente
+roturas = (8 + 0.3 * produccion + 0.02 * humedad - 1.0 * act + 0.5 * paros
+           + rng.normal(0, 1.2, n))                  # por cada mil metros
+reportes = 2 + 1.5 * act + 1.2 * roturas + rng.normal(0, 1.5, n)
+telares = pd.DataFrame({"roturas": roturas, "act": act, "produccion": produccion,
+                        "humedad": humedad, "norte": norte, "paros": paros,
+                        "reportes": reportes})
 ```
 
 ```{python}
 #| echo: false
 esp4 = {
-    "(1) sin controles": "caidas ~ act",
-    "(2) + trafico": "caidas ~ act + trafico",
-    "(3) + trafico + lluvia": "caidas ~ act + trafico + lluvia",
-    "(4) + trafico + norte": "caidas ~ act + trafico + norte",
-    "(5) + trafico + reinicios": "caidas ~ act + trafico + reinicios",
-    "(6) + trafico + alertas": "caidas ~ act + trafico + alertas",
+    "(1) sin controles": "roturas ~ act",
+    "(2) + produccion": "roturas ~ act + produccion",
+    "(3) + produccion + humedad": "roturas ~ act + produccion + humedad",
+    "(4) + produccion + norte": "roturas ~ act + produccion + norte",
+    "(5) + produccion + paros": "roturas ~ act + produccion + paros",
+    "(6) + produccion + reportes": "roturas ~ act + produccion + reportes",
 }
 filas4 = []
 for nombre, f in esp4.items():
-    m = smf.ols(f, data=torres).fit()
+    m = smf.ols(f, data=telares).fit()
     li_, ls_ = m.conf_int().loc["act"]
     filas4.append({"modelo": nombre, "coef. act": m.params["act"], "ee": m.bse["act"],
                    "IC inf": li_, "IC sup": ls_, "R2": m.rsquared})
@@ -236,8 +239,8 @@ t4 = pd.DataFrame(filas4).set_index("modelo")
 print(t4.round(3))
 ```
 
-a. Dibuje el diagrama causal de las siete variables según la descripción del operador.
-b. Clasifique cada control candidato (tráfico, lluvia, cuadrilla norte, reinicios, alertas)
+a. Dibuje el diagrama causal de las siete variables según la descripción de la textilera.
+b. Clasifique cada control candidato (producción, humedad, nave norte, paros, reportes)
    según su papel.
 c. ¿Qué modelo reportaría? Explique por qué los modelos (1), (5) y (6) dan cifras menores en
    valor absoluto, y por qué el error estándar del (4) es mayor que el del (2).
@@ -247,39 +250,39 @@ d. Tome la decisión con el modelo que escogió.
 ```{python}
 #| echo: false
 EF4 = -1.0 + 0.5 * (-3)          # efecto total verdadero
-assert t4.loc["(3) + trafico + lluvia", "IC sup"] < -2
-assert t4["R2"].idxmax() == "(6) + trafico + alertas"
-assert t4.loc["(3) + trafico + lluvia", "ee"] < t4.loc["(2) + trafico", "ee"] < t4.loc["(4) + trafico + norte", "ee"]
-for k in ["(1) sin controles", "(5) + trafico + reinicios", "(6) + trafico + alertas"]:
-    assert abs(t4.loc[k, "coef. act"]) < abs(t4.loc["(3) + trafico + lluvia", "coef. act"])
+assert t4.loc["(3) + produccion + humedad", "IC sup"] < -2
+assert t4["R2"].idxmax() == "(6) + produccion + reportes"
+assert t4.loc["(3) + produccion + humedad", "ee"] < t4.loc["(2) + produccion", "ee"] < t4.loc["(4) + produccion + norte", "ee"]
+for k in ["(1) sin controles", "(5) + produccion + paros", "(6) + produccion + reportes"]:
+    assert abs(t4.loc[k, "coef. act"]) < abs(t4.loc["(3) + produccion + humedad", "coef. act"])
 ```
 
-a. Tráfico → actualización, tráfico → caídas; lluvia → caídas; cuadrilla norte →
-   actualización; actualización → reinicios → caídas; actualización → caídas; actualización →
-   alertas ← caídas.
+a. Producción → actualización, producción → roturas; humedad → roturas; nave norte →
+   actualización; actualización → paros → roturas; actualización → roturas; actualización →
+   reportes ← roturas.
 
-b. El tráfico es un confusor. La lluvia es un predictor solo de las caídas. La cuadrilla norte
-   es un predictor solo de la actualización. Los reinicios son un mediador. Las alertas son un
+b. La producción es un confusor. La humedad es un predictor solo de las roturas. La nave norte
+   es un predictor solo de la actualización. Los paros son un mediador. Los reportes son un
    colisionador.
 
-c. El modelo (3): controla el confusor y el predictor solo de las caídas, y deja fuera lo que
-   ocurre después de la actualización. Da `{python} es(t4.loc['(3) + trafico + lluvia', 'coef. act'], 2)`
-   caídas por mil con un error estándar de `{python} es(t4.loc['(3) + trafico + lluvia', 'ee'], 3)`,
-   menor que el del (2) (`{python} es(t4.loc['(2) + trafico', 'ee'], 3)`) porque la lluvia le quita
-   varianza al error. El (1) omite el tráfico: la actualización se hizo en torres con más tráfico,
-   que tienen más caídas, y el sesgo positivo atenúa la reducción a
+c. El modelo (3): controla el confusor y el predictor solo de las roturas, y deja fuera lo que
+   ocurre después de la actualización. Da `{python} es(t4.loc['(3) + produccion + humedad', 'coef. act'], 2)`
+   roturas por cada mil metros con un error estándar de `{python} es(t4.loc['(3) + produccion + humedad', 'ee'], 3)`,
+   menor que el del (2) (`{python} es(t4.loc['(2) + produccion', 'ee'], 3)`) porque la humedad le quita
+   varianza al error. El (1) omite la producción: la actualización se hizo en telares que
+   producían más, que tienen más roturas, y el sesgo positivo atenúa la reducción a
    `{python} es(t4.loc['(1) sin controles', 'coef. act'], 2)`. El (5) controla por el mediador y
-   mide solo el efecto que no pasa por los reinicios,
-   `{python} es(t4.loc['(5) + trafico + reinicios', 'coef. act'], 2)`. El (6) controla por un
-   colisionador y da `{python} es(t4.loc['(6) + trafico + alertas', 'coef. act'], 2)`, una cifra
+   mide solo el efecto que no pasa por los paros,
+   `{python} es(t4.loc['(5) + produccion + paros', 'coef. act'], 2)`. El (6) controla por un
+   colisionador y da `{python} es(t4.loc['(6) + produccion + reportes', 'coef. act'], 2)`, una cifra
    sin interpretación causal aunque tenga el $R^2$ más alto. El (4) no está sesgado, pero la
-   cuadrilla norte le quita a la actualización parte de su variación propia, y el error estándar
-   sube a `{python} es(t4.loc['(4) + trafico + norte', 'ee'], 3)`.
+   nave norte le quita a la actualización parte de su variación propia, y el error estándar
+   sube a `{python} es(t4.loc['(4) + produccion + norte', 'ee'], 3)`.
 
 d. Con el modelo (3), el intervalo del 95 % va de
-   `{python} es(t4.loc['(3) + trafico + lluvia', 'IC inf'], 2)` a
-   `{python} es(t4.loc['(3) + trafico + lluvia', 'IC sup'], 2)`: toda la reducción supera las 2
-   caídas por mil, y actualizar todas las torres es rentable. En el mecanismo que generó los
+   `{python} es(t4.loc['(3) + produccion + humedad', 'IC inf'], 2)` a
+   `{python} es(t4.loc['(3) + produccion + humedad', 'IC sup'], 2)`: toda la reducción supera las 2
+   roturas por cada mil metros, y actualizar todos los telares es rentable. En el mecanismo que generó los
    datos, el efecto total es `{python} es(EF4, 1)`. Quien hubiera reportado el (5) o el (6) habría
    rechazado una actualización rentable.
 :::

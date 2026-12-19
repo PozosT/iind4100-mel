@@ -103,40 +103,41 @@ e. $\hat\sigma^2 = \text{SCR}/(n - p)$ = `{python} es(scr1, 1)`/2 = `{python} es
    proyección absorbe dos dimensiones del error.
 :::
 
-## Ejercicio 2. La velocidad de una conexión de internet
+## Ejercicio 2. El caudal de un riego por aspersión
 
-Un operador de telecomunicaciones mide la velocidad de descarga en 200 hogares conectados por
-cobre. Para cada hogar registra la distancia al gabinete de la red (km) y el número de
-dispositivos conectados en el momento de la medición.
+Un cultivo de flores riega por aspersión desde una sola bomba y mide el caudal, en litros por
+minuto, de 200 aspersores. Para cada aspersor registra la distancia por tubería hasta la bomba
+(km) y el número de aspersores abiertos en su mismo ramal en el momento de la medición, contado
+él mismo.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos"
 rng = np.random.default_rng(20260225)
 n = 200
-distancia = rng.uniform(0.2, 3.0, n)                       # km al gabinete
-dispositivos = rng.poisson(4, n) + 1                       # equipos conectados
-velocidad = 95 - 18 * distancia - 2.5 * dispositivos + rng.normal(0, 8, n)   # Mbps
-hogares = pd.DataFrame({"velocidad": velocidad, "distancia": distancia,
-                        "dispositivos": dispositivos})
+distancia = rng.uniform(0.2, 3.0, n)                       # km de tubería hasta la bomba
+abiertos = rng.poisson(4, n) + 1                           # aspersores abiertos en el ramal
+caudal = 95 - 18 * distancia - 2.5 * abiertos + rng.normal(0, 8, n)   # L/min
+aspersores = pd.DataFrame({"caudal": caudal, "distancia": distancia, "abiertos": abiertos})
 ```
 
 ```{python}
 #| echo: false
-m2 = smf.ols("velocidad ~ distancia + dispositivos", data=hogares).fit()
+m2 = smf.ols("caudal ~ distancia + abiertos", data=aspersores).fit()
 print(m2.summary(slim=True))
 print(f"Suma de cuadrados residual: {m2.ssr:.1f}")
-print(f"Correlación entre distancia y dispositivos: "
-      f"{np.corrcoef(hogares['distancia'], hogares['dispositivos'])[0, 1]:.3f}")
+print(f"Correlación entre distancia y abiertos: "
+      f"{np.corrcoef(aspersores['distancia'], aspersores['abiertos'])[0, 1]:.3f}")
 ```
 
-a. Interprete los coeficientes de `distancia` y `dispositivos` en las unidades del problema.
+a. Interprete los coeficientes de `distancia` y `abiertos` en las unidades del problema.
 b. Calcule $\hat\sigma$ con la suma de cuadrados residual y los grados de libertad residuales
    de la salida. ¿Qué mide en este problema?
-c. El operador ofrece un plan de 50 Mbps a los hogares a 2 km del gabinete. ¿Qué velocidad
-   promedio predice el modelo para un hogar a esa distancia con 6 dispositivos? ¿Qué
-   concluye sobre la oferta?
-d. Si el analista hubiera ajustado la velocidad solo sobre la distancia, ¿esperaría un
+c. El cultivo quiere instalar aspersores nuevos a 2 km de la bomba, en un ramal que tendrá 6
+   aspersores abiertos. Cada uno necesita al menos 50 L/min para cubrir su círculo. ¿Qué
+   caudal promedio predice el modelo para un aspersor así? ¿Qué concluye sobre la
+   instalación?
+d. Si el analista hubiera ajustado el caudal solo sobre la distancia, ¿esperaría un
    coeficiente de la distancia muy distinto? Use la última línea de la salida.
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
@@ -145,32 +146,32 @@ d. Si el analista hubiera ajustado la velocidad solo sobre la distancia, ¿esper
 b2 = m2.params
 gl2 = int(m2.df_resid)
 s2_2 = m2.ssr / gl2
-pred2 = b2["Intercept"] + b2["distancia"] * 2 + b2["dispositivos"] * 6
-simple2 = smf.ols("velocidad ~ distancia", data=hogares).fit()
-r2c = np.corrcoef(hogares["distancia"], hogares["dispositivos"])[0, 1]
+pred2 = b2["Intercept"] + b2["distancia"] * 2 + b2["abiertos"] * 6
+simple2 = smf.ols("caudal ~ distancia", data=aspersores).fit()
+r2c = np.corrcoef(aspersores["distancia"], aspersores["abiertos"])[0, 1]
 assert pred2 < 50 and abs(r2c) < 0.15
 ```
 
-a. Entre hogares con el mismo número de dispositivos, cada kilómetro adicional de distancia
-   al gabinete reduce la velocidad promedio en `{python} es(-b2['distancia'], 1)` Mbps. Entre
-   hogares a la misma distancia, cada dispositivo adicional la reduce en
-   `{python} es(-b2['dispositivos'], 2)` Mbps.
+a. Entre aspersores con el mismo número de abiertos en su ramal, cada kilómetro adicional de
+   tubería hasta la bomba reduce el caudal promedio en `{python} es(-b2['distancia'], 1)` L/min.
+   Entre aspersores a la misma distancia, cada aspersor adicional abierto en el ramal lo reduce
+   en `{python} es(-b2['abiertos'], 2)` L/min.
 
 b. $\hat\sigma^2$ = `{python} es(m2.ssr, 1)`/`{python} gl2` = `{python} es(s2_2, 2)`, así que
-   $\hat\sigma$ = `{python} es(np.sqrt(s2_2), 2)` Mbps. Es la desviación típica de la
-   velocidad de un hogar alrededor del promedio que predice el modelo para hogares con su
-   distancia y sus dispositivos. Los grados de libertad son $n - p = 200 - 3$.
+   $\hat\sigma$ = `{python} es(np.sqrt(s2_2), 2)` L/min. Es la desviación típica del
+   caudal de un aspersor alrededor del promedio que predice el modelo para aspersores con su
+   distancia y su número de abiertos. Los grados de libertad son $n - p = 200 - 3$.
 
 c. El promedio predicho es `{python} es(b2['Intercept'], 2)` +
-   (`{python} es(b2['distancia'], 2)`) × 2 + (`{python} es(b2['dispositivos'], 2)`) × 6 =
-   `{python} es(pred2, 1)` Mbps, por debajo de los 50 ofrecidos. Además, con una desviación
-   típica de `{python} es(np.sqrt(s2_2), 1)` Mbps alrededor de ese promedio, muchos hogares
-   quedarían todavía más abajo. El plan de 50 Mbps no se puede ofrecer a 2 km con ese número
-   de dispositivos.
+   (`{python} es(b2['distancia'], 2)`) × 2 + (`{python} es(b2['abiertos'], 2)`) × 6 =
+   `{python} es(pred2, 1)` L/min, por debajo de los 50 necesarios. Además, con una desviación
+   típica de `{python} es(np.sqrt(s2_2), 1)` L/min alrededor de ese promedio, muchos aspersores
+   quedarían todavía más abajo. Así no se puede instalar. Según el modelo, el caudal sube si
+   la toma queda más cerca de la bomba o si en ese ramal se abren menos aspersores a la vez.
 
-d. No mucho. La correlación muestral entre distancia y dispositivos es de
-   `{python} es(r2c, 3)`, casi cero, así que comparar hogares lejanos con cercanos es casi lo
-   mismo que hacerlo a igual número de dispositivos. En efecto, la pendiente de la regresión
+d. No mucho. La correlación muestral entre la distancia y los abiertos es de
+   `{python} es(r2c, 3)`, casi cero, así que comparar aspersores lejanos con cercanos es casi lo
+   mismo que hacerlo a igual número de abiertos. En efecto, la pendiente de la regresión
    simple es `{python} es(simple2.params['distancia'], 2)`, frente a
    `{python} es(b2['distancia'], 2)` en la múltiple. Si la correlación fuera exactamente cero,
    las dos pendientes coincidirían.

@@ -37,7 +37,7 @@ validación cruzada de la semana 7 escogen cuánto encoger.
 | [Lectura](lectura.qmd) | La vida útil de baterías, dos termopares, una planta de agua y un experimento factorial, con código |
 | [Teoría formal](teoria.qmd) | Ridge, LASSO y Elastic Net: soluciones, forma restringida, error cuadrático medio, umbral suave, condiciones de optimalidad, agrupamiento e inferencia después de seleccionar, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
-| [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas de anemómetros, una planta solar, telefonía y un centro de distribución, con respuesta |
+| [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas de anemómetros, una planta solar, una cementera y un centro de distribución, con respuesta |
 | [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia

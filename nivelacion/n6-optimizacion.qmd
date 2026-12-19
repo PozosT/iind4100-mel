@@ -643,27 +643,28 @@ esperanza y los dos métodos son el mismo; en otros modelos difieren. Cada itera
 escribir como una regresión de mínimos cuadrados ponderados, y esa forma, que la semana 12
 desarrolla, es la que usan los programas [@mccullagh1989, capítulo 2].
 
-**Ejemplo.** Una celda de una red celular registra durante 200 horas el número de llamadas
-caídas y el tráfico cursado, en erlangs. El tráfico se centra en 15 erlangs y se divide por
-5. Se ajusta la regresión de Poisson con Newton desde $\beta_0 = \mathbf{0}$.
+**Ejemplo.** Una línea de enlatado de atún registra durante 200 horas el número de latas que
+rechaza la inspección y la velocidad de la línea, en latas por segundo. La velocidad se centra
+en 15 latas por segundo y se divide por 5. Se ajusta la regresión de Poisson con Newton desde
+$\beta_0 = \mathbf{0}$.
 
 ```{python}
 rng = np.random.default_rng(67)
 horas = 200
 
-# 1) Mecanismo: log de la tasa de llamadas caídas lineal en el tráfico escalado.
-trafico = rng.uniform(5, 25, horas)                     # erlangs
-x_traf = (trafico - 15) / 5
-caidas = rng.poisson(np.exp(0.5 + 0.8 * x_traf))
-Xp = np.column_stack([np.ones(horas), x_traf])
+# 1) Mecanismo: log de la tasa de latas rechazadas lineal en la velocidad escalada.
+velocidad = rng.uniform(5, 25, horas)                   # latas por segundo
+x_vel = (velocidad - 15) / 5
+rechazos = rng.poisson(np.exp(0.5 + 0.8 * x_vel))
+Xp = np.column_stack([np.ones(horas), x_vel])
 
 # 2) Newton: beta <- beta + (X'WX)^{-1} X'(y - mu), desde cero.
 b = np.zeros(2)
 filas = []
 for it in range(8):
     mu_it = np.exp(Xp @ b)
-    score = Xp.T @ (caidas - mu_it)
-    log_ver = np.sum(caidas * (Xp @ b) - mu_it)          # sin la constante log(y!)
+    score = Xp.T @ (rechazos - mu_it)
+    log_ver = np.sum(rechazos * (Xp @ b) - mu_it)          # sin la constante log(y!)
     filas.append({"iteración": it, "b0": b[0], "b1": b[1],
                   "log-verosimilitud": log_ver, "‖score‖": np.linalg.norm(score)})
     informacion = Xp.T @ (mu_it[:, None] * Xp)           # X'WX
@@ -674,8 +675,8 @@ print(iteraciones_newton.to_string(float_format=lambda v: f"{v:.6g}"))
 
 ```{python}
 import statsmodels.api as sm
-llamadas = pd.DataFrame({"caidas": caidas, "x_traf": x_traf})
-modelo_poisson = smf.glm("caidas ~ x_traf", data=llamadas, family=sm.families.Poisson()).fit()
+linea = pd.DataFrame({"rechazos": rechazos, "x_vel": x_vel})
+modelo_poisson = smf.glm("rechazos ~ x_vel", data=linea, family=sm.families.Poisson()).fit()
 print(modelo_poisson.summary().tables[1])
 ```
 
@@ -701,8 +702,8 @@ iteraciones la norma del score pasa de `{python} cientifico(score_norma[-3])` a
 aproximadamente eleva al cuadrado el error anterior, que es la convergencia cuadrática. El
 primer paso, en cambio, se pasa del óptimo y empeora el score, porque desde $\beta = \mathbf{0}$
 la aproximación cuadrática todavía es mala; los programas protegen ese tramo acortando el
-paso. En unidades del problema, cada 5 erlangs adicionales multiplican la tasa esperada de
-llamadas caídas por $e^{\hat\beta_1} =$ `{python} es(np.exp(modelo_poisson.params["x_traf"]), 2)`.
+paso. En unidades del problema, cada 5 latas por segundo adicionales multiplican la tasa
+esperada de latas rechazadas por $e^{\hat\beta_1} =$ `{python} es(np.exp(modelo_poisson.params["x_vel"]), 2)`.
 
 ## Dónde se usa en el curso
 

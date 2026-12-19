@@ -159,84 +159,85 @@ c. El modelo restringido es el completo con dos coeficientes forzados a cero, as
    pregunta si el aumento es más grande de lo que produciría el ruido, medido por $s^2$.
 :::
 
-## Ejercicio 3. Datos de subida y de bajada en una estación base
+## Ejercicio 3. Helado de crema y sorbete en una planta de helados
 
-Un operador de telecomunicaciones modela el consumo eléctrico diario (kWh) de 70 estaciones base
-con el tráfico de descarga y de subida (TB por día) y la temperatura ambiente (°C). En sus
-estaciones, la subida es casi siempre la cuarta parte de la descarga.
+Una planta de helados modela su consumo eléctrico diario (kWh) en 70 días con la producción de
+helado de crema y de sorbete (miles de litros por día) y la temperatura ambiente (°C), que
+sube el trabajo de la refrigeración. En esta planta el sorbete es casi siempre la cuarta parte
+de la crema.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos"
 rng = np.random.default_rng(3323)
 n = 70
-descarga = rng.uniform(2, 12, n)                            # TB por día
-subida = 0.25 * descarga + rng.normal(0, 0.12, n)           # TB por día
+crema = rng.uniform(2, 12, n)                               # miles de litros por día
+sorbete = 0.25 * crema + rng.normal(0, 0.12, n)             # miles de litros por día
 temperatura = rng.uniform(18, 34, n)                        # °C
-energia = 40 + 1.5 * descarga + 2.0 * subida + 0.6 * temperatura + rng.normal(0, 1.5, n)
-estaciones = pd.DataFrame({"energia": energia, "descarga": descarga,
-                           "subida": subida, "temperatura": temperatura})
+energia = 4000 + 150 * crema + 200 * sorbete + 60 * temperatura + rng.normal(0, 150, n)  # kWh
+dias = pd.DataFrame({"energia": energia, "crema": crema,
+                     "sorbete": sorbete, "temperatura": temperatura})
 ```
 
 ```{python}
 #| echo: false
-m3 = smf.ols("energia ~ descarga + subida + temperatura", data=estaciones).fit()
+m3 = smf.ols("energia ~ crema + sorbete + temperatura", data=dias).fit()
 print(m3.summary().tables[1])
-print("\nCovarianzas estimadas de los coeficientes de tráfico:")
-print(m3.cov_params().loc[["descarga", "subida"], ["descarga", "subida"]].round(4))
-print(f"\nCorrelación entre descarga y subida: {estaciones['descarga'].corr(estaciones['subida']):.3f}")
-print(m3.f_test("descarga = 0, subida = 0"))
+print("\nCovarianzas estimadas de los coeficientes de producción:")
+print(m3.cov_params().loc[["crema", "sorbete"], ["crema", "sorbete"]].round(1))
+print(f"\nCorrelación entre crema y sorbete: {dias['crema'].corr(dias['sorbete']):.3f}")
+print(m3.f_test("crema = 0, sorbete = 0"))
 ```
 
-a. Un ingeniero lee la tabla y concluye que el tráfico de subida no consume energía. ¿Qué le
+a. Un ingeniero lee la tabla y concluye que el sorbete no consume energía. ¿Qué le
    responde?
 b. Calcule a mano, con la matriz de covarianzas, el error estándar del consumo adicional de un
-   día con 1 TB más de descarga y 0,25 TB más de subida, $\beta_{\text{desc}} + 0{,}25\,\beta_{\text{sub}}$,
-   y un intervalo aproximado del 95 %.
-c. ¿Pueden estos datos decir si un TB de subida consume más que uno de descarga? Explique con
-   la proposición sobre regresores correlacionados.
+   día con mil litros más de crema y 250 litros más de sorbete,
+   $\beta_{\text{crema}} + 0{,}25\,\beta_{\text{sorb}}$, y un intervalo aproximado del 95 %.
+c. ¿Pueden estos datos decir si un litro de sorbete consume más energía que uno de crema?
+   Explique con la proposición sobre regresores correlacionados.
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
 ```{python}
 #| echo: false
 V3 = m3.cov_params()
-b_d, b_s = m3.params["descarga"], m3.params["subida"]
+b_d, b_s = m3.params["crema"], m3.params["sorbete"]
 comb3 = b_d + 0.25 * b_s
-ee3 = np.sqrt(V3.loc["descarga", "descarga"] + 0.25**2 * V3.loc["subida", "subida"]
-              + 2 * 0.25 * V3.loc["descarga", "subida"])
+ee3 = np.sqrt(V3.loc["crema", "crema"] + 0.25**2 * V3.loc["sorbete", "sorbete"]
+              + 2 * 0.25 * V3.loc["crema", "sorbete"])
 tc3 = stats.t.ppf(0.975, m3.df_resid)
-dif3 = m3.t_test("subida - descarga = 0")
+dif3 = m3.t_test("sorbete - crema = 0")
 ic_dif3 = np.squeeze(dif3.conf_int())
-f3 = m3.f_test("descarga = 0, subida = 0")
-tt3 = m3.t_test("descarga + 0.25 * subida = 0")
-assert m3.pvalues["subida"] > 0.05 and float(f3.pvalue) < 1e-6
-assert abs(ee3 - float(np.squeeze(tt3.sd))) < 1e-10 and ic_dif3[0] < 0 < ic_dif3[1]
+f3 = m3.f_test("crema = 0, sorbete = 0")
+tt3 = m3.t_test("crema + 0.25 * sorbete = 0")
+assert m3.pvalues["sorbete"] > 0.05 and float(f3.pvalue) < 1e-6
+assert abs(ee3 - float(np.squeeze(tt3.sd))) < 1e-8 and ic_dif3[0] < 0 < ic_dif3[1]
 ```
 
-a. La $t$ de `subida` pregunta si la subida consume energía **con la descarga fija**, una
+a. La $t$ de `sorbete` pregunta si el sorbete consume energía **con la crema fija**, una
    situación que casi no ocurre en los datos (correlación de
-   `{python} es(estaciones['descarga'].corr(estaciones['subida']), 3)`). Por eso su error estándar
-   es grande (`{python} es(m3.bse['subida'], 2)`) y el coeficiente puede incluso salir negativo.
-   La prueba $F$ conjunta, con $F$ = `{python} es(float(np.squeeze(f3.fvalue)), 1)`, dice que el
-   tráfico, en conjunto, sí consume energía. Lo que no se puede separar es cuánto corresponde a
-   cada sentido.
+   `{python} es(dias['crema'].corr(dias['sorbete']), 3)`). Por eso su error estándar
+   es grande (`{python} es(m3.bse['sorbete'], 0)` kWh por mil litros) y el coeficiente puede
+   incluso salir negativo. La prueba $F$ conjunta, con
+   $F$ = `{python} es(float(np.squeeze(f3.fvalue)), 1)`, dice que la producción, en conjunto, sí
+   consume energía. Lo que no se puede separar es cuánto corresponde a cada producto.
 
 b. Con $c = (1;\ 0{,}25)$ sobre los dos coeficientes,
-   $\widehat{\operatorname{Var}} = V_{dd} + 0{,}25^2 V_{ss} + 2 \times 0{,}25\, V_{ds}$ =
-   `{python} es(V3.loc['descarga', 'descarga'], 4)` + 0,0625 × `{python} es(V3.loc['subida', 'subida'], 4)` +
-   0,5 × (`{python} es(V3.loc['descarga', 'subida'], 4)`), cuya raíz es
-   `{python} es(ee3, 3)` kWh. La estimación es `{python} es(comb3, 3)` kWh y el intervalo, con el
-   cuantil `{python} es(tc3, 3)`, va de `{python} es(comb3 - tc3 * ee3, 2)` a
-   `{python} es(comb3 + tc3 * ee3, 2)` kWh. Es mucho más angosto que el de cualquiera de los dos
+   $\widehat{\operatorname{Var}} = V_{cc} + 0{,}25^2 V_{ss} + 2 \times 0{,}25\, V_{cs}$ =
+   `{python} es(V3.loc['crema', 'crema'], 1)` + 0,0625 × `{python} es(V3.loc['sorbete', 'sorbete'], 1)` +
+   0,5 × (`{python} es(V3.loc['crema', 'sorbete'], 1)`), cuya raíz es
+   `{python} es(ee3, 1)` kWh. La estimación es `{python} es(comb3, 1)` kWh y el intervalo, con el
+   cuantil `{python} es(tc3, 3)`, va de `{python} es(comb3 - tc3 * ee3, 0)` a
+   `{python} es(comb3 + tc3 * ee3, 0)` kWh. Es mucho más angosto que el de cualquiera de los dos
    coeficientes porque la covarianza es negativa. La verdad del mecanismo es
-   1,5 + 0,25 × 2,0 = 2,0 kWh.
+   150 + 0,25 × 200 = 200 kWh.
 
-c. No. La diferencia $\beta_{\text{sub}} - \beta_{\text{desc}}$ corresponde a la dirección en
-   que los dos tráficos se separan, que casi no se observa. Su intervalo del 95 % va de
-   `{python} es(ic_dif3[0], 1)` a `{python} es(ic_dif3[1], 1)` kWh por TB y contiene el cero. La
-   proposición muestra que esa varianza crece con $1/(1 - \rho^2)$. Para separar los dos efectos
-   hacen falta estaciones con proporciones de subida distintas, por ejemplo las que sirven
-   cámaras de vigilancia.
+c. No. La diferencia $\beta_{\text{sorb}} - \beta_{\text{crema}}$ corresponde a la dirección
+   en que las dos producciones se separan, que casi no se observa. Su intervalo del 95 % va de
+   `{python} es(ic_dif3[0], 0)` a `{python} es(ic_dif3[1], 0)` kWh por mil litros y contiene el
+   cero. La proposición muestra que esa varianza crece con $1/(1 - \rho^2)$. Para separar los
+   dos efectos hacen falta días con proporciones de sorbete distintas, por ejemplo una
+   temporada en que la planta produzca más sorbete por pedido de un cliente.
 :::
 
 ## Ejercicio 4. ¿Cabe la pieza en el turno?

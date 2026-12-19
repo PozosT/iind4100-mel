@@ -252,31 +252,31 @@ d. Los diez piranómetros están muy correlacionados. Para el LASSO, uno o unos 
    muestra. Si se quiere que entren en grupo, hay que usar la Elastic Net.
 :::
 
-## Ejercicio 4. Contadores de interferencia
+## Ejercicio 4. Cuatro termopares en la zona de quemado
 
-Un operador de telefonía móvil pronostica la tasa de llamadas caídas (%) de cada celda con 25
-indicadores de red. Cuatro de ellos son contadores distintos de la interferencia en el enlace
-de subida, muy correlacionados entre sí. Se ajustan un LASSO y una Elastic Net
-(`l1_ratio` = 0,05) sobre 150 celdas, y cada uno se repite en 200 remuestras bootstrap de las
-celdas. La tabla muestra el coeficiente en la muestra completa (columnas estandarizadas) y la
-fracción de remuestras en que cada indicador entra al modelo, para los cuatro contadores y tres
-indicadores más.
+Una cementera pronostica la cal libre del clínker (%), que indica si el material se coció lo
+suficiente, con 25 variables del horno rotatorio. Cuatro de ellas son termopares distintos de
+la zona de quemado, muy correlacionados entre sí porque miden la misma temperatura. Se ajustan
+un LASSO y una Elastic Net (`l1_ratio` = 0,05) sobre 150 turnos, y cada uno se repite en 200
+remuestras bootstrap de los turnos. La tabla muestra el coeficiente en la muestra completa
+(columnas estandarizadas) y la fracción de remuestras en que cada variable entra al modelo,
+para los cuatro termopares y tres variables más.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos y la tabla"
 rng = np.random.default_rng(20260922)
 n = 150
-interf = rng.normal(size=n)                                   # interferencia, no se observa
-red = pd.DataFrame({f"interf_{k}": interf + 0.2 * rng.normal(size=n) for k in range(1, 5)})
-red["carga"] = rng.normal(size=n)
-red["handover"] = rng.normal(size=n)
+quemado = rng.normal(size=n)                  # temperatura de la zona de quemado, no se observa
+horno = pd.DataFrame({f"termo_{k}": quemado + 0.2 * rng.normal(size=n) for k in range(1, 5)})
+horno["alimentacion"] = rng.normal(size=n)     # alimentación de harina cruda, estandarizada
+horno["tiro"] = rng.normal(size=n)             # presión del ventilador de tiro, estandarizada
 for k in range(1, 20):
-    red[f"kpi_{k}"] = rng.normal(size=n)
-cols4 = list(red.columns)
-red["caidas"] = 1.5 + 0.4 * interf + 0.25 * red["carga"] + rng.normal(0, 0.3, n)
+    horno[f"var_{k}"] = rng.normal(size=n)
+cols4 = list(horno.columns)
+horno["cal_libre"] = 1.5 + 0.4 * quemado + 0.25 * horno["alimentacion"] + rng.normal(0, 0.3, n)
 
-X4, y4 = red[cols4].values, red["caidas"].values
+X4, y4 = horno[cols4].values, horno["cal_libre"].values
 modelos4 = {"LASSO": Lasso(alpha=0.03, max_iter=50000),
             "EN": ElasticNet(alpha=0.2, l1_ratio=0.05, max_iter=50000)}
 rng_b = np.random.default_rng(20260923)
@@ -292,26 +292,27 @@ for nombre, modelo in modelos4.items():
 
 ```{python}
 #| echo: false
-print(tabla4.loc[["interf_1", "interf_2", "interf_3", "interf_4", "carga", "handover", "kpi_1"]]
+print(tabla4.loc[["termo_1", "termo_2", "termo_3", "termo_4", "alimentacion", "tiro", "var_1"]]
       .round(3).to_string())
 ```
 
-a. Compare cómo reparten el LASSO y la Elastic Net el efecto entre los cuatro contadores de
-   interferencia. ¿Qué resultado de la teoría explica la diferencia?
-b. Un ingeniero propone dejar de registrar los contadores que el LASSO puso en cero, para ahorrar
-   almacenamiento. ¿Qué le dice la columna de frecuencias?
-c. ¿Qué método usaría para reportar «qué tanto pesa la interferencia» en la tasa de caídas?
+a. Compare cómo reparten el LASSO y la Elastic Net el efecto entre los cuatro termopares.
+   ¿Qué resultado de la teoría explica la diferencia?
+b. Un ingeniero propone retirar los termopares que el LASSO puso en cero, para ahorrar
+   mantenimiento. ¿Qué le dice la columna de frecuencias?
+c. ¿Qué método usaría para reportar «qué tanto pesa la temperatura de quemado» en la cal
+   libre?
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
 ```{python}
 #| echo: false
-ci = tabla4.loc[["interf_1", "interf_2", "interf_3", "interf_4"]]
+ci = tabla4.loc[["termo_1", "termo_2", "termo_3", "termo_4"]]
 assert (ci["coef LASSO"] == 0).sum() >= 1 and (ci["coef EN"] != 0).sum() == 4
 assert ci["coef EN"].std() < ci["coef LASSO"].std()
 assert ci["frec LASSO"].min() < 0.9 and ci["frec EN"].min() > ci["frec LASSO"].min()
 ```
 
-a. El LASSO pone `{python} int((ci['coef LASSO'] == 0).sum())` de los cuatro contadores en cero
+a. El LASSO pone `{python} int((ci['coef LASSO'] == 0).sum())` de los cuatro termopares en cero
    y concentra el efecto en los demás (suma de coeficientes
    `{python} es(ci['coef LASSO'].sum(), 3)`). La Elastic Net conserva los cuatro, con
    coeficientes entre `{python} es(ci['coef EN'].min(), 3)` y `{python} es(ci['coef EN'].max(), 3)`
@@ -320,18 +321,18 @@ a. El LASSO pone `{python} int((ci['coef LASSO'] == 0).sum())` de los cuatro con
    activas del mismo signo está acotada por un múltiplo de $\sqrt{2(1 - \rho)}$, pequeño cuando la
    correlación es alta. El LASSO no tiene esa cota.
 
-b. Que la selección del LASSO entre los cuatro contadores es inestable: en las remuestras, el
-   contador que menos entra lo hace en `{python} es(ci['frec LASSO'].min(), 2)` de ellas. Cuál
+b. Que la selección del LASSO entre los cuatro termopares es inestable: en las remuestras, el
+   termopar que menos entra lo hace en `{python} es(ci['frec LASSO'].min(), 2)` de ellas. Cuál
    queda en cero en la muestra completa es un accidente de la muestra. Los cuatro llevan la misma
-   información, así que dejar tres de ellos podría no dañar el pronóstico, pero la decisión de
+   información, así que retirar tres de ellos podría no dañar el pronóstico, pero la decisión de
    cuál conservar no se puede tomar con la lista del LASSO; se toma con criterios técnicos
-   (confiabilidad del contador, costo de almacenarlo).
+   (confiabilidad del termopar, costo de mantenerlo, redundancia ante una falla).
 
 c. Ninguno de los coeficientes encogidos es un efecto causal, y su tamaño está sesgado hacia
-   cero a propósito. Para «cuánto pesa la interferencia» en el sentido de pronóstico, la suma de
+   cero a propósito. Para «cuánto pesa la temperatura» en el sentido de pronóstico, la suma de
    los cuatro coeficientes de la Elastic Net es más estable que cualquier coeficiente individual.
    Para una lectura en unidades con error estándar, habría que plantear un modelo explicativo con
-   un índice de interferencia definido antes de ver los datos (semanas 2 a 6).
+   un índice de temperatura definido antes de ver los datos (semanas 2 a 6).
 :::
 
 ## Ejercicio 5. Valores p después de escoger

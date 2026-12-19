@@ -350,36 +350,36 @@ de una indicadora es $\bar y_k - \bar y_{\text{ref}}$: una **diferencia**, nunca
 Las dos proposiciones se demuestran en la teoría formal. Hasta aquí el factor tenía dos
 niveles (computador y móvil); con $K$ niveles vale lo mismo.
 
-## Ejemplo a mano: latencia por tipo de enlace
+## Ejemplo a mano: días de entrega por modo de transporte
 
 ```{python}
-enlaces = pd.DataFrame({
-    "enlace": ["fibra", "fibra", "cobre", "cobre", "radio", "radio"],
-    "latencia": [4, 6, 9, 11, 19, 25],           # ms
+envios = pd.DataFrame({
+    "modo": ["aéreo", "aéreo", "terrestre", "terrestre", "marítimo", "marítimo"],
+    "dias": [4, 6, 9, 11, 19, 25],           # días de entrega
 })
-orden = ["fibra", "cobre", "radio"]        # la primera es la referencia
-enlaces["enlace"] = pd.Categorical(enlaces["enlace"], categories=orden)
-m_fibra = smf.ols("latencia ~ enlace", data=enlaces).fit()
-print(m_fibra.params)
+orden = ["aéreo", "terrestre", "marítimo"]        # la primera es la referencia
+envios["modo"] = pd.Categorical(envios["modo"], categories=orden)
+m_aereo = smf.ols("dias ~ modo", data=envios).fit()
+print(m_aereo.params)
 ```
 
 ```{python}
 #| echo: false
-med = enlaces.groupby("enlace", observed=True)["latencia"].mean()
+med = envios.groupby("modo", observed=True)["dias"].mean()
 ```
 
-**Lectura.** Medias de `{python} es(med['fibra'], 0)`, `{python} es(med['cobre'], 0)` y
-`{python} es(med['radio'], 0)` ms. La constante es la fibra; el cobre es
-`{python} es(m_fibra.params['enlace[T.cobre]'], 0)` ms más lento y el radioenlace
-`{python} es(m_fibra.params['enlace[T.radio]'], 0)` ms más lento **que la fibra**.
+**Lectura.** Medias de `{python} es(med['aéreo'], 0)`, `{python} es(med['terrestre'], 0)` y
+`{python} es(med['marítimo'], 0)` días. La constante es el aéreo; el terrestre tarda
+`{python} es(m_aereo.params['modo[T.terrestre]'], 0)` días más y el marítimo
+`{python} es(m_aereo.params['modo[T.marítimo]'], 0)` días más **que el aéreo**.
 
 ## Constante más $K$ indicadoras: rango y lo que devuelve `statsmodels`
 
 ```{python}
-X = pd.get_dummies(enlaces["enlace"], dtype=float)
+X = pd.get_dummies(envios["modo"], dtype=float)
 X.insert(0, "constante", 1.0)
 print("Rango:", np.linalg.matrix_rank(X.to_numpy()), "de", X.shape[1])
-print(sm.OLS(enlaces["latencia"], X).fit().params.round(2))
+print(sm.OLS(envios["dias"], X).fit().params.round(2))
 ```
 
 ```{python}
@@ -404,14 +404,14 @@ $\hat\gamma = \mathbf{A}^{-1}\hat\beta$. Las pruebas $F$ entre modelos no cambia
 
 ```{python}
 #| echo: false
-orden_b = ["cobre", "fibra", "radio"]          # la misma regresión con cobre de referencia
-enlaces["enlace_b"] = pd.Categorical(enlaces["enlace"].astype(str), categories=orden_b)
-m_cobre = smf.ols("latencia ~ enlace_b", data=enlaces).fit()
+orden_b = ["terrestre", "aéreo", "marítimo"]          # la misma regresión con el terrestre de referencia
+envios["modo_b"] = pd.Categorical(envios["modo"].astype(str), categories=orden_b)
+m_terrestre = smf.ols("dias ~ modo_b", data=envios).fit()
 fig, axes = plt.subplots(1, 2, figsize=(11, 1.75), sharey=True)
-for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
-                                   (axes[1], "cobre", m_cobre, "enlace_b[T.")]:
+for ax, ref, modelo_r, prefijo in [(axes[0], "aéreo", m_aereo, "modo[T."),
+                                   (axes[1], "terrestre", m_terrestre, "modo_b[T.")]:
     for j, nombre in enumerate(orden):
-        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
+        ys = envios.loc[envios["modo"] == nombre, "dias"]
         ax.plot([j, j], ys, "o", color="0.5", ls="none")
         ax.plot([j - 0.25, j + 0.25], [med[nombre]] * 2, color="k", lw=2.5)
         if nombre != ref:
@@ -422,12 +422,12 @@ for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
     ax.axhline(med[ref], color="#1f4e79", ls=":", lw=1)
     ax.set_xticks(range(3), orden); ax.set_xlim(-0.5, 2.9)
     ax.set_title(f"Referencia: {ref}   F = {es(modelo_r.fvalue, 2)}", fontsize=12)
-axes[0].set_ylabel("ms")
+axes[0].set_ylabel("días")
 plt.tight_layout()
 plt.show()
 ```
 
-Fibra y cobre como referencia: las flechas (coeficientes) cambian; las barras (ajustados) y la
+Aéreo y terrestre como referencia: las flechas (coeficientes) cambian; las barras (ajustados) y la
 $F$ del factor, **no**.
 
 ::: {.chico}

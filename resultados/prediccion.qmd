@@ -704,12 +704,14 @@ c. Dos errores. El LASSO es una herramienta de pronóstico: escoge variables que
    diseño.
 :::
 
-## Ejercicio 8. Estandarizar antes de castigar, en una red de telefonía móvil
+## Ejercicio 8. Estandarizar antes de castigar, en una cantera
 
-Un operador de telecomunicaciones pronostica el rendimiento de descarga de una celda (Mbps)
-con la distancia media de los usuarios a la antena (metros), la relación señal-ruido (SINR,
-dB), el número de usuarios conectados y la carga del procesador de la estación base (fracción
-entre 0 y 1). Tiene 500 registros. La tabla compara los coeficientes de mínimos cuadrados con
+Una cantera de alta montaña pronostica la producción de su planta de trituración (toneladas
+por hora) con la distancia media de acarreo desde el frente de explotación (metros), la
+temperatura ambiente (°C, que en la madrugada baja de cero y hace que el material húmedo se
+pegue en las tolvas), el desnivel que suben los camiones desde el frente hasta la planta
+(metros, negativo si bajan) y la fracción de roca dura en el material (entre 0 y 1). Tiene
+500 turnos. La tabla compara los coeficientes de mínimos cuadrados con
 los de un LASSO con el mismo castigo, $\lambda = 1{,}5$, ajustado sobre las variables en sus
 unidades y sobre las variables estandarizadas.
 
@@ -719,26 +721,28 @@ unidades y sobre las variables estandarizadas.
 rng = np.random.default_rng(4206)
 n = 500
 
-# 1) Variables de la celda, cada una en sus unidades.
-distancia = rng.uniform(200, 2200, n)          # metros
-sinr = rng.normal(12, 5, n)                    # dB
-usuarios = rng.poisson(40, n) + rng.normal(0, 14, n).round()
-cpu = rng.uniform(0.2, 0.9, n)                 # fracción
+# 1) Variables del turno, cada una en sus unidades.
+distancia = rng.uniform(200, 2200, n)          # metros de acarreo
+temperatura = rng.normal(12, 5, n)             # °C
+desnivel = rng.poisson(40, n) + rng.normal(0, 14, n).round()   # metros de subida
+roca_dura = rng.uniform(0.2, 0.9, n)           # fracción
 
-# 2) Rendimiento en Mbps: las cuatro variables intervienen.
-mbps = 80 - 0.012 * distancia + 2.5 * sinr - 0.4 * usuarios - 25 * cpu + rng.normal(0, 8, n)
+# 2) Producción en toneladas por hora: las cuatro variables intervienen.
+produccion = (80 - 0.012 * distancia + 2.5 * temperatura - 0.4 * desnivel - 25 * roca_dura
+              + rng.normal(0, 8, n))
 
-celdas = pd.DataFrame({"distancia": distancia, "sinr": sinr, "usuarios": usuarios, "cpu": cpu})
+turnos = pd.DataFrame({"distancia": distancia, "temperatura": temperatura,
+                       "desnivel": desnivel, "roca_dura": roca_dura})
 ```
 
 ```{python}
 #| echo: false
-X6 = celdas.to_numpy()
+X6 = turnos.to_numpy()
 desv6 = X6.std(axis=0)
-mco6 = LinearRegression().fit(X6, mbps)
-lasso_crudo = Lasso(alpha=1.5, max_iter=50_000).fit(X6, mbps)
-lasso_est = Lasso(alpha=1.5).fit(StandardScaler().fit_transform(X6), mbps)
-tabla6 = pd.DataFrame({"variable": celdas.columns,
+mco6 = LinearRegression().fit(X6, produccion)
+lasso_crudo = Lasso(alpha=1.5, max_iter=50_000).fit(X6, produccion)
+lasso_est = Lasso(alpha=1.5).fit(StandardScaler().fit_transform(X6), produccion)
+tabla6 = pd.DataFrame({"variable": turnos.columns,
                        "desv_est": desv6,
                        "mco": mco6.coef_,
                        "lasso_unidades": lasso_crudo.coef_,
@@ -747,44 +751,49 @@ tabla6 = pd.DataFrame({"variable": celdas.columns,
 print(tabla6.round(4).to_string(index=False))
 ```
 
-a. ¿Por qué el LASSO ajustado en las unidades originales elimina la carga del procesador y
+a. ¿Por qué el LASSO ajustado en las unidades originales elimina la fracción de roca dura y
    conserva la distancia casi intacta?
-b. Lea el coeficiente estandarizado de la SINR. ¿Qué unidades tiene?
+b. Lea el coeficiente estandarizado de la temperatura. ¿Qué unidades tiene?
 c. Si la distancia se midiera en kilómetros, ¿qué le pasaría a su coeficiente en el LASSO sin
    estandarizar?
-d. ¿Qué cifras le entrega al ingeniero de red?
+d. ¿Qué cifras le entrega al jefe de planta?
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
 ```{python}
 #| echo: false
 t6 = tabla6.set_index("variable")
-assert t6.loc["cpu", "lasso_unidades"] == 0 and (t6["lasso_estandarizado"] != 0).all()
+assert t6.loc["roca_dura", "lasso_unidades"] == 0 and (t6["lasso_estandarizado"] != 0).all()
 assert abs(t6.loc["distancia", "lasso_unidades"] / t6.loc["distancia", "mco"] - 1) < 0.05
 ```
 
 a. El LASSO castiga la suma de los valores absolutos de los coeficientes, y el tamaño de un
-   coeficiente depende de las unidades. La carga del procesador va de 0,2 a 0,9, y para mover
-   el rendimiento necesita un coeficiente grande (`{python} es(t6.loc['cpu', 'mco'], 1)` Mbps por
-   unidad de carga en mínimos cuadrados), que aporta mucho al término de castigo; con
+   coeficiente depende de las unidades. La fracción de roca dura va de 0,2 a 0,9, y para mover
+   la producción necesita un coeficiente grande (`{python} es(t6.loc['roca_dura', 'mco'], 1)`
+   toneladas por hora por unidad de fracción en mínimos cuadrados), que aporta mucho al término de castigo; con
    $\lambda = 1{,}5$ el LASSO lo lleva a cero. La
    distancia se mide en metros, su coeficiente es diminuto
-   (`{python} es(t6.loc['distancia', 'mco'], 4)` Mbps por metro) y el castigo casi no la toca. El
+   (`{python} es(t6.loc['distancia', 'mco'], 4)` toneladas por hora por metro) y el castigo casi no la toca. El
    resultado depende de una elección de unidades que nada tiene que ver con la importancia de
    cada variable.
 
-b. Es `{python} es(t6.loc['sinr', 'lasso_estandarizado'], 2)` Mbps por desviación estándar de la
-   SINR, que es `{python} es(t6.loc['sinr', 'desv_est'], 2)` dB. Dividido por esa desviación,
-   `{python} es(t6.loc['sinr', 'lasso_est_en_unidades'], 3)` Mbps por dB, algo menos que los
-   `{python} es(t6.loc['sinr', 'mco'], 3)` de mínimos cuadrados, porque el LASSO encoge.
+b. Es `{python} es(t6.loc['temperatura', 'lasso_estandarizado'], 2)` toneladas por hora por
+   desviación estándar de la temperatura, que es
+   `{python} es(t6.loc['temperatura', 'desv_est'], 2)` °C. Dividido por esa desviación,
+   `{python} es(t6.loc['temperatura', 'lasso_est_en_unidades'], 3)` toneladas por hora por °C,
+   algo menos que las `{python} es(t6.loc['temperatura', 'mco'], 3)` de mínimos cuadrados,
+   porque el LASSO encoge.
 
-c. Pasaría a ser mil veces mayor, `{python} es(1000 * t6.loc['distancia', 'mco'], 1)` Mbps por km
+c. Pasaría a ser mil veces mayor, `{python} es(1000 * t6.loc['distancia', 'mco'], 1)` toneladas
+   por hora por km
    en mínimos cuadrados, y el castigo empezaría a pesar sobre él. Cambiar de unidad cambiaría
    qué variables conserva el modelo. Al estandarizar todas las variables antes de castigar, el
    resultado deja de depender de las unidades.
 
 d. Los coeficientes del LASSO estandarizado devueltos a las unidades originales (última
-   columna): `{python} es(t6.loc['cpu', 'lasso_est_en_unidades'], 1)` Mbps por unidad de carga,
-   `{python} es(t6.loc['usuarios', 'lasso_est_en_unidades'], 3)` Mbps por usuario, etcétera, con
+   columna): `{python} es(t6.loc['roca_dura', 'lasso_est_en_unidades'], 1)` toneladas por hora
+   por unidad de fracción de roca dura,
+   `{python} es(t6.loc['desnivel', 'lasso_est_en_unidades'], 3)` toneladas por hora por metro de
+   desnivel, etcétera, con
    la advertencia de que están encogidos hacia cero y sirven para pronosticar, no para medir
    efectos.
 :::

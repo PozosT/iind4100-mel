@@ -96,43 +96,43 @@ d. El personal temporal explica 10 de las `{python} es(cambio_sin, 0)` unidades 
    solo grupo.
 :::
 
-## Ejercicio 2. Un algoritmo de balanceo de carga en una red celular
+## Ejercicio 2. Un ajuste automático de temperatura en las selladoras
 
-Un operador de telecomunicaciones activa un algoritmo de balanceo de carga en las 12 celdas
-más congestionadas de 40 que cubren una ciudad. La variable de respuesta es el número de
-llamadas caídas por cada mil llamadas, promediado en las cuatro semanas anteriores
-(`despues = 0`) y en las cuatro posteriores (`despues = 1`). El operador extiende el algoritmo
-a las demás celdas solo si reduce las llamadas caídas en al menos 0,5 por mil.
+Una planta de alimentos activa un ajuste automático de la temperatura de sellado en las 12
+selladoras con más defectos de las 40 de sus líneas de empaque. La variable de respuesta es el
+número de sellos defectuosos por cada mil empaques, promediado en las cuatro semanas
+anteriores (`despues = 0`) y en las cuatro posteriores (`despues = 1`). La planta extiende el
+ajuste a las demás selladoras solo si reduce los sellos defectuosos en al menos 0,5 por mil.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos"
 rng = np.random.default_rng(20261411)
 n = 40
-base = rng.gamma(6, 0.5, n) + 1                          # llamadas caídas por mil, propio de la celda
+base = rng.gamma(6, 0.5, n) + 1                          # defectos por mil, propio de la selladora
 tratada = np.zeros(n, dtype=int)
-tratada[np.argsort(-base)[:12]] = 1                      # las 12 más congestionadas
+tratada[np.argsort(-base)[:12]] = 1                      # las 12 con más defectos
 antes = base + rng.normal(0, 0.35, n)
 despues = base - 0.3 + rng.normal(0, 0.35, n) - 0.9 * tratada   # tendencia común -0,3; efecto -0,9
-celdas = pd.DataFrame({
-    "celda": np.r_[np.arange(n), np.arange(n)],
+selladoras = pd.DataFrame({
+    "selladora": np.r_[np.arange(n), np.arange(n)],
     "tratada": np.r_[tratada, tratada],
     "despues": np.r_[np.zeros(n, dtype=int), np.ones(n, dtype=int)],
-    "caidas": np.r_[antes, despues],
+    "defectos": np.r_[antes, despues],
 })
 ```
 
 ```{python}
 #| echo: false
-m2 = smf.ols("caidas ~ tratada + despues + tratada:despues", data=celdas).fit(
-    cov_type="cluster", cov_kwds={"groups": celdas["celda"]})
+m2 = smf.ols("defectos ~ tratada + despues + tratada:despues", data=selladoras).fit(
+    cov_type="cluster", cov_kwds={"groups": selladoras["selladora"]})
 print(m2.summary().tables[1])
 ```
 
 a. Interprete los cuatro coeficientes en unidades del problema.
-b. ¿Por qué los errores estándar están agrupados por celda?
-c. Con el intervalo del 95 %, ¿se extiende el algoritmo según la regla del operador?
-d. Las celdas tratadas se escogieron por estar congestionadas. ¿Por qué eso no sesga la
+b. ¿Por qué los errores estándar están agrupados por selladora?
+c. Con el intervalo del 95 %, ¿se extiende el ajuste según la regla de la planta?
+d. Las selladoras tratadas se escogieron por tener más defectos. ¿Por qué eso no sesga la
    diferencia en diferencias? ¿Qué forma de escogerlas sí la sesgaría?
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
@@ -143,29 +143,30 @@ li2, ls2 = m2.conf_int().loc["tratada:despues"]
 assert ls2 < -0.5
 ```
 
-a. El intercepto, `{python} es(b2['Intercept'], 2)`, es el promedio de llamadas caídas por mil
-   en las celdas sin el algoritmo antes de activarlo. El coeficiente de `tratada`,
-   `{python} es(b2['tratada'], 2, signo=True)`, dice que las celdas escogidas ya tenían
-   `{python} es(b2['tratada'], 2)` llamadas caídas más por mil antes del algoritmo. El de
-   `despues`, `{python} es(b2['despues'], 2, signo=True)`, es el cambio entre los dos periodos
-   en las celdas sin el algoritmo, la tendencia común. La interacción,
+a. El intercepto, `{python} es(b2['Intercept'], 2)`, es el promedio de sellos defectuosos por
+   mil en las selladoras sin el ajuste antes de activarlo. El coeficiente de `tratada`,
+   `{python} es(b2['tratada'], 2, signo=True)`, dice que las selladoras escogidas ya tenían
+   `{python} es(b2['tratada'], 2)` defectos más por mil antes del ajuste. El de `despues`,
+   `{python} es(b2['despues'], 2, signo=True)`, es el cambio entre los dos periodos en las
+   selladoras sin el ajuste, la tendencia común. La interacción,
    `{python} es(b2['tratada:despues'], 2, signo=True)`, es la diferencia en diferencias: el
-   algoritmo reduce las llamadas caídas en `{python} es(-b2['tratada:despues'], 2)` por mil en
-   las celdas donde se activó.
+   ajuste reduce los sellos defectuosos en `{python} es(-b2['tratada:despues'], 2)` por mil en
+   las selladoras donde se activó.
 
-b. Cada celda aparece dos veces, y lo que es propio de la celda hace que sus dos
-   observaciones se parezcan. El tratamiento se asignó por celda, así que la información
-   independiente la dan las 40 celdas, no las 80 filas.
+b. Cada selladora aparece dos veces, y lo que es propio de la selladora hace que sus dos
+   observaciones se parezcan. El tratamiento se asignó por selladora, así que la información
+   independiente la dan las 40 selladoras, no las 80 filas.
 
 c. El intervalo va de `{python} es(li2, 2)` a `{python} es(ls2, 2)`. Todo el intervalo está por
    debajo de −0,5: incluso en el extremo menos favorable, la reducción supera la exigida. El
-   algoritmo se extiende.
+   ajuste se extiende.
 
-d. La congestión de cada celda es un nivel propio que no cambia entre los dos periodos, y la
+d. El nivel de defectos de cada selladora es propio y no cambia entre los dos periodos, y la
    diferencia en diferencias lo resta (es el coeficiente de `tratada`). Sesgaría escoger las
-   celdas por un mal periodo reciente, como las cuatro semanas con más caídas: por regresión a
-   la media (semana 1) esas celdas mejorarían solas, y esa mejora se sumaría al efecto. También
-   la sesgaría escogerlas porque su congestión venía creciendo más rápido que la de las demás.
+   selladoras por un mal periodo reciente, como las cuatro semanas con más defectos: por
+   regresión a la media (semana 1) esas selladoras mejorarían solas, y esa mejora se sumaría al
+   efecto. También la sesgaría escogerlas porque sus defectos venían creciendo más rápido que
+   los de las demás, por ejemplo por un desgaste de las mordazas.
 :::
 
 ## Ejercicio 3. Entrega el mismo día en una plataforma de comercio electrónico

@@ -86,34 +86,35 @@ cada término del modelo. La respuesta llega en la @sec-dos-rectas.
 
 ## Variables indicadoras {#sec-indicadoras}
 
-Una variable categórica, como el tipo de dispositivo o el tipo de enlace de una red, entra a la
+Una variable categórica, como el tipo de dispositivo o el modo de transporte de un envío, entra a la
 regresión por medio de **indicadoras** (*dummy variables*): columnas que valen 1 si la
 observación pertenece a una categoría y 0 si no. La semana 1 mostró que con una sola indicadora
 la pendiente es la diferencia de medias de los dos grupos. Con más de dos categorías aparece una
 decisión: cuántas indicadoras poner.
 
-**Ejemplo 1 (a mano).** Un operador de telecomunicaciones mide la latencia, en milisegundos,
-entre su centro de datos y seis sucursales conectadas por tres tipos de enlace.
+**Ejemplo 1 (a mano).** Una empresa importa repuestos de un mismo proveedor y registra los
+días que tardaron en llegar seis envíos, dos por cada modo de transporte: aéreo, terrestre y
+marítimo.
 
 ```{python}
-enlaces = pd.DataFrame({
-    "enlace": ["fibra", "fibra", "cobre", "cobre", "radio", "radio"],
-    "latencia": [4, 6, 9, 11, 19, 25],
+envios = pd.DataFrame({
+    "modo": ["aéreo", "aéreo", "terrestre", "terrestre", "marítimo", "marítimo"],
+    "dias": [4, 6, 9, 11, 19, 25],
 })
 # El orden de las categorías fija cuál es la referencia: la primera.
-enlaces["enlace"] = pd.Categorical(enlaces["enlace"], categories=["fibra", "cobre", "radio"])
-print(enlaces.groupby("enlace", observed=True)["latencia"].mean())
+envios["modo"] = pd.Categorical(envios["modo"], categories=["aéreo", "terrestre", "marítimo"])
+print(envios.groupby("modo", observed=True)["dias"].mean())
 ```
 
-Con una constante y tres indicadoras, una por enlace, la matriz de diseño tiene cuatro columnas
+Con una constante y tres indicadoras, una por modo, la matriz de diseño tiene cuatro columnas
 y la suma de las tres indicadoras es igual a la columna de unos: cada fila pertenece a
-exactamente un enlace. Las columnas son linealmente dependientes, $\mathbf{X}'\mathbf{X}$ no
+exactamente un modo. Las columnas son linealmente dependientes, $\mathbf{X}'\mathbf{X}$ no
 tiene inversa y las ecuaciones normales tienen infinitas soluciones. Esa es la **trampa de las
 indicadoras**, un caso de colinealidad perfecta.
 
 ```{python}
-# 1) Constante más una indicadora por enlace.
-X_trampa = pd.get_dummies(enlaces["enlace"], dtype=float)
+# 1) Constante más una indicadora por modo.
+X_trampa = pd.get_dummies(envios["modo"], dtype=float)
 X_trampa.insert(0, "constante", 1.0)
 print(X_trampa)
 
@@ -132,61 +133,61 @@ Usa la seudoinversa y devuelve una de las infinitas soluciones, la de norma mín
 que una nota sobre el número de condición.
 
 ```{python}
-trampa = sm.OLS(enlaces["latencia"], X_trampa).fit()
+trampa = sm.OLS(envios["dias"], X_trampa).fit()
 print(trampa.params.round(3))
 ```
 
 Esos coeficientes no tienen lectura: la constante no es la media de ningún grupo. La solución
-es quitar una columna. Si se quita la indicadora de un enlace, ese enlace queda como **categoría
+es quitar una columna. Si se quita la indicadora de un modo, ese modo queda como **categoría
 de referencia**, y la interfaz de fórmulas lo hace sola, con la primera categoría.
 
 ```{python}
-m_fibra = smf.ols("latencia ~ enlace", data=enlaces).fit()
-print(m_fibra.params)
+m_aereo = smf.ols("dias ~ modo", data=envios).fit()
+print(m_aereo.params)
 ```
 
 ```{python}
 #| echo: false
-medias = enlaces.groupby("enlace", observed=True)["latencia"].mean()
-assert np.isclose(m_fibra.params["Intercept"], medias["fibra"])
-assert np.isclose(m_fibra.params["enlace[T.radio]"], medias["radio"] - medias["fibra"])
+medias = envios.groupby("modo", observed=True)["dias"].mean()
+assert np.isclose(m_aereo.params["Intercept"], medias["aéreo"])
+assert np.isclose(m_aereo.params["modo[T.marítimo]"], medias["marítimo"] - medias["aéreo"])
 ```
 
-**Lectura.** La constante, `{python} es(m_fibra.params['Intercept'], 0)` ms, es la latencia
-media de la fibra, la referencia. El coeficiente de cobre,
-`{python} es(m_fibra.params['enlace[T.cobre]'], 0)` ms, es cuánto más lento es el cobre que la
-fibra, y el de radio, `{python} es(m_fibra.params['enlace[T.radio]'], 0)` ms, cuánto más lento es
-el radioenlace que la fibra. Cada coeficiente de una indicadora es una **diferencia contra la
-referencia**, nunca un nivel. La cuenta se sigue a mano: las medias son `{python} es(medias['fibra'], 0)`, `{python} es(medias['cobre'], 0)` y `{python} es(medias['radio'], 0)` ms.
+**Lectura.** La constante, `{python} es(m_aereo.params['Intercept'], 0)` días, es la demora
+media del envío aéreo, la referencia. El coeficiente del terrestre,
+`{python} es(m_aereo.params['modo[T.terrestre]'], 0)` días, es cuánto más tarda el envío terrestre
+que el aéreo, y el del marítimo, `{python} es(m_aereo.params['modo[T.marítimo]'], 0)` días, cuánto
+más tarda el marítimo que el aéreo. Cada coeficiente de una indicadora es una **diferencia contra la
+referencia**, nunca un nivel. La cuenta se sigue a mano: las medias son `{python} es(medias['aéreo'], 0)`, `{python} es(medias['terrestre'], 0)` y `{python} es(medias['marítimo'], 0)` días.
 
 Cambiar la referencia cambia los coeficientes y no cambia nada más.
 
 ```{python}
-enlaces["enlace_b"] = pd.Categorical(enlaces["enlace"].astype(str),
-                                     categories=["cobre", "fibra", "radio"])
-m_cobre = smf.ols("latencia ~ enlace_b", data=enlaces).fit()
-print(m_cobre.params)
-print(f"\nF con fibra de referencia: {m_fibra.fvalue:.3f}")
-print(f"F con cobre de referencia: {m_cobre.fvalue:.3f}")
-print("Ajustados iguales:", np.allclose(m_fibra.fittedvalues, m_cobre.fittedvalues))
+envios["modo_b"] = pd.Categorical(envios["modo"].astype(str),
+                                     categories=["terrestre", "aéreo", "marítimo"])
+m_terrestre = smf.ols("dias ~ modo_b", data=envios).fit()
+print(m_terrestre.params)
+print(f"\nF con el aéreo de referencia: {m_aereo.fvalue:.3f}")
+print(f"F con el terrestre de referencia: {m_terrestre.fvalue:.3f}")
+print("Ajustados iguales:", np.allclose(m_aereo.fittedvalues, m_terrestre.fittedvalues))
 ```
 
 ```{python}
 #| echo: false
-assert np.isclose(m_fibra.fvalue, m_cobre.fvalue)
-sce = 2 * ((medias - enlaces["latencia"].mean()) ** 2).sum()
-scr = m_fibra.ssr
+assert np.isclose(m_aereo.fvalue, m_terrestre.fvalue)
+sce = 2 * ((medias - envios["dias"].mean()) ** 2).sum()
+scr = m_aereo.ssr
 ```
 
-Con el cobre de referencia, la constante es la media del cobre y la fibra aparece
-`{python} es(-m_cobre.params['enlace_b[T.fibra]'], 0)` ms **por debajo**. La pregunta «¿el tipo de
-enlace importa?» no depende de la referencia: es la prueba $F$ de que todos los coeficientes de
+Con el terrestre de referencia, la constante es la media del terrestre y el aéreo aparece
+`{python} es(-m_terrestre.params['modo_b[T.aéreo]'], 0)` días **por debajo**. La pregunta «¿el modo
+de transporte importa?» no depende de la referencia: es la prueba $F$ de que todos los coeficientes de
 las indicadoras valen cero, que compara el modelo con el factor contra el modelo con solo la
 constante. A mano, la suma de cuadrados explicada es
 $2[(5 - \bar y)^2 + (10 - \bar y)^2 + (22 - \bar y)^2] =$ `{python} es(sce, 2)` con
-$\bar y =$ `{python} es(enlaces['latencia'].mean(), 2)`, la residual es
+$\bar y =$ `{python} es(envios['dias'].mean(), 2)`, la residual es
 $2 + 2 + 18 =$ `{python} es(scr, 0)`, y el estadístico es
-$F = (\text{SCE}/2)\big/(\text{SCR}/3) =$ `{python} es(m_fibra.fvalue, 2)`, con 2 y 3 grados de
+$F = (\text{SCE}/2)\big/(\text{SCR}/3) =$ `{python} es(m_aereo.fvalue, 2)`, con 2 y 3 grados de
 libertad. La [teoría formal](teoria.qmd#thm-reparametrizacion) demuestra que
 el resultado vale en general: cambiar la referencia es reescribir las mismas columnas de otra
 manera, y el espacio columna, los valores ajustados y la $F$ del factor no cambian.
@@ -194,13 +195,13 @@ manera, y el espacio columna, los valores ajustados y la $F$ del factor no cambi
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de la figura"
-#| fig-cap: "Las seis latencias por tipo de enlace (puntos), las tres medias ajustadas (barras) y los coeficientes de las indicadoras (flechas, que salen de la media de la referencia). Izquierda, fibra de referencia; derecha, cobre. Las flechas cambian y las barras no."
-orden = ["fibra", "cobre", "radio"]
+#| fig-cap: "Los días de los seis envíos por modo de transporte (puntos), las tres medias ajustadas (barras) y los coeficientes de las indicadoras (flechas, que salen de la media de la referencia). Izquierda, aéreo de referencia; derecha, terrestre. Las flechas cambian y las barras no."
+orden = ["aéreo", "terrestre", "marítimo"]
 fig, axes = plt.subplots(1, 2, figsize=(10, 3.8), sharey=True)
-for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
-                                   (axes[1], "cobre", m_cobre, "enlace_b[T.")]:
+for ax, ref, modelo_r, prefijo in [(axes[0], "aéreo", m_aereo, "modo[T."),
+                                   (axes[1], "terrestre", m_terrestre, "modo_b[T.")]:
     for j, nombre in enumerate(orden):
-        ys = enlaces.loc[enlaces["enlace"] == nombre, "latencia"]
+        ys = envios.loc[envios["modo"] == nombre, "dias"]
         ax.plot([j, j], ys, "o", color="0.5", ms=7, ls="none")
         ax.plot([j - 0.25, j + 0.25], [medias[nombre]] * 2, color="k", lw=2.5)
     j_ref = orden.index(ref)
@@ -215,8 +216,8 @@ for ax, ref, modelo_r, prefijo in [(axes[0], "fibra", m_fibra, "enlace[T."),
                 va="center", fontsize=10)
     ax.set_xticks(range(3), orden)
     ax.set_xlim(-0.5, 2.9)
-    ax.set_title(f"Referencia: {ref} (constante = {es(medias[ref], 0)} ms)", fontsize=10)
-axes[0].set_ylabel("Latencia (ms)")
+    ax.set_title(f"Referencia: {ref} (constante = {es(medias[ref], 0)} días)", fontsize=10)
+axes[0].set_ylabel("Días de entrega")
 plt.tight_layout()
 plt.show()
 ```
@@ -908,8 +909,8 @@ demore la carga, y un piloto con la compresión en una parte del catálogo lo co
 
 ## Preguntas para llevar a clase
 
-1. En el ejemplo de los enlaces, ¿qué coeficientes cambian si la referencia pasa a ser el
-   radioenlace, y qué valores toman? ¿Cambia la prueba $F$ de que el tipo de enlace no importa?
+1. En el ejemplo de los envíos, ¿qué coeficientes cambian si la referencia pasa a ser el
+   marítimo, y qué valores toman? ¿Cambia la prueba $F$ de que el modo de transporte no importa?
 2. En un modelo log-lin, un coeficiente vale −0,9. Un informe dice «reduce la variable en un
    90 %». ¿Cuál es el cambio exacto, y qué diría la misma aproximación de un coeficiente de
    −1,5?
