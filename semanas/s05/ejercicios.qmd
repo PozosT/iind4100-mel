@@ -269,90 +269,90 @@ d. Las mediciones son de días distintos, tomadas a la misma hora, y no forman u
    datos fueran horas consecutivas del mismo día, sí habría que revisar la dependencia.
 :::
 
-## Ejercicio 4. Tráfico de datos en una celda de telefonía
+## Ejercicio 4. Consumo de agua en una lavandería industrial
 
-Un operador de telecomunicaciones modela el tráfico de datos de una celda, en GB por hora, en
-función de los usuarios activos (miles), las sesiones abiertas (miles) y el porcentaje del
-tráfico que es video. Quiere saber cuánto tráfico agrega cada mil usuarios para planear la
-capacidad.
+Una lavandería industrial que atiende hoteles modela el agua que gasta por turno, en
+hectolitros (cientos de litros), en función de la ropa lavada (cientos de kg), el número de
+cargas de lavadora del turno y el porcentaje de la ropa que llega muy sucia. Quiere saber
+cuánta agua agrega cada cien kilos de ropa para dimensionar el tanque de almacenamiento.
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos"
 rng = np.random.default_rng(20260523)
 n = 50
-usuarios = rng.uniform(2, 12, n)                          # miles
-sesiones = 3 * usuarios + rng.normal(0, 0.35, n)          # cada usuario abre unas 3 sesiones
-video = rng.uniform(20, 60, n)                            # % del tráfico
-trafico = 5 + 2 * usuarios + 0.5 * sesiones + 0.3 * video + rng.normal(0, 3, n)
-celda = pd.DataFrame({"usuarios": usuarios, "sesiones": sesiones,
-                      "video": video, "trafico": trafico})
+ropa = rng.uniform(2, 12, n)                              # cientos de kg por turno
+cargas = 3 * ropa + rng.normal(0, 0.35, n)                # cada cien kilos llenan unas 3 cargas
+sucia = rng.uniform(20, 60, n)                            # % de la ropa muy sucia
+agua = 5 + 2 * ropa + 0.5 * cargas + 0.3 * sucia + rng.normal(0, 3, n)   # hL por turno
+turnos = pd.DataFrame({"ropa": ropa, "cargas": cargas, "sucia": sucia, "agua": agua})
 ```
 
 ```{python}
 #| echo: false
-m4 = smf.ols("trafico ~ usuarios + sesiones + video", data=celda).fit()
+m4 = smf.ols("agua ~ ropa + cargas + sucia", data=turnos).fit()
 print(m4.summary(slim=True))
 X4 = m4.model.exog
 vif4 = pd.Series([variance_inflation_factor(X4, j) for j in range(1, 4)],
-                 index=["usuarios", "sesiones", "video"])
+                 index=["ropa", "cargas", "sucia"])
 X4_esc = X4 / np.linalg.norm(X4, axis=0)
 d4 = np.linalg.svd(X4_esc, compute_uv=False)
 print("\nVIF:", vif4.round(1).to_dict())
 print(f"Número de condición (columnas de longitud uno): {d4[0] / d4[-1]:.0f}")
 ```
 
-a. El $R^2$ es alto y la prueba $F$ global rechaza con holgura, pero ni usuarios ni sesiones
-   son significativos y sesiones tiene signo negativo. Explique la combinación con los VIF.
-b. ¿Cuántas veces más ancho es el intervalo del coeficiente de usuarios de lo que sería si
-   usuarios no estuviera correlacionado con los demás regresores?
-c. ¿Está sesgado el coeficiente de sesiones? ¿Qué quiere decir su signo negativo?
-d. El operador quiere la cifra que corresponde a «mil usuarios más, con sus sesiones
+a. El $R^2$ es alto y la prueba $F$ global rechaza con holgura, pero ni la ropa ni las cargas
+   son significativas y las cargas tienen signo negativo. Explique la combinación con los VIF.
+b. ¿Cuántas veces más ancho es el intervalo del coeficiente de la ropa de lo que sería si la
+   ropa no estuviera correlacionada con los demás regresores?
+c. ¿Está sesgado el coeficiente de las cargas? ¿Qué quiere decir su signo negativo?
+d. La lavandería quiere la cifra que corresponde a «cien kilos más de ropa, con sus cargas
    habituales». Escriba esa cifra como combinación de coeficientes y estímela.
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
 ```{python}
 #| echo: false
-b_ses = smf.ols("sesiones ~ usuarios", data=celda).fit().params["usuarios"]
+b_ses = smf.ols("cargas ~ ropa", data=turnos).fit().params["ropa"]
 comb4 = m4.t_test(np.array([0, 1, b_ses, 0])).summary_frame()
 c4, ee4 = comb4["coef"].iloc[0], comb4["std err"].iloc[0]
 li4, ls4 = comb4["Conf. Int. Low"].iloc[0], comb4["Conf. Int. Upp."].iloc[0]
-assert m4.pvalues["usuarios"] > 0.05 and m4.pvalues["sesiones"] > 0.05 and m4.params["sesiones"] < 0
-assert vif4["usuarios"] > 100 and vif4["video"] < 2 and ee4 < m4.bse["usuarios"] / 10
+assert m4.pvalues["ropa"] > 0.05 and m4.pvalues["cargas"] > 0.05 and m4.params["cargas"] < 0
+assert vif4["ropa"] > 100 and vif4["sucia"] < 2 and ee4 < m4.bse["ropa"] / 10
 ```
 
-a. Los VIF de usuarios y sesiones son `{python} es(vif4['usuarios'], 0)` y
-   `{python} es(vif4['sesiones'], 0)`: casi toda la variación de cada uno se explica con el
-   otro, porque cada usuario abre unas tres sesiones. Los datos informan bien sobre el efecto
-   conjunto de los dos, y por eso el $R^2$ y la $F$ son altos, pero casi no traen horas en que
-   uno se mueva sin el otro, y los coeficientes individuales quedan con errores estándar muy
-   grandes. El número de condición, `{python} es(d4[0] / d4[-1], 0)`, confirma que hay una
+a. Los VIF de la ropa y las cargas son `{python} es(vif4['ropa'], 0)` y
+   `{python} es(vif4['cargas'], 0)`: casi toda la variación de cada una se explica con la
+   otra, porque cada cien kilos llenan unas tres cargas. Los datos informan bien sobre el
+   efecto conjunto de las dos, y por eso el $R^2$ y la $F$ son altos, pero casi no traen turnos
+   en que una se mueva sin la otra, y los coeficientes individuales quedan con errores
+   estándar muy grandes. El número de condición, `{python} es(d4[0] / d4[-1], 0)`, confirma que hay una
    combinación de columnas casi repetida.
 
 b. El intervalo se ensancha por $\sqrt{\text{VIF}}$ =
-   `{python} es(np.sqrt(vif4['usuarios']), 1)` veces.
+   `{python} es(np.sqrt(vif4['ropa']), 1)` veces.
 
 c. No está sesgado: la colinealidad no sesga a mínimos cuadrados. Su signo negativo es
    ruido de una estimación muy imprecisa; el intervalo va de
-   `{python} es(m4.conf_int().loc['sesiones', 0], 2)` a
-   `{python} es(m4.conf_int().loc['sesiones', 1], 2)` GB por mil sesiones e incluye valores
-   positivos y negativos. No se puede concluir que más sesiones bajen el tráfico.
+   `{python} es(m4.conf_int().loc['cargas', 0], 2)` a
+   `{python} es(m4.conf_int().loc['cargas', 1], 2)` hectolitros por carga e incluye valores
+   positivos y negativos. No se puede concluir que repartir la ropa en más cargas ahorre
+   agua.
 
-d. En la muestra, mil usuarios más vienen con `{python} es(b_ses, 2)` mil sesiones más (la
-   pendiente de sesiones sobre usuarios). La cifra pedida es
-   $\beta_{\text{usuarios}} + `{python} es(b_ses, 2)`\,\beta_{\text{sesiones}}$:
+d. En la muestra, cien kilos más vienen con `{python} es(b_ses, 2)` cargas más (la
+   pendiente de las cargas sobre la ropa). La cifra pedida es
+   $\beta_{\text{ropa}} + b\,\beta_{\text{cargas}}$, con $b$ = `{python} es(b_ses, 2)`:
 
    ```{python}
    #| echo: false
    print(comb4.round(3).to_string())
    ```
 
-   Mil usuarios más con sus sesiones agregan `{python} es(c4, 2)` GB por hora, con un
-   intervalo del 95 % de `{python} es(li4, 2)` a `{python} es(ls4, 2)`. El error estándar,
-   `{python} es(ee4, 2)`, es mucho menor que el de cada coeficiente por separado. Esa es la
-   cifra para planear la capacidad. Separar el efecto de los usuarios del de las sesiones
-   exigiría datos en que la razón de sesiones por usuario cambie, por ejemplo entre celdas
-   con perfiles de uso distintos.
+   Cien kilos más de ropa con sus cargas agregan `{python} es(c4, 2)` hectolitros por turno,
+   con un intervalo del 95 % de `{python} es(li4, 2)` a `{python} es(ls4, 2)`. El error
+   estándar, `{python} es(ee4, 2)`, es mucho menor que el de cada coeficiente por separado.
+   Esa es la cifra para dimensionar el tanque. Separar el efecto de los kilos del de las
+   cargas exigiría turnos en que la ropa por carga cambie, por ejemplo con lavadoras de
+   capacidades distintas o con un ensayo que llene las cargas a propósito más o menos.
 :::
 
 ## Ejercicio 5. Cuando la prueba y el gráfico no coinciden
