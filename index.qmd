@@ -11,53 +11,66 @@ pide coeficientes que se lean en las unidades del problema, con su incertidumbre
 exige un argumento sobre cómo se asignó lo que se compara. El curso recorre el modelo
 lineal y sus extensiones con esas tres preguntas a la vista.
 
-::: {.tarjetas}
+## El semestre, semana a semana
 
-::: {.tarjeta}
-### [Nivelación](nivelacion/index.qmd)
-Probabilidad, estadística, álgebra lineal, vectores aleatorios, descomposiciones de
-matrices y optimización. Lo que el curso da por sabido, con su teoría y sus ejercicios.
-:::
+La página de cada semana trae su plan: qué leer antes del martes, qué ejercicios resolver
+después de cada clase, qué parte del taller avanzar y el bono para la clase siguiente. Las
+fechas de las sesiones y de las entregas están en Bloque Neón. Antes de la primera semana, y
+cada vez que haga falta, la [nivelación](nivelacion/index.qmd) repasa lo que el curso da por
+sabido.
 
-::: {.tarjeta}
-### [Semanas](semanas/index.qmd)
-Por cada semana, una lectura aplicada, la teoría formal con sus demostraciones, las
-diapositivas de clase y ejercicios con respuesta.
-:::
+| Semana | Tema | Pregunta | Talleres, parcial y proyecto |
+|:--|:--------|:--|:-------|
+| [S01](semanas/s01/index.qmd) | Contrafactuales y el modelo causal de Rubin | decidir | — |
+| [S02](semanas/s02/index.qmd) | El modelo lineal múltiple y la geometría de la proyección | explicar | [Taller 1](talleres/t1.qmd): el problema y los datos |
+| [S03](semanas/s03/index.qmd) | Inferencia, errores robustos y prueba $F$ | explicar | — |
+| [S04](semanas/s04/index.qmd) | Forma funcional: indicadoras, interacciones, logaritmos y polinomios | explicar | Taller 1: P1 a P4 |
+| [S05](semanas/s05/index.qmd) | Diagnóstico: residuales, influencia y multicolinealidad | explicar | Taller 1: P5 a P8 |
+| [S06](semanas/s06/index.qmd) | Sesgo por variable omitida y buenos y malos controles | decidir | Sustentación del taller 1 · [Taller 2](talleres/t2.qmd): P1 a P4 |
+| [S07](semanas/s07/index.qmd) | Sesgo, varianza, validación cruzada y bootstrap | predecir | Taller 2: P5 y P6 |
+| S08 | **Parcial**: semanas 1 a 6 | — | — |
+| [S09](semanas/s09/index.qmd) | Ridge, LASSO y Elastic Net | predecir | Taller 2: P7 a P9 |
+| [S10](semanas/s10/index.qmd) | Regresión logística | explicar | Sustentación del taller 2 · [Taller 3](talleres/t3.qmd): P1 a P3 |
+| [S11](semanas/s11/index.qmd) | Conteos: Poisson, exposición y sobredispersión | explicar | Taller 3: P4 a P7 |
+| [S12](semanas/s12/index.qmd) | Familia exponencial, verosimilitud y devianza | las tres | Taller 3: P8 y P9 · Grupos del proyecto |
+| [S13](semanas/s13/index.qmd) | Datos de panel y efectos fijos | decidir | Sustentación del taller 3 · [Taller 4](talleres/t4.qmd): P1 a P3 · Proyecto: base y pregunta |
+| [S14](semanas/s14/index.qmd) | Diferencias en diferencias y tendencias paralelas | decidir | Taller 4: P4 a P8 · [Proyecto](proyecto/index.qmd): entrega 1 |
+| S15 | Clínica de proyectos | — | Sustentación del taller 4 |
+| S16 | Presentaciones finales | — | Proyecto: entrega 2 |
 
-::: {.tarjeta}
-### [Leer resultados](resultados/index.qmd)
-Ejercicios sobre salidas impresas de `statsmodels`: qué dice cada número, qué no dice y
-qué decisión permite tomar.
-:::
+## Cómo se trabaja una semana
 
-::: {.tarjeta}
-### [Talleres](talleres/index.qmd)
-Cuatro casos de práctica con datos simulados que los grupos resuelven en Colab y sustentan
-oralmente.
-:::
+Las dos clases, martes y jueves, siguen las diapositivas de la semana. El martes abre con
+una cifra sobre la que el curso vota antes de ver la respuesta, y por eso la primera sección
+de la lectura se lee antes de llegar. El resto de la lectura se lee después de la clase que
+la cubre, y los ejercicios, que traen la respuesta plegada, se resuelven en el mismo orden.
+La teoría formal de cada semana enuncia y demuestra los resultados que la lectura usa, y es
+de consulta. El taller del momento avanza a lo largo de la semana, y los dos ejercicios del
+bono se resuelven a mano para presentarlos en la clase siguiente.
 
-::: {.tarjeta}
-### [Evaluaciones resueltas](evaluaciones/index.qmd)
-Talleres y parciales de semestres anteriores con su enunciado y su solución explicada.
-:::
+Todo el código está en Python y usa `numpy`, `pandas`, `statsmodels`, `scikit-learn` y
+`matplotlib`. Las cifras de cada página salen de ejecutar su código; ninguna se escribió a
+mano.
 
-:::
+## Evaluación
 
-## Cómo está organizado cada tema
+| Componente | Peso | Cómo |
+|:--|:--|:----------|
+| Parcial | 30 % | Semana 8, individual y sin computador. Cubre de la semana 1 a la 6. |
+| [Talleres](talleres/index.qmd) | 40 % | Cuatro casos de 10 % cada uno, en grupos de hasta tres personas. La nota sale de una sustentación oral. |
+| [Proyecto](proyecto/index.qmd) | 30 % | En grupos de tres, en el último mes. Entrega 1 en la semana 14 (10 %) y entrega 2, informe y presentación, en la 16 (20 %). |
 
-Cada semana tiene cinco piezas. La **lectura** plantea un problema concreto de ingeniería o
-de ciencia de datos y lo resuelve con código. La **teoría formal** enuncia y demuestra los
-resultados que la lectura usa. Las **diapositivas** son las de la clase, con el código y su
-salida. Los **ejercicios** piden leer resultados y tomar decisiones con ellos, y traen la
-respuesta desplegable para que cada quien se corrija. El **bono** son dos ejercicios para
-resolver a mano y presentar en clase.
+Cada ejercicio del bono presentado y resuelto en el tablero suma 0,1, con tope de una unidad:
+hasta la semana 7 a la nota del parcial y desde la 9 a la del proyecto. El
+[programa](programa.qmd) trae las reglas completas.
 
-Todo el código está en Python y usa `numpy`, `pandas`, `statsmodels` y `matplotlib`. Las
-cifras que aparecen en el texto salen de ejecutar ese código; ninguna se escribió a mano.
+## Otros recursos
 
-## Requisitos
-
-El curso supone un curso de probabilidad, uno de estadística inferencial y uno de álgebra
-lineal. La [nivelación](nivelacion/index.qmd) repasa lo que se usa de cada uno, con la
-notación del curso. Quien no haya visto un tema en esos cursos lo encuentra ahí completo.
+- La [nivelación](nivelacion/index.qmd) repasa, con la notación del curso, lo que se usa de
+  probabilidad, estadística inferencial y álgebra lineal. Quien no haya visto un tema en esos
+  cursos lo encuentra ahí completo.
+- [Leer resultados](resultados/index.qmd) es un banco de ejercicios sobre salidas impresas de
+  `statsmodels`: qué dice cada número, qué no dice y qué decisión permite tomar. El plan de
+  cada semana indica qué ejercicios del banco le corresponden.
+- [Evaluaciones resueltas](evaluaciones/index.qmd) trae talleres y parciales de semestres
+  anteriores con su solución explicada, para preparar el parcial y las sustentaciones.

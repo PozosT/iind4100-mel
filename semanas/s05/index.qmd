@@ -16,6 +16,20 @@ las pruebas formalizan lo que muestran los gráficos; y el factor de inflación 
 y el número de condición dicen si la matriz de diseño contiene la variación que la pregunta
 necesita.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [La pregunta de la semana: explicar](lectura.qmd#la-pregunta-de-la-semana-explicar) y [Un compresor y una cifra que no cuadra](lectura.qmd#sec-cifra). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [Errores, residuales y palanca](lectura.qmd#errores-residuales-y-palanca), [Eliminar una observación: residuales estudentizados e influencia](lectura.qmd#eliminar-una-observación-residuales-estudentizados-e-influencia), [Ejemplo 2: una galería con la verdad a la vista](lectura.qmd#sec-galeria), [Las pruebas, construidas a mano](lectura.qmd#sec-pruebas), [Cuando la prueba y el gráfico no coinciden](lectura.qmd#cuando-la-prueba-y-el-gráfico-no-coinciden) y [Medidas remediales para la varianza no constante](lectura.qmd#medidas-remediales-para-la-varianza-no-constante). Ejercicios 1, 2, 3 y 5 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Ejemplo 3: el diagnóstico completo del compresor](lectura.qmd#sec-compresor), [Lo que el diagnóstico no resuelve](lectura.qmd#lo-que-el-diagnóstico-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 4 y 6. Leer resultados, [El modelo lineal](../../resultados/modelo-lineal.qmd): ejercicio 8. |
+| Taller | [Taller 1](../../talleres/t1.qmd): la prueba RESET de P3, P5, P6 y P7 después del martes; P8 después del jueves. El taller se sustenta la semana 6. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Distinguir el error del residual, deducir $\operatorname{Var}(\mathbf{e}) = \sigma^2\mathbf{M}$

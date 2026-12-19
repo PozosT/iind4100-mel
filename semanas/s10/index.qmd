@@ -14,6 +14,20 @@ probabilidad de Bernoulli: por qué la recta de mínimos cuadrados no sirve, có
 máxima verosimilitud con el método de Newton, cómo se traducen sus coeficientes a
 probabilidades que alguien pueda usar y cómo se convierte en una regla de decisión con costos.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Explicar una probabilidad](lectura.qmd#explicar-una-probabilidad). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). Si el método de Newton no está fresco, [optimización](../../nivelacion/n6-optimizacion.qmd) de la nivelación. |
+| Después del martes | Lectura: [El modelo lineal de probabilidad y sus dos fallas](lectura.qmd#el-modelo-lineal-de-probabilidad-y-sus-dos-fallas), [Momios, log-momios y la función logística](lectura.qmd#momios-log-momios-y-la-función-logística) y [Ejemplo 1. Una inspección visual, a mano](lectura.qmd#ejemplo-1.-una-inspección-visual-a-mano). Ejercicios 1 y 2 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [La verosimilitud y el método de Newton](lectura.qmd#la-verosimilitud-y-el-método-de-newton), [Ejemplo 2. El abandono, leído en unidades](lectura.qmd#ejemplo-2.-el-abandono-leído-en-unidades), [Ejemplo 3. Fraude en transacciones: del modelo a una regla](lectura.qmd#ejemplo-3.-fraude-en-transacciones-del-modelo-a-una-regla), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3 a 7. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 1 y 2. |
+| Taller | Esta semana se sustenta el [taller 2](../../talleres/t2.qmd). [Taller 3](../../talleres/t3.qmd): lean el problema y los datos; P1 después del martes; P2 y P3 después del jueves. La diferencia de devianzas que pide P2 es el estadístico de razón de verosimilitudes del jueves; el nombre de devianza llega en la semana 12. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Explicar por qué el modelo lineal de probabilidad produce predicciones fuera de $[0, 1]$ y

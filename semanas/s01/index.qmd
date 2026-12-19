@@ -12,6 +12,21 @@ semana introduce el lenguaje para decir qué se quiere medir cuando se pregunta 
 efecto, el **modelo de resultados potenciales** de Neyman y Rubin, y muestra por qué la
 asignación aleatoria resuelve el problema que las comparaciones directas no resuelven.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Tres preguntas, tres criterios](lectura.qmd#tres-preguntas-tres-criterios) y [Dos cifras sobre las cámaras de velocidad](lectura.qmd#dos-cifras-sobre-las-cámaras-de-velocidad). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [Resultados potenciales](lectura.qmd#resultados-potenciales), [El problema fundamental](lectura.qmd#el-problema-fundamental) y [Por qué falla la comparación directa](lectura.qmd#por-qué-falla-la-comparación-directa). Ejercicios 1 y 2 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Ejemplo: un algoritmo de recomendación](lectura.qmd#ejemplo-un-algoritmo-de-recomendación), [La diferencia de medias es una regresión](lectura.qmd#la-diferencia-de-medias-es-una-regresión), [Ejemplo: las cámaras y la regresión a la media](lectura.qmd#ejemplo-las-cámaras-y-la-regresión-a-la-media), [Lo que la aleatorización no arregla](lectura.qmd#lo-que-la-aleatorización-no-arregla), [Lo que sigue en el curso](lectura.qmd#lo-que-sigue-en-el-curso), [Cómo plantear una pregunta con datos](lectura.qmd#cómo-plantear-una-pregunta-con-datos) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3 a 7. |
+| Taller | Todavía no hay taller: el primero empieza la semana 2. |
+| Nivelación | Repasen los temas de la [nivelación](../../nivelacion/index.qmd) que no tengan frescos. La semana 2 usa [vectores y matrices](../../nivelacion/n3-vectores-matrices.qmd) y [vectores aleatorios](../../nivelacion/n4-vectores-aleatorios.qmd); la 3, [estadística inferencial](../../nivelacion/n2-estadistica.qmd). |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Distinguir las tres preguntas del curso (predecir, explicar, decidir) y el criterio con

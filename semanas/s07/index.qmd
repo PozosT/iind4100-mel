@@ -15,6 +15,21 @@ herramientas para medir el error de un modelo en datos que no usó: la descompos
 en **sesgo, varianza y ruido**, la **validación cruzada**, el **bootstrap**, y los cuidados que
 exige escoger variables con los mismos datos con que se evalúa o se prueba.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Predecir: otra pregunta, otro criterio](lectura.qmd#predecir-otra-pregunta-otro-criterio) y [Dos modelos para la demanda de bicicletas](lectura.qmd#dos-modelos-para-la-demanda-de-bicicletas). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [Error dentro y fuera de la muestra](lectura.qmd#error-dentro-y-fuera-de-la-muestra), [Sesgo, varianza y ruido](lectura.qmd#sesgo-varianza-y-ruido) y [Estimar el error fuera de muestra](lectura.qmd#estimar-el-error-fuera-de-muestra). Ejercicios 1 y 2 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Cuando las filas no son intercambiables](lectura.qmd#cuando-las-filas-no-son-intercambiables), [Las bicicletas otra vez](lectura.qmd#las-bicicletas-otra-vez), [Bootstrap: la variabilidad de una estimación](lectura.qmd#bootstrap-la-variabilidad-de-una-estimación), [Selección de variables](lectura.qmd#selección-de-variables), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3 a 7. Leer resultados, [Predicción y regularización](../../resultados/prediccion.qmd): ejercicios 1 a 4. |
+| Taller | [Taller 2](../../talleres/t2.qmd): P5 y P6, que validan por semanas, después del jueves. |
+| Parcial | El parcial es la semana 8, individual y sin computador, y cubre de la semana 1 a la 6. Para prepararlo, los parciales de [evaluaciones resueltas](../../evaluaciones/index.qmd) y los ejercicios de [El modelo lineal](../../resultados/modelo-lineal.qmd) que no hayan hecho. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Distinguir el error de entrenamiento del riesgo de predicción, y explicar por qué el primero

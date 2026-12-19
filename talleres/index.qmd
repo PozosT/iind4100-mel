@@ -14,12 +14,15 @@ Los datos de cada caso son sintéticos y se descargan en CSV desde la página de
 trae también la celda para cargarlos en Colab. Las medias que aparecen al final de la sección
 de datos permiten comprobar que el archivo se cargó completo.
 
-| Taller | Semanas que cubre | Sustentación |
-|---|---|---|
-| [Taller 1](t1.qmd) | 2 a 5: modelo lineal, inferencia, forma funcional y diagnóstico | Semana 6 |
-| [Taller 2](t2.qmd) | 6, 7 y 9: variable omitida y controles, validación y regularización | Semana 10 |
-| [Taller 3](t3.qmd) | 10 a 12: regresión logística, conteos y devianza | Semana 13 |
-| [Taller 4](t4.qmd) | 13 y 14: datos de panel, efectos fijos y diferencias en diferencias | Semana 15 |
+| Taller | Semanas que cubre | Ritmo sugerido | Sustentación |
+|:--|:------|:------|:--|
+| [Taller 1](t1.qmd) | 2 a 5: modelo lineal, inferencia, forma funcional y diagnóstico | S02: el problema y los datos · S04: P1 a P4 · S05: P5 a P8 | Semana 6 |
+| [Taller 2](t2.qmd) | 6, 7 y 9: variable omitida y controles, validación y regularización | S06: P1 a P4 · S07: P5 y P6 · S09: P7 a P9 | Semana 10 |
+| [Taller 3](t3.qmd) | 10 a 12: regresión logística, conteos y devianza | S10: P1 a P3 · S11: P4 a P7 · S12: P8 y P9 | Semana 13 |
+| [Taller 4](t4.qmd) | 13 y 14: datos de panel, efectos fijos y diferencias en diferencias | S13: P1 a P3 · S14: P4 a P8 | Semana 15 |
+
+El ritmo sigue el calendario: cada pregunta queda en la semana en que se ve lo que necesita, y
+el plan de cada semana dice qué preguntas avanzar después de cada clase.
 
 ## Cómo prepararse para la sustentación
 

@@ -13,6 +13,20 @@ espacio que generan los regresores. De esa imagen salen la lectura de un coefici
 demás constante», la descomposición de la suma de cuadrados, los límites del $R^2$ y las
 propiedades del estimador en muestras repetidas, hasta el teorema de Gauss–Markov.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [La pregunta de la semana: explicar](lectura.qmd#la-pregunta-de-la-semana-explicar) y [Una cifra sobre el calor y los paneles solares](lectura.qmd#una-cifra-sobre-el-calor-y-los-paneles-solares). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). Si el álgebra de matrices no está fresca, [vectores y matrices](../../nivelacion/n3-vectores-matrices.qmd) de la nivelación. |
+| Después del martes | Lectura: [El modelo en forma matricial](lectura.qmd#el-modelo-en-forma-matricial), [Mínimos cuadrados con cinco entregas](lectura.qmd#mínimos-cuadrados-con-cinco-entregas), [La geometría de la proyección](lectura.qmd#la-geometría-de-la-proyección) y [Ejemplo aplicado: la planta solar, a igual irradiancia](lectura.qmd#ejemplo-aplicado-la-planta-solar-a-igual-irradiancia). Ejercicios 1, 3 y 5 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Ejemplo intermedio: el consumo de una flota de camiones](lectura.qmd#ejemplo-intermedio-el-consumo-de-una-flota-de-camiones), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 2, 4, 6 y 7. Leer resultados, [El modelo lineal](../../resultados/modelo-lineal.qmd): ejercicio 1. |
+| Taller | Lean el problema de decisión y los datos del [taller 1](../../talleres/t1.qmd), carguen el registro en Colab, comprueben las medias y hagan el paso 1 de P1. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Escribir un modelo lineal en forma matricial, construir su matriz de diseño y enunciar los

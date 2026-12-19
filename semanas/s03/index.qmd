@@ -14,6 +14,20 @@ lineal**: la distribución de $\hat\beta$ y de $s^2$, las pruebas $t$ y $F$, los
 la media y de predicción, las correcciones por comparaciones múltiples y los **errores estándar
 robustos** que siguen siendo válidos cuando la varianza del error no es constante.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Explicar exige un error estándar](lectura.qmd#explicar-exige-un-error-estándar) y [Un reclamo al proveedor de cómputo](lectura.qmd#un-reclamo-al-proveedor-de-cómputo). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). Si la prueba de hipótesis no está fresca, [estadística inferencial](../../nivelacion/n2-estadistica.qmd) de la nivelación. |
+| Después del martes | Lectura: [Del estimador a la prueba](lectura.qmd#del-estimador-a-la-prueba), [Ejemplo 1: cinco camiones, a mano](lectura.qmd#sec-camiones) y [Ejemplo 3: el clúster, con la varianza a la vista](lectura.qmd#sec-cluster). Ejercicios 1 y 5 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Ejemplo 2: furgonetas eléctricas](lectura.qmd#sec-furgonetas), [Muestras grandes, efectos pequeños y muchas pruebas](lectura.qmd#muestras-grandes-efectos-pequeños-y-muchas-pruebas), [Filas que vienen en grupos](lectura.qmd#sec-agrupado), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 2, 3, 4, 6 y 7. Leer resultados, [El modelo lineal](../../resultados/modelo-lineal.qmd): ejercicios 2, 3 y 4. |
+| Taller | El [taller 1](../../talleres/t1.qmd) sigue la semana próxima: todas sus preguntas comparan las cuatro clases de acero, y meter en el modelo una variable de categorías es el tema de la semana 4. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Deducir la distribución de $\hat\beta$ y de $s^2$ en el modelo lineal normal, y demostrar

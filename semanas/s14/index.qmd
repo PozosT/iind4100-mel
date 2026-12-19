@@ -16,6 +16,21 @@ paralelas**. La lectura cierra, sin evaluarlas, con las **variables instrumental
 estrategia para cuando cada unidad escoge su tratamiento por razones que no se miden y no hay
 un grupo de comparación creíble.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [La pregunta de la semana](lectura.qmd#la-pregunta-de-la-semana) y [Dos cifras sobre el despacho de ambulancias](lectura.qmd#dos-cifras-sobre-el-despacho-de-ambulancias). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [Resultados potenciales en dos periodos](lectura.qmd#resultados-potenciales-en-dos-periodos), [Muchos periodos: efectos fijos de dos vías](lectura.qmd#sec-dos-vias) y [El estudio de eventos y la prueba de tendencias previas](lectura.qmd#el-estudio-de-eventos-y-la-prueba-de-tendencias-previas). Ejercicios 1, 2 y 3 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Pocos grupos: la tarifa horaria en 16 municipios](lectura.qmd#sec-pocos-grupos), [Adopción escalonada: una advertencia](lectura.qmd#adopción-escalonada-una-advertencia), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 4 y 5. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 8 y 9. |
+| Taller | [Taller 4](../../talleres/t4.qmd): P4 a P6 después del martes; P7 y P8 después del jueves. El taller se sustenta la semana 15. |
+| Proyecto | Entrega 1: la pregunta con la prueba de cinco puntos, el modelo base, las amenazas a su lectura y el hallazgo exploratorio que cambió una decisión de modelado. Máximo tres páginas. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno. La sección de variables instrumentales de la lectura y sus dos ejercicios son una lectura de cierre que no se evalúa.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Calcular la diferencia en diferencias con la tabla de cuatro medias, demostrar que es el

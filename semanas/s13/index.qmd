@@ -15,6 +15,21 @@ estimador de **efectos fijos**, muestra por qué la regresión que apila todas l
 dos comparaciones distintas, y marca con simulaciones de verdad conocida lo que los efectos fijos
 no corrigen.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Una cifra para decidir](lectura.qmd#una-cifra-para-decidir). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [Datos de panel: unidad, periodo y dónde vive la variación](lectura.qmd#datos-de-panel-unidad-periodo-y-dónde-vive-la-variación), [El modelo con efecto inobservado](lectura.qmd#el-modelo-con-efecto-inobservado), [Ejemplo 1. Tres buses y tres meses, a mano](lectura.qmd#ejemplo-1.-tres-buses-y-tres-meses-a-mano), [El estimador de efectos fijos](lectura.qmd#el-estimador-de-efectos-fijos) y [Ejemplo 2. La flota completa](lectura.qmd#ejemplo-2.-la-flota-completa). Ejercicios 1 y 2 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Lo que no cambia en el tiempo no se estima](lectura.qmd#lo-que-no-cambia-en-el-tiempo-no-se-estima), [Errores estándar agrupados por unidad](lectura.qmd#errores-estándar-agrupados-por-unidad), [Efectos fijos de dos vías](lectura.qmd#efectos-fijos-de-dos-vías), [Ejemplo 3. Tres años con temporada de lluvias](lectura.qmd#ejemplo-3.-tres-años-con-temporada-de-lluvias), [La exogeneidad estricta: lo que los efectos fijos no corrigen](lectura.qmd#la-exogeneidad-estricta-lo-que-los-efectos-fijos-no-corrigen), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3 a 6. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 6 y 7. |
+| Taller | Esta semana se sustenta el [taller 3](../../talleres/t3.qmd). [Taller 4](../../talleres/t4.qmd): lean el problema y los datos; P1 y P2 después del martes, P3 después del jueves. |
+| Proyecto | Escojan la base y la pregunta, y resuélvanle la [prueba de cinco puntos](../../proyecto/index.qmd#la-prueba-de-cinco-puntos): es el comienzo de la entrega 1. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Describir la estructura de un panel (unidad, periodo, balanceado o no) y descomponer la

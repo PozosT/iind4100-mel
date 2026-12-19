@@ -15,6 +15,20 @@ misma lógica de verosimilitud de la semana 10, enseña a comparar tasas y no co
 qué pasa cuando las unidades difieren entre sí más de lo que la Poisson admite: los
 coeficientes siguen siendo útiles y los errores estándar dejan de serlo.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Explicar un conteo](lectura.qmd#explicar-un-conteo) y [Fallas en una red de distribución eléctrica](lectura.qmd#fallas-en-una-red-de-distribución-eléctrica). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [Conteos, tasas y exposición](lectura.qmd#conteos-tasas-y-exposición), [Ejemplo: defectos de soldadura en seis lotes](lectura.qmd#sec-ejemplo-soldadura) y [Ejemplo: incidentes de seguridad en sesenta servidores](lectura.qmd#sec-ejemplo-servidores). Ejercicio 1 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Ejemplo: la sobredispersión en la red de distribución](lectura.qmd#sec-ejemplo-red), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 2 a 6. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 3 y 4. |
+| Taller | [Taller 3](../../talleres/t3.qmd): P4 y P5, que usan lo de la semana 10, y P6 y P7 después del martes. En P7 la diferencia de devianzas es otra vez la razón de verosimilitudes. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Deducir la distribución de Poisson del proceso de Poisson y explicar por qué la exposición

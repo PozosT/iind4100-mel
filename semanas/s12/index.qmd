@@ -15,6 +15,21 @@ medida de ajuste, la **devianza**, y termina con la lección que ese marco comú
 necesaria: cada una de las tres preguntas se juzga con su propio criterio, y ninguna medida
 de ajuste reemplaza a ninguno de los tres.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Tres preguntas, un mismo molde](lectura.qmd#tres-preguntas-un-mismo-molde) y [Una cifra sobre la refrigeración de un centro de datos](lectura.qmd#sec-cifra). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [La familia exponencial](lectura.qmd#la-familia-exponencial), [El modelo lineal generalizado](lectura.qmd#el-modelo-lineal-generalizado) y [Ejemplo 1: piezas defectuosas por lote](lectura.qmd#ejemplo-1-piezas-defectuosas-por-lote). Ejercicio 1 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [La devianza](lectura.qmd#sec-devianza), [Ejemplo 2: tiempos de reparación de inversores](lectura.qmd#ejemplo-2-tiempos-de-reparación-de-inversores), [Ejemplo 3: la refrigeración, un criterio por pregunta](lectura.qmd#sec-ejemplo3), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 2 a 6. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicio 5. |
+| Taller | [Taller 3](../../talleres/t3.qmd): P8 y P9, y revisen P2 y P7 con la devianza. El taller se sustenta la semana 13. |
+| Proyecto | Conformen el grupo del proyecto, de tres personas y distinto del de taller, y lean el [catálogo de bases](../../proyecto/index.qmd). |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Escribir la Normal, la Bernoulli, la binomial, la Poisson y la gamma en la forma de la

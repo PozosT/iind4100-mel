@@ -24,16 +24,19 @@ aplicada, la teoría formal, las diapositivas de clase, los ejercicios con respu
 
 ## Cómo estudiar una semana
 
-Las dos sesiones de la semana trabajan sobre las diapositivas, y en la primera el curso vota
-sobre una cifra antes de ver la respuesta. Para que el voto tenga sentido, el orden es este.
+La página de cada semana trae su plan, con lo que hay que hacer antes del martes, después del
+martes y después del jueves. El orden importa: el martes abre con una cifra sobre la que el
+curso vota antes de ver la respuesta, y para que el voto tenga sentido la primera sección de la
+lectura se lee antes de llegar.
 
 1. **Antes del martes**, la primera sección de la lectura, que plantea el problema y la cifra
-   que se va a discutir, y las preguntas para llevar a clase del final. Unos treinta minutos.
-2. **Después del jueves**, el resto de la lectura con su código, y los ejercicios. Entre dos y
-   tres horas.
-3. **El bono**, para la clase siguiente: dos ejercicios a mano que se presentan en el tablero y
+   que se va a discutir, y las preguntas para llevar a clase. Unos treinta minutos.
+2. **Después de cada clase**, las secciones de la lectura que cubrió y los ejercicios que le
+   corresponden. Entre dos y tres horas a la semana.
+3. **El taller** del momento avanza con las preguntas que el plan indica.
+4. **El bono**, para la clase siguiente: dos ejercicios a mano que se presentan en el tablero y
    suman a la nota según la regla del [programa](../programa.qmd). Unos cuarenta minutos.
-4. **La teoría formal** es de consulta. El parcial y los talleres piden enunciar y usar sus
+5. **La teoría formal** es de consulta. El parcial y los talleres piden enunciar y usar sus
    resultados, con sus condiciones; las demostraciones están para quien quiera ver de dónde sale
    cada resultado.
 

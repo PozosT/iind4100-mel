@@ -15,6 +15,20 @@ variable que explica a la vez el tratamiento y el resultado, qué hace exactamen
 múltiple cuando «mantiene constante» un control (el teorema de **Frisch–Waugh–Lovell**), y
 cuáles variables hay que agregar y cuáles no.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Una cifra para decidir](lectura.qmd#una-cifra-para-decidir). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [El sesgo por variable omitida](lectura.qmd#el-sesgo-por-variable-omitida), [Ejemplo a mano: seis técnicos](lectura.qmd#ejemplo-a-mano-seis-técnicos), [Ejemplo: qué controlar](lectura.qmd#ejemplo-qué-controlar) y [Cuándo los controles bastan](lectura.qmd#cuándo-los-controles-bastan). Ejercicios 1, 2 y 4 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Ejemplo: los 600 técnicos](lectura.qmd#ejemplo-los-600-técnicos), [Un confusor que no está en la base](lectura.qmd#un-confusor-que-no-está-en-la-base), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3, 5 y 6. Leer resultados, [El modelo lineal](../../resultados/modelo-lineal.qmd): ejercicios 9 y 10. |
+| Taller | Esta semana se sustenta el [taller 1](../../talleres/t1.qmd); la fecha y la hora están en Bloque Neón. [Taller 2](../../talleres/t2.qmd): lean el problema y los datos; P1 y P2 después del martes, P3 y P4 después del jueves. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Deducir la fórmula del sesgo por variable omitida, $\operatorname{E}[\tilde\beta_1] = \beta_1

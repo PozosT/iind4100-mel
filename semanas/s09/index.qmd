@@ -14,6 +14,20 @@ las columnas y **encogen** los coeficientes hacia cero: **ridge**, el **LASSO** 
 Net**. Aceptan un sesgo pequeño a cambio de una reducción grande de la varianza, y con la
 validación cruzada de la semana 7 escogen cuánto encoger.
 
+<!-- plan:inicio -->
+## Plan de la semana
+
+| Cuándo | Qué hacer |
+|:--|:-----------|
+| Antes del martes | Lectura: [Predecir con muchas columnas](lectura.qmd#predecir-con-muchas-columnas) y [Cuarenta rasgos para la vida de una batería](lectura.qmd#cuarenta-rasgos-para-la-vida-de-una-batería). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). Si la descomposición en valores singulares no está fresca, [descomposiciones](../../nivelacion/n5-descomposiciones.qmd) de la nivelación. |
+| Después del martes | Lectura: [Mínimos cuadrados con columnas correlacionadas y pocas filas](lectura.qmd#mínimos-cuadrados-con-columnas-correlacionadas-y-pocas-filas) y [Ridge: encoger los coeficientes](lectura.qmd#ridge-encoger-los-coeficientes). Ejercicio 2 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [LASSO: coeficientes exactamente en cero](lectura.qmd#lasso-coeficientes-exactamente-en-cero), [Elastic Net: columnas correlacionadas en grupo](lectura.qmd#elastic-net-columnas-correlacionadas-en-grupo), [Escoger λ: validación cruzada y la regla de un error estándar](lectura.qmd#sec-escoger), [Las baterías: el lote de prueba](lectura.qmd#las-baterías-el-lote-de-prueba), [El LASSO para seleccionar](lectura.qmd#el-lasso-para-seleccionar), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 1 y 3 a 6. Leer resultados, [Predicción y regularización](../../resultados/prediccion.qmd): ejercicios 5 a 9. |
+| Taller | [Taller 2](../../talleres/t2.qmd): la parte de ridge de P7 después del martes; el resto de P7 y P8 después del jueves; P9 al final, con el modelo ya escogido. El taller se sustenta la semana 10. |
+| Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
+
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+<!-- plan:fin -->
+
 ## Al terminar la semana
 
 - Explicar con la descomposición en valores singulares por qué mínimos cuadrados tiene
