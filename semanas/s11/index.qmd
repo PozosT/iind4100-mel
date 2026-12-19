@@ -39,6 +39,7 @@ coeficientes siguen siendo útiles y los errores estándar dejan de serlo.
 | [Teoría formal](teoria.qmd) | El proceso de Poisson, la regresión de Poisson, las ecuaciones de puntaje, la varianza sándwich y la mezcla gamma-Poisson, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
 | [Ejercicios](ejercicios.qmd) | Cálculos a mano, lectura de salidas de Poisson y binomial negativa, ceros y percentiles, con respuesta |
+| [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 

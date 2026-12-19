@@ -780,7 +780,9 @@ partición tiene que reproducir la situación de pronóstico.
   de una misma semana, las mediciones de una misma máquina, los pedidos de un mismo cliente) y
   se quiere pronosticar grupos nuevos, la validación debe dejar fuera grupos completos:
   **validación por grupos** (`GroupKFold`). Con pliegues al azar, cada fila de validación
-  tiene a sus vecinas de grupo en el entrenamiento.
+  tiene a sus vecinas de grupo en el entrenamiento. Es la misma estructura que en la semana 3
+  pide el [error estándar agrupado](../s03/lectura.qmd#sec-agrupado): allí para medir la
+  incertidumbre de un coeficiente, aquí para medir el error de pronóstico.
 
 ```{python}
 #| fig-cap: "Tres maneras de partir los 150 días de desarrollo. En las dos primeras filas, el color dice en cuál de los cinco pliegues se evalúa cada día. Abajo, cuatro ventanas que avanzan: cada ajuste se entrena con los días anteriores (azul) y se evalúa en los 15 siguientes (naranja). Los últimos 30 días, la prueba, quedan fuera."
@@ -1025,7 +1027,8 @@ concreto se arma con el intervalo de predicción de la semana 3.
 
 La validación responde cuánto se equivoca un pronóstico. Otra pregunta es cuánto variaría una
 estimación, un coeficiente o un error de pronóstico, si se repitiera la muestra. Para un
-coeficiente de mínimos cuadrados la semana 3 dio fórmulas. Para estadísticos sin fórmula, o
+coeficiente de mínimos cuadrados la semana 3 dio fórmulas, la clásica, la robusta y la
+agrupada. Para estadísticos sin fórmula, o
 cuando no se confía en sus supuestos, el **bootstrap** [@efron1993] la aproxima remuestreando
 los datos observados.
 
@@ -1038,9 +1041,11 @@ muestra como si fuera la población ([teoría](teoria.qmd#sec-bootstrap)).
 
 El remuestreo tiene que respetar la estructura de los datos. Si las filas vienen en grupos
 correlacionados, se remuestrean **grupos completos**: es el **bootstrap por grupos**
-(*cluster bootstrap*). En las bicicletas, los días de una misma semana comparten el choque
-semanal, y la temperatura cambia poco dentro de la semana. Se estima el error estándar del
-coeficiente de la temperatura del modelo simple remuestreando días y remuestreando semanas.
+(*cluster bootstrap*), la versión por remuestreo del error agrupado de la semana 3. En las
+bicicletas, los días de una misma semana comparten el choque semanal, y la temperatura cambia
+poco dentro de la semana. Se estima el error estándar del coeficiente de la temperatura del
+modelo simple remuestreando días y remuestreando semanas, y se compara con el robusto HC1 y con
+el agrupado por semana.
 
 ```{python}
 rng_b = np.random.default_rng(20260702)
@@ -1060,11 +1065,16 @@ for b in range(B):
     por_semana[b] = smf.ols(f_simple, data=remuestra).fit().params["temp"]
 
 hc1 = smf.ols(f_simple, data=desarrollo).fit(cov_type="HC1")
+agr = smf.ols(f_simple, data=desarrollo).fit(
+    cov_type="cluster", cov_kwds={"groups": desarrollo["semana"]})
 resumen_b = pd.DataFrame({
-    "error estándar": [hc1.bse["temp"], por_dia.std(ddof=1), por_semana.std(ddof=1)],
-    "límite inferior": [hc1.conf_int().loc["temp", 0], *np.percentile([por_dia, por_semana], 2.5, axis=1)],
-    "límite superior": [hc1.conf_int().loc["temp", 1], *np.percentile([por_dia, por_semana], 97.5, axis=1)],
-}, index=["robusto HC1", "bootstrap por días", "bootstrap por semanas"])
+    "error estándar": [hc1.bse["temp"], agr.bse["temp"],
+                       por_dia.std(ddof=1), por_semana.std(ddof=1)],
+    "límite inferior": [hc1.conf_int().loc["temp", 0], agr.conf_int().loc["temp", 0],
+                        *np.percentile([por_dia, por_semana], 2.5, axis=1)],
+    "límite superior": [hc1.conf_int().loc["temp", 1], agr.conf_int().loc["temp", 1],
+                        *np.percentile([por_dia, por_semana], 97.5, axis=1)],
+}, index=["robusto HC1", "agrupado por semana", "bootstrap por días", "bootstrap por semanas"])
 print(f"Coeficiente de la temperatura: {simple.params['temp']:.2f} viajes por °C\n")
 print(resumen_b.round(2).to_string())
 ```
@@ -1072,8 +1082,11 @@ print(resumen_b.round(2).to_string())
 ```{python}
 #| echo: false
 ee_dia, ee_sem = por_dia.std(ddof=1), por_semana.std(ddof=1)
+ee_agr = agr.bse["temp"]
+n_semanas = desarrollo["semana"].nunique()
 li_s, ls_s = np.percentile(por_semana, [2.5, 97.5])
-assert ee_sem > 1.2 * ee_dia
+assert ee_sem > 1.2 * ee_dia and ee_agr > 1.2 * hc1.bse["temp"]
+assert abs(ee_agr / ee_sem - 1) < 0.2 and n_semanas < 30
 assert li_s < 55 < ls_s
 ```
 
@@ -1082,7 +1095,9 @@ assert li_s < 55 < ls_s
 estándar de `{python} es(ee_dia, 2)`, parecido al robusto HC1, porque los dos tratan cada día
 como independiente. El bootstrap por semanas da `{python} es(ee_sem, 2)`,
 `{python} es(ee_sem / ee_dia, 2)` veces más: los días de una semana comparten un choque y una
-temperatura parecida, y aportan menos información de la que su número sugiere. El intervalo
+temperatura parecida, y aportan menos información de la que su número sugiere. El error
+agrupado por semana, `{python} es(ee_agr, 2)`, llega a casi lo mismo con una fórmula: el
+bootstrap por semanas y el agrupado toman la semana como la unidad independiente. El intervalo
 percentil por semanas va de `{python} es(li_s, 1)` a `{python} es(ls_s, 1)` viajes por °C y
 contiene el efecto del mecanismo, 55. Si el operador quiere ajustar la flota por una ola de
 calor, debe planear con el intervalo por semanas.
@@ -1115,15 +1130,16 @@ con qué frecuencia contiene cada intervalo el 55 cuando el mecanismo se repite.
 #| code-fold: true
 #| code-summary: "Código de la simulación de cobertura"
 # Se repite 500 veces el mecanismo de los 150 días de desarrollo. En cada repetición se
-# calculan el intervalo HC1 y los dos intervalos percentil (400 remuestras cada uno), y se
-# anota si contienen el efecto verdadero de la temperatura, 55.
+# calculan los intervalos HC1 y agrupado por semana y los dos intervalos percentil (400
+# remuestras cada uno), y se anota si contienen el efecto verdadero de la temperatura, 55.
 rng_c = np.random.default_rng(20260711)
 R_c, B_c, n_c = 500, 400, 150
 dia_c = np.arange(1, n_c + 1)
 semana_c = (dia_c - 1) // 7
 finde_c = ((dia_c - 1) % 7 >= 5).astype(float)
 filas_c = [np.where(semana_c == s)[0] for s in range(semana_c.max() + 1)]
-contiene = {"robusto HC1": 0, "bootstrap por días": 0, "bootstrap por semanas": 0}
+contiene = {"robusto HC1": 0, "agrupado por semana": 0,
+            "bootstrap por días": 0, "bootstrap por semanas": 0}
 for r in range(R_c):
     # 1) Una muestra nueva del mecanismo.
     temp_c = np.empty(n_c)
@@ -1142,6 +1158,14 @@ for r in range(R_c):
     B_inv = np.linalg.inv(X_c.T @ X_c)
     V_c = B_inv @ (X_c.T * e_c ** 2) @ X_c @ B_inv * n_c / (n_c - 5)
     contiene["robusto HC1"] += abs(b_c[2] - 55) < 1.96 * np.sqrt(V_c[2, 2])
+    # 2b) Error agrupado por semana: el mismo sándwich con el centro sumado por semanas.
+    centro = np.zeros((5, 5))
+    for filas_s in filas_c:
+        u_s = X_c[filas_s].T @ e_c[filas_s]
+        centro += np.outer(u_s, u_s)
+    G_c = len(filas_c)
+    V_agr = B_inv @ centro @ B_inv * G_c / (G_c - 1) * (n_c - 1) / (n_c - 5)
+    contiene["agrupado por semana"] += abs(b_c[2] - 55) < 1.96 * np.sqrt(V_agr[2, 2])
     # 3) Los dos bootstrap.
     rep_dia, rep_sem = np.empty(B_c), np.empty(B_c)
     for b in range(B_c):
@@ -1162,15 +1186,20 @@ print(cobertura_b.map(lambda v: f"{100 * v:.1f} %").to_string())
 #| echo: false
 assert cobertura_b["robusto HC1"] < 0.85 and cobertura_b["bootstrap por días"] < 0.85
 assert 0.88 < cobertura_b["bootstrap por semanas"] < 0.97
+assert cobertura_b["agrupado por semana"] > cobertura_b["robusto HC1"] + 0.05
+assert cobertura_b["agrupado por semana"] < 0.95
 ```
 
 **Lectura.** El intervalo HC1 y el percentil por días, que tratan cada día como independiente,
 contienen el efecto verdadero el `{python} es(cobertura_b['robusto HC1'], 0, pct=True)` y el
 `{python} es(cobertura_b['bootstrap por días'], 0, pct=True)` de las veces, lejos del 95 %
 nominal. El percentil por semanas lo contiene el
-`{python} es(cobertura_b['bootstrap por semanas'], 0, pct=True)`: con 22 semanas todavía queda
-algo por debajo del nivel nominal, que es la advertencia de la [teoría](teoria.qmd) sobre el
-bootstrap con pocos grupos.
+`{python} es(cobertura_b['bootstrap por semanas'], 0, pct=True)` y el agrupado por semana el
+`{python} es(cobertura_b['agrupado por semana'], 0, pct=True)`. Con `{python} n_semanas` semanas
+los dos quedan todavía por debajo del nivel nominal, que es la advertencia de la
+[teoría](teoria.qmd) sobre el bootstrap con pocos grupos y la de la semana 3 sobre el error
+agrupado con menos de unos 30 grupos. En las dos herramientas lo que cuenta es el número de
+semanas, no el de días.
 
 ## Selección de variables
 

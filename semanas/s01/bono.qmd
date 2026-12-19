@@ -1,0 +1,123 @@
+---
+title: "Bono"
+subtitle: "S01 · Contrafactuales y el modelo causal de Rubin"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+valor_bono = 0.1
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale `{python} es(valor_bono, 1)` sobre la nota, con la regla completa en el
+[programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: cuatro invernaderos de rosas, fijados a mano.
+# y0: tallos por m² al mes sin el controlador; y1: con el controlador.
+inv = pd.DataFrame({"invernadero": [1, 2, 3, 4],
+                    "y0": [12, 6, 9, 11],
+                    "y1": [12, 12, 9, 13]})
+umbral1 = 1.5                # tallos por m² al mes para que el controlador sea rentable
+regla = [2, 3]               # los dos de menor rendimiento sin controlador
+```
+
+Un cultivo de rosas de exportación tiene cuatro invernaderos y quiere probar un controlador
+climático que regula la ventilación y la humedad. Tiene dos controladores. La tabla trae, para
+cada invernadero, la producción del mes siguiente en tallos
+por metro cuadrado sin el controlador, $Y(0)$, y con él, $Y(1)$. En la realidad solo se observa
+una de las dos columnas. El controlador es rentable si aumenta la producción promedio en al
+menos `{python} es(umbral1, 1)` tallos por m² al mes.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for _, f in inv.iterrows():
+    filas1.append([str(f["invernadero"]), str(f["y0"]), str(f["y1"])])
+print(tabla_md(["Invernadero", "$Y(0)$", "$Y(1)$"], filas1))
+```
+
+a. Calcule el efecto del controlador en cada invernadero y el efecto promedio (ATE).
+b. Hay seis maneras de escoger los dos invernaderos que reciben el controlador.
+   Para cada una, calcule la diferencia de medias que vería el agrónomo: la media de $Y(1)$ de
+   los invernaderos con controlador menos la media de $Y(0)$ de los otros. Compruebe que el
+   promedio de las seis diferencias es el ATE.
+c. Calcule la varianza de las seis diferencias, dividiendo por seis, y compruebe que coincide
+   con la del teorema de Neyman, $S_1^2/n_1 + S_0^2/n_0 - S_\tau^2/N$, con las varianzas de los
+   cuatro invernaderos calculadas con divisor $N - 1$.
+d. El agrónomo no sortea: pone los controladores en los invernaderos `{python} regla[0]` y
+   `{python} regla[1]`, los de menor producción sin controlador. ¿Qué diferencia de medias
+   obtiene y qué decide con la regla de rentabilidad? ¿Qué decidiría si conociera el ATE? Si
+   hubiera sorteado, ¿en qué fracción de los seis sorteos posibles habría tomado la decisión
+   equivocada?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: velocidad por usuario en los puntos de acceso de un centro de
+# convenciones, en Mbps, durante la prueba y la semana anterior. Fijados a mano.
+n_ap = 24
+grupos2 = pd.DataFrame({
+    "grupo": ["Con el algoritmo nuevo",
+              "Sin el algoritmo, vecinos de un punto con el algoritmo",
+              "Sin el algoritmo, sin vecinos con el algoritmo"],
+    "puntos": [12, 8, 4],
+    "prueba": [30, 18, 24],
+    "antes": [24, 24, 24],
+})
+umbral2 = 4                  # Mbps de aumento en el promedio del centro para adoptarlo
+```
+
+Un centro de convenciones tiene `{python} n_ap` puntos de acceso Wi-Fi, que comparten unos pocos
+canales de radio, y cada punto atiende más o menos el mismo número de usuarios. El proveedor
+ofrece un algoritmo que escoge para cada punto el canal menos congestionado. Durante una feria
+de una semana se sortearon `{python} grupos2.loc[0, 'puntos']` puntos para usar el algoritmo; los
+demás siguieron con el canal fijo. La tabla da la velocidad media de descarga por usuario en
+cada grupo durante la prueba y en la semana anterior, con una feria de asistencia parecida y
+todos los puntos con el canal fijo. La empresa instala el algoritmo en todos los puntos si
+la velocidad media del centro sube al menos `{python} umbral2` Mbps.
+
+```{python}
+#| echo: false
+#| output: asis
+filas2 = []
+for _, f in grupos2.iterrows():
+    filas2.append([f["grupo"], str(f["puntos"]), str(f["prueba"]), str(f["antes"])])
+print(tabla_md(["Grupo", "Puntos", "Mbps en la prueba", "Mbps la semana anterior"], filas2))
+```
+
+a. Calcule la diferencia de medias, durante la prueba, entre los puntos con el algoritmo y todos
+   los puntos sin él. ¿Qué concluiría quien la lea como el efecto del algoritmo?
+b. Compare cada grupo con la semana anterior. ¿Qué supuesto del modelo de resultados potenciales
+   deja de cumplirse, y qué fila de la tabla lo muestra?
+c. Escriba la diferencia del inciso (a) como la suma de lo que ganaron los puntos con el
+   algoritmo y lo que perdieron, en promedio, los puntos sin él, frente a la semana anterior.
+   Calcule la velocidad media de todo el centro durante la prueba.
+d. Con la regla de la empresa, ¿se instala el algoritmo en los `{python} n_ap` puntos? Proponga
+   una manera de sortear que mida lo que la empresa quiere saber.
+

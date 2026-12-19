@@ -40,6 +40,7 @@ cuáles variables hay que agregar y cuáles no.
 | [Teoría formal](teoria.qmd) | El sesgo por variable omitida, el teorema de Frisch–Waugh–Lovell con dos demostraciones, sus consecuencias y los papeles de un control, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
 | [Ejercicios](ejercicios.qmd) | Lectura de salidas, identidad del sesgo, residualización a mano y elección de controles, con respuesta |
+| [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 

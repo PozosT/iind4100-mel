@@ -5,7 +5,7 @@ jupyter: python3
 ---
 
 Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
-abrirlo. Los datos de los ejercicios 2 y 3 se generan con el código plegado que acompaña a
+abrirlo. Los datos de los ejercicios 3 y 4 se generan con el código plegado que acompaña a
 cada salida; se puede abrir para reproducirla.
 
 ```{python}
@@ -23,7 +23,50 @@ def es(x, d=1, signo=False, pct=False):
 import statsmodels.formula.api as smf
 ```
 
-## Ejercicio 1. Un firmware de refrigeración
+## Ejercicio 1. Tres preguntas en ocho enunciados
+
+Clasifique cada enunciado como una pregunta de predecir, de explicar o de decidir. Para cada
+uno, diga con qué criterio se juzgaría el modelo y qué número zanjaría el asunto.
+
+1. Un centro de datos quiere saber cuántos kWh consumirá cada rack la próxima semana, para
+   contratar la energía con anticipación.
+2. Una planta de concreto quiere saber cuántos MPa de resistencia gana la mezcla por cada
+   kilo adicional de cemento por metro cúbico, a igual relación entre agua y cemento.
+3. Una aplicación de música debe decidir si lanza a todos sus usuarios una lista de
+   recomendaciones nueva.
+4. Un equipo de mantenimiento quiere saber qué compresores de una planta van a fallar este
+   mes, para inspeccionarlos primero.
+5. Un fabricante de baterías quiere saber cuánta capacidad pierde una celda por cada 100
+   ciclos de carga, a igual temperatura de operación.
+6. Una ciudad debe decidir si cambia los semáforos de tiempo fijo de un corredor por
+   semáforos que se ajustan al tráfico.
+7. Una terminal de contenedores quiere saber cuántos minutos más tarda la descarga de un
+   buque por cada 100 contenedores adicionales, con el mismo número de grúas.
+8. En una planta de envases, los turnos con más operarios tienen menos defectos, y la gerente
+   quiere saber si contratar dos operarios más por turno bajaría los defectos.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+| Enunciado | Pregunta | Criterio | Número que zanja el asunto |
+|---|---|---|---|
+| 1. Consumo de cada rack | Predecir | El error en semanas que el modelo no vio | El error típico del pronóstico, en kWh, frente al margen que admite el contrato |
+| 2. Cemento y resistencia | Explicar | El coeficiente en MPa por kilo, con su error estándar | La ganancia de resistencia por kilo de cemento, con su intervalo |
+| 3. Lista de recomendaciones | Decidir | Qué habría pasado sin lanzarla | La diferencia de minutos de escucha entre usuarios sorteados con y sin la lista |
+| 4. Compresores que fallarán | Predecir | El acierto en meses que el modelo no vio | La fracción de las fallas del mes que caen entre los compresores señalados |
+| 5. Capacidad y ciclos | Explicar | El coeficiente en puntos de capacidad por cada 100 ciclos, con su error estándar | La pérdida de capacidad por cada 100 ciclos, con su intervalo |
+| 6. Semáforos que se ajustan | Decidir | Qué habría pasado con los semáforos de tiempo fijo | La diferencia en el tiempo de viaje entre corredores sorteados con y sin el cambio |
+| 7. Descarga de buques | Explicar | El coeficiente en minutos por cada 100 contenedores, con su error estándar | Los minutos adicionales por cada 100 contenedores, con su intervalo |
+| 8. Operarios y defectos | Decidir | Qué pasaría con los defectos si se contrata | La diferencia de defectos entre turnos que reciben los operarios por sorteo y turnos que no |
+
+Los enunciados 4 y 8 son los que más se confunden. En el 4 hay una acción, inspeccionar,
+pero el modelo solo tiene que ordenar los compresores por riesgo: no hace falta saber cuánto
+evita una inspección, y el criterio es el acierto fuera de la muestra. En el 8 la asociación
+entre operarios y defectos es la de un modelo de explicar, pero la gerente pregunta qué
+pasaría si interviene. Los turnos con más operarios pueden ser los de las líneas más
+modernas, y entonces la asociación no mide el efecto de contratar. La pregunta pide
+comparar dos mundos, con y sin los operarios adicionales.
+:::
+
+## Ejercicio 2. Un firmware de refrigeración
 
 Un centro de datos prueba un firmware que regula los ventiladores de sus servidores. Lo
 instala en los tres servidores que más energía consumían (A, B y C). La tabla muestra el
@@ -80,7 +123,7 @@ d. El analista concluiría que el firmware aumenta el consumo en
    comparación refleja que el firmware se instaló en los servidores que más consumían.
 :::
 
-## Ejercicio 2. Una prueba A/B en una aplicación de domicilios
+## Ejercicio 3. Una prueba A/B en una aplicación de domicilios
 
 Una aplicación de domicilios prueba un algoritmo nuevo de asignación de repartidores. Durante
 dos semanas, cada pedido de la ciudad se asigna por sorteo, con probabilidad 1/2, al
@@ -146,7 +189,7 @@ d. Puede fallar el supuesto de estabilidad (SUTVA) por interferencia. Si el algo
    en lugar de por pedido, reduce el problema.
 :::
 
-## Ejercicio 3. El mismo algoritmo, sin sorteo
+## Ejercicio 4. El mismo algoritmo, sin sorteo
 
 Antes de la prueba A/B, la empresa había activado el algoritmo nuevo solo en la zona norte,
 donde el tráfico es menor, y comparado los tiempos de las dos zonas durante un mes.
@@ -199,7 +242,7 @@ c. El error estándar mide la variación de la estimación por el azar del muest
    imprecisa, porque parece confiable.
 :::
 
-## Ejercicio 4. Mantenimiento a las máquinas que más fallaron
+## Ejercicio 5. Mantenimiento a las máquinas que más fallaron
 
 Una planta tiene 200 máquinas con un promedio de 5 fallas al mes. En marzo escoge las 10
 máquinas que más fallaron, que promediaron 11 fallas, y les aplica un protocolo de
@@ -239,7 +282,7 @@ c. Escoger las 20 máquinas que más fallaron, sortear el protocolo entre 10 de 
    que se cancela en la diferencia.
 :::
 
-## Ejercicio 5. El error estándar de Neyman
+## Ejercicio 6. El error estándar de Neyman
 
 En una prueba con 40 lotes de una resina, 20 se curan con un catalizador nuevo y 20 con el
 actual, asignados por sorteo. La resistencia a la tensión promedio es 52,4 MPa con el
@@ -270,7 +313,7 @@ b. Mayor, con muestras grandes. El estimador de Neyman sobrestima en promedio la
    casi constante.
 :::
 
-## Ejercicio 6. Verdadero o falso
+## Ejercicio 7. Verdadero o falso
 
 Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
 

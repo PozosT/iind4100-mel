@@ -1,0 +1,303 @@
+---
+title: "Taller 1 · El consumo de zinc en una planta de galvanizado"
+subtitle: "Semanas 2 a 5 · Pregunta principal: explicar · Sustentación en la semana 6"
+jupyter: python3
+resources:
+  - datos/taller1_galvanizado.csv
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+
+# Parámetros de las tres decisiones (los fija la empresa, no los datos).
+UMBRAL_SILICIO = 0.15      # exceso de zinc del acero B sobre el A que hace rentable el sobreprecio
+TIEMPO_REF = 3             # minutos de inmersión en que se compara el acero B con el A
+RECORTE = 0.20             # recorte propuesto del tiempo de inmersión
+UMBRAL_RECORTE = 0.08      # baja mínima del consumo para reprogramar una clase
+CONSIGNA = 455             # consigna vigente del baño, °C
+```
+
+## El problema de decisión
+
+Zincados del Sumapaz S.A.S. (una empresa inventada) galvaniza por inmersión en caliente piezas
+de acero en su planta de Soacha: lámina delgada para ductos y gabinetes, tubería, barandas y
+perfiles estructurales para torres. Las piezas se cuelgan en un bastidor, se desengrasan, se
+decapan en ácido, se sumergen en una sal fundente y después en un baño de zinc fundido a unos
+450 °C. El zinc reacciona con el hierro y deja sobre la pieza un recubrimiento de capas de
+aleación hierro-zinc cubiertas por zinc puro. Cada inmersión de un bastidor cargado es una
+**colgada**. El zinc es el primer rubro de costo de la planta, y su consumo se mide en
+kilogramos de zinc por tonelada de acero galvanizado (kg/t). El laboratorio de calidad mide el
+espesor del recubrimiento y verifica que cumpla el mínimo de la norma.
+
+La gerencia tiene tres decisiones pendientes.
+
+1. **Acero con silicio controlado.** Para sus productos propios la planta compra el acero. El
+   de silicio bajo (clase A, menos de 0,03 % de silicio) cuesta más que el de clase B (de 0,03 a
+   0,13 %). El área de compras calculó que el sobreprecio es rentable si el acero B consume al
+   menos `{python} es(UMBRAL_SILICIO, 0, pct=True)` más zinc por tonelada que el A, a igual
+   espesor y temperatura del baño y con `{python} es(TIEMPO_REF, 0)` minutos de inmersión.
+2. **Inmersiones más cortas.** El laboratorio comprobó que recortar el tiempo de inmersión en un
+   `{python} es(RECORTE, 0, pct=True)` mantiene el recubrimiento por encima del mínimo de la
+   norma en las cuatro clases de acero. El jefe de producción reprograma el tiempo de una clase
+   si ese recorte baja el consumo de zinc de esa clase al menos un
+   `{python} es(UMBRAL_RECORTE, 0, pct=True)`.
+3. **La consigna del baño.** El horno opera con una consigna de `{python} es(CONSIGNA, 0)` °C.
+   La planta mueve la consigna a la temperatura de menor consumo si el intervalo del 95 % de
+   esa temperatura deja por fuera los `{python} es(CONSIGNA, 0)` °C.
+
+Las tres decisiones piden el efecto de cambiar una condición del proceso con las demás fijas,
+en kilogramos por tonelada, en porcentaje o en grados, y con su incertidumbre: el taller usa la
+pregunta de **explicar** del curso. Cada decisión se toma con el límite del intervalo del 95 %
+que corresponde al umbral (el inferior en las dos primeras), no con la estimación puntual.
+
+## Los datos
+
+Los datos son sintéticos: se construyeron para este taller y no vienen de una planta real. Son el
+registro de producción de 50 días, con seis colgadas por día y una fila por colgada. El operador
+anota la clase de silicio del acero, el espesor de las piezas, los dos tiempos y la temperatura
+del baño; el acero de cada colgada se pesa en báscula antes de colgarlo, y el zinc consumido se
+calcula con la reposición de lingotes del baño.
+
+| Columna | Unidades | Qué registra |
+|---|---|---|
+| `dia` | — | Día de producción (seis colgadas por día) |
+| `clase_si` | — | Clase de silicio del acero: A (< 0,03 %), B (0,03–0,13 %), C (0,13–0,25 %), D (> 0,25 %) |
+| `espesor_mm` | mm | Espesor de las piezas de la colgada |
+| `tiempo_min` | min | Tiempo de inmersión en el zinc |
+| `ciclo_min` | min | Tiempo de ciclo: inmersión, escurrido y retiro |
+| `temperatura_c` | °C | Temperatura del baño durante la inmersión |
+| `bascula` | — | Báscula con que se pesó el acero (principal o auxiliar) |
+| `peso_t` | t | Peso registrado del acero de la colgada |
+| `zinc_kg` | kg | Zinc consumido por la colgada, calculado con la reposición de lingotes |
+| `consumo_kgt` | kg/t | Consumo de zinc por tonelada: `zinc_kg` dividido entre `peso_t` |
+
+Los datos están en el archivo [`taller1_galvanizado.csv`](datos/taller1_galvanizado.csv). En
+Colab se cargan así:
+
+```{python}
+#| echo: true
+#| eval: false
+import pandas as pd
+galv = pd.read_csv("https://pozost.github.io/iind4100-mel/talleres/datos/taller1_galvanizado.csv")
+```
+
+```{python}
+#| echo: false
+galv = pd.read_csv("datos/taller1_galvanizado.csv")
+```
+
+Las primeras filas del archivo:
+
+```{python}
+#| echo: false
+galv.head(8)
+```
+
+**Control de lectura.** Si el archivo se cargó bien, el registro tiene
+`{python} es(len(galv), 0)` filas y estas medias de las columnas numéricas, a cuatro decimales, y
+este número de colgadas por clase:
+
+```{python}
+#| echo: true
+print(galv.drop(columns=["clase_si", "bascula"]).mean().round(4).to_string())
+print(galv["clase_si"].value_counts().sort_index().to_string())
+```
+
+```{python}
+#| echo: false
+# Comprobaciones del texto: tamaño del registro y que ningún valor quede fuera de los rangos
+# que describe el diccionario.
+assert len(galv) == 300 and galv["dia"].nunique() == 50
+assert (galv["bascula"] == "auxiliar").sum() == 6
+assert np.allclose(galv["consumo_kgt"], galv["zinc_kg"] / galv["peso_t"], atol=0.01)
+```
+
+Salvo que una pregunta diga otra cosa, los modelos usan todas las colgadas y los
+coeficientes se leen en las unidades de cada columna.
+
+## Parte 1. La comparación directa y el modelo múltiple
+
+La primera lectura que hace cualquier planta es comparar el consumo promedio de cada clase de
+acero. Esta parte la hace, la contrasta con un modelo que compara colgadas de igual espesor,
+tiempo y temperatura, y lee cada coeficiente en kilogramos por tonelada. Compras pregunta por lo
+que consumiría una misma pieza hecha en acero B en lugar de A; la comparación de promedios mide
+lo que consumen, en la planta, las colgadas de cada clase.
+
+**P1**
+
+*Objetivo.* Estimar la diferencia de consumo entre las clases sin ningún control y tomar con
+ella la decisión 1.
+
+*Procedimiento.*
+
+1. Describan el registro: unidad de observación, número de colgadas por clase, y media y rango
+   del consumo, del espesor y del tiempo de inmersión en cada clase.
+2. Ajusten por mínimos cuadrados el consumo en kg/t contra las indicadoras de clase, con A como
+   referencia, y reporten cada coeficiente con su intervalo del 95 %.
+3. Expresen la diferencia B − A y los extremos de su intervalo como porcentaje del consumo medio
+   de la clase A.
+
+*Pregunta.* ¿Qué mide cada coeficiente de ese modelo? Con esta comparación, ¿es rentable el
+sobreprecio del acero A según la regla de la decisión 1? ¿En qué se parecen y en qué se
+diferencian las colgadas de las cuatro clases, además del silicio?
+
+**P2**
+
+*Objetivo.* Comparar las clases a igual espesor, tiempo de inmersión y temperatura con un modelo
+en niveles, y leer sus coeficientes en unidades del problema.
+
+*Procedimiento.*
+
+1. Escriban el modelo con las indicadoras de clase, el espesor, el tiempo de inmersión y la
+   temperatura, y la forma de su matriz de diseño (cuántas filas y columnas, qué tiene cada
+   columna).
+2. Ajústenlo y reporten la tabla de coeficientes con errores estándar e intervalos del 95 %.
+3. Contrasten con una prueba $F$ que las tres diferencias entre clases son cero, y reporten el
+   $R^2$ de este modelo y el de P1.
+
+*Pregunta.* Lean en kg/t el coeficiente de B, el del espesor y el del tiempo de inmersión.
+Comparen el coeficiente de B con el de P1 y expliquen lo que observan con lo que describieron
+en P1.
+¿Qué dice el cambio del $R^2$ sobre la decisión 1, y qué no dice?
+
+## Parte 2. La forma funcional del consumo
+
+Un milímetro más de espesor no tiene el mismo efecto en una lámina de 2 mm que en un perfil de
+20 mm, y un minuto más de inmersión no tiene por qué pesar igual en las cuatro clases de acero.
+Esta parte escoge cómo entran el espesor, el tiempo y la temperatura al modelo, y con esa forma
+toma las tres decisiones. A la empresa le importan cambios relativos (un recorte del tiempo,
+un exceso de consumo en porcentaje) y una temperatura de menor consumo, y esas cantidades
+dependen de la forma funcional del modelo.
+
+**P3**
+
+*Objetivo.* Escoger entre el modelo en niveles de P2 y un modelo en logaritmos para el consumo,
+el espesor y el tiempo, y tomar con el escogido la decisión 1.
+
+*Procedimiento.*
+
+1. Ajusten el modelo con el logaritmo del consumo contra las indicadoras de clase, el logaritmo
+   del espesor, el logaritmo del tiempo y la temperatura.
+2. Comparen los dos modelos con el gráfico de residuales contra valores ajustados y contra el
+   espesor, y con la prueba RESET de cada uno.
+3. Con el modelo escogido, calculen la diferencia B − A en porcentaje con la fórmula exacta y su
+   intervalo del 95 %.
+
+*Pregunta.* ¿Cuál de los dos modelos describe mejor estos datos, y en qué lo ven? Lean el
+coeficiente del logaritmo del espesor en palabras que entienda el jefe de producción. ¿Qué
+decide compras con el límite inferior del intervalo de B − A?
+
+**P4**
+
+*Objetivo.* Estimar la respuesta del consumo al tiempo de inmersión en cada clase de acero y
+tomar la decisión 2 clase por clase.
+
+*Procedimiento.*
+
+1. Agreguen al modelo de P3 la interacción entre la clase y el logaritmo del tiempo, y
+   contrasten con una prueba $F$ la hipótesis de que la pendiente del tiempo es la misma en las
+   cuatro clases.
+2. Calculen la pendiente del logaritmo del tiempo de cada clase con su error estándar y su
+   intervalo del 95 %, como combinación lineal de los coeficientes.
+3. Traduzcan cada pendiente, con los extremos de su intervalo, a la baja porcentual del consumo
+   que produce un recorte del `{python} es(RECORTE, 0, pct=True)` del tiempo de inmersión.
+4. Con este modelo, vuelvan a calcular la diferencia B − A de la decisión 1 a
+   `{python} es(TIEMPO_REF, 0)` minutos, con su intervalo.
+
+*Pregunta.* ¿En qué clases se reprograma la inmersión según la regla de la decisión 2? ¿Qué
+habría decidido el jefe de producción con el modelo de P3, que tiene una sola pendiente para
+todas? ¿Cambia la decisión 1 al pasar a este modelo, y qué papel tiene en ella el tiempo de
+referencia?
+
+**P5**
+
+*Objetivo.* Estimar cómo depende el consumo de la temperatura del baño y tomar la decisión 3.
+
+*Procedimiento.*
+
+1. En el modelo de P4, comparen la temperatura en forma lineal con un polinomio de grado dos en
+   la temperatura, con una prueba sobre el término cuadrático.
+2. Con el polinomio, calculen la temperatura de menor consumo y su intervalo del 95 % con el
+   error estándar del método delta.
+3. Grafiquen el consumo ajustado contra la temperatura, con las demás variables en valores
+   típicos, sobre el rango de temperaturas del registro.
+
+*Pregunta.* ¿Qué recomienda el modelo lineal en la temperatura sobre la consigna, y qué
+recomienda el polinomio? ¿Se mueve la consigna según la regla de la decisión 3, y a qué valor?
+¿Sobre qué rango de temperaturas sostienen los datos esa recomendación?
+
+## Parte 3. El diagnóstico del modelo
+
+Los intervalos con que se tomaron las tres decisiones suponen que la varianza del error es
+constante, que ninguna colgada pesa demasiado en el ajuste y que las columnas del modelo traen
+información separable. Esta parte revisa los tres supuestos sobre el modelo de P5 y vuelve a
+tomar las decisiones con lo que encuentre. Una decisión de compra o de programación que cambia
+al quitar una fila, o al usar otro error estándar, no se le lleva a la gerencia sin decirlo.
+
+**P6**
+
+*Objetivo.* Revisar si la varianza del error es constante y si las decisiones dependen del
+error estándar que se use.
+
+*Procedimiento.*
+
+1. Grafiquen los residuales del modelo de P5 contra los valores ajustados y contra el logaritmo
+   del espesor.
+2. Apliquen las pruebas de Breusch–Pagan y de White.
+3. Recalculen los intervalos de las tres decisiones con errores estándar robustos (HC1 y HC3) y
+   pónganlos al lado de los clásicos.
+
+*Pregunta.* ¿La varianza del error es la misma en todas las colgadas? Si no lo es, ¿de qué
+depende? ¿Cambia alguna de las tres decisiones con los errores robustos? ¿Qué error estándar
+reportarían a la gerencia, y por qué?
+
+**P7**
+
+*Objetivo.* Identificar las colgadas que más pesan en el ajuste del modelo de P5 y decidir qué
+hacer con ellas.
+
+*Procedimiento.*
+
+1. Calculen la palanca, el residual estudentizado, la distancia de Cook y los DFBETAS de las
+   pendientes del tiempo, y señalen las colgadas que superan los umbrales usuales de cada
+   medida.
+2. Examinen las colgadas señaladas y lo que tienen en común en las columnas del registro.
+3. Reajusten el modelo sin las colgadas que decidan apartar y repitan las tres decisiones.
+
+*Pregunta.* ¿Qué colgadas pesan más en el ajuste, y qué las explica? ¿Las apartan, las
+conservan o las corrigen, y con qué argumento? ¿Cambia alguna decisión o alguna cifra que se
+llevaría a la gerencia?
+
+**P8**
+
+*Objetivo.* Evaluar la propuesta del analista anterior de incluir en el modelo el tiempo de
+ciclo además del tiempo de inmersión.
+
+*Procedimiento.*
+
+1. Agreguen el logaritmo del tiempo de ciclo al modelo de P3 y reporten la tabla de
+   coeficientes.
+2. Calculen el factor de inflación de la varianza de las columnas de tiempo y de espesor, y la
+   correlación entre los dos tiempos.
+3. Contrasten con una prueba $F$ que los coeficientes de los dos tiempos son cero a la vez.
+
+*Pregunta.* ¿Qué dicen las pruebas $t$ de cada tiempo y qué dice la prueba $F$ conjunta?
+Expliquen lo que observan. ¿Qué le pasa a la decisión 2 con los dos tiempos en el modelo? ¿Cuál de los
+dos tiempos dejarían, y con qué argumento del proceso?
+
+## La sustentación
+
+La nota del taller sale solo de una sustentación oral sobre lo básico del taller: qué responde
+cada modelo, qué supuesto sostiene cada intervalo y qué decisión permitió tomar cada cifra.
+Quien sustenta lo escoge la docente en el momento, y la nota de esa persona es la del grupo.
+Las reglas están en el [programa](../programa.qmd).

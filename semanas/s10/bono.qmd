@@ -1,0 +1,140 @@
+---
+title: "Bono"
+subtitle: "S10 · Regresión logística"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.formula.api as smf
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale 0,1 sobre la nota, con la regla completa en el [programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: arranques en frío de generadores diésel de respaldo, fijados a mano.
+n_con, f_con = 50, 10        # con precalentador: arranques y arranques fallidos
+n_sin, f_sin = 32, 16        # sin precalentador
+arranques_anio = 10          # arranques en frío por generador y año
+costo_falla = 1.5            # millones de pesos por visita de un técnico tras un arranque fallido
+costo_pre = 0.4              # millones de pesos al año por precalentador
+# La regresión logística de la falla sobre la indicadora del precalentador, con los datos
+# expandidos a una fila por arranque.
+arr = pd.DataFrame({"pre": [1] * n_con + [0] * n_sin,
+                    "falla": [1] * f_con + [0] * (n_con - f_con) + [1] * f_sin + [0] * (n_sin - f_sin)})
+m1 = smf.logit("falla ~ pre", data=arr).fit(disp=0)
+b_pre = m1.params["pre"]
+```
+
+Un operador de estaciones repetidoras de montaña tiene un generador diésel de respaldo en cada
+sitio, y los arranques en frío fallan con frecuencia. En una campaña de pruebas en una cámara
+fría, un técnico sortea en cada arranque si se usa un precalentador del bloque del motor. La
+tabla resume la campaña.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = [["Con precalentador", str(n_con), str(f_con)],
+          ["Sin precalentador", str(n_sin), str(f_sin)]]
+print(tabla_md(["Grupo", "Arranques", "Arranques fallidos"], filas1))
+```
+
+La regresión logística de `falla` sobre la indicadora `pre` (1 con precalentador) da
+$\hat\beta_{\text{pre}}$ = `{python} es(b_pre, 4)`, con
+$\exp(\hat\beta_{\text{pre}})$ = `{python} es(np.exp(b_pre), 2)`.
+
+a. Calcule la probabilidad y los momios de falla en cada grupo, la razón de momios y la razón
+   de probabilidades del grupo con precalentador frente al grupo sin él. ¿Cuál de las dos es
+   $\exp(\hat\beta_{\text{pre}})$?
+b. Compruebe con estos datos que en el estimador de máxima verosimilitud el gradiente
+   $\mathbf{X}'(\mathbf{y} - \hat{\mathbf{p}})$ vale cero, con $\mathbf{X}$ formada por la
+   constante y `pre`. Escriba cada una de sus dos entradas como una suma sobre los grupos.
+c. Calcule $\mathbf{X}'\mathbf{W}\mathbf{X}$ en el estimador, con
+   $W_{ii} = \hat p_i(1 - \hat p_i)$, inviértala a mano y obtenga el error estándar de
+   $\hat\beta_{\text{pre}}$ y su estadístico $z$. ¿Hay evidencia de que el precalentador cambia
+   la probabilidad de falla?
+d. Cada generador hace `{python} arranques_anio` arranques en frío al año, cada arranque fallido
+   cuesta una visita de `{python} es(costo_falla, 1)` millones de pesos y el precalentador cuesta
+   `{python} es(costo_pre, 1)` millones al año. Calcule el ahorro neto anual por generador.
+   Calcule también el que obtendría quien lea la razón de momios como si fuera una razón de
+   probabilidades. ¿Se instala el precalentador?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: grietas internas en tramos de riel de una vía férrea de carga.
+rng2 = np.random.default_rng(2026121001)
+n2 = 800
+mgt = rng2.uniform(5, 40, n2)                 # millones de toneladas brutas al año
+curva = rng2.binomial(1, 0.3, n2)             # 1 si el tramo está en curva
+edad = rng2.uniform(5, 40, n2)                # años del riel
+eta2 = -5 + 0.06 * mgt + 0.9 * curva + 0.05 * edad
+grieta = rng2.binomial(1, 1 / (1 + np.exp(-eta2)))
+rieles = pd.DataFrame({"grieta": grieta, "mgt": mgt, "curva": curva, "edad": edad})
+m2 = smf.logit("grieta ~ mgt + curva + edad", data=rieles).fit(disp=0)
+# Cuatro tramos que esperan la decisión de inspección manual.
+tramos = pd.DataFrame({"mgt": [10, 30, 15, 35], "curva": [0, 0, 1, 1], "edad": [10, 25, 10, 35]})
+p_tramos = np.round(m2.predict(tramos).to_numpy(), 3)
+c_fp, c_fn = 2, 18          # millones de pesos: visita a un tramo sano; rotura no detectada
+```
+
+Una empresa de transporte férreo de carga pasa cada año un carro de ultrasonido por la vía y
+quiere decidir a qué tramos de un kilómetro manda además una cuadrilla de inspección manual.
+Con el registro de `{python} n2` tramos ajusta una regresión logística de `grieta` (1 si la
+inspección encontró una grieta interna) sobre `mgt`, el tráfico en millones de toneladas brutas
+al año, `curva` (1 si el tramo está en curva) y `edad`, los años del riel.
+
+```{python}
+#| echo: false
+print(m2.summary().tables[1])
+print()
+print("exp(coef):")
+print(np.exp(m2.params).round(4).to_string())
+```
+
+La tabla trae cuatro tramos con su probabilidad estimada de grieta.
+
+```{python}
+#| echo: false
+#| output: asis
+filas2 = []
+for i in range(len(tramos)):
+    filas2.append([str(i + 1), str(tramos["mgt"][i]), str(tramos["curva"][i]),
+                   str(tramos["edad"][i]), es(p_tramos[i], 3)])
+print(tabla_md(["Tramo", "mgt", "curva", "edad", "Probabilidad estimada"], filas2))
+```
+
+a. Lea el coeficiente de `curva` en unidades del problema. Si el tramo 2 estuviera en curva,
+   con el mismo tráfico y la misma edad, ¿cuál sería su probabilidad de grieta? Compárela con
+   la que daría multiplicar su probabilidad por $\exp(\hat\beta_{\text{curva}})$.
+b. Calcule el efecto marginal de `mgt` en el tramo 2 y léalo en puntos porcentuales por cada
+   millón de toneladas al año.
+c. Una visita de la cuadrilla a un tramo sano cuesta `{python} c_fp` millones de pesos y una
+   grieta que no se detecta termina en una rotura que cuesta `{python} c_fn` millones. Con el
+   costo esperado de visitar y de no visitar un tramo, deduzca el umbral de probabilidad por
+   encima del cual se visita, y decida a cuáles de los cuatro tramos va la cuadrilla.
+

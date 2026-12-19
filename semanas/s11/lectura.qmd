@@ -690,7 +690,7 @@ for r in range(repeticiones):
     rechazos["Poisson"] += ajuste_p.pvalues["semi"] < 0.05
     z_poisson.append(ajuste_p.tvalues["semi"])
     rechazos["cuasi-Poisson"] += modelo.fit(scale="X2").pvalues["semi"] < 0.05
-    rechazos["robusto"] += modelo.fit(cov_type="HC0").pvalues["semi"] < 0.05
+    rechazos["robusto"] += modelo.fit(cov_type="HC1").pvalues["semi"] < 0.05
     nb_r = smf.negativebinomial("y ~ veg + semi", data=d, exposure=d["km"]).fit(disp=0)
     rechazos["binomial negativa"] += nb_r.pvalues["semi"] < 0.05
     z_nb.append(nb_r.tvalues["semi"])
@@ -771,7 +771,7 @@ print(nb_red.summary().tables[1])
 ```{python}
 #| echo: false
 cuasi = glm_red.model.fit(scale="X2")
-robusto = glm_red.model.fit(cov_type="HC0")
+robusto = glm_red.model.fit(cov_type="HC1")
 comparacion = pd.DataFrame({
     "coeficiente": [glm_red.params["semiaislado"], cuasi.params["semiaislado"],
                     robusto.params["semiaislado"], nb_red.params["semiaislado"]],
@@ -920,6 +920,74 @@ extremos. A la derecha, la distancia entre los dos umbrales crece con la media, 
 varianza de la binomial negativa crece con su cuadrado; los puntos rojos sin aro son las
 inspecciones que el umbral de Poisson manda sin que el año haya sido raro.
 
+### Dos años de la misma red: el error agrupado
+
+La empresa tiene también las fallas del año siguiente de los mismos 300 alimentadores. Un
+analista junta los dos años en una base de 600 filas y vuelve a ajustar la Poisson, con la idea
+de que el doble de filas da más precisión sobre el conductor. Las dos filas de un alimentador
+comparten su factor propio, y por eso las fallas de un año y las del siguiente están muy
+correlacionadas. Los errores robustos de la sección anterior suponen filas independientes. Con
+filas que se repiten por unidad, el error que se reporta es el agrupado de la semana 3, la
+misma forma sándwich con un bloque por grupo
+([proposición](teoria.qmd#prp-sandwich)). El grupo es el alimentador, porque es la unidad que
+lleva el factor propio y la que tiene o no el conductor semiaislado; hay 300 grupos, muchos más
+que los 30 desde los que el agrupado empieza a ser confiable.
+
+```{python}
+# 1) Una fila por alimentador y año, con el identificador del alimentador.
+red["alimentador"] = np.arange(n)
+anio_1 = red[["alimentador", "fallas", "km", "vegetacion", "semiaislado"]]
+anio_2 = anio_1.assign(fallas=red["fallas_sig"])
+dos_anios = pd.concat([anio_1, anio_2], ignore_index=True)
+
+# 2) La misma Poisson sobre las 600 filas, con tres errores estándar.
+modelo_dos = smf.glm("fallas ~ vegetacion + semiaislado", data=dos_anios,
+                     family=sm.families.Poisson(), offset=np.log(dos_anios["km"]))
+ajustes_dos = {
+    "Poisson": modelo_dos.fit(),
+    "robusto (HC1)": modelo_dos.fit(cov_type="HC1"),
+    "agrupado por alimentador": modelo_dos.fit(cov_type="cluster",
+                                               cov_kwds={"groups": dos_anios["alimentador"]}),
+}
+
+# 3) Error estándar, valor p e intervalo del 95 % para el cambio de las fallas.
+filas_dos = []
+for nombre, ajuste in ajustes_dos.items():
+    li, ls = np.exp(ajuste.conf_int().loc["semiaislado"]) - 1
+    filas_dos.append({"error": nombre, "ee": ajuste.bse["semiaislado"],
+                      "valor_p": ajuste.pvalues["semiaislado"], "IC inf.": li, "IC sup.": ls})
+tabla_dos = pd.DataFrame(filas_dos).set_index("error")
+print(tabla_dos.round(4))
+print(f"\nUn solo año con errores robustos: ee = {robusto.bse['semiaislado']:.4f}")
+print(f"Correlación de las fallas entre los dos años: {np.corrcoef(red['fallas'], red['fallas_sig'])[0, 1]:.2f}")
+```
+
+```{python}
+#| echo: false
+ee_p2, ee_r2, ee_c2 = tabla_dos["ee"]
+p_p2, p_r2, p_c2 = tabla_dos["valor_p"]
+ganancia = 1 - ee_c2 / robusto.bse["semiaislado"]
+angosto = 1 - (tabla_dos.loc["robusto (HC1)", "IC sup."] - tabla_dos.loc["robusto (HC1)", "IC inf."]) / (
+    tabla_dos.loc["agrupado por alimentador", "IC sup."] - tabla_dos.loc["agrupado por alimentador", "IC inf."])
+assert p_p2 < 1e-4 and p_c2 > 0.05 and ee_c2 > 1.2 * ee_r2 > 1.2 * ee_p2
+assert 0 < ganancia < 0.15 and tabla_dos.loc["agrupado por alimentador", "IC sup."] > 0
+```
+
+**Lectura.** Con 600 filas, la Poisson da un error estándar de `{python} es(ee_p2, 3)` y un
+valor $p$ menor que 0,0001: el conductor parecería tener un efecto indiscutible. El
+robusto corrige la sobredispersión, pero trata las 600 filas como independientes, y da
+`{python} es(ee_r2, 3)` con un valor $p$ de `{python} es(p_r2, 3)`. El agrupado por alimentador
+da `{python} es(ee_c2, 3)`, `{python} es(ee_c2 / ee_r2, 2)` veces el robusto, con un valor $p$
+de `{python} es(p_c2, 2)` y un intervalo para el cambio de las fallas que va de
+`{python} es(tabla_dos.loc['agrupado por alimentador', 'IC inf.'], 0, signo=True, pct=True)` a
+`{python} es(tabla_dos.loc['agrupado por alimentador', 'IC sup.'], 0, signo=True, pct=True)`.
+Frente al robusto de un solo año, el segundo año angosta el error estándar apenas un
+`{python} es(ganancia, 0, pct=True)`; 300 alimentadores nuevos lo habrían angostado cerca de un
+`{python} es(1 - 1 / np.sqrt(2), 0, pct=True)`, el factor $1 - 1/\sqrt 2$. El segundo año repite el factor propio de cada alimentador y
+trae poca información nueva sobre el conductor. La decisión no cambia: la evidencia sigue sin
+justificar el reemplazo en toda la red. Con el robusto sin agrupar, el analista habría reportado
+un intervalo un `{python} es(angosto, 0, pct=True)` más angosto del que los datos sostienen.
+
 ## Lo que la herramienta no resuelve
 
 La binomial negativa corrige la varianza cuando la sobredispersión viene de un factor propio
@@ -933,9 +1001,9 @@ el remedio es corregir la media antes que la varianza.
 La regresión de Poisson explica tasas, no causas. Una razón de tasas de `{python} es(rr_con, 1)` para los
 servidores expuestos describe la asociación a igual atraso en parches; no dice cuántos
 incidentes evitaría desconectar un servidor de internet. Y los modelos de esta semana suponen
-conteos independientes entre unidades y en el tiempo. Las fallas del mismo alimentador en
-años distintos comparten el factor propio, y los datos de las mismas unidades a lo largo del
-tiempo se tratan en la semana 13.
+conteos independientes entre unidades. Cuando una unidad aporta varias filas, el error agrupado
+corrige la inferencia, como con los dos años de la red; usar esas filas repetidas para comparar
+cada unidad consigo misma es otra herramienta, que llega en la semana 13.
 
 ## Para quien decide
 

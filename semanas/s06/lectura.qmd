@@ -514,6 +514,32 @@ debajo de las 2 instalaciones que harían rentable el curso obligatorio. Con est
 curso obligatorio no se justifica. La cifra de `{python} es(b_corto, 2)` que motivaba la
 decisión era, en su mayor parte, experiencia.
 
+**El error estándar.** El intervalo anterior usa el error clásico. Antes de llevar la decisión
+a la gerencia se compara con el robusto de la semana 3.
+
+```{python}
+largo_hc1 = smf.ols("instalaciones ~ curso + exper", data=tec).fit(cov_type="HC1")
+li_h, ls_h = largo_hc1.conf_int().loc["curso"]
+print(pd.DataFrame({"ee clásico": largo.bse, "ee HC1": largo_hc1.bse}).round(4))
+print(f"IC 95 % del curso con HC1: {li_h:.3f} a {ls_h:.3f}")
+```
+
+```{python}
+#| echo: false
+r_hc1_curso = largo_hc1.bse["curso"] / largo.bse["curso"]
+assert abs(r_hc1_curso - 1) < 0.1 and ls_h < UMBRAL and li_h > 0
+```
+
+**Lectura.** El error estándar robusto del curso es `{python} es(r_hc1_curso, 2)` veces el
+clásico, y el intervalo HC1, de `{python} es(li_h, 2)` a `{python} es(ls_h, 2)`, también queda
+entero por debajo del umbral: la decisión no cambia. La coincidencia viene del mecanismo, en el
+que el error del modelo largo tiene la misma varianza para todos los técnicos y los técnicos
+son independientes entre sí. Los demás ejemplos de esta lectura cumplen lo mismo por construcción, y
+por eso usan el error clásico; con registros reales de la empresa se reportaría el robusto. Si
+los técnicos trabajaran en cuadrillas con un mismo supervisor, las productividades de una
+cuadrilla compartirían choques, y el error se agruparía por cuadrilla
+([semana 3](../s03/lectura.qmd#sec-agrupado)).
+
 **La identidad en la muestra.** La descomposición de los seis técnicos vale igual con 600.
 
 ```{python}

@@ -1,5 +1,5 @@
 ---
-title: "Diferencias en diferencias e introducción a variables instrumentales"
+title: "Diferencias en diferencias y tendencias paralelas"
 subtitle: "S14 · Lectura"
 jupyter: python3
 number-sections: true
@@ -39,9 +39,9 @@ tratados contra no tratados, casi nunca miden el efecto. La semana 13 mostró qu
 mismas unidades varias veces elimina todo lo que es propio de cada unidad y no cambia en el
 tiempo. Esta semana junta las dos ideas. La **diferencia en diferencias** compara el cambio de
 las unidades tratadas con el cambio de un grupo de comparación, y su supuesto central, el de
-**tendencias paralelas**, se escribe en resultados potenciales. Al final se presenta una
-segunda estrategia para cuando no existe un grupo de comparación creíble: las **variables
-instrumentales**.
+**tendencias paralelas**, se escribe en resultados potenciales. La última sección, que no se
+evalúa, presenta las **variables instrumentales**, una segunda estrategia para cuando no
+existe un grupo de comparación creíble.
 
 ## Dos cifras sobre el despacho de ambulancias
 
@@ -1065,7 +1065,50 @@ olas. Hay estimadores que solo usan comparaciones limpias, como el de @callaway2
 no los desarrolla, pero la regla práctica queda: con adopción escalonada, el coeficiente de
 dos vías no se reporta sin mirar antes las comparaciones de dos por dos que lo componen.
 
-## Cuando no hay grupo de comparación: variables instrumentales
+## Lo que la herramienta no resuelve
+
+- **Tendencias paralelas es un supuesto, no un resultado.** Ninguna prueba lo confirma. Falla
+  si las unidades se escogieron por un mal periodo reciente (la regresión a la media de la
+  semana 1 hace que las tratadas mejoren solas), si el tratamiento llegó junto con otro cambio
+  que solo afectó a las tratadas, o si las tratadas ya venían con una tendencia propia.
+- **Anticipación.** Si las zonas o los hogares cambian su comportamiento al anunciarse la
+  medida, el periodo «antes» ya está contaminado y la diferencia en diferencias subestima el
+  efecto.
+- **Pocos grupos.** Con tres tratados no hay error estándar asintótico que valga. La
+  permutación declara la incertidumbre, pero no la reduce.
+
+## Para quien decide
+
+La caída de `{python} es(-antes_despues, 0)` minutos en las zonas con el sistema incluye una mejora que tuvo toda la ciudad,
+y la desventaja de `{python} es(con_sin, 0)` minutos frente a las zonas sin él incluye el hecho de que el sistema se
+instaló en las zonas más lentas. Comparar cuánto cambiaron las zonas con sistema contra cuánto
+cambiaron las demás quita las dos cosas a la vez. Con los ocho trimestres de las 30 zonas, el
+sistema reduce el tiempo de respuesta en `{python} es(-m_dv.params['D'], 1)` minutos, con un
+margen de `{python} es(-ls_dv, 1)` a `{python} es(-li_dv, 1)` minutos. Esa cifra es válida si,
+sin el sistema, los dos grupos de zonas habrían cambiado igual, algo que los trimestres
+anteriores a la adopción no contradicen pero tampoco garantizan. Se recomienda extender el
+sistema por etapas, sorteando el orden de las zonas, para seguir teniendo un grupo de
+comparación mientras se extiende.
+
+## Preguntas para llevar a clase
+
+1. En la tabla de las ocho zonas, ¿cuánto tendría que haber cambiado el tiempo de las zonas A a
+   D sin el sistema para que la diferencia en diferencias se equivocara en un minuto? ¿Qué
+   historia de la ciudad produciría ese cambio?
+2. Un analista estima el efecto de la tarifa horaria con 2 municipios tratados entre 40 y
+   obtiene un valor $p$ agrupado de 0,001. ¿Cuál es el menor valor $p$ que podría dar la
+   permutación, y qué dice la comparación de los dos valores?
+3. La secretaría anunció el sistema seis meses antes de instalarlo, y desde el anuncio los
+   operadores de las zonas A a D empezaron a coordinar mejor los turnos. ¿En qué dirección
+   sesga eso la diferencia en diferencias, y qué periodo usaría como «antes»?
+
+## Lo que sigue después del curso: variables instrumentales {#sec-vi}
+
+Esta sección es de lectura de cierre y no se evalúa. Presenta la estrategia que sigue cuando
+no existe un grupo de comparación creíble, en este orden: el problema, el grafo, el estimador
+de Wald, las dos etapas, el instrumento débil y el efecto que mide el instrumento.
+
+### El problema: un tratamiento que escoge cada unidad
 
 La diferencia en diferencias necesita un grupo que muestre cómo habrían cambiado los
 tratados sin el tratamiento. A veces no lo hay, y el tratamiento lo escoge cada unidad por
@@ -1122,12 +1165,45 @@ $$
 = \beta_1 + \frac{\operatorname{Cov}(D_i, u_i)}{\operatorname{Var}(D_i)} .
 $$
 
+### El grafo del instrumento
+
 Un **instrumento** es una variable $Z_i$ que cumple dos condiciones
 ([definición](teoria.qmd#def-instrumento)). La **relevancia**,
 $\operatorname{Cov}(Z_i, D_i) \neq 0$: el instrumento mueve el tratamiento. La **exclusión**,
 $\operatorname{Cov}(Z_i, u_i) = 0$: el instrumento afecta el resultado solo a través del
-tratamiento y no está relacionado con los factores no medidos. Con las dos, al tomar la
-covarianza del modelo con $Z_i$ se obtiene
+tratamiento y no está relacionado con los factores no medidos. El grafo del curso muestra las
+dos condiciones.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-cap: "Grafo del curso de conducción. La invitación sorteada $Z$ mueve la inscripción $D$, y la inscripción mueve el consumo $Y$ (flechas azules). El cuidado, que no se mide (recuadro punteado), mueve la inscripción y el consumo (flechas rojas)."
+fig, ax = plt.subplots(figsize=(6.4, 3.0))
+pos = {"Z": (0, 0), "D": (2.0, 0), "Y": (4.0, 0), "C": (3.0, 1.35)}
+etq = {"Z": "invitación Z\n(sorteada)", "D": "curso D", "Y": "consumo Y",
+       "C": "cuidado\n(no medido)"}
+for k, (x0, y0_k) in pos.items():
+    ax.text(x0, y0_k, etq[k], ha="center", va="center", fontsize=11,
+            bbox=dict(boxstyle="round", fc="white", ec="0.3", ls="--" if k == "C" else "-"))
+# Flechas azules: el camino del sorteo. Rojas: el confusor no medido.
+flechas = [((0.75, 0), (1.45, 0), "#1f4e79"), ((2.55, 0), (3.25, 0), "#1f4e79"),
+           ((2.75, 1.0), (2.2, 0.3), "#c0392b"), ((3.25, 1.0), (3.8, 0.3), "#c0392b")]
+for ini_f, fin_f, color_f in flechas:
+    ax.annotate("", xy=fin_f, xytext=ini_f, arrowprops=dict(arrowstyle="->", color=color_f, lw=2))
+ax.set_xlim(-0.8, 4.85)
+ax.set_ylim(-0.4, 1.75)
+ax.axis("off")
+plt.show()
+```
+
+**Lectura.** El camino que interesa es el azul, de la inscripción al consumo. Mínimos
+cuadrados mezcla ese camino con el rojo, que pasa por el cuidado. El grafo no tiene flecha de
+$Z$ a $Y$, que es la exclusión, ni del cuidado a $Z$, porque el sorteo no mira el cuidado. Con
+el sorteo, la parte de la inscripción que mueve la invitación no arrastra el cuidado.
+
+### El estimador de Wald
+
+Con las dos condiciones, al tomar la covarianza del modelo con $Z_i$ se obtiene
 $\operatorname{Cov}(Z_i, Y_i) = \beta_1\operatorname{Cov}(Z_i, D_i)$, y se puede despejar
 ([teorema](teoria.qmd#thm-iv)):
 
@@ -1145,9 +1221,8 @@ $$
 
 el cociente de dos diferencias de medias: la de la **forma reducida** (el instrumento sobre el
 resultado) en el numerador y la de la **primera etapa** (el instrumento sobre el tratamiento)
-en el denominador. La invitación sorteada cumple la exclusión por construcción (el sorteo no
-mira el cuidado y una carta no cambia la manera de conducir), y la relevancia se comprueba con
-los datos.
+en el denominador. La exclusión la sostiene el diseño que muestra el grafo; la relevancia se
+comprueba con los datos.
 
 ```{python}
 # 1) Primera etapa: la invitación sobre la inscripción.
@@ -1337,9 +1412,8 @@ estimaciones queda entre `{python} es(debil.loc['fuerte', 'IV p5'], 1)` y
 `{python} es(debil.loc['débil', 'IV p95'], 0)` litros, un rango que incluye efectos absurdos de
 los dos signos, y la mediana se corre de −2,5 hacia la cifra de mínimos cuadrados
 (`{python} es(med_debil, 2)` contra `{python} es(mco_med, 2)`). Un instrumento débil da una
-estimación tan incierta que no informa, y que se desplaza hacia el sesgo que se quería quitar
-[@staiger1997]. Por eso el estadístico F de la primera etapa se reporta siempre, y una F menor
-que 10 se trata como señal de alarma.
+estimación tan incierta que no informa, y que se desplaza hacia el sesgo que se quería quitar.
+Por eso el estadístico F de la primera etapa se reporta siempre.
 
 ```{python}
 #| code-fold: true
@@ -1541,17 +1615,8 @@ conductores porque el curso rinde menos en los más cuidadosos, y los cumplidore
 grupo cualquiera. Para la empresa es el número correcto si la pregunta es qué pasa con quienes
 responden a una invitación, que es justo la palanca que tiene para extender el curso.
 
-## Lo que la herramienta no resuelve
+### Lo que el instrumento no resuelve
 
-- **Tendencias paralelas es un supuesto, no un resultado.** Ninguna prueba lo confirma. Falla
-  si las unidades se escogieron por un mal periodo reciente (la regresión a la media de la
-  semana 1 hace que las tratadas mejoren solas), si el tratamiento llegó junto con otro cambio
-  que solo afectó a las tratadas, o si las tratadas ya venían con una tendencia propia.
-- **Anticipación.** Si las zonas o los hogares cambian su comportamiento al anunciarse la
-  medida, el periodo «antes» ya está contaminado y la diferencia en diferencias subestima el
-  efecto.
-- **Pocos grupos.** Con tres tratados no hay error estándar asintótico que valga. La
-  permutación declara la incertidumbre, pero no la reduce.
 - **La exclusión no se prueba.** Con un solo instrumento, que la invitación afecte el consumo
   solo a través del curso es un argumento sobre el diseño. Si la carta traía consejos de
   conducción, la exclusión falla y el estimador de Wald atribuye al curso el efecto de la
@@ -1560,30 +1625,9 @@ responden a una invitación, que es justo la palanca que tiene para extender el 
   responden al instrumento. Extenderlo a toda la población exige argumentar que los demás
   responderían igual.
 
-## Para quien decide
-
-La caída de `{python} es(-antes_despues, 0)` minutos en las zonas con el sistema incluye una mejora que tuvo toda la ciudad,
-y la desventaja de `{python} es(con_sin, 0)` minutos frente a las zonas sin él incluye el hecho de que el sistema se
-instaló en las zonas más lentas. Comparar cuánto cambiaron las zonas con sistema contra cuánto
-cambiaron las demás quita las dos cosas a la vez. Con los ocho trimestres de las 30 zonas, el
-sistema reduce el tiempo de respuesta en `{python} es(-m_dv.params['D'], 1)` minutos, con un
-margen de `{python} es(-ls_dv, 1)` a `{python} es(-li_dv, 1)` minutos. Esa cifra es válida si,
-sin el sistema, los dos grupos de zonas habrían cambiado igual, algo que los trimestres
-anteriores a la adopción no contradicen pero tampoco garantizan. Se recomienda extender el
-sistema por etapas, sorteando el orden de las zonas, para seguir teniendo un grupo de
-comparación mientras se extiende.
-
-## Preguntas para llevar a clase
-
-1. En la tabla de las ocho zonas, ¿cuánto tendría que haber cambiado el tiempo de las zonas A a
-   D sin el sistema para que la diferencia en diferencias se equivocara en un minuto? ¿Qué
-   historia de la ciudad produciría ese cambio?
-2. Un analista estima el efecto de la tarifa horaria con 2 municipios tratados entre 40 y
-   obtiene un valor $p$ agrupado de 0,001. ¿Cuál es el menor valor $p$ que podría dar la
-   permutación, y qué dice la comparación de los dos valores?
-3. Proponga un instrumento para el efecto de usar una aplicación de rutas sobre las entregas
-   diarias de un repartidor. Defienda la relevancia y la exclusión, y diga quiénes son los
-   cumplidores.
+Queda una pregunta para pensar después del curso. Proponga un instrumento para el efecto de
+usar una aplicación de rutas sobre las entregas diarias de un repartidor, defienda la
+relevancia y la exclusión, y diga quiénes son los cumplidores.
 
 ## Referencias
 

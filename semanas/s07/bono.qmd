@@ -1,0 +1,149 @@
+---
+title: "Bono"
+subtitle: "S07 · Sesgo y varianza, validación cruzada y bootstrap"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+valor_bono = 0.1
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale `{python} es(valor_bono, 1)` sobre la nota, con la regla completa en el
+[programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: la espera esperada del simulador y los pronósticos de los dos modelos
+# en cuatro muestras de entrenamiento, fijados a mano.
+m_verdad = 40
+pred_a = np.array([35, 36, 34, 35])
+pred_b = np.array([32, 48, 36, 44])
+n_muestras = len(pred_a)
+umbral1 = 6                  # minutos de error típico que el parque acepta para el letrero
+```
+
+Un parque de diversiones publica en un letrero, a la entrada de su atracción más concurrida, la
+espera que pronostica para cada hora. El equipo de analítica compara dos modelos para el sábado a
+las 3 p. m.: A, una recta en la hora del día, y B, un polinomio de grado alto en la hora con el
+clima y el día del calendario. Para entender cómo se equivoca cada uno, el equipo arma un
+simulador en el que la espera esperada de ese sábado es `{python} m_verdad` minutos y la espera
+que se observa es `{python} m_verdad - 3` o `{python} m_verdad + 3` minutos con la misma
+probabilidad. Con el simulador genera cuatro muestras de entrenamiento, ajusta los
+dos modelos en cada una y anota su pronóstico. El parque usa un modelo en el letrero si su error
+típico, la raíz del error cuadrático esperado, no pasa de `{python} umbral1` minutos.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for k in range(n_muestras):
+    filas1.append([str(k + 1), str(pred_a[k]), str(pred_b[k])])
+print(tabla_md(["Muestra", "Pronóstico de A (min)", "Pronóstico de B (min)"], filas1))
+```
+
+a. Para cada modelo, calcule el promedio de sus cuatro pronósticos, su sesgo frente a los
+   `{python} m_verdad` minutos y su varianza, con divisor `{python} n_muestras`.
+b. Con la descomposición del error cuadrático esperado en varianza del error, sesgo al cuadrado y
+   varianza del pronóstico, calcule el error esperado de cada modelo.
+c. Compruebe la cifra de A sin la descomposición: calcule los ocho errores al cuadrado, cada
+   pronóstico contra las dos esperas posibles, y promédielos.
+d. Calcule el error típico de cada modelo. ¿Cuál va al letrero? Explique por qué gana el modelo que
+   se equivoca en promedio.
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: demanda diaria de pan de una panificadora industrial, dos años.
+rng = np.random.default_rng(20261809)
+T = 730
+n_ent = 700                  # los primeros 700 días; los últimos 30 son el mes de prueba
+t = np.arange(T)
+dia = t % 7
+efecto_dia = np.array([0, 0.5, 0.5, 1, 2, 4, -6])
+demanda = 20 + 0.003 * t + 2 * np.sin(2 * np.pi * t / 365) + efecto_dia[dia] + rng.normal(0, 1.5, T)
+indicadoras = np.column_stack([(dia == k).astype(float) for k in range(1, 7)])
+X_a = np.column_stack([np.ones(T), indicadoras, t / 365])
+t_escalado = 2 * t / (T - 1) - 1
+X_b = np.column_stack([X_a, np.polynomial.legendre.legvander(t_escalado, 10)[:, 2:]])
+# 1) Partición al azar de los 700 días en cinco pliegues.
+pliegues = np.array_split(rng.permutation(n_ent), 5)
+# 2) Ventanas que avanzan: se entrena con todo lo anterior y se pronostican los 30 días siguientes.
+inicios = list(range(365, n_ent - 30 + 1, 30))
+resultados2 = {}
+for nombre, X in [("A", X_a), ("B", X_b)]:
+    ecm_azar = []
+    for pru in pliegues:
+        ent = np.setdiff1d(np.arange(n_ent), pru)
+        b = np.linalg.lstsq(X[ent], demanda[ent], rcond=None)[0]
+        ecm_azar.append(np.mean((demanda[pru] - X[pru] @ b) ** 2))
+    ecm_ventanas = []
+    for inicio in inicios:
+        ent = np.arange(inicio)
+        pru = np.arange(inicio, inicio + 30)
+        b = np.linalg.lstsq(X[ent], demanda[ent], rcond=None)[0]
+        ecm_ventanas.append(np.mean((demanda[pru] - X[pru] @ b) ** 2))
+    # 3) El mes de prueba, con el modelo entrenado en los 700 días.
+    b = np.linalg.lstsq(X[:n_ent], demanda[:n_ent], rcond=None)[0]
+    ecm_prueba = np.mean((demanda[n_ent:] - X[n_ent:] @ b) ** 2)
+    resultados2[nombre] = (np.sqrt(np.mean(ecm_azar)), np.sqrt(np.mean(ecm_ventanas)), np.sqrt(ecm_prueba))
+n_ventanas = len(inicios)
+media_demanda = demanda[:n_ent].mean()
+umbral2 = 2.5                # miles de panes de error típico que acepta la jefatura de producción
+```
+
+Una panificadora industrial planea cada tarde cuántos panes hornear al día siguiente y quiere
+reemplazar la planeación a ojo por un pronóstico. Tiene dos años de demanda diaria, en miles de
+panes, con una media de `{python} es(media_demanda, 1)` mil en los primeros
+`{python} n_ent` días. Un analista compara dos modelos: A, con indicadoras del día de la semana y
+una tendencia lineal, y B, que agrega a A un polinomio de grado 10 en el tiempo para seguir las
+subidas y bajadas de la temporada. Estima el error típico de cada uno (la raíz del error cuadrático
+medio) de dos maneras sobre los primeros `{python} n_ent` días, una partición al azar en cinco
+pliegues y `{python} n_ventanas` ventanas que avanzan mes a mes, en las que se entrena con todo lo
+anterior y se pronostican los 30 días siguientes. Los últimos 30 días quedaron aparte como mes de
+prueba. La jefatura de producción adopta el pronóstico si su error típico en días nuevos no pasa de
+`{python} es(umbral2, 1)` mil panes.
+
+```{python}
+#| echo: false
+#| output: asis
+filas2 = []
+for nombre in ["A", "B"]:
+    azar, ventanas, prueba = resultados2[nombre]
+    filas2.append([nombre, es(azar, 2), es(ventanas, 2), es(prueba, 2)])
+print(tabla_md(["Modelo", "Partición al azar", "Ventanas que avanzan", "Mes de prueba"], filas2))
+```
+
+a. ¿Qué modelo escoge cada manera de validar? Calcule, para cada modelo, el cociente entre el error
+   de las ventanas y el de la partición al azar.
+b. Explique por qué la partición al azar favorece a B. ¿Cuál de las dos validaciones reproduce la
+   situación de pronóstico de la panificadora?
+c. El analista propone escoger el modelo con la columna del mes de prueba. ¿Por qué no se hace, y
+   para qué sirve ese mes?
+d. ¿Adopta la jefatura el pronóstico? Diga con qué modelo y qué error típico le reportaría, en miles
+   de panes y como porcentaje de la demanda media.
+

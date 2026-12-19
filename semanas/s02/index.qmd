@@ -38,6 +38,7 @@ propiedades del estimador en muestras repetidas, hasta el teorema de Gauss–Mar
 | [Teoría formal](teoria.qmd) | Ecuaciones normales, proyecciones, descomposición de la suma de cuadrados, insesgamiento, varianza, estimación de $\sigma^2$ y Gauss–Markov, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
 | [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas, $R^2$ y proyecciones, con respuesta |
+| [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 

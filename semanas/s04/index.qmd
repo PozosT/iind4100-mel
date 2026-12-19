@@ -37,6 +37,7 @@ coeficiente en cada caso, con su error estándar.
 | [Teoría formal](teoria.qmd) | Reparametrización, indicadoras, dos rectas, efectos marginales, jerarquía, logaritmos, retransformación y polinomios, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
 | [Ejercicios](ejercicios.qmd) | Lectura de salidas con indicadoras, interacciones, logaritmos y polinomios, con respuesta |
+| [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 

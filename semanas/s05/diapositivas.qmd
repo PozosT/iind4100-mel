@@ -791,6 +791,16 @@ compresor, la forma funcional, la varianza, las colas, la dependencia entre hora
 influencia pasan el diagnóstico: ninguna prueba rechaza y la mayor distancia de Cook es
 `{python} es(diag_comp['Cook máx'], 2)`.
 
+```{python}
+#| echo: false
+r_hc1_comp = m_comp.HC1_se["p_desc"] / m_comp.bse["p_desc"]
+assert abs(r_hc1_comp - 1) < 0.2
+```
+
+Con varianza constante y horas que no comparten choques, el error clásico es válido: el HC1 de
+la descarga es `{python} es(r_hc1_comp, 2)` veces el clásico. Con registros reales se reporta el
+robusto.
+
 **Falta.** Revisar los regresores: saber si las 72 horas traen información para separar el
 efecto de la descarga del de la succión, y decidir qué se hace con la recomendación de no
 comprar el controlador.

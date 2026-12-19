@@ -1,0 +1,135 @@
+---
+title: "Bono"
+subtitle: "S11 · Datos de conteo: Poisson, exposición y sobredispersión"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale 0,1 sobre la nota, con la regla completa en el [programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: caídas de roca sobre la calzada en seis tramos de una carretera de
+# montaña, fijados a mano. La exposición de cada tramo es su longitud por los años observados.
+taludes = pd.DataFrame({
+    "tramo": ["T1", "T2", "T3", "T4", "T5", "T6"],
+    "malla": [0, 0, 0, 1, 1, 1],
+    "km": [1.0, 2.0, 1.5, 2.0, 4.0, 2.0],
+    "anios": [2, 2, 4, 4, 2, 4],
+    "caidas": [0, 24, 24, 4, 8, 12]})
+taludes["exposicion"] = taludes["km"] * taludes["anios"]
+log_rt = np.log(0.25)            # logaritmo natural de 0,25, dado en el enunciado
+km_nuevos = 10                   # km de taludes sin malla donde se instalaría
+```
+
+Una concesión vial registra las caídas de roca que alcanzan la calzada en seis tramos de una
+carretera de montaña. En tres de ellos, escogidos por sorteo entre tramos de pendiente y roca
+parecidas, instaló una malla de contención. La exposición de cada tramo es su longitud por los
+años de registro, en km-año.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for i in range(len(taludes)):
+    filas1.append([taludes["tramo"][i], str(taludes["malla"][i]), es(taludes["km"][i], 1),
+                   str(taludes["anios"][i]), es(taludes["exposicion"][i], 0),
+                   str(taludes["caidas"][i])])
+print(tabla_md(["Tramo", "Malla", "km", "Años", "Exposición (km-año)", "Caídas"], filas1))
+```
+
+El modelo es una regresión de Poisson de `caidas` sobre la indicadora `malla`, con el logaritmo
+de la exposición como desplazamiento. Use $\log 0{,}25$ = `{python} es(log_rt, 4)`.
+
+a. Compruebe que la tasa de caídas por km-año de cada grupo (total de caídas sobre total de
+   exposición) cumple las ecuaciones de puntaje $\mathbf{X}'(\mathbf{y} - \hat\mu) = \mathbf{0}$:
+   calcule el conteo ajustado $\hat\mu_i$ de cada tramo y las dos sumas. Escriba los dos
+   coeficientes estimados.
+b. Calcule el estadístico de Pearson $X^2 = \sum_i (y_i - \hat\mu_i)^2/\hat\mu_i$ y la
+   dispersión estimada $\hat\phi = X^2/(n - p)$. ¿Qué dicen de la varianza de las caídas entre
+   tramos de un mismo grupo?
+c. Calcule el error estándar de $\hat\beta_{\text{malla}}$ invirtiendo a mano
+   $\mathbf{X}'\mathbf{W}\mathbf{X}$, con $W_{ii} = \hat\mu_i$, y su estadístico $z$. Repita el
+   cálculo con el error estándar corregido por $\sqrt{\hat\phi}$.
+d. La concesión evalúa instalar la malla en `{python} km_nuevos` km más de taludes sin malla.
+   ¿Cuántas caídas al año espera evitar, y con cuál de los dos estadísticos $z$ de (c) presenta
+   la evidencia?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: errores de bit corregidos en la memoria de satélites de órbita baja.
+rng2 = np.random.default_rng(2026121115)
+n2 = 60
+dias = rng2.integers(200, 1500, n2)
+blindaje = rng2.binomial(1, 0.5, n2)
+polar = rng2.binomial(1, 0.4, n2)
+factor = rng2.gamma(2.0, 1 / 2.0, n2)
+mu2 = dias * np.exp(-4.5 - 0.25 * blindaje + 0.5 * polar) * factor
+errores = rng2.poisson(mu2)
+sat = pd.DataFrame({"errores": errores, "dias": dias, "blindaje": blindaje, "polar": polar})
+pois2 = smf.glm("errores ~ blindaje + polar", data=sat, family=sm.families.Poisson(),
+                exposure=sat["dias"]).fit()
+nb2 = smf.negativebinomial("errores ~ blindaje + polar", data=sat,
+                           exposure=sat["dias"]).fit(disp=0)
+```
+
+Un operador de satélites de observación en órbita baja cuenta los errores de bit que corrige la
+memoria de cada satélite. Con `{python} n2` satélites ajusta el número de errores sobre
+`blindaje` (1 si la memoria tiene blindaje reforzado) y `polar` (1 si la órbita es polar), con
+los días en órbita como exposición. La primera salida es la regresión de Poisson y la segunda la
+binomial negativa.
+
+```{python}
+#| echo: false
+print("Poisson")
+print(pois2.summary().tables[1])
+print(f"Estadístico de Pearson: {pois2.pearson_chi2:.1f} con {pois2.df_resid:.0f} grados de libertad")
+print()
+print("Binomial negativa")
+print(nb2.summary().tables[1])
+print()
+print("Razón de tasas de blindaje e intervalo del 95 %:")
+print(f"  Poisson:           {np.exp(pois2.params['blindaje']):.3f}  "
+      f"[{np.exp(pois2.conf_int().loc['blindaje', 0]):.3f}; {np.exp(pois2.conf_int().loc['blindaje', 1]):.3f}]")
+print(f"  Binomial negativa: {np.exp(nb2.params['blindaje']):.3f}  "
+      f"[{np.exp(nb2.conf_int().loc['blindaje', 0]):.3f}; {np.exp(nb2.conf_int().loc['blindaje', 1]):.3f}]")
+```
+
+a. Lea la razón de tasas de `blindaje` de la regresión de Poisson como un cambio porcentual en
+   los errores por día, con la órbita fija.
+b. Con el estadístico de Pearson, calcule $\hat\phi$, el error estándar de `blindaje` corregido
+   por $\sqrt{\hat\phi}$ y su estadístico $z$. Compare ese error estándar con el de la binomial
+   negativa y con el de la Poisson.
+c. El operador lleva el blindaje reforzado al próximo satélite solo si el intervalo del 95 %
+   de la razón de tasas queda entero por debajo de 1. ¿Qué decide con cada modelo, y cuál
+   decisión sostiene ante la gerencia?
+

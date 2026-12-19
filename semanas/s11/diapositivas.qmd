@@ -661,7 +661,7 @@ for rep_ in range(500):
     rechazos["Poisson"] += aj_p.pvalues["semi"] < 0.05
     z_p.append(aj_p.tvalues["semi"])
     rechazos["cuasi-Poisson"] += modelo.fit(scale="X2").pvalues["semi"] < 0.05
-    rechazos["robusto"] += modelo.fit(cov_type="HC0").pvalues["semi"] < 0.05
+    rechazos["robusto"] += modelo.fit(cov_type="HC1").pvalues["semi"] < 0.05
     nb_r = smf.negativebinomial("y ~ veg + semi", data=d, exposure=d["km"]).fit(disp=0)
     rechazos["binomial negativa"] += nb_r.pvalues["semi"] < 0.05
     z_n.append(nb_r.tvalues["semi"])
@@ -716,7 +716,7 @@ umbrales), la binomial negativa.
 s = "semiaislado"
 ajustes = {"Poisson": glm_red,
            "cuasi-Poisson": glm_red.model.fit(scale="X2"),
-           "robusto": glm_red.model.fit(cov_type="HC0"),
+           "robusto": glm_red.model.fit(cov_type="HC1"),
            "binomial negativa": nb_red}
 filas = []
 for nombre, a in ajustes.items():
@@ -814,14 +814,27 @@ alerta cae en la mitad de menor factor.
 
 ## Lo que la herramienta no resuelve
 
+```{python}
+#| echo: false
+dos = pd.concat([red.assign(alim=np.arange(n)),
+                 red.assign(alim=np.arange(n), fallas=red["fallas_sig"])], ignore_index=True)
+m_dos = smf.glm("fallas ~ vegetacion + semiaislado", data=dos, family=sm.families.Poisson(),
+                offset=np.log(dos["km"]))
+ee_r2 = m_dos.fit(cov_type="HC1").bse[s]
+ag2 = m_dos.fit(cov_type="cluster", cov_kwds={"groups": dos["alim"]})
+ee_c2, p_c2 = ag2.bse[s], ag2.pvalues[s]
+assert ee_c2 > 1.2 * ee_r2 and p_c2 > 0.05 and ee_c2 > 0.85 * ajustes["robusto"].bse[s]
+```
+
 ::: {.alerta}
 - Si el factor propio se correlacionara con una variable (si el semiaislado se hubiera instalado
   donde el mantenimiento era mejor), los coeficientes quedarían sesgados con los cuatro métodos: es la
   variable omitida de la semana 6.
 - La sobredispersión puede ser **aparente**: una curva o una variable que falta en la media.
   Primero se corrige la media.
-- Las fallas del mismo alimentador en años distintos comparten el factor propio; los datos
-  de las mismas unidades en el tiempo llegan en la semana 13.
+- Al juntar dos años (600 filas), las de un alimentador comparten el factor propio: el error
+  es el agrupado por alimentador (300 grupos), `{python} es(ee_c2 / ee_r2, 2)` veces el robusto,
+  con $p$ = `{python} es(p_c2, 2)`. El segundo año apenas reduce el ee frente a un solo año.
 :::
 
 La semana 12 muestra que la logística y la Poisson son casos de un mismo marco, y que el paso

@@ -1347,6 +1347,149 @@ palanca es alta; HC3 corrige esa subestimación y llega a
 La recomendación práctica es reportar errores robustos siempre que la varianza constante no esté
 justificada, y preferir HC3 cuando la muestra es pequeña o hay observaciones con palanca alta.
 
+## Filas que vienen en grupos {#sec-agrupado}
+
+El sándwich de la sección anterior admite una varianza distinta en cada fila, pero supone que
+los errores de filas distintas son independientes: lo que le pasa a un trabajo no dice nada
+sobre otro. Muchos datos de ingeniería vienen en grupos que rompen ese supuesto. Varias
+mediciones de una misma máquina comparten su desgaste, los pedidos de un mismo día de operación
+comparten el clima y el tráfico de ese día, y los despachos de una misma bodega comparten su
+personal. Ese choque común entra en el error de todas las filas del grupo, y sus errores quedan
+correlacionados.
+
+En el clúster pasa con los flujos de datos (*pipelines*). Cada flujo corre varios trabajos al
+mes con el mismo código, y un flujo mal escrito hace lentos a todos sus trabajos. Además, cada
+flujo procesa entradas de tamaño parecido, así que el regresor también se repite dentro del
+grupo. La siguiente celda genera un mes de 50 flujos de 8 trabajos. La varianza es constante,
+para que lo único que falle sea la independencia. El mes se escogió entre los que repiten la
+falsa alarma de la apertura con el intervalo clásico; la simulación que sigue mide con qué
+frecuencia ocurre.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng([3308, 32])
+n_flujos, por_flujo = 50, 8
+flujo = np.repeat(np.arange(n_flujos), por_flujo)
+
+# 1) Cada flujo: un tamaño típico de entrada (GB) y un choque propio (minutos).
+tipico = rng.gamma(shape=4, scale=7.5, size=n_flujos)
+choque = rng.normal(0, 2, size=n_flujos)
+
+# 2) Cada trabajo: tamaño alrededor del típico de su flujo y un ruido propio N(0, 3²).
+gb_f = tipico[flujo] * rng.gamma(shape=10, scale=0.1, size=n_flujos * por_flujo)
+ruido_f = rng.normal(0, 3, size=n_flujos * por_flujo)
+
+# 3) Tiempo: el mismo contrato de 0,30 minutos por GB más el choque del flujo.
+tiempo_f = 5 + 0.30 * gb_f + choque[flujo] + ruido_f
+flujos = pd.DataFrame({"flujo": flujo, "gb": gb_f, "tiempo": tiempo_f})
+```
+
+Si $g = 1, \dots, G$ indexa los grupos, con $\mathbf{X}_g$ las filas del grupo $g$ y $e_g$ sus
+residuales, el **error estándar agrupado** (*cluster-robust*) sale de
+
+$$
+\widehat{\mathbf{V}}_{\text{agr}} =
+a_G\,(\mathbf{X}'\mathbf{X})^{-1}\Big(\sum_{g=1}^{G} \mathbf{X}_g' e_g e_g' \mathbf{X}_g\Big)(\mathbf{X}'\mathbf{X})^{-1},
+\qquad a_G = \frac{G}{G - 1}\cdot\frac{n - 1}{n - p}.
+$$
+
+Es el mismo sándwich, con el centro sumado por bloques en lugar de fila por fila. Si cada grupo
+tuviera una sola fila, $\mathbf{X}_g' e_g e_g' \mathbf{X}_g = e_i^2 x_i x_i'$, $a_G = n/(n - p)$ y
+se recupera exactamente HC1. El producto $e_g e_g'$ deja libres las covarianzas entre las filas de un grupo, y
+a cambio el estimador supone grupos independientes entre sí
+([teoría](teoria.qmd#sec-agrupado-teoria)). El factor $a_G$ es la corrección de muestra pequeña
+que usa `statsmodels`. La unidad de agrupamiento es el nivel en que se comparten los choques:
+dos filas que pueden tener errores correlacionados van en el mismo grupo.
+
+```{python}
+modelo_f = "tiempo ~ gb"
+clasico_f = smf.ols(modelo_f, data=flujos).fit()
+robusto_f = smf.ols(modelo_f, data=flujos).fit(cov_type="HC1")
+agrupado_f = smf.ols(modelo_f, data=flujos).fit(
+    cov_type="cluster", cov_kwds={"groups": flujos["flujo"]})
+print(agrupado_f.summary(slim=True).tables[1])
+
+tres_ee = pd.DataFrame({"clásico": [clasico_f.bse["gb"]], "HC1": [robusto_f.bse["gb"]],
+                        "agrupado": [agrupado_f.bse["gb"]]}, index=["gb"])
+print(tres_ee.round(4))
+```
+
+```{python}
+#| echo: false
+r_hc1 = robusto_f.bse["gb"] / clasico_f.bse["gb"]
+r_agr = agrupado_f.bse["gb"] / clasico_f.bse["gb"]
+li_a, ls_a = agrupado_f.conf_int().loc["gb"]
+li_cf = clasico_f.conf_int().loc["gb"].iloc[0]
+li_hf = robusto_f.conf_int().loc["gb"].iloc[0]
+assert abs(r_hc1 - 1) < 0.1 and r_agr > 1.3
+assert li_cf > 0.30 and li_hf > 0.30 and li_a < 0.30 < ls_a
+```
+
+**Lectura.** Los tres ajustes dan el mismo coeficiente,
+`{python} es(agrupado_f.params['gb'], 3)` minutos por GB; cambian los errores estándar. El
+robusto es `{python} es(r_hc1, 2)` veces el clásico, porque la varianza es constante y HC1 no
+tiene nada que corregir. Los límites inferiores del clásico y del HC1,
+`{python} es(li_cf, 4)` y `{python} es(li_hf, 4)`, quedan por encima de 0,30, y los dos
+llevarían otra vez al reclamo. El agrupado por flujo, con `{python} n_flujos` grupos, es
+`{python} es(r_agr, 1)` veces el clásico. Los `{python} por_flujo` trabajos de un flujo comparten el
+choque y casi el mismo tamaño de entrada, de modo que informan sobre la pendiente bastante menos
+que `{python} por_flujo` trabajos independientes. El intervalo agrupado va de `{python} es(li_a, 3)` a
+`{python} es(ls_a, 3)` y contiene el 0,30 del contrato: con estos datos no hay evidencia para el
+reclamo.
+
+La siguiente simulación repite 2.000 veces el mes con los mismos 400 trabajos repartidos de dos
+maneras, 50 flujos de 8 y 10 flujos de 40, y cuenta con qué frecuencia cada intervalo del 95 %
+contiene el 0,30.
+
+```{python}
+rng = np.random.default_rng(3309)
+repeticiones = 2000
+filas_cob = []
+for n_g, m_g in [(50, 8), (10, 40)]:
+    cubre_g = {"clásico": 0, "HC1": 0, "agrupado": 0}
+    grupo_g = np.repeat(np.arange(n_g), m_g)
+    for r in range(repeticiones):
+        # 1) Un mes nuevo con el mismo mecanismo de los flujos.
+        tip = rng.gamma(shape=4, scale=7.5, size=n_g)
+        cho = rng.normal(0, 2, size=n_g)
+        x_r = tip[grupo_g] * rng.gamma(shape=10, scale=0.1, size=n_g * m_g)
+        y_r = 5 + 0.30 * x_r + cho[grupo_g] + rng.normal(0, 3, size=n_g * m_g)
+        # 2) Los tres errores estándar de la pendiente.
+        ajuste = sm.OLS(y_r, sm.add_constant(x_r)).fit()
+        agr = ajuste.get_robustcov_results(cov_type="cluster", groups=grupo_g)
+        ees = {"clásico": ajuste.bse[1], "HC1": ajuste.HC1_se[1], "agrupado": agr.bse[1]}
+        for nombre, ee in ees.items():
+            cubre_g[nombre] += abs(ajuste.params[1] - 0.30) <= 1.96 * ee
+    for nombre, veces in cubre_g.items():
+        filas_cob.append({"grupos": n_g, "intervalo": nombre, "cobertura": veces / repeticiones})
+
+cob_g = pd.DataFrame(filas_cob).pivot(index="grupos", columns="intervalo", values="cobertura")
+print(cob_g[["clásico", "HC1", "agrupado"]].round(3))
+```
+
+```{python}
+#| echo: false
+assert cob_g.loc[50, "clásico"] < 0.85 and cob_g.loc[50, "HC1"] < 0.85
+assert cob_g.loc[50, "agrupado"] > 0.92
+assert cob_g.loc[10, "agrupado"] < cob_g.loc[50, "agrupado"] - 0.04
+assert cob_g.loc[10, "clásico"] < cob_g.loc[50, "clásico"]
+```
+
+**Lectura.** Con 50 flujos, el intervalo clásico cubre el 0,30 en
+`{python} es(cob_g.loc[50, 'clásico'], 1, pct=True)` de los meses y el HC1 en
+`{python} es(cob_g.loc[50, 'HC1'], 1, pct=True)`: el robusto de la sección anterior no ayuda,
+porque corrige varianzas distintas y aquí el problema es la correlación. El agrupado llega a
+`{python} es(cob_g.loc[50, 'agrupado'], 1, pct=True)`. Con los mismos 400 trabajos en 10 flujos,
+el clásico baja a `{python} es(cob_g.loc[10, 'clásico'], 1, pct=True)` y el agrupado se queda en
+`{python} es(cob_g.loc[10, 'agrupado'], 1, pct=True)`. Lo que cuenta para el agrupado es el
+número de grupos, no el de filas: su justificación es para muchos grupos, y con menos de unos
+30 también se queda corto [@cameron2015]. En `statsmodels` se pide con
+`.fit(cov_type="cluster", cov_kwds={"groups": datos["grupo"]})`, donde `grupo` es la columna que
+identifica la unidad, y `t_test` y `f_test` usan entonces la matriz agrupada. La semana 13
+demuestra la forma de esta varianza y mide cuánto se queda corto el clásico en datos que siguen
+a las mismas unidades en el tiempo.
+
 ## Lo que la herramienta no resuelve
 
 - **El sesgo.** Un intervalo mide la variación de $\hat\beta$ entre muestras alrededor de su
@@ -1357,9 +1500,10 @@ justificada, y preferir HC3 cuando la muestra es pequeña o hay observaciones co
   especificación. Si el tiempo crece de manera curva con el tamaño, el sándwich da un error
   estándar correcto para una recta que no describe los datos. Las semanas 4 y 5 tratan la forma
   y el diagnóstico.
-- **La dependencia entre observaciones.** El sándwich de esta semana supone errores
-  independientes. Si los trabajos de un mismo flujo de datos comparten errores, hace falta otra
-  matriz de covarianzas, que aparece en la semana 13.
+- **La dependencia que no viene en bloques.** El error agrupado admite cualquier correlación
+  dentro de un grupo y ninguna entre grupos. Si la correlación cruza los grupos, como la de
+  mediciones consecutivas de una serie de tiempo, o si hay pocos grupos, hace falta otra
+  corrección; la semana 13 trata la persistencia de los errores en el tiempo.
 - **La normalidad en muestras pequeñas.** Las distribuciones $t$ y $F$ son exactas con errores
   normales. Sin normalidad valen solo de manera aproximada y con muestras grandes; con cinco
   camiones, la normalidad es un supuesto que pesa.
@@ -1376,7 +1520,8 @@ ese supuesto, un intervalo que se anuncia del 95 % acierta en
 `{python} es(cob.loc[(200, 'clásico'), 'cobertura'], 0, pct=True)` de los casos y produce una falsa
 alarma en `{python} es(cob.loc[(200, 'clásico'), 'falsa alarma'], 0, pct=True)`. Desde ahora
 cualquier cifra con su margen de error debe calcularse con errores robustos, que no dependen de
-ese supuesto. Que un efecto sea «estadísticamente significativo» no dice si es grande, y para
+ese supuesto, o con errores agrupados cuando los datos vienen en grupos que comparten choques,
+como los trabajos de un mismo flujo. Que un efecto sea «estadísticamente significativo» no dice si es grande, y para
 decidir hay que leer el intervalo en minutos, kilovatios hora o pesos.
 
 ## Preguntas para llevar a clase

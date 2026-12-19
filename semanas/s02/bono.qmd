@@ -1,0 +1,116 @@
+---
+title: "Bono"
+subtitle: "S02 · El modelo lineal múltiple y la geometría de la proyección"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+valor_bono = 0.1
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale `{python} es(valor_bono, 1)` sobre la nota, con la regla completa en el
+[programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: seis compilaciones de un sistema de integración continua, fijados a mano.
+comp = pd.DataFrame({"compilacion": [1, 2, 3, 4, 5, 6],
+                     "modulos": [4, 3, 5, 3, 3, 6],
+                     "pruebas": [6, 4, 5, 5, 4, 6],
+                     "minutos": [28, 18, 27, 21, 20, 30]})
+umbral1 = 4                  # minutos por decena de pruebas para partir la batería
+```
+
+Un equipo de desarrollo mide la duración de seis compilaciones de su sistema de integración
+continua, en minutos, junto con el número de módulos que modificó cada cambio y el número de
+pruebas de integración que corrió, en decenas. Considere el modelo
+$y_i = \beta_0 + \beta_1 x_{i1} + \beta_2 x_{i2} + \varepsilon_i$, con $x_1$ los módulos y $x_2$
+las decenas de pruebas.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for _, f in comp.iterrows():
+    filas1.append([str(f["compilacion"]), str(f["modulos"]), str(f["pruebas"]), str(f["minutos"])])
+print(tabla_md(["Compilación", "Módulos", "Pruebas (decenas)", "Minutos"], filas1))
+```
+
+a. Mida cada regresor desde su promedio, escriba la matriz de diseño con las columnas centradas y
+   calcule $\mathbf{X}'\mathbf{X}$ y $\mathbf{X}'\mathbf{y}$.
+b. Resuelva las ecuaciones normales invirtiendo a mano el bloque de $2 \times 2$ de las
+   pendientes, y escriba el modelo ajustado en las variables originales. Lea cada pendiente en
+   las unidades del problema.
+c. Calcule los ajustados y los residuales, verifique que $\mathbf{X}'\mathbf{e} = \mathbf{0}$ y que
+   $\text{SCT} = \text{SCE} + \text{SCR}$, y calcule el $R^2$, $\hat\sigma^2 = \text{SCR}/(n - p)$ y
+   el error estándar de $\hat\beta_2$.
+d. Un compañero ajusta los minutos solo contra las pruebas. Calcule su pendiente. El equipo parte
+   la batería de pruebas en dos trabajos paralelos si, entre cambios que tocan el mismo número de
+   módulos, cada decena de pruebas agrega al menos `{python} umbral1` minutos. ¿Qué decide cada
+   uno, y cuál de las dos pendientes responde la pregunta del equipo?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: calibración de un sensor de nivel por radar, en centímetros, fijados a mano.
+cal = pd.DataFrame({"nivel": [100, 200, 300, 400, 500],
+                    "lectura": [104, 199, 301, 395, 496]})
+tolerancia2 = 3              # cm de error admitido en todo el rango
+# El certificado del proveedor dice que la recta es lectura = nivel.
+r2_proveedor = 1 - np.sum((cal["lectura"] - cal["nivel"]) ** 2) / np.sum(
+    (cal["lectura"] - cal["lectura"].mean()) ** 2)
+```
+
+Una terminal de combustibles instala un sensor de nivel por radar en un tanque de diésel. Para
+certificarlo, el técnico llena el tanque hasta cinco niveles medidos con una cinta patrón y anota
+la lectura del sensor, los dos en centímetros. El proveedor entrega un certificado con la recta
+de calibración $\hat y = x$, con $x$ el nivel patrón y $y$ la lectura, «ajustada por mínimos
+cuadrados, con $R^2$ = `{python} es(r2_proveedor, 4)`». La terminal acepta el sensor si, entre
+`{python} cal['nivel'].min()` y `{python} cal['nivel'].max()` cm, la recta de mínimos cuadrados con
+constante se aparta de la diagonal $y = x$ como mucho `{python} tolerancia2` cm.
+
+```{python}
+#| echo: false
+#| output: asis
+filas2 = []
+for _, f in cal.iterrows():
+    filas2.append([str(f["nivel"]), str(f["lectura"])])
+print(tabla_md(["Nivel patrón, $x$ (cm)", "Lectura del sensor, $y$ (cm)"], filas2))
+```
+
+a. Calcule los residuales de la recta del proveedor, su suma y la suma de $x_i e_i$. ¿Qué
+   condición de $\mathbf{X}'\mathbf{e} = \mathbf{0}$ falla? ¿Puede $\hat y = x$ ser la recta de
+   mínimos cuadrados con constante?
+b. Calcule la recta de mínimos cuadrados con constante, midiendo el nivel desde su promedio, y sus
+   residuales. Compare su suma de cuadrados residual con la de la recta del proveedor.
+c. El certificado reporta $R^2 = 1 - \text{SCR}/\text{SCT}$ con su recta. ¿Qué mide ese número
+   cuando la recta no es la de mínimos cuadrados, y por qué un $R^2$ tan cercano a 1 no certifica
+   el sensor?
+d. Con la recta del inciso (b), calcule cuánto se aparta la lectura del nivel real a 100 y a
+   500 cm. ¿Acepta la terminal el sensor? ¿Qué riesgo tiene usarlo sin corregir con el tanque casi
+   lleno?
+

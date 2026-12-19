@@ -2,8 +2,8 @@
 title: "Semanas"
 ---
 
-Cada semana responde una de las tres preguntas del curso y tiene cuatro piezas: la lectura
-aplicada, la teoría formal, las diapositivas de clase y los ejercicios con respuesta.
+Cada semana responde una de las tres preguntas del curso y tiene cinco piezas: la lectura
+aplicada, la teoría formal, las diapositivas de clase, los ejercicios con respuesta y el bono.
 
 | Semana | Pregunta | Tema |
 |---|---|---|
@@ -20,5 +20,23 @@ aplicada, la teoría formal, las diapositivas de clase y los ejercicios con resp
 | [S11](s11/index.qmd) | explicar | Conteos: Poisson y binomial negativa |
 | [S12](s12/index.qmd) | las tres | Familia exponencial, verosimilitud y devianza |
 | [S13](s13/index.qmd) | decidir | Datos de panel y efectos fijos |
-| [S14](s14/index.qmd) | decidir | Diferencias en diferencias e introducción a variables instrumentales |
+| [S14](s14/index.qmd) | decidir | Diferencias en diferencias y tendencias paralelas |
+
+## Cómo estudiar una semana
+
+Las dos sesiones de la semana trabajan sobre las diapositivas, y en la primera el curso vota
+sobre una cifra antes de ver la respuesta. Para que el voto tenga sentido, el orden es este.
+
+1. **Antes del martes**, la primera sección de la lectura, que plantea el problema y la cifra
+   que se va a discutir, y las preguntas para llevar a clase del final. Unos treinta minutos.
+2. **Después del jueves**, el resto de la lectura con su código, y los ejercicios. Entre dos y
+   tres horas.
+3. **El bono**, para la clase siguiente: dos ejercicios a mano que se presentan en el tablero y
+   suman a la nota según la regla del [programa](../programa.qmd). Unos cuarenta minutos.
+4. **La teoría formal** es de consulta. El parcial y los talleres piden enunciar y usar sus
+   resultados, con sus condiciones; las demostraciones están para quien quiera ver de dónde sale
+   cada resultado.
+
+Quien tenga vacíos en probabilidad, estadística o álgebra lineal encuentra en la
+[nivelación](../nivelacion/index.qmd) el tema completo, con la notación del curso.
 

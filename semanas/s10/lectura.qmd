@@ -169,9 +169,37 @@ tabla_var["p(1-p)"] = tabla_var["p_media"] * (1 - tabla_var["p_media"])
 print(tabla_var.round(3))
 ```
 
-La varianza del residual cambia de un grupo a otro y sigue de cerca a $p(1 - p)$. Los errores
-robustos arreglan la inferencia, pero no las otras dos fallas: ninguna corrección de errores
-estándar devuelve la probabilidad al intervalo $[0, 1]$. Hace falta un modelo cuya media sea
+La varianza del residual cambia de un grupo a otro y sigue de cerca a $p(1 - p)$. Por eso el
+modelo se ajustó con los errores robustos (HC1). La celda los pone al lado de los clásicos, que
+suponen una sola varianza.
+
+```{python}
+# Errores estándar del modelo lineal de probabilidad: clásicos contra robustos (HC1).
+mlp_clasico = smf.ols("abandona ~ minutos + cierre", data=usuarios).fit()
+comparacion_ee = pd.DataFrame({"clásico": mlp_clasico.bse, "HC1": mlp.bse})
+comparacion_ee["HC1 / clásico"] = comparacion_ee["HC1"] / comparacion_ee["clásico"]
+print(comparacion_ee.round(6))
+```
+
+```{python}
+#| echo: false
+r_cie = comparacion_ee.loc["cierre", "HC1 / clásico"]
+r_min = comparacion_ee.loc["minutos", "HC1 / clásico"]
+assert abs(r_cie - 1) < 0.03 and r_min < 0.9
+assert max(mlp.pvalues[["minutos", "cierre"]]) < 1e-3
+assert max(mlp_clasico.pvalues[["minutos", "cierre"]]) < 1e-3
+```
+
+**Lectura.** El error estándar del cierre cambia un
+`{python} es(abs(r_cie - 1), 1, pct=True)` y el de los minutos baja un
+`{python} es(1 - r_min, 0, pct=True)`. El robusto no siempre es más ancho: los usuarios que más
+practican pesan mucho en la pendiente de los minutos, y su probabilidad de abandonar es cercana a
+cero, con poca varianza; el clásico les asigna la varianza promedio. Ninguna conclusión cambia:
+con los dos errores, el cierre y la práctica se distinguen de cero con valores $p$ menores que
+0,001, y la decisión sobre el proyecto se toma más adelante con otra cifra.
+
+Los errores robustos arreglan la inferencia, pero no las otras dos fallas: ninguna corrección de
+errores estándar devuelve la probabilidad al intervalo $[0, 1]$. Hace falta un modelo cuya media sea
 una probabilidad para cualquier valor de los regresores.
 
 Las fallas son de las probabilidades ajustadas y de la forma, no del coeficiente del cierre.
@@ -466,6 +494,36 @@ Desde el origen, los iterados de Newton quedan a menos de 0,001 del máximo en
 `{python} n_pasos_c` pasos. Con los usuarios, la log-verosimilitud sube de
 `{python} es(logver_u[0], 1)` en $\beta = \mathbf{0}$ a `{python} es(modelo.llf, 1)` y casi todo
 el avance ocurre en los dos primeros pasos.
+
+La normalidad asintótica supone que el modelo describe bien la probabilidad de cada fila y que las filas son
+independientes. Con una respuesta binaria la varianza viene con la media: si $p_i$ está bien
+modelada, $\operatorname{Var}(Y_i) = p_i(1 - p_i)$ y no queda nada más que suponer. El sándwich
+de la semana 3 se aplica a la logística con la misma lógica, con $\mathbf{X}'\mathbf{W}\mathbf{X}$
+en lugar de $\mathbf{X}'\mathbf{X}$ y los residuales $y_i - \hat p_i$ en el centro
+([proposición](teoria.qmd#prp-sandwich-logit)). La celda compara los dos errores estándar en los
+usuarios.
+
+```{python}
+modelo_rob = smf.logit("abandona ~ minutos + cierre", data=usuarios).fit(disp=0, cov_type="HC1")
+print(pd.DataFrame({"del modelo": modelo.bse, "robusto (HC1)": modelo_rob.bse,
+                    "robusto / del modelo": modelo_rob.bse / modelo.bse}).round(4))
+```
+
+```{python}
+#| echo: false
+dif_rob_logit = np.abs(modelo_rob.bse / modelo.bse - 1).max()
+assert dif_rob_logit < 0.01
+```
+
+**Lectura.** Los dos difieren en menos de un 1 %: el mecanismo genera a cada usuario por
+separado con una probabilidad logística, y la varianza que supone el modelo es la de los datos.
+En el resto de la semana se reporta el error estándar del modelo. Con datos reales, una
+diferencia grande entre los dos avisa que la media está mal especificada (falta una variable o
+una curva) o que las filas no son independientes. Si cada usuario aportara varias filas (una por
+semana, por ejemplo), las filas de un mismo usuario compartirían lo que el modelo no ve de él, y
+el error que se reporta es el agrupado por usuario de la semana 3, que `smf.logit` calcula con
+`cov_type="cluster"` y `cov_kwds={"groups": ...}`; con menos de unos 30 grupos también ese queda
+corto.
 
 ### Cuando el máximo no existe: separación
 

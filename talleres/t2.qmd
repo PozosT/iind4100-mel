@@ -1,0 +1,366 @@
+---
+title: "Taller 2 · El combustible de una aerolínea regional"
+subtitle: "Semanas 6, 7 y 9 · Preguntas: decidir y predecir · Sustentación en la semana 10"
+jupyter: python3
+resources:
+  - datos/taller2_flota.csv
+  - datos/taller2_nueva_base.csv
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+
+# Parámetros de las dos decisiones (los fija la empresa, no los datos).
+AHORRO_MINIMO = 8          # kg de combustible por vuelo que justifican el procedimiento
+UMBRAL_ERROR = 20          # kg: error típico máximo del pronóstico de la nueva base
+ULTIMA_SEMANA_AJUSTE = 16  # semanas 1 a 16 para construir el modelo; el resto, prueba
+```
+
+## El problema de decisión
+
+Alas del Magdalena S.A.S. (una aerolínea inventada) opera una flota de turbohélices de 70
+sillas en rutas regionales desde seis aeropuertos colombianos: Bogotá (BOG), Rionegro (MDE),
+Cali (CLO), Cartagena (CTG), Montería (MTR) y Apartadó (APO). El combustible es su primer costo
+de operación. Cada vuelo registra el **combustible de bloque**, el que se consume entre la
+salida de la posición de parqueo y la llegada a la del destino: el del rodaje en tierra más el
+del viaje en el aire. Antes de cada vuelo, el despacho calcula el combustible que hay que
+cargar.
+
+La aerolínea tiene dos decisiones pendientes.
+
+1. **Rodaje con un motor.** En el rodaje de salida el capitán puede llevar encendido un solo
+   motor y arrancar el segundo poco antes de entrar a la pista. Hoy es opcional y cada capitán
+   decide. La jefatura de operaciones lo volvería obligatorio, con su entrenamiento y su
+   procedimiento, si rodar con un motor ahorra al menos `{python} es(AHORRO_MINIMO, 0)` kg de
+   combustible de bloque por vuelo. La decisión se toma con el límite superior del intervalo
+   del 95 % del efecto: el procedimiento se adopta si ese límite es un ahorro de al menos
+   `{python} es(AHORRO_MINIMO, 0)` kg.
+2. **El pronóstico de la nueva base.** La aerolínea abrió una base con cuatro aviones. El
+   despacho calcula hoy el combustible de bloque con una tabla del fabricante,
+   $150 + 2{,}6\,\text{distancia} + 20\,(\text{peso} - 21) + 3{,}6\,\text{rodaje planeado}$, en
+   kg, con la distancia en millas náuticas, el peso de despegue en toneladas y el rodaje
+   planeado en minutos. La jefatura de despacho reemplaza la tabla por un modelo propio si el
+   error típico del modelo (la raíz del error cuadrático medio) en vuelos que no usó para
+   construirse no pasa de `{python} es(UMBRAL_ERROR, 0)` kg, con el límite superior del
+   intervalo del 95 % de ese error.
+
+La primera decisión pregunta qué pasa con el combustible si se cambia el procedimiento, y usa
+la pregunta de **decidir** del curso. La segunda pide un número para cada vuelo antes de que
+salga, y usa la de **predecir**. Las dos trabajan con el mismo registro de vuelos: la primera
+con el de la flota y la segunda con el de la nueva base.
+
+## Los datos
+
+Los datos son sintéticos: se construyeron para este taller y no vienen de una aerolínea real.
+Son dos registros con una fila por vuelo. El de la flota reúne los vuelos de toda la flota en
+26 semanas y sirve para la decisión 1; el de la nueva base reúne los vuelos de sus cuatro aviones
+en 40 semanas y sirve para la decisión 2. Las columnas del despacho (ruta, carga, peso,
+pronósticos y rodaje planeado) se registran antes de la salida; las del rodaje, los tiempos y
+los combustibles las registra el sistema del avión durante el vuelo. El rodaje con un motor no se
+sorteó: lo escogió el capitán de cada vuelo.
+
+Los dos registros, el de la flota (`flota`) y el de la nueva base (`nueva`), tienen las mismas
+columnas.
+
+| Columna | Unidades | Qué registra |
+|---|---|---|
+| `semana` | — | Semana del vuelo |
+| `avion` | — | Número del avión |
+| `origen` | — | Aeropuerto de salida |
+| `distancia_nm` | mn | Distancia de la ruta planeada |
+| `nivel_fl` | FL | Nivel de crucero planeado, en cientos de pies |
+| `pasajeros`, `carga_kg` | —, kg | Pasajeros a bordo y carga en bodega |
+| `peso_despegue_t` | t | Peso de despegue calculado en el despacho |
+| `viento_fl080` … `viento_fl240` | kt | Viento de frente pronosticado en la ruta en cinco niveles (negativo: de cola) |
+| `temp_fl080` … `temp_fl240` | °C | Desviación pronosticada de la temperatura estándar en esos niveles |
+| `cruzado_fl080` … `cruzado_fl240` | kt | Viento cruzado pronosticado en esos niveles |
+| `humedad_fl080` … `humedad_fl240` | % | Humedad relativa pronosticada en esos niveles |
+| `temp_origen_c`, `temp_destino_c` | °C | Temperatura en superficie reportada antes de la salida |
+| `viento_sup_origen_kt`, `viento_sup_destino_kt` | kt | Viento en superficie reportado antes de la salida |
+| `qnh_origen_hpa`, `qnh_destino_hpa` | hPa | Presión de referencia en origen y destino |
+| `humedad_origen_pct`, `humedad_destino_pct` | % | Humedad relativa en origen y destino |
+| `visibilidad_destino_km`, `techo_destino_ft` | km, pies | Visibilidad y techo de nubes pronosticados en el destino |
+| `hora_salida` | h | Hora programada de salida |
+| `horas_lavado` | h | Horas de vuelo de los motores desde el último lavado del compresor |
+| `horas_revision` | h | Horas de vuelo de los motores desde la última revisión general |
+| `experiencia_h` | h | Horas de vuelo del capitán |
+| `rodaje_plan_min` | min | Rodaje de salida que el despacho espera |
+| `rodaje_min` | min | Rodaje de salida que se registró |
+| `un_motor` | — | 1 si el rodaje de salida se hizo con un motor |
+| `comb_rodaje_kg` | kg | Combustible consumido en el rodaje de salida |
+| `tiempo_vuelo_min` | min | Tiempo de vuelo registrado, del despegue al aterrizaje |
+| `comb_viaje_kg` | kg | Combustible consumido en el aire |
+| `comb_bloque_kg` | kg | Combustible de bloque: rodaje más viaje |
+| `en_reporte` | — | 1 si el vuelo entró al reporte de desviaciones: bloque mayor que la tabla en más de 25 kg |
+
+Los datos están en dos archivos, [`taller2_flota.csv`](datos/taller2_flota.csv) y
+[`taller2_nueva_base.csv`](datos/taller2_nueva_base.csv). En Colab se cargan así:
+
+```{python}
+#| echo: true
+#| eval: false
+import pandas as pd
+sitio = "https://pozost.github.io/iind4100-mel/talleres/datos/"
+flota = pd.read_csv(sitio + "taller2_flota.csv")
+nueva = pd.read_csv(sitio + "taller2_nueva_base.csv")
+```
+
+```{python}
+#| echo: false
+flota = pd.read_csv("datos/taller2_flota.csv")
+nueva = pd.read_csv("datos/taller2_nueva_base.csv")
+```
+
+Las primeras filas del registro de la flota:
+
+```{python}
+#| echo: false
+flota.head(5)
+```
+
+**Control de lectura.** Si los archivos se cargaron bien, cada registro tiene este número de
+filas y estas medias de seis columnas, a cuatro decimales:
+
+```{python}
+#| echo: true
+columnas = ["distancia_nm", "peso_despegue_t", "rodaje_min", "un_motor",
+            "comb_bloque_kg", "en_reporte"]
+for nombre, registro in [("flota", flota), ("nueva", nueva)]:
+    print(nombre, len(registro), "vuelos")
+    print(registro[columnas].mean().round(4).to_string())
+```
+
+```{python}
+#| echo: false
+# Comprobaciones del texto: tamaños de los registros y número de aviones y semanas.
+assert len(flota) == 2340 and flota["avion"].nunique() == 14 and flota["semana"].nunique() == 26
+assert len(nueva) == 240 and nueva["avion"].nunique() == 4 and nueva["semana"].nunique() == 40
+n_ajuste = (nueva["semana"] <= ULTIMA_SEMANA_AJUSTE).sum()
+n_prueba = (nueva["semana"] > ULTIMA_SEMANA_AJUSTE).sum()
+```
+
+El registro de la flota tiene `{python} es(len(flota), 0)` vuelos de
+`{python} es(flota["avion"].nunique(), 0)` aviones en `{python} es(flota["semana"].nunique(), 0)`
+semanas, y el de la nueva base `{python} es(len(nueva), 0)` vuelos de
+`{python} es(nueva["avion"].nunique(), 0)` aviones en `{python} es(nueva["semana"].nunique(), 0)`
+semanas. En la nueva base, los vuelos de las semanas 1 a `{python} es(ULTIMA_SEMANA_AJUSTE, 0)`
+(`{python} es(n_ajuste, 0)` vuelos) sirven para construir y validar el modelo, y los de las
+semanas siguientes (`{python} es(n_prueba, 0)` vuelos) son la prueba, que se usa una sola vez,
+en P9.
+
+## Parte 1. La comparación directa y los controles
+
+La forma más rápida de responder la decisión 1 es comparar el combustible de los vuelos que
+rodaron con un motor con el de los que rodaron con dos. Esta parte la hace, dibuja qué causa
+qué entre el procedimiento, el combustible y las demás columnas del registro, y escoge con ese
+diagrama la regresión que responde la pregunta de la jefatura. Usa el registro de la flota.
+
+**P1**
+
+*Objetivo.* Estimar la diferencia de combustible de bloque entre los vuelos con un motor y los
+vuelos con dos, sin controles, y tomar con ella la decisión 1.
+
+*Procedimiento.*
+
+1. Reporten cuántos vuelos rodaron con un motor y el combustible de bloque medio de cada grupo.
+2. Ajusten el combustible de bloque contra `un_motor` y reporten el coeficiente con su
+   intervalo del 95 %.
+3. Comparen los dos grupos en el rodaje planeado, el aeropuerto de origen, la distancia y el
+   peso de despegue.
+
+*Pregunta.* ¿Qué decide la jefatura con esta comparación según su regla? ¿En qué se diferencian
+los vuelos de los dos grupos, además del procedimiento?
+
+**P2**
+
+*Objetivo.* Construir el diagrama causal del procedimiento y del combustible, y escoger con él
+los controles de la regresión que responde la decisión 1.
+
+*Procedimiento.*
+
+1. Clasifiquen cada columna del registro según si se conoce antes o después de que el capitán
+   escoja el procedimiento, y según si puede causar el procedimiento, el combustible, los dos o
+   ninguno, o si es consecuencia del procedimiento.
+2. Dibujen el diagrama con el procedimiento, el combustible de bloque y las columnas que
+   tengan un papel en él.
+3. Ajusten una secuencia de modelos: con el rodaje planeado; con el rodaje planeado, el origen,
+   la distancia, el peso, el viento y la temperatura en ruta; con el segundo más el combustible
+   de rodaje; y con el segundo más la experiencia del capitán. Reporten en una
+   tabla el coeficiente de `un_motor` y su intervalo del 95 % en cada modelo.
+
+*Pregunta.* ¿Qué papel tiene cada columna en el diagrama: el rodaje planeado, el combustible de
+rodaje, la experiencia del capitán y la distancia? ¿Cuál de los modelos responde la decisión 1,
+y qué mide el coeficiente de los demás?
+
+**P3**
+
+*Objetivo.* Descomponer el cambio del coeficiente de `un_motor` entre el modelo sin el rodaje
+planeado y el modelo con él, y verificar qué hace la regresión cuando controla.
+
+*Procedimiento.*
+
+1. Con el modelo de P2 que escogieron, ajústenlo también sin el rodaje planeado, y ajusten la
+   regresión auxiliar del rodaje planeado contra `un_motor` y los demás controles.
+2. Verifiquen con cifras la identidad del sesgo por variable omitida entre los dos
+   coeficientes.
+3. Residualicen `un_motor` y el combustible de bloque contra los demás controles, ajusten la
+   regresión simple de un residual contra el otro y comparen el coeficiente y su error estándar
+   con los del modelo completo.
+4. Reporten qué fracción de la variación de `un_motor` queda después de quitarle los controles,
+   y el factor de inflación de la varianza de `un_motor`.
+
+*Pregunta.* ¿Cuántos kilogramos del cambio del coeficiente explica el rodaje planeado, y por qué
+tiene ese signo? ¿Qué variación de `un_motor` usa la regresión múltiple para estimar el efecto?
+
+## Parte 2. La incertidumbre del efecto
+
+Con el modelo escogido falta decir qué tan preciso es el efecto, y la precisión depende de cómo
+se parecen entre sí los vuelos de un mismo avión. Esta parte compara tres errores estándar y
+revisa además el análisis que hizo el analista anterior con el reporte de desviaciones, antes de
+tomar la decisión 1.
+
+**P4**
+
+*Objetivo.* Tomar la decisión 1 con el error estándar que corresponde a estos datos, y evaluar
+el análisis hecho solo con los vuelos del reporte de desviaciones.
+
+*Procedimiento.*
+
+1. Con el modelo escogido en P2, reporten el intervalo del 95 % del efecto con el error estándar
+   clásico, con el robusto (HC1) y con el agrupado por avión.
+2. Expliquen por qué el agrupado se calcula por avión y cuántos grupos tiene el cálculo.
+3. Ajusten el mismo modelo solo con los vuelos que entraron al reporte de desviaciones, como lo
+   hizo el analista anterior, y reporten el coeficiente de `un_motor` con su intervalo.
+
+*Pregunta.* ¿Cambia el intervalo con el tipo de error estándar? ¿Qué decide la jefatura con la
+regla de la decisión 1? ¿Qué papel tiene la entrada al reporte en el diagrama de P2, y qué le
+hace al coeficiente quedarse solo con esos vuelos?
+
+## Parte 3. Validar un pronóstico
+
+La decisión 2 cambia de pregunta: ya no importa qué causa el consumo, sino qué tan cerca queda un
+pronóstico del combustible de un vuelo que todavía no ha salido. Esta parte construye modelos con
+los vuelos de las semanas 1 a `{python} es(ULTIMA_SEMANA_AJUSTE, 0)` de la nueva base, mide su
+error en datos que no usaron y decide qué columnas puede usar un pronóstico que se calcula en el
+despacho.
+
+**P5**
+
+*Objetivo.* Determinar con qué columnas se puede construir el pronóstico y medir su error con
+una validación que reproduzca cómo se va a usar.
+
+*Procedimiento.*
+
+1. Clasifiquen las columnas según si el despacho las conoce antes del vuelo.
+2. Ajusten por mínimos cuadrados el combustible de bloque contra todas las columnas conocidas
+   antes del vuelo (el avión y el origen como indicadoras), y reporten el error típico dentro de
+   la muestra.
+3. Estimen el error típico fuera de muestra con validación cruzada de cinco pliegues por semanas
+   completas, y con ventanas que avanzan en el tiempo.
+4. Repitan los pasos 2 y 3 agregando las columnas que se registran después del despegue.
+
+*Pregunta.* ¿Qué columnas puede usar el pronóstico, y por qué? ¿Cuánto se aleja el error dentro
+de la muestra del error de validación, y a qué se debe? ¿Qué diferencia hay entre los dos
+esquemas de validación, y cuál reproduce mejor el uso del pronóstico en el despacho? ¿Qué error
+reportaría el analista que usara todas las columnas, y qué tiene de malo esa cifra para la
+decisión 2?
+
+**P6**
+
+*Objetivo.* Comparar modelos de distinto tamaño con la misma validación y explicar el resultado
+con el sesgo y la varianza.
+
+*Procedimiento.*
+
+1. Calculen el error típico de la tabla del fabricante en las semanas de ajuste (no tiene nada
+   que ajustar).
+2. Ajusten un modelo pequeño con la distancia, el peso, el rodaje planeado y el promedio de los
+   cinco vientos pronosticados, y el modelo grande de P5 con las columnas conocidas antes del
+   vuelo.
+3. Reporten el error dentro de la muestra y el error de validación por semanas de la tabla y de
+   los dos modelos.
+
+*Pregunta.* ¿Cuál de los tres tiene menor error de validación? Expliquen cada diferencia con el
+sesgo y la varianza de cada uno. ¿Cuántos coeficientes estima el modelo grande y con cuántos
+vuelos?
+
+## Parte 4. Encoger los coeficientes
+
+El modelo grande tiene muchas columnas que se mueven juntas (los cinco vientos, las cinco
+temperaturas) y relativamente pocos vuelos para estimarlas. Esta parte prueba ridge y el LASSO
+sobre las mismas columnas, escoge el castigo con la validación por semanas, mira qué tan
+estable es la lista de columnas que conserva el LASSO y, al final, usa la prueba una sola vez
+para tomar la decisión 2.
+
+**P7**
+
+*Objetivo.* Escoger el castigo de ridge y del LASSO por validación y compararlos con mínimos
+cuadrados.
+
+*Procedimiento.*
+
+1. Con las columnas conocidas antes del vuelo, estandarizadas dentro de cada pliegue, calculen
+   el error de validación por semanas de ridge y del LASSO sobre una lista de castigos que vaya
+   de casi mínimos cuadrados a un modelo que no explica nada.
+2. Para cada método, reporten el castigo del mínimo y el de la regla de un error estándar, con
+   su error de validación.
+3. Ajusten cada método con todas las semanas de ajuste y el castigo escogido, y reporten
+   cuántas columnas conserva el LASSO y cuáles.
+
+*Pregunta.* ¿Cuál de los tres métodos tiene menor error de validación? Expliquen lo que
+observan con lo que saben de las columnas. ¿Qué castigo escogerían para cada método, y por
+qué?
+
+**P8**
+
+*Objetivo.* Medir la estabilidad de la lista de columnas del LASSO y evaluar si sus coeficientes
+sirven para decidir.
+
+*Procedimiento.*
+
+1. Remuestreen 200 veces las semanas de ajuste (semanas completas, con reemplazo), ajusten en
+   cada remuestra el LASSO con el castigo escogido en P7 y cuenten en qué fracción de las
+   remuestras queda cada columna.
+2. Reporten el coeficiente del LASSO de `horas_lavado` y su rango en las remuestras.
+3. Estimen el efecto de una hora más desde el lavado sobre el combustible de bloque con
+   mínimos cuadrados y sus controles en el registro de la flota, con su intervalo del 95 %.
+
+*Pregunta.* ¿Qué columnas quedan casi siempre y cuáles entran y salen? El jefe de mantenimiento
+quiere fijar la frecuencia de lavado del compresor con el coeficiente del LASSO de
+`horas_lavado`. ¿Qué cifra le darían, y por qué?
+
+**P9**
+
+*Objetivo.* Medir una sola vez, en los vuelos de prueba, el error del modelo escogido y tomar
+la decisión 2.
+
+*Procedimiento.*
+
+1. Escojan el modelo para el despacho con lo que encontraron en P5 a P7, sin mirar los vuelos de
+   prueba.
+2. Calculen su error típico en los vuelos de prueba, y el de la tabla del fabricante y el de
+   mínimos cuadrados con todas las columnas conocidas antes del vuelo.
+3. Construyan el intervalo del 95 % del error típico del modelo escogido con un bootstrap por
+   semanas de los vuelos de prueba (semilla declarada).
+
+*Pregunta.* ¿Adopta el despacho el modelo según la regla de la decisión 2? ¿Coincide el error en
+la prueba con el error de validación con que escogieron el modelo? ¿Qué cifras de error le
+llevarían a la jefatura de despacho, y cuáles no?
+
+## La sustentación
+
+La nota del taller sale solo de una sustentación oral sobre lo básico del taller: qué controlar y
+qué no para responder una decisión, qué error estándar corresponde a estos datos, cómo se mide el
+error de un pronóstico y qué hacen ridge y el LASSO. Quien sustenta lo escoge la docente en el
+momento, y la nota de esa persona es la del grupo. Las reglas están en el
+[programa](../programa.qmd).

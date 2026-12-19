@@ -866,7 +866,9 @@ para $i \neq j$. Queda
 $\operatorname{Var}\big(\sum_i\mathbf{X}_i'\mathbf{u}_i \mid \mathbf{X}\big) = \sum_i\mathbf{X}_i'\boldsymbol{\Omega}_i\mathbf{X}_i$.
 :::
 
-La forma es la del sándwich de la semana 3, con bloques por unidad en lugar de filas. Las
+La forma es la del sándwich de la semana 3, con bloques por unidad en lugar de filas, y la
+proposición demuestra la primera parte del [teorema del error agrupado](../s03/teoria.qmd#thm-agrupado)
+que la semana 3 enunció sin demostración. Las
 matrices $\boldsymbol{\Omega}_i$ pueden tener cualquier forma: varianzas distintas por periodo y
 cualquier correlación entre los periodos de una misma unidad.
 

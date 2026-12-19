@@ -1,0 +1,144 @@
+---
+title: "Bono"
+subtitle: "S13 · Datos de panel y efectos fijos"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.formula.api as smf
+from scipy import stats
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale 0,1 sobre la nota, con la regla completa en el [programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: tres torres de enfriamiento seguidas durante tres meses, fijados a mano.
+torres = pd.DataFrame({
+    "torre": ["A"] * 3 + ["B"] * 3 + ["C"] * 3,
+    "mes": [1, 2, 3] * 3,
+    "biocida": [1, 2, 3, 3, 4, 5, 5, 6, 7],
+    "bacterias": [6, 5, 4, 11, 9, 7, 13, 13, 13]})
+recorte = 1        # litros por semana que propone recortar la jefatura de servicios
+```
+
+Una planta petroquímica sigue durante tres meses a sus tres torres de enfriamiento. Registra
+los litros de biocida que se dosifican por semana en cada torre (`biocida`) y el conteo de
+bacterias en el agua de recirculación al final del mes (`bacterias`, en miles de UFC/mL). Cada
+torre recibe agua de reposición de una fuente distinta, y la carga orgánica de esa agua no está en
+la base.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for i in range(len(torres)):
+    filas1.append([torres["torre"][i], str(torres["mes"][i]), str(torres["biocida"][i]),
+                   str(torres["bacterias"][i])])
+print(tabla_md(["Torre", "Mes", "Biocida (L/semana)", "Bacterias (miles de UFC/mL)"], filas1))
+```
+
+a. Calcule la pendiente de la regresión agrupada de `bacterias` sobre `biocida`, con constante.
+b. Calcule el estimador dentro (centrando cada variable en la media de su torre) y el estimador
+   entre (la pendiente de las medias de las torres).
+c. Compruebe con estos datos que la pendiente agrupada es el promedio ponderado
+   $w\,\hat\beta_W + (1 - w)\,\hat\beta_B$, con $w = W_{xx}/T_{xx}$. ¿De dónde viene la mayor
+   parte de la variación de `biocida`?
+d. La jefatura de servicios propone recortar `{python} recorte` litro semanal de biocida en las
+   tres torres «porque más biocida se asocia con más bacterias». ¿Cuánto cambiaría el conteo de
+   bacterias según la regresión agrupada y según el estimador dentro? ¿Cuál usa para decidir y
+   por qué?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: avance mensual de 24 frentes de una mina subterránea en 12 meses.
+rng2 = np.random.default_rng(2026121301)
+N2, T2 = 24, 12
+dureza = rng2.normal(0, 1, N2)
+choque_x = rng2.normal(0, 0.3, T2)
+choque_y = rng2.normal(0, 3, T2)
+filas = []
+for i in range(N2):
+    e_x = 0.0
+    e_v = 0.0
+    for t in range(T2):
+        e_x = 0.6 * e_x + rng2.normal(0, 0.5)
+        e_v = 0.6 * e_v + rng2.normal(0, 4)
+        x = 4 + 0.8 * dureza[i] + choque_x[t] + e_x
+        y = 60 + 3 * x - 10 * dureza[i] + choque_y[t] + e_v
+        filas.append((i + 1, t + 1, x, y))
+mina = pd.DataFrame(filas, columns=["frente", "mes", "explosivo", "avance"])
+formulas2 = {"Agrupada": "avance ~ explosivo",
+             "Efectos de frente": "avance ~ explosivo + C(frente)",
+             "Frente y mes": "avance ~ explosivo + C(frente) + C(mes)"}
+ajustes2 = {}
+for nombre in formulas2:
+    modelo = smf.ols(formulas2[nombre], data=mina)
+    ajustes2[nombre] = {"clasico": modelo.fit(),
+                        "HC1": modelo.fit(cov_type="HC1"),
+                        "agrupado": modelo.fit(cov_type="cluster", cov_kwds={"groups": mina["frente"]})}
+# Correlaciones del teorema de Moulton para la regresión agrupada, con la fórmula de la teoría.
+x_c = (mina["explosivo"] - mina["explosivo"].mean()).to_numpy().reshape(N2, T2)
+v_c = ajustes2["Agrupada"]["clasico"].resid.to_numpy().reshape(N2, T2)
+rho_x = ((x_c.sum(axis=1)**2).sum() - (x_c**2).sum()) / ((T2 - 1) * (x_c**2).sum())
+rho_v = ((v_c.sum(axis=1)**2).sum() - (v_c**2).sum()) / ((T2 - 1) * (v_c**2).sum())
+t_crit = stats.t.ppf(0.975, N2 - 1)                 # para el error agrupado: G - 1
+gl_clas = int(ajustes2["Frente y mes"]["clasico"].df_resid)
+t_clas = stats.t.ppf(0.975, gl_clas)               # para el clásico: n - p
+umbral_m = 2           # metros de avance por mes que hacen rentable 100 kg más por voladura
+```
+
+Una mina subterránea de carbón registra durante `{python} T2` meses el avance de sus
+`{python} N2` frentes (metros en el mes) y la carga de explosivo por voladura (`explosivo`, en
+cientos de kg). La dureza de la roca cambia de un frente a otro y no está en la base. La salida
+resume tres regresiones, cada una con el error estándar clásico, el robusto HC1 y el agrupado
+por frente, y las dos correlaciones del factor de Moulton de la regresión agrupada.
+
+```{python}
+#| echo: false
+print("modelo               coef. explosivo   ee clásico   ee HC1   ee agrupado")
+for nombre in ajustes2:
+    a = ajustes2[nombre]
+    print(f"{nombre:20s} {a['clasico'].params['explosivo']:12.3f}     {a['clasico'].bse['explosivo']:8.3f}"
+          f"   {a['HC1'].bse['explosivo']:6.3f}   {a['agrupado'].bse['explosivo']:9.3f}")
+print()
+print(f"Regresión agrupada: rho_x = {rho_x:.3f}   rho_v = {rho_v:.3f}   T = {T2}")
+print(f"Cuantil 0,975 de la t con {gl_clas} grados de libertad: {t_clas:.3f}")
+print(f"Cuantil 0,975 de la t con {N2 - 1} grados de libertad: {t_crit:.3f}")
+```
+
+a. Lea el coeficiente de `explosivo` en la regresión agrupada y en la de efectos de frente.
+   ¿Por qué cambia de signo, y cuál responde a la pregunta de qué pasa en un frente si se le
+   aumenta la carga?
+b. Calcule el factor de Moulton $1 + (T - 1)\rho_x\rho_v$ de la regresión agrupada y su raíz, y
+   compárela con el cociente entre el error estándar agrupado y el clásico de esa regresión.
+c. Aumentar la carga en 100 kg por voladura es rentable si sube el avance en más de
+   `{python} umbral_m` m al mes. Con el modelo de frente y mes, calcule el límite inferior del
+   intervalo del 95 % con el error estándar clásico (con $n - p$ grados de libertad) y con el
+   agrupado (con $G - 1$, donde $G$ es el número de frentes); los dos cuantiles están en la salida. ¿Qué error estándar corresponde a estos datos y qué decide la mina?
+

@@ -565,6 +565,19 @@ experiencia el curso agrega `{python} es(b1, 2)` instalaciones por semana, con i
 debajo de 2, y el curso obligatorio no es rentable. Los reprocesos y el puntaje no se usan como
 controles.
 
+```{python}
+#| echo: false
+largo_hc1 = smf.ols("instalaciones ~ curso + exper", data=tec).fit(cov_type="HC1")
+r_hc1_curso = largo_hc1.bse["curso"] / largo.bse["curso"]
+ls_h = largo_hc1.conf_int().loc["curso", 1]
+assert abs(r_hc1_curso - 1) < 0.1 and ls_h < UMBRAL
+```
+
+**El error estándar.** Con HC1 el del curso es `{python} es(r_hc1_curso, 2)` veces el clásico
+y el intervalo sigue por debajo de 2 (límite superior `{python} es(ls_h, 2)`): la decisión no
+cambia. En el mecanismo la varianza es constante y los técnicos no comparten choques; con datos
+reales se reporta el robusto, y agrupado por cuadrilla si trabajan en cuadrillas.
+
 **Falta.** Saber qué hace exactamente la regresión cuando «controla» la experiencia, cuánta
 precisión quita cada control y qué se decide cuando el confusor no está en la base.
 

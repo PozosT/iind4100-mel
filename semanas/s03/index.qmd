@@ -29,15 +29,18 @@ robustos** que siguen siendo válidos cuando la varianza del error no es constan
 - Aplicar las correcciones de Bonferroni y de Holm a una familia de pruebas.
 - Explicar qué daña la heterocedasticidad y qué no, y calcular errores estándar robustos
   HC0, HC1 y HC3 con `statsmodels`.
+- Reconocer cuándo las filas vienen en grupos que comparten choques, calcular el error estándar
+  agrupado y explicar por qué su validez depende del número de grupos.
 
 ## Material
 
 | Pieza | Contenido |
 |---|---|
-| [Lectura](lectura.qmd) | El clúster, cinco camiones a mano, las furgonetas eléctricas y una simulación de cobertura, con código |
-| [Teoría formal](teoria.qmd) | Distribuciones de $\hat\beta$ y $s^2$, pruebas $t$ y $F$, predicción, Holm y el estimador sándwich, con demostraciones |
+| [Lectura](lectura.qmd) | El clúster, cinco camiones a mano, las furgonetas eléctricas, una simulación de cobertura y los trabajos agrupados por flujo, con código |
+| [Teoría formal](teoria.qmd) | Distribuciones de $\hat\beta$ y $s^2$, pruebas $t$ y $F$, predicción, Holm y el estimador sándwich, con demostraciones, y el error agrupado enunciado |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
 | [Ejercicios](ejercicios.qmd) | Lectura de salidas, una prueba $F$ a mano, predicción, errores robustos y Holm, con respuesta |
+| [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 

@@ -1,5 +1,5 @@
 ---
-title: "Diferencias en diferencias e introducción a variables instrumentales"
+title: "Diferencias en diferencias y tendencias paralelas"
 subtitle: "S14 · Teoría formal"
 number-sections: true
 jupyter: python3
@@ -552,7 +552,12 @@ Con estas cifras, $\text{DD}_{\ell e}$ = `{python} es(att_l1, 1)` −
 (`{python} es(att_e1, 1)` − (`{python} es(att_e0, 1)`)) = `{python} es(dd, 1, signo=True)` kWh,
 de signo contrario al de todos los efectos de la figura.
 
-## Variables instrumentales
+## Variables instrumentales (de consulta, no se evalúa)
+
+Esta sección acompaña la sección final de la lectura, que presenta las variables
+instrumentales como lectura de cierre. Todo lo que sigue es de consulta y no se evalúa. Los
+resultados que se demuestran quedan como consulta, y los que se enuncian sin demostración se
+señalan en su lugar.
 
 Se considera el modelo
 
@@ -583,7 +588,8 @@ Una variable $Z_i$ es un **instrumento** para $D_i$ si cumple
 
 La relevancia se comprueba en los datos con la regresión de $D$ sobre $Z$, llamada **primera
 etapa**. La exclusión no se puede comprobar con un solo instrumento, porque $u_i$ no se
-observa; se defiende con el diseño, por ejemplo con un sorteo.
+observa; se defiende con el diseño, por ejemplo con un sorteo. La definición es de consulta y
+no se evalúa.
 
 ::: {#thm-iv}
 ## Identificación con un instrumento
@@ -599,6 +605,8 @@ Tomando la covarianza del modelo con $Z_i$,
 $\operatorname{Cov}(Z_i, Y_i) = \beta_1 \operatorname{Cov}(Z_i, D_i) + \operatorname{Cov}(Z_i, u_i)
 = \beta_1 \operatorname{Cov}(Z_i, D_i)$ por la exclusión. Por la relevancia se puede dividir.
 :::
+
+El teorema y su demostración son de consulta y no se evalúan.
 
 El **estimador de variables instrumentales** reemplaza las covarianzas por las muestrales:
 
@@ -637,6 +645,8 @@ Aplicando esta identidad a $W = Y$ y a $W = D$, el factor $q(1-q)$ se cancela en
 la muestra, la misma cuenta con las proporciones muestrales es la de la regresión sobre una
 indicadora de la semana 1: $\sum_i (z_i - \bar z) w_i = \frac{n_1 n_0}{n}(\bar w_1 - \bar w_0)$.
 :::
+
+El teorema y su demostración son de consulta y no se evalúan.
 
 ```{python}
 #| echo: false
@@ -705,6 +715,8 @@ y $\hat\pi_1 \sum_i (z_i - \bar z)^2 = \sum_i (z_i - \bar z)(d_i - \bar d)$ por 
 pendiente de la primera etapa.
 :::
 
+La proposición y su demostración son de consulta y no se evalúan.
+
 ::: {#prp-residual-2sls}
 ## El residual de la segunda etapa manual
 Sean $\hat\beta_0, \hat\beta_1$ los coeficientes de la segunda etapa. El residual que calcula la
@@ -729,6 +741,8 @@ demostración anterior. El error estándar clásico del estimador de variables i
 un instrumento es la misma expresión con $s$ en lugar de $\tilde s$ [@wooldridge2019, cap. 15];
 esa fórmula se enuncia sin demostración y no se evalúa.
 :::
+
+La proposición y su demostración son de consulta y no se evalúan.
 
 **Lectura.** La segunda etapa manual mezcla el residual del modelo con el residual de la
 primera etapa, multiplicado por $\hat\beta_1$. Como
@@ -765,6 +779,8 @@ Con un instrumento y un tratamiento binarios, cada unidad es de uno de cuatro ti
 **cumplidora** (*complier*) si $D_i(1) = 1$ y $D_i(0) = 0$; y **desafiante** (*defier*) si
 $D_i(1) = 0$ y $D_i(0) = 1$. La **monotonía** es el supuesto de que no hay desafiantes.
 :::
+
+La definición es de consulta y no se evalúa.
 
 ::: {#thm-late}
 ## Efecto promedio local

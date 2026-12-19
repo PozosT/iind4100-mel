@@ -1078,6 +1078,55 @@ $W/q$ con la $F_{q,\,n-p}$, que para $n$ grande es la misma aproximación. Con v
 el sándwich también es consistente: los errores robustos son válidos con o sin
 heterocedasticidad, y los clásicos solo sin ella.
 
+## Errores agrupados {#sec-agrupado-teoria}
+
+La @def-heterocedasticidad toma $\boldsymbol{\Omega}$ diagonal, es decir, errores de filas
+distintas no correlacionados. Cuando las filas vienen en grupos que comparten un choque, esa diagonal se
+reemplaza por bloques.
+
+::: {#def-agrupado}
+## Errores agrupados y error estándar agrupado
+Las $n$ filas se reparten en $G$ grupos; $\mathbf{X}_g$ y $\varepsilon_g$ son las filas y los
+errores del grupo $g$, y $e_g$ sus residuales. Los errores están **agrupados** si
+$\operatorname{E}[\varepsilon_g \mid \mathbf{X}] = 0$, los errores de grupos distintos no están
+correlacionados y $\boldsymbol{\Omega}_g = \operatorname{Var}(\varepsilon_g \mid \mathbf{X})$ es una
+matriz cualquiera. El estimador **agrupado** (*cluster-robust*) de la varianza de $\hat\beta$ es
+
+$$
+\widehat{\mathbf{V}}_{\text{agr}} = a_G\,\mathbf{B}\Big(\sum_{g=1}^{G} \mathbf{X}_g' e_g e_g' \mathbf{X}_g\Big)\mathbf{B},
+\qquad \mathbf{B} = (\mathbf{X}'\mathbf{X})^{-1},
+\qquad a_G = \frac{G}{G-1}\cdot\frac{n-1}{n-p}.
+$$
+:::
+
+Con grupos de una fila, $G = n$, $\boldsymbol{\Omega}$ es diagonal, $a_G = n/(n - p)$ y
+$\widehat{\mathbf{V}}_{\text{agr}}$ coincide con HC1 de la @def-hc. El producto $e_g e_g'$ no estima bien $\boldsymbol{\Omega}_g$
+por sí solo; lo que se estima bien es la suma de los $G$ bloques, y por eso el resultado
+siguiente pide muchos grupos.
+
+::: {#thm-agrupado}
+## Varianza con errores agrupados y consistencia del estimador agrupado
+Con errores agrupados,
+
+$$
+\operatorname{Var}(\hat\beta \mid \mathbf{X}) = \mathbf{B}\Big(\sum_{g=1}^{G} \mathbf{X}_g'\boldsymbol{\Omega}_g\mathbf{X}_g\Big)\mathbf{B}.
+$$
+
+Si además los grupos son independientes, su tamaño está acotado y se cumplen condiciones de
+momentos como las del @thm-white, cuando $G \to \infty$ y para $c$ fijo el estadístico
+$(c'\hat\beta - c'\beta)/\sqrt{c'\widehat{\mathbf{V}}_{\text{agr}}c}$ converge en distribución a una
+$N(0, 1)$.
+:::
+
+Se enuncia sin demostración y no se evalúa; la demostración de la primera parte y el
+tratamiento completo llegan en la semana 13, y la consistencia está en @cameron2015 y sus
+referencias. La lectura en palabras es la de la [sección de la
+lectura](lectura.qmd#sec-agrupado): el agrupado es válido con cualquier correlación dentro de los
+grupos, y su aproximación descansa en el número de grupos $G$, no en el de filas $n$. Con pocos
+grupos, menos de unos 30, se queda corto. Si los errores no tienen correlación dentro de los
+grupos, el agrupado sigue siendo consistente, del mismo modo que el sándwich lo es con varianza
+constante.
+
 ## Referencias
 
 ::: {#refs}

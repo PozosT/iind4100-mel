@@ -1,0 +1,31 @@
+---
+title: "Talleres"
+subtitle: "Cuatro casos de práctica con sustentación oral"
+toc: false
+---
+
+Los talleres valen el 40 % de la nota, 10 % cada uno. Cada taller es un caso de una empresa con
+decisiones que dependen de los datos: el grupo, de hasta tres personas, lo resuelve en Colab
+durante las semanas que cubre y lo sustenta oralmente. No se entrega informe, cuaderno ni
+bitácora. En la sustentación la docente escoge al integrante que responde, los tres integrantes
+están presentes y la nota de quien sustenta es la del grupo.
+
+Los datos de cada caso son sintéticos y se descargan en CSV desde la página del taller, que
+trae también la celda para cargarlos en Colab. Las medias que aparecen al final de la sección
+de datos permiten comprobar que el archivo se cargó completo.
+
+| Taller | Semanas que cubre | Sustentación |
+|---|---|---|
+| [Taller 1](t1.qmd) | 2 a 5: modelo lineal, inferencia, forma funcional y diagnóstico | Semana 6 |
+| [Taller 2](t2.qmd) | 6, 7 y 9: variable omitida y controles, validación y regularización | Semana 10 |
+| [Taller 3](t3.qmd) | 10 a 12: regresión logística, conteos y devianza | Semana 13 |
+| [Taller 4](t4.qmd) | 13 y 14: datos de panel, efectos fijos y diferencias en diferencias | Semana 15 |
+
+## Cómo prepararse para la sustentación
+
+La sustentación pregunta por lo básico del tema central del taller: qué hace cada método, qué
+supuesto lo sostiene, qué cifra respondió cada pregunta y qué decisión permitió tomar. Quien
+sustenta tiene que poder explicar cualquier pregunta del taller, no solo la que resolvió. Los
+talleres de un semestre anterior, con sus soluciones, están en
+[evaluaciones resueltas](../evaluaciones/index.qmd) y sirven para practicar el tipo de argumento
+que se espera.

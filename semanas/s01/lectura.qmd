@@ -697,6 +697,40 @@ tiempo para eliminar lo que es propio de cada unidad, y comparan el cambio de lo
 con el de un grupo de comparación, que es la manera de corregir el antes y después de las
 cámaras.
 
+## Cómo plantear una pregunta con datos
+
+Antes de ajustar cualquier modelo hay que escribir la pregunta de modo que se sepa qué número
+la responde. La **prueba de cinco puntos**, la misma que pide el
+[proyecto](../../proyecto/index.qmd), obliga a hacerlo:
+
+1. ¿Cuál de las tres preguntas del curso es? ¿Predecir, explicar o decidir?
+2. ¿Cuál es la unidad de observación?
+3. ¿Qué varía y a lo largo de qué? ¿Entre unidades, en el tiempo o en ambas dimensiones?
+4. ¿Contra qué se compara?
+5. ¿Qué número zanjaría el asunto y qué valor de ese número cambiaría la decisión?
+
+Una administradora de doce edificios de oficinas evalúa el **despacho por destino** para sus
+ascensores: cada persona marca su piso en el vestíbulo y el sistema agrupa en un mismo
+ascensor a quienes van a pisos cercanos. El proveedor afirma que baja la espera en la hora
+pico de la mañana, y la licencia se justifica si la espera promedio baja al menos 20
+segundos. La tabla resuelve la prueba dos veces.
+
+| Punto | Bien resuelto | Mal resuelto |
+|---|---|---|
+| 1. Pregunta | Decidir: qué espera habría con el despacho por destino frente a la que habría sin él. | Igual. |
+| 2. Unidad | El edificio en un día hábil, con la espera promedio de las llamadas de 7 a 9 a. m. | Igual. |
+| 3. Qué varía | El despacho varía entre edificios; la espera, entre edificios y de un día a otro. | Igual. |
+| 4. Contra qué | Seis edificios escogidos por sorteo reciben el sistema; se comparan con los otros seis en las mismas semanas. | Los cuatro edificios que más se quejaron reciben el sistema; se compara su espera de antes con la de después. |
+| 5. Número | La diferencia de espera promedio entre los dos grupos, en segundos, con su intervalo; si la reducción es menor que 20 segundos, no se compra la licencia. | Que la espera baje. |
+
+La versión mala falla en el punto 4. Los edificios que más se quejaron se escogieron por haber
+tenido un mes malo, y su espera habría bajado algo sin el sistema, por la misma regresión a la media
+que mostraron las cámaras; el antes y después atribuye esa caída al despacho por destino. El
+punto 5 falla como consecuencia: sin un contraste definido no hay un número que comparar con
+los 20 segundos, y la recomendación descansa en una comparación que no mide el efecto. Los puntos 1 a 3 son
+iguales en las dos versiones, y por eso una pregunta mal planteada parece bien planteada hasta
+que se llega al contraste.
+
 ## Para quien decide
 
 La comparación entre intersecciones con cámara y sin ella no sirve para decidir si las

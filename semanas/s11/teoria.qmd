@@ -488,6 +488,14 @@ $\sqrt{\hat\phi}$. Tercera, si no se quiere suponer ninguna forma para $v_i$, se
 $\mathbf{V}$ por $\operatorname{diag}\big((y_i - \hat\mu_i)^2\big)$, que es el estimador
 **robusto** con forma sándwich de la semana 3.
 
+La demostración usa la independencia de los conteos para que $\mathbf{V}$ sea diagonal. Si las
+filas vienen en grupos $g$ (una unidad medida varios años, por ejemplo) que son independientes
+entre sí pero no por dentro, $\mathbf{V}$ es diagonal por bloques y el mismo argumento da el
+factor central $\sum_g \mathbf{X}_g'\mathbf{V}_g\mathbf{X}_g$. Reemplazar cada $\mathbf{V}_g$
+por $\mathbf{e}_g\mathbf{e}_g'$, con $\mathbf{e}_g$ el vector de los $y_i - \hat\mu_i$ del
+grupo, da el error **agrupado** de la semana 3, que requiere muchos grupos (más de unos 30) para
+ser confiable.
+
 ::: {#prp-pearson}
 ## El estadístico de Pearson
 Si $\operatorname{E}[Y_i] = \mu_i$ y $\operatorname{Var}(Y_i) = \phi\mu_i$, entonces

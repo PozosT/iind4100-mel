@@ -812,6 +812,10 @@ tab_b = pd.DataFrame({
     index=["HC1", "bootstrap por días", "bootstrap por semanas"])
 ee_d, ee_s = por_dia.std(ddof=1), por_semana.std(ddof=1)
 assert ee_s > 1.2 * ee_d
+agr = smf.ols(f_simple, data=desarrollo).fit(
+    cov_type="cluster", cov_kwds={"groups": desarrollo["semana"]})
+ee_ag = agr.bse["temp"]
+assert abs(ee_ag / ee_s - 1) < 0.2 and len(semanas) < 30
 fig, ejes = plt.subplots(1, 2, figsize=(10, 1.8), sharex=True, sharey=True)
 malla_b = np.linspace(25, 72, 200)
 for ax, reps, titulo, fila in [(ejes[0], por_dia, "Por días", "bootstrap por días"),
@@ -830,7 +834,8 @@ curva: normal con el error HC1.
 
 **Lectura.** Los días de una semana comparten choque y temperatura: el error estándar por
 semanas es `{python} es(ee_s / ee_d, 2)` veces el de días (`{python} len(semanas)` semanas, no
-`{python} len(desarrollo)` días). Con 5 °C más, el aumento medio va de
+`{python} len(desarrollo)` días), y el error agrupado por semana de la semana 3 da casi lo mismo,
+`{python} es(ee_ag, 2)`; con menos de 30 grupos, los dos quedan algo cortos. Con 5 °C más, el aumento medio va de
 `{python} es(5 * tab_b.loc['bootstrap por semanas', 'inferior'], 0)` a
 `{python} es(5 * tab_b.loc['bootstrap por semanas', 'superior'], 0)` viajes diarios: se
 prevén camiones para el extremo superior, no para el de días

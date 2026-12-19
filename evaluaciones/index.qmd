@@ -8,8 +8,9 @@ resources:
   - "datos/t4/*.py"
 ---
 
-Los cuatro talleres, el parcial, el supletorio del parcial y los dos paquetes de ejercicios de
-preparación de un semestre anterior, cada uno con su enunciado y su solución explicada. Son
+Los talleres de este semestre están en la página de [talleres](../talleres/index.qmd). Aquí
+están los cuatro talleres, el parcial, el supletorio del parcial y los dos paquetes de ejercicios
+de preparación de un semestre anterior, cada uno con su enunciado y su solución explicada. Son
 problemas del nivel que el curso exige, sobre contextos de ingeniería con datos simulados de
 verdad conocida, y sus soluciones muestran cómo se argumenta una respuesta completa: la cifra,
 el resultado estadístico que la sostiene y la decisión que permite tomar.

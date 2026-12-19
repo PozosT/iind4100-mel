@@ -761,7 +761,8 @@ Los 24 meses de un bus no son 24 observaciones independientes, y el error están
 las trata como independientes, sale demasiado pequeño. La varianza de mínimos cuadrados tiene
 entonces la forma del sándwich de la semana 3, con bloques por unidad en lugar de filas
 ([proposición](teoria.qmd#prp-varianza-agrupada)). El **error estándar agrupado** por bus
-(*cluster-robust*) estima cada bloque con los residuales del bus
+(*cluster-robust*), que la [semana 3](../s03/lectura.qmd#sec-agrupado) presentó sin demostración, estima cada bloque con los
+residuales del bus
 ([definición](teoria.qmd#def-ee-agrupado)):
 
 $$
@@ -987,10 +988,10 @@ print(f"Error estándar agrupado: {ee_agrupado:.4f}   razón {ee_agrupado / ee_c
 ```
 
 **Lectura.** Con errores que se arrastran de un mes a otro, el error estándar agrupado es
-`{python} es(ee_agrupado / ee_clasico, 2)` veces el clásico aun con efectos fijos. La
-semana 3 corrigió los errores estándar por varianza no constante; aquí la corrección es por la
-correlación entre los meses de un mismo bus, que los efectos fijos no eliminan cuando el error
-mismo persiste en el tiempo.
+`{python} es(ee_agrupado / ee_clasico, 2)` veces el clásico aun con efectos fijos. El
+robusto de la semana 3 corrige la varianza no constante y no esta correlación entre los meses de
+un mismo bus, que los efectos fijos no eliminan cuando el error mismo persiste en el tiempo; la
+corrige el agrupado.
 
 ### Cuánto cubre cada intervalo
 

@@ -826,6 +826,16 @@ ninguno de los tres.
 
 ## Lo que la herramienta no resuelve
 
+```{python}
+#| echo: false
+dos = pd.concat([racks.assign(rack=np.arange(n)),
+                 racks.assign(rack=np.arange(n), fallas=y_sig)], ignore_index=True)
+m_dos = smf.glm(formulas["B"], data=dos, family=sm.families.Poisson())
+r_agr = (m_dos.fit(cov_type="cluster", cov_kwds={"groups": dos["rack"]}).bse["nuevo"]
+         / m_dos.fit(cov_type="HC1").bse["nuevo"])
+assert 1 < r_agr < 1.1
+```
+
 ::: {.alerta}
 - **La estructura causal:** ninguna medida de ajuste distingue un confusor de un mediador.
 - **$D$ contra $\chi^2_{n-p}$** exige medias grandes; con datos 0/1 la devianza depende
@@ -833,7 +843,8 @@ ninguno de los tres.
 - **Una función de varianza equivocada:** con la media bien especificada, $\hat\beta$ sigue
   siendo consistente, pero los errores estándar no (sobredispersión, semana 11).
 - **Separación:** el algoritmo «converge» a un estimador que no existe.
-- **Observaciones dependientes:** los mismos racks en varios trimestres (semana 13).
+- **Observaciones dependientes:** con dos trimestres de los mismos racks, el error es el
+  agrupado por rack (240 grupos): `{python} es(r_agr, 2)` veces el robusto, y la decisión se sostiene.
 :::
 
 ## Para quien decide

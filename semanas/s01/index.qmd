@@ -30,10 +30,11 @@ asignación aleatoria resuelve el problema que las comparaciones directas no res
 
 | Pieza | Contenido |
 |---|---|
-| [Lectura](lectura.qmd) | Las cámaras de velocidad y el algoritmo de recomendación, con código |
+| [Lectura](lectura.qmd) | Las cámaras de velocidad y el algoritmo de recomendación, con código, y la prueba de cinco puntos resuelta dos veces |
 | [Teoría formal](teoria.qmd) | Definiciones, la descomposición de la diferencia de medias, el teorema de Neyman y la regresión a la media, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
-| [Ejercicios](ejercicios.qmd) | Cálculo de efectos, lectura de salidas y supuestos, con respuesta |
+| [Ejercicios](ejercicios.qmd) | Clasificación de las tres preguntas, cálculo de efectos, lectura de salidas y supuestos, con respuesta |
+| [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 

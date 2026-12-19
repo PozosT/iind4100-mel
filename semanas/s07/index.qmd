@@ -39,6 +39,7 @@ exige escoger variables con los mismos datos con que se evalúa o se prueba.
 | [Teoría formal](teoria.qmd) | El optimismo de mínimos cuadrados, sesgo y varianza, la validación cruzada, la fórmula cerrada de dejar uno fuera, el bootstrap y los criterios de selección, con demostraciones |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
 | [Ejercicios](ejercicios.qmd) | Dejar uno fuera a mano, lectura de validaciones, bootstrap por grupos, fuga y selección, con respuesta |
+| [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 
