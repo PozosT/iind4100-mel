@@ -361,7 +361,10 @@ def generar_pedidos(situacion, rng, n=60):
 
 En la situación serial los pedidos están en el orden en que se alistaron, y el error de un
 pedido arrastra el del anterior (un operario cansado o una congestión de pasillo que dura
-varios pedidos). En las otras siete el orden no importa.
+varios pedidos). En las otras siete el orden no importa. La dependencia de la situación serial corre a lo largo del
+orden y no forma bloques. Si los pedidos vinieran en bloques que comparten un choque, por
+ejemplo varios pedidos de un mismo operario, el error estándar se corregiría con el error
+agrupado por operario de la [semana 3](../s03/lectura.qmd#sec-agrupado).
 
 ### Los cuatro gráficos básicos
 
@@ -1266,6 +1269,42 @@ consigna 2 bar reduce la potencia en `{python} es(ahorro, 1)` kW (entre
 decía que la aumentaba en `{python} es(cambio_2bar, 1)`. Con esta estimación el control
 flotante se justifica si su costo se recupera con ese ahorro durante las horas en que el
 ambiente permite bajar la consigna.
+
+El intervalo anterior usa el error estándar clásico. La celda siguiente lo compara con el
+robusto HC1 y con el HC3, que la semana 3 recomienda cuando la muestra no es grande.
+
+```{python}
+ee_comp = pd.DataFrame({
+    "clásico": m_todo.bse,
+    "HC1": m_todo.HC1_se,
+    "HC3": m_todo.HC3_se,
+}).loc[["p_desc", "p_succ", "carga"]]
+print(ee_comp.round(3))
+li_hc3 = b_todo - 1.96 * m_todo.HC3_se["p_desc"]
+ls_hc3 = b_todo + 1.96 * m_todo.HC3_se["p_desc"]
+print(f"IC 95 % de p_desc con HC3: {li_hc3:.2f} a {ls_hc3:.2f}")
+```
+
+```{python}
+#| echo: false
+r_hc3_desc = m_todo.HC3_se["p_desc"] / m_todo.bse["p_desc"]
+assert abs(r_hc3_desc - 1) < 0.2 and li_hc3 > 0
+n_dias = len(todo) // 24
+assert n_dias < 30
+```
+
+**Lectura.** El error estándar de la descarga con HC3 es `{python} es(r_hc3_desc, 2)` veces el
+clásico, y el intervalo robusto, de `{python} es(li_hc3, 2)` a `{python} es(ls_hc3, 2)` kW por
+bar, también excluye el cero: la decisión no cambia. Que cambie poco no es casual. En el
+mecanismo el error tiene la misma desviación, 2,5 kW, en todas las horas, y el error de una
+hora no depende del de otra; con esas dos condiciones el error clásico es válido, y por eso los
+ajustes de esta lectura lo usan. Las dos excepciones son el abanico y la situación serial de la
+galería, que rompen una condición a propósito para que el diagnóstico la detecte; en el abanico,
+la sección de medidas remediales compara los dos errores. Con registros reales de la planta no hay mecanismo que lo
+garantice, y se reportaría el robusto. Tampoco haría falta el error agrupado: las horas de un
+mismo día podrían compartir un choque, como la humedad de ese día, pero en este mecanismo no lo
+comparten, y con `{python} n_dias` días habría muy pocos grupos para que el agrupado fuera
+confiable.
 
 La figura siguiente muestra lo que cambió. A la izquierda, el plano de las dos presiones: las
 72 horas forman una franja angosta, y la hora del control flotante queda lejos de ella; las 48

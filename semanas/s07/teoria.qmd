@@ -660,7 +660,10 @@ grupo da $\operatorname{Var}^* = \frac{1}{G}\cdot\frac1G\sum_g (\bar y_g - \bar 
 $\operatorname{Var}(\bar y_g)/G$ e incluye el factor $1 + (m-1)\rho$. La unidad de remuestreo
 es la unidad independiente: grupos completos, y con pocos grupos el método pierde precisión
 [@cameron2008]. Con dependencia en el tiempo, el análogo remuestrea bloques de periodos
-consecutivos, como las semanas de la lectura.
+consecutivos, como las semanas de la lectura. El bootstrap por grupos es la versión por
+remuestreo del [error estándar agrupado](../s03/teoria.qmd#thm-agrupado) de la semana 3: los dos
+toman el grupo como unidad independiente, y la validez de los dos descansa en el número de
+grupos $G$, no en el de filas $n$.
 
 ## Selección de variables {#sec-seleccion}
 

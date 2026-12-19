@@ -1,12 +1,12 @@
 ---
 title: "Ejercicios"
-subtitle: "S14 · Diferencias en diferencias e introducción a variables instrumentales"
+subtitle: "S14 · Diferencias en diferencias y tendencias paralelas"
 jupyter: python3
 bibliography: [../../referencias.bib, refs.bib]
 ---
 
 Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
-abrirlo. Los datos de los ejercicios 2 a 5 se generan con el código plegado que acompaña a
+abrirlo. Los datos de los ejercicios 2 a 4 y 6 se generan con el código plegado que acompaña a
 cada salida; se puede abrir para reproducirla.
 
 ```{python}
@@ -398,7 +398,44 @@ d. El de permutación. Como los corredores se sortearon, su tamaño es exacto si
    las `{python} comb(n_cor, 2)` asignaciones.
 :::
 
-## Ejercicio 5. Una aplicación de rutas para repartidores
+## Ejercicio 5. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si la prueba de tendencias previas no rechaza, el supuesto de tendencias paralelas se
+   cumple.
+2. La diferencia en diferencias exige que los dos grupos tengan el mismo nivel del resultado
+   antes del tratamiento.
+3. Con adopción simultánea y un panel balanceado, el coeficiente del modelo de dos vías es la
+   diferencia en diferencias de los promedios antes y después de cada grupo.
+4. Con 2 unidades tratadas por sorteo entre 10, la permutación puede dar un valor $p$ menor
+   que 0,01.
+5. Con adopción escalonada y efectos que crecen en el tiempo, el coeficiente del modelo de dos
+   vías puede tener el signo contrario al de todos los efectos individuales.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** La prueba solo mira los periodos previos y tiene poca potencia: tendencias que
+   sesgan mucho la estimación pasan inadvertidas con frecuencia. Además, el supuesto se
+   refiere a los periodos posteriores, que ninguna prueba puede ver.
+2. **Falsa.** El supuesto es sobre cambios, no sobre niveles. La diferencia de niveles es el
+   coeficiente del grupo en la regresión y se resta.
+3. **Verdadera.** Es la proposición de la teoría formal: con adopción simultánea, el doble
+   centrado del tratamiento es $(G_i - \pi)(P_t - p)$ y el cociente de Frisch-Waugh-Lovell da
+   la diferencia de los cambios promedio.
+4. **Falsa.** Hay $\binom{10}{2}$ = `{python} comb(10, 2)` asignaciones posibles y el menor
+   valor $p$ es 1/`{python} comb(10, 2)` = `{python} es(1 / comb(10, 2), 3)`.
+5. **Verdadera.** El estimador promedia comparaciones de dos por dos, y las que usan como
+   control a unidades ya tratadas restan el crecimiento del efecto de esas unidades. En la
+   lectura, el coeficiente sale positivo cuando la tarifa reduce el consumo en todos los
+   municipios y meses.
+:::
+
+## Variables instrumentales: ejercicios que no se evalúan
+
+Estos dos ejercicios acompañan la sección final de la [lectura](lectura.qmd#sec-vi), que
+presenta las variables instrumentales como lectura de cierre. No se evalúan.
+
+### Ejercicio 6. Una aplicación de rutas para repartidores
 
 Una empresa de mensajería quiere saber cuántas entregas más por jornada logra un repartidor
 que usa su aplicación de rutas. Usarla es voluntario y los repartidores más hábiles la usan
@@ -480,44 +517,20 @@ e. Al de los cumplidores: los repartidores que usan la aplicación si les dan la
    aplicación.
 :::
 
-## Ejercicio 6. Verdadero o falso
+### Ejercicio 7. Verdadero o falso sobre variables instrumentales
 
 Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
 
-1. Si la prueba de tendencias previas no rechaza, el supuesto de tendencias paralelas se
-   cumple.
-2. La diferencia en diferencias exige que los dos grupos tengan el mismo nivel del resultado
-   antes del tratamiento.
-3. Con adopción simultánea y un panel balanceado, el coeficiente del modelo de dos vías es la
-   diferencia en diferencias de los promedios antes y después de cada grupo.
-4. Con 2 unidades tratadas por sorteo entre 10, la permutación puede dar un valor $p$ menor
-   que 0,01.
-5. Con adopción escalonada y efectos que crecen en el tiempo, el coeficiente del modelo de dos
-   vías puede tener el signo contrario al de todos los efectos individuales.
-6. Si el instrumento cumple la exclusión, el estimador de variables instrumentales es
+1. Si el instrumento cumple la exclusión, el estimador de variables instrumentales es
    confiable aunque la primera etapa tenga un estadístico F de 2.
-7. El error estándar de la segunda etapa hecha con dos regresiones es correcto, porque su
+2. El error estándar de la segunda etapa hecha con dos regresiones es correcto, porque su
    pendiente coincide con el estimador de variables instrumentales.
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
-1. **Falsa.** La prueba solo mira los periodos previos y tiene poca potencia: tendencias que
-   sesgan mucho la estimación pasan inadvertidas con frecuencia. Además, el supuesto se
-   refiere a los periodos posteriores, que ninguna prueba puede ver.
-2. **Falsa.** El supuesto es sobre cambios, no sobre niveles. La diferencia de niveles es el
-   coeficiente del grupo en la regresión y se resta.
-3. **Verdadera.** Es la proposición de la teoría formal: con adopción simultánea, el doble
-   centrado del tratamiento es $(G_i - \pi)(P_t - p)$ y el cociente de Frisch-Waugh-Lovell da
-   la diferencia de los cambios promedio.
-4. **Falsa.** Hay $\binom{10}{2}$ = `{python} comb(10, 2)` asignaciones posibles y el menor
-   valor $p$ es 1/`{python} comb(10, 2)` = `{python} es(1 / comb(10, 2), 3)`.
-5. **Verdadera.** El estimador promedia comparaciones de dos por dos, y las que usan como
-   control a unidades ya tratadas restan el crecimiento del efecto de esas unidades. En la
-   lectura, el coeficiente sale positivo cuando la tarifa reduce el consumo en todos los
-   municipios y meses.
-6. **Falsa.** Con una primera etapa débil, el denominador del estimador es casi ruido: las
+1. **Falsa.** Con una primera etapa débil, el denominador del estimador es casi ruido: las
    estimaciones se dispersan enormemente y se centran cerca de la de mínimos cuadrados. La
    exclusión no corrige eso.
-7. **Falsa.** La pendiente coincide, pero los residuales de la segunda etapa manual usan el
+2. **Falsa.** La pendiente coincide, pero los residuales de la segunda etapa manual usan el
    tratamiento ajustado y mezclan el residual del modelo con el de la primera etapa. El error
    estándar puede quedar por encima o por debajo del correcto.
 :::

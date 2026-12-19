@@ -1,0 +1,138 @@
+---
+title: "Bono"
+subtitle: "S09 · Ridge, LASSO y Elastic Net"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale 0,1 sobre la nota, con la regla completa en el [programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: un diseño fraccionado 2^(4-1) en una planta de compostaje.
+# 1) Las cuatro columnas codificadas en -1 y +1; la cuarta es el producto de las tres primeras,
+#    así que las cuatro son ortogonales entre sí y con la constante.
+corridas = []
+for a in (-1, 1):
+    for b in (-1, 1):
+        for c in (-1, 1):
+            corridas.append((a, b, c, a * b * c))
+X1 = np.array(corridas, dtype=float)
+n1 = X1.shape[0]
+# 2) Días hasta la madurez de cada pila, fijados a mano.
+y1 = np.array([67, 62, 64, 71, 48, 55, 59, 54], dtype=float)
+lam1 = 12
+niveles = {"humedad": ("45 %", "60 %"), "particula": ("1 cm", "3 cm"),
+           "inoculo": ("0 kg/t", "2 kg/t"), "volteo": ("1 por semana", "3 por semana")}
+```
+
+Una planta de compostaje de residuos de plaza de mercado quiere acortar el tiempo que tarda una
+pila en madurar. Corre `{python} n1` pilas con un diseño fraccionado en cuatro factores, cada
+uno en dos niveles codificados como $-1$ y $+1$: humedad inicial
+(`{python} niveles["humedad"][0]` y `{python} niveles["humedad"][1]`), tamaño de partícula
+(`{python} niveles["particula"][0]` y `{python} niveles["particula"][1]`), dosis de inóculo
+(`{python} niveles["inoculo"][0]` y `{python} niveles["inoculo"][1]`) y frecuencia de volteo
+(`{python} niveles["volteo"][0]` y `{python} niveles["volteo"][1]`). La respuesta son los días
+hasta la madurez. Las cuatro columnas son ortogonales entre sí y con la constante, de modo que
+$\mathbf{x}_j'\mathbf{x}_j$ = `{python} n1` y $\mathbf{x}_j'\mathbf{x}_k = 0$ para $j \neq k$.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for i in range(n1):
+    fila = [str(i + 1)]
+    for j in range(4):
+        fila.append(es(X1[i, j], 0, signo=True))
+    fila.append(es(y1[i], 0))
+    filas1.append(fila)
+print(tabla_md(["Pila", "Humedad", "Partícula", "Inóculo", "Volteo", "Días"], filas1))
+```
+
+El LASSO se plantea con la constante sin castigo y el objetivo
+$\tfrac12\lVert\mathbf{y} - \bar y\,\boldsymbol{\iota} - \mathbf{X}\beta\rVert^2 + \lambda\lVert\beta\rVert_1$.
+
+a. Calcule $\bar y$ y los cuatro productos $\mathbf{x}_j'\mathbf{y}$, y con ellos los coeficientes
+   de mínimos cuadrados.
+b. Calcule los coeficientes del LASSO con $\lambda$ = `{python} es(lam1, 0)` con el umbral suave.
+c. Compruebe con estos datos las condiciones de optimalidad del LASSO: calcule los residuales
+   $\hat{\mathbf{r}}$ de las `{python} n1` pilas con los coeficientes de (b) y los cuatro
+   productos $\mathbf{x}_j'\hat{\mathbf{r}}$, y diga qué condición cumple cada factor.
+d. La planta solo puede controlar dos factores en la operación diaria. ¿Para qué valores de
+   $\lambda$ el LASSO deja exactamente dos factores, y cuáles son? Con el menor $\lambda$ de ese
+   rango, ¿cuántos días cambia la madurez al pasar la humedad del nivel bajo al alto, y por qué
+   esa cifra es menor en valor absoluto que la de mínimos cuadrados?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: errores de validación cruzada por pliegue, fijados a mano.
+# Productividad de biomasa en mg/L por día; el error cuadrático medio (ECM)
+# está en (mg/L por día)^2.
+lambdas2 = [0.01, 0.03, 0.1, 0.3, 1.0]
+activos2 = [24, 16, 9, 5, 2]
+ecm2 = np.array([[60, 46, 58, 48, 48],
+                 [51, 45, 49, 43, 47],
+                 [50, 38, 46, 42, 44],
+                 [49, 41, 47, 44, 44],
+                 [54, 44, 50, 48, 49]], dtype=float)
+K2 = ecm2.shape[1]
+costo_sensor = 3      # millones de pesos al año por calibrar y mantener cada sensor
+```
+
+Un laboratorio de biotecnología cultiva microalgas en fotobiorreactores y quiere pronosticar la
+productividad de biomasa de cada lote (mg/L por día) con las lecturas de
+`{python} activos2[0]` sensores de los primeros dos días (luz, pH, oxígeno disuelto,
+temperatura, conductividad y sus derivadas). Ajusta un LASSO con las columnas estandarizadas
+dentro de cada pliegue y lo valida con `{python} K2` pliegues. La tabla muestra, para cinco
+valores de $\lambda$, el error cuadrático medio de cada pliegue y el número de sensores con
+coeficiente distinto de cero cuando el modelo se ajusta con todos los lotes. Calibrar y mantener
+un sensor en cada fotobiorreactor cuesta `{python} costo_sensor` millones de pesos al año.
+
+```{python}
+#| echo: false
+#| output: asis
+filas2 = []
+for i in range(len(lambdas2)):
+    fila = [es(lambdas2[i], 2), str(activos2[i])]
+    for k in range(K2):
+        fila.append(es(ecm2[i, k], 0))
+    filas2.append(fila)
+cab2 = ["λ", "Sensores activos"] + [f"Pliegue {k + 1}" for k in range(K2)]
+print(tabla_md(cab2, filas2))
+```
+
+a. Calcule el error de validación $\text{VC}(\lambda)$ de los cinco valores de $\lambda$ y el
+   error estándar $\text{EE}$ del que da el mínimo, con la definición de la [teoría formal](teoria.qmd).
+b. Aplique la regla de un error estándar. ¿Qué $\lambda$ escoge y cuántos sensores conserva?
+c. Frente al $\lambda$ del mínimo, ¿cuánto se ahorra al año con el modelo escogido en (b) y
+   cuánto aumenta la raíz del error de validación, en mg/L por día? El informe para el cliente
+   anuncia como error típico de los lotes nuevos la raíz del mínimo de la tabla. ¿Qué tiene de
+   malo esa cifra y con qué datos se estimaría el error que se anuncia?
+

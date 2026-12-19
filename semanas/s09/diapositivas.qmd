@@ -193,16 +193,20 @@ ax.set_xlabel("Coeficiente de MCO ± 2 errores estándar (ciclos por unidad)")
 plt.tight_layout()
 plt.show()
 assert all(abs(e) < 2 * s for e, s in zip(est[:8], ees[:8])) and abs(est[8]) > 4 * ees[8]
+ee_hc3 = (smf.ols("vida ~ " + " + ".join(cols), data=dev).fit(cov_type="HC3")
+          .t_test(" + ".join(dq) + " = 0").sd.item())
+assert ee_hc3 > ees[8] and abs(est[8]) > 8 * ee_hc3
 ```
 
 Las ocho miden la misma degradación (correlación media `{python} es(corr_dq, 2)`). Cada
 intervalo cubre el cero; el de la suma, `{python} es(est[8], 0)` ± `{python} es(2 * ees[8], 0)`,
-no.
+no. Los datos determinan bien **la suma** y casi nada **el reparto**, que cambia de un pliegue a
+otro. El pronóstico no depende de la correlación: falla fuera de muestra porque estima 41
+coeficientes con 64 celdas en cada pliegue.
 
-Los datos determinan bien **la suma** de los ocho efectos y casi nada **el reparto** entre
-ellos. Mínimos cuadrados reparte con ese ruido, y el reparto cambia de un pliegue a otro.
-Eso daña los coeficientes. El pronóstico de mínimos cuadrados no depende de la correlación:
-falla fuera de muestra porque estima 41 coeficientes con 64 celdas en cada pliegue.
+Los errores estándar son clásicos porque el mecanismo da a todas las celdas el mismo ruido; con
+celdas reales se reporta el HC3, que lleva el de la suma de `{python} es(ees[8], 0)` a
+`{python} es(ee_hc3, 0)` ciclos sin cambiar la conclusión.
 
 ## La varianza por direcciones
 

@@ -1,0 +1,166 @@
+---
+title: "Bono"
+subtitle: "S12 · Familia exponencial, verosimilitud y devianza"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+def miles(x):
+    """Entero con punto de miles, para conteos en el texto."""
+    return f"{int(round(x)):,}".replace(",", ".")
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale 0,1 sobre la nota, con la regla completa en el [programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: germinación de semillas de tomate en seis bandejas, fijados a mano.
+m_sem = 20                                     # semillas por bandeja
+bandejas = pd.DataFrame({"bandeja": [1, 2, 3, 4, 5, 6],
+                         "imprimada": [0, 0, 0, 1, 1, 1],
+                         "germinadas": [8, 10, 12, 14, 16, 18]})
+bandejas["y"] = bandejas["germinadas"] / m_sem
+umbral_puntos = 0.20                           # aumento mínimo de germinación para adoptar
+# IRLS con smf.wls desde beta = 0, para la salida de las iteraciones.
+beta = np.zeros(2)
+X = np.column_stack([np.ones(6), bandejas["imprimada"]])
+historia = [beta.copy()]
+for t in range(5):
+    eta = X @ beta
+    mu = 1 / (1 + np.exp(-eta))
+    bandejas["z"] = eta + (bandejas["y"] - mu) / (mu * (1 - mu))
+    pesos = m_sem * mu * (1 - mu)
+    paso = smf.wls("z ~ imprimada", data=bandejas, weights=pesos).fit()
+    beta = paso.params.to_numpy()
+    historia.append(beta.copy())
+historia = np.array(historia)
+```
+
+Un laboratorio de semillas prueba la imprimación hídrica, un remojo controlado antes de la
+siembra, en semillas de tomate. Siembra `{python} m_sem` semillas en cada una de seis bandejas,
+sortea tres para la imprimación y cuenta las que germinan a los diez días.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for i in range(len(bandejas)):
+    filas1.append([str(bandejas["bandeja"][i]), str(bandejas["imprimada"][i]),
+                   str(bandejas["germinadas"][i]), es(bandejas["y"][i], 2)])
+print(tabla_md(["Bandeja", "Imprimada", "Germinadas", "Proporción $y_i$"], filas1))
+```
+
+El modelo es lineal generalizado con la proporción binomial $y_i$, enlace logit
+$g(\mu) = \log\frac{\mu}{1 - \mu}$ y $\eta_i = \beta_0 + \beta_1\,\text{imprimada}_i$. En la
+familia exponencial la proporción tiene $b(\theta) = \log(1 + e^\theta)$ y
+$a(\phi) = 1/m$, con $m$ = `{python} m_sem`. La salida muestra las iteraciones de mínimos
+cuadrados ponderados iterados (IRLS) desde $\beta = (0, 0)$.
+
+```{python}
+#| echo: false
+print(" iteración      beta_0      beta_1")
+for t in range(len(historia)):
+    b0_t = round(historia[t, 0], 4) + 0.0      # + 0.0 evita imprimir un cero negativo
+    b1_t = round(historia[t, 1], 4) + 0.0
+    print(f"{t:10d}  {b0_t:10.4f}  {b1_t:10.4f}")
+```
+
+a. Compruebe con estos datos las fórmulas de la media y la varianza de la familia
+   exponencial en el grupo imprimado: escriba $e^\theta$ para la probabilidad de germinación
+   observada en ese grupo, calcule $b'(\theta)$, $b''(\theta)$ y
+   $\operatorname{Var}(Y) = a(\phi)\,b''(\theta)$, y compare con $\mu(1 - \mu)/m$.
+b. Haga a mano la primera iteración de IRLS desde $\beta = (0, 0)$: calcule $\mu_i$,
+   $g'(\mu_i)$, el peso $W_i = m\,\mu_i(1 - \mu_i)$ y la variable de trabajo $z_i$ de cada
+   bandeja, y resuelva la regresión ponderada de $z$ sobre la constante e `imprimada`.
+   Compare con la fila 1 de la salida.
+c. Con la última fila de la salida, escriba la probabilidad estimada de germinación en cada
+   grupo y la razón de momios. El laboratorio adopta la imprimación si sube la germinación en
+   al menos `{python} es(100 * umbral_puntos, 0)` puntos porcentuales. ¿La adopta?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: fallas de batería en patinetas eléctricas compartidas.
+rng2 = np.random.default_rng(2026121211)
+n2 = 240
+firmware = rng2.binomial(1, 0.5, n2)
+pendiente = rng2.uniform(0, 30, n2)
+km = rng2.uniform(300, 900, n2)
+temp = 30 + 0.2 * pendiente - 3 * firmware + rng2.normal(0, 2, n2)
+mu2 = km / 1000 * np.exp(1.0 + 0.12 * (temp - 30) + 0.02 * pendiente)
+fallas = rng2.poisson(mu2)
+pat = pd.DataFrame({"fallas": fallas, "firmware": firmware, "pendiente": pendiente,
+                    "temp": temp, "km": km})
+formulas = {"A": "fallas ~ firmware",
+            "B": "fallas ~ firmware + pendiente",
+            "C": "fallas ~ firmware + pendiente + temp"}
+modelos2 = {}
+for nombre in formulas:
+    modelos2[nombre] = smf.glm(formulas[nombre], data=pat, family=sm.families.Poisson(),
+                               exposure=pat["km"]).fit()
+flota = 3000                    # patinetas de la flota que aún no tienen el firmware
+km_mes = 600                    # km por patineta en un mes
+tasa_sin = pat.loc[pat["firmware"] == 0, "fallas"].sum() / pat.loc[pat["firmware"] == 0, "km"].sum() * 1000
+```
+
+Una empresa de patinetas eléctricas compartidas sortea un firmware nuevo de gestión de la
+batería entre `{python} n2` patinetas y cuenta las fallas de batería de cada una en un mes, con
+los kilómetros recorridos como exposición. Registra además `pendiente`, el porcentaje del
+recorrido en pendiente, y `temp`, la temperatura media de la batería en el mes (°C). Ajusta
+tres regresiones de Poisson; la tabla resume la salida de cada una.
+
+```{python}
+#| echo: false
+print("modelo  regresores                    p   log-verosim.  devianza  gl resid.  Pearson/gl")
+for nombre in modelos2:
+    m = modelos2[nombre]
+    regresores = formulas[nombre].replace("fallas ~ ", "")
+    print(f"  {nombre}     {regresores:28s} {len(m.params):d}   {m.llf:11.2f}  {m.deviance:8.2f}"
+          f"  {m.df_resid:9.0f}  {m.pearson_chi2 / m.df_resid:10.2f}")
+print()
+print("modelo  coef. firmware  ee      z       exp(coef)")
+for nombre in modelos2:
+    m = modelos2[nombre]
+    print(f"  {nombre}     {m.params['firmware']:8.4f}     {m.bse['firmware']:.4f}  "
+          f"{m.tvalues['firmware']:6.2f}   {np.exp(m.params['firmware']):.4f}")
+```
+
+Los cuantiles 0,95 de la $\chi^2$ con 1 y 2 grados de libertad son `{python} es(stats.chi2.ppf(0.95, 1), 2)` y
+`{python} es(stats.chi2.ppf(0.95, 2), 2)`. Las patinetas
+sin el firmware tuvieron `{python} es(tasa_sin, 2)` fallas por cada `{python} miles(1000)` km.
+
+a. Calcule la diferencia de devianzas entre A y B y entre B y C, y diga qué contrasta cada una
+   y qué concluye al 5 %. ¿Por qué se puede usar la $\chi^2$ en este caso?
+b. Calcule el AIC $= -2\ell + 2p$ de los tres modelos. ¿Cuál usaría para pronosticar las
+   fallas del mes siguiente de cada patineta, si la temperatura de la batería se conoce?
+c. La gerencia extiende el firmware a las `{python} miles(flota)` patinetas restantes si
+   reduce las fallas. ¿Con qué modelo se decide, y por qué no con el de menor AIC? Con ese
+   modelo, ¿cuántas fallas al mes espera evitar si cada patineta recorre `{python} km_mes` km?
+

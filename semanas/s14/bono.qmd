@@ -1,0 +1,122 @@
+---
+title: "Bono"
+subtitle: "S14 · Diferencias en diferencias"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.formula.api as smf
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale 0,1 sobre la nota, con la regla completa en el [programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: espera promedio de los camiones (minutos) en dos terminales de un
+# puerto, tres semanas antes y tres después de que la terminal norte exigiera cita, fijados a mano.
+puerto = pd.DataFrame({
+    "terminal": ["Norte"] * 6 + ["Sur"] * 6,
+    "semana": [1, 2, 3, 4, 5, 6] * 2,
+    "espera": [88, 90, 92, 58, 62, 60, 72, 68, 70, 61, 59, 60]})
+puerto["norte"] = (puerto["terminal"] == "Norte").astype(int)
+puerto["despues"] = (puerto["semana"] >= 4).astype(int)
+camiones_dia = 400          # camiones por día en la terminal sur
+```
+
+Un puerto tiene dos terminales de contenedores. Desde la semana 4 de un registro de seis, la
+terminal norte exige que cada camión llegue con una cita asignada en línea; la terminal sur
+sigue atendiendo por orden de llegada. La tabla trae la espera promedio de los camiones en cada
+semana, en minutos.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for i in range(len(puerto)):
+    filas1.append([puerto["terminal"][i], str(puerto["semana"][i]),
+                   "sí" if puerto["despues"][i] == 1 else "no", str(puerto["espera"][i])])
+print(tabla_md(["Terminal", "Semana", "Con citas en la norte", "Espera (min)"], filas1))
+```
+
+a. Calcule las cuatro medias (terminal por periodo), el cambio de la norte entre antes y
+   después, la diferencia entre la norte y la sur después de las citas, y la diferencia en
+   diferencias.
+b. Escriba cada una de las dos primeras comparaciones como la diferencia en diferencias más un
+   sesgo, y diga qué mide cada sesgo en este puerto.
+c. Compruebe con estos datos que en la regresión
+   $\text{espera} = \beta_0 + \beta_1\,\text{norte} + \beta_2\,\text{después} + \beta_3\,\text{norte}\times\text{después} + \varepsilon$
+   cada coeficiente es una combinación de las cuatro medias, y que $\hat\beta_3$ es la diferencia
+   en diferencias.
+d. El puerto evalúa exigir cita también en la terminal sur, que atiende
+   `{python} camiones_dia` camiones por día. ¿Cuántos minutos de espera de camión ahorraría al
+   día si el efecto fuera el de la norte, y qué supuesto sobre las dos terminales hay que creer
+   para usar esa cifra?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: porcentaje del PET que termina en el rechazo en seis plantas de
+# reciclaje, promedio de seis meses antes y de seis meses después del piloto, fijados a mano.
+plantas = pd.DataFrame({
+    "planta": ["P1", "P2", "P3", "P4", "P5", "P6"],
+    "separador": [1, 1, 0, 0, 0, 0],
+    "antes": [15, 14, 12, 13, 11, 14],
+    "despues": [9, 10, 11, 13, 12, 12]})
+plantas["cambio"] = plantas["despues"] - plantas["antes"]
+t_planta = 300         # toneladas de PET procesadas por planta al mes
+precio_t = 1.2         # millones de pesos por tonelada de PET recuperado
+alfa = 0.05            # nivel de la regla de la gerencia
+```
+
+Una empresa de reciclaje tiene seis plantas de PET. Para el piloto de un separador óptico, que
+reconoce las botellas en la banda y las desvía con un soplo de aire, sorteó dos de las seis
+plantas. La tabla trae el porcentaje del PET procesado que termina en el rechazo, en promedio
+de los seis meses anteriores y de los seis posteriores a la instalación.
+
+```{python}
+#| echo: false
+#| output: asis
+filas2 = []
+for i in range(len(plantas)):
+    filas2.append([plantas["planta"][i], "sí" if plantas["separador"][i] == 1 else "no",
+                   str(plantas["antes"][i]), str(plantas["despues"][i])])
+print(tabla_md(["Planta", "Separador", "Rechazo antes (%)", "Rechazo después (%)"], filas2))
+```
+
+El estadístico es la diferencia en diferencias de los cambios por planta: el cambio promedio de
+las dos plantas con separador menos el de las cuatro sin él.
+
+a. Calcule la diferencia en diferencias observada y léala en puntos porcentuales de rechazo.
+b. Calcule el estadístico para cada una de las maneras de escoger dos plantas de seis, y el
+   valor $p$ por permutación de la asignación, con el valor absoluto del estadístico.
+c. La gerencia acordó instalar el separador en las otras cuatro plantas solo si el valor $p$ es
+   menor que `{python} es(alfa, 2)`. ¿Cuál es el menor valor $p$ que este piloto puede dar, sea cual sea el
+   resultado? Cada planta procesa `{python} t_planta` t de PET al mes y la tonelada recuperada se
+   vende a `{python} es(precio_t, 1)` millones de pesos: ¿cuánto valdría al mes, en las cuatro
+   plantas, un efecto del tamaño del estimado? Con las dos respuestas, ¿qué le recomienda a la
+   gerencia sobre su regla y sobre el piloto?
+

@@ -28,8 +28,8 @@ resultado en las unidades del problema, con su incertidumbre.
 | S11 | explicar | Modelos lineales generalizados II: conteos, Poisson y binomial negativa | @faraway2016, cap. 5 |
 | S12 | las tres | Modelos lineales generalizados III: familia exponencial, verosimilitud y devianza | @faraway2016, cap. 8 |
 | S13 | decidir | Datos de panel y efectos fijos | @wooldridge2019, caps. 13 y 14; @cunningham2021, cap. 8 |
-| S14 | decidir | Diferencias en diferencias, tendencias paralelas e introducción a variables instrumentales | @angrist2015, caps. 3 y 5; @cunningham2021, cap. 9 |
-| S15 | — | Clínica de proyectos | — |
+| S14 | decidir | Diferencias en diferencias y tendencias paralelas; variables instrumentales como lectura de cierre, que no se evalúa | @angrist2015, caps. 3 y 5; @cunningham2021, cap. 9 |
+| S15 | — | Clínica de proyectos y sustentación del taller 4 | — |
 | S16 | — | Presentaciones finales | — |
 
 Las fechas de cada sesión y de cada entrega están en Bloque Neón.
@@ -38,14 +38,41 @@ Las fechas de cada sesión y de cada entrega están en Bloque Neón.
 
 | Componente | Peso | Descripción |
 |---|---|---|
-| Talleres con sustentación | 40 % | Tres talleres en grupos de máximo tres personas y un cuarto individual, cuya nota reemplaza la menor de las otras tres si la supera. En cada taller la sustentación vale el 70 % y el informe escrito el 30 %. |
-| Parcial | 25 % | Semana 8. Cubre las semanas 1 a 7. |
-| Proyecto final y presentación | 35 % | Se desarrolla durante el semestre en grupos de tres, sobre una de las bases del catálogo del proyecto. |
+| Parcial | 30 % | Semana 8, individual y sin computador. Cubre de la semana 1 a la 6. |
+| Talleres | 40 % | Cuatro casos de práctica de 10 % cada uno, en grupos de hasta tres personas. No tienen entregables: la nota sale de una sustentación oral. |
+| Proyecto | 30 % | Dos entregas en el último mes del curso, en grupos de tres, sobre una de las bases del catálogo. |
+
+### Talleres
+
+Cada [taller](talleres/index.qmd) es un caso con datos simulados, preguntas y decisiones que el
+grupo resuelve en Colab durante las semanas que cubre. No se entrega informe, cuaderno ni
+bitácora. En la sustentación la docente escoge al integrante que responde, los tres integrantes
+están presentes y la nota de quien sustenta es la del grupo.
+
+| Taller | Semanas que cubre | Sustentación |
+|---|---|---|
+| [Taller 1](talleres/t1.qmd) | 2 a 5: modelo lineal, inferencia, forma funcional y diagnóstico | Semana 6 |
+| [Taller 2](talleres/t2.qmd) | 6, 7 y 9: variable omitida y controles, validación y regularización | Semana 10 |
+| [Taller 3](talleres/t3.qmd) | 10 a 12: regresión logística, conteos y devianza | Semana 13 |
+| [Taller 4](talleres/t4.qmd) | 13 y 14: datos de panel, efectos fijos y diferencias en diferencias | Semana 15 |
+
+### Proyecto
+
+El [proyecto](proyecto/index.qmd) se trabaja en el último mes. La primera entrega, en la semana
+14, vale 10 %; la segunda, el informe final con su presentación en la semana 16, vale 20 %.
+
+### Bono semanal
+
+Cada semana trae un [bono](semanas/index.qmd) con dos ejercicios para resolver a mano y presentar
+en el tablero en la clase siguiente. Cada ejercicio presentado y resuelto vale 0,1 sobre la nota.
+Los bonos de las semanas 1 a 7 se suman a la nota del parcial, con tope de una unidad. Desde la
+semana 9 se suman a la nota del proyecto, con el mismo tope.
 
 ## Herramientas
 
 Todo el trabajo se hace en Python con `numpy`, `pandas`, `statsmodels`, `scikit-learn` y
-`matplotlib`; las semanas de panel agregan `linearmodels`. Los cuadernos corren en Google
+`matplotlib`. Las semanas de panel estiman los efectos fijos con indicadoras y con el centrado
+por unidad, que no requieren otra biblioteca. Los talleres y el proyecto se trabajan en Google
 Colab sin instalar nada más.
 
 ## Bibliografía

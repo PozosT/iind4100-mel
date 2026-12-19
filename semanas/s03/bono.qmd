@@ -1,0 +1,117 @@
+---
+title: "Bono"
+subtitle: "S03 · Inferencia en el modelo lineal y errores robustos"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.formula.api as smf
+valor_bono = 0.1
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale `{python} es(valor_bono, 1)` sobre la nota, con la regla completa en el
+[programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: seis vuelos de prueba de un dron de reparto, fijados a mano.
+vuelos = pd.DataFrame({"vuelo": [1, 2, 3, 4, 5, 6],
+                       "carga": [1, 4, 1, 1, 4, 1],
+                       "energia": [59, 124, 61, 61, 116, 59]})
+n1 = len(vuelos)
+carga_baja, carga_alta = 1, 4
+umbral1 = 23                 # Wh por kg que el operador no quiere superar
+t_975_4 = stats.t.ppf(0.975, n1 - 2)
+```
+
+Un operador de reparto con drones mide la energía que consume la batería en seis vuelos de prueba
+por la misma ruta, en vatios hora (Wh), cuatro con un paquete de `{python} carga_baja` kg y dos con
+uno de `{python} carga_alta` kg. En
+los vuelos cargados el viento mueve más el consumo de un vuelo a otro. El operador habilita la ruta
+para paquetes de `{python} carga_alta` kg si puede afirmar, con una confianza del 95 %, que cada kilogramo adicional
+consume menos de `{python} umbral1` Wh.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for _, f in vuelos.iterrows():
+    filas1.append([str(f["vuelo"]), str(f["carga"]), str(f["energia"])])
+print(tabla_md(["Vuelo", "Carga (kg)", "Energía (Wh)"], filas1))
+```
+
+a. Ajuste a mano la recta de la energía contra la carga y calcule los seis residuales. ¿Qué
+   muestran los residuales sobre la varianza del error?
+b. Calcule $s^2 = \text{SCR}/(n - p)$ y el error estándar clásico de la pendiente,
+   $\sqrt{s^2/S_{xx}}$.
+c. Con la carga centrada en su promedio, $(\mathbf{X}'\mathbf{X})^{-1}$ es diagonal. Use eso para
+   comprobar que el elemento de la pendiente en
+   $\widehat{\mathbf{V}}_{\text{HC0}} = (\mathbf{X}'\mathbf{X})^{-1}\big(\sum_i e_i^2 x_i x_i'\big)(\mathbf{X}'\mathbf{X})^{-1}$
+   es $\sum_i (x_i - \bar x)^2 e_i^2 / S_{xx}^2$. Calcule los errores estándar HC0 y HC1 de la
+   pendiente. ¿Qué vuelos pesan más en el robusto?
+d. Construya los dos intervalos del 95 % para la pendiente, el clásico y el HC1, con el cuantil
+   $t$ de `{python} n1 - 2` grados de libertad, `{python} es(t_975_4, 3)`. ¿Habilita el operador la
+   ruta con cada uno? ¿Cuál usaría, y qué le pediría al equipo de pruebas?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: tramos entre estaciones de una línea de metro.
+rng = np.random.default_rng(20261803)
+n2 = 40000
+pasajeros = np.clip(600 + rng.normal(0, 150, n2), 100, 1200).round()
+perfil = rng.binomial(1, 0.5, n2)
+kwh = 20 + 0.01 * pasajeros - 0.25 * perfil + rng.normal(0, 3, n2)
+tramos = pd.DataFrame({"kwh": kwh, "perfil": perfil, "pasajeros": pasajeros})
+m2 = smf.ols("kwh ~ perfil + pasajeros", data=tramos).fit()
+umbral2 = 0.4                # kWh por tramo de ahorro mínimo para reprogramar la flota
+n_piloto = 400
+z975 = stats.norm.ppf(0.975)
+```
+
+Una línea de metro prueba un perfil de conducción automática que acelera más suave y aprovecha
+más el frenado regenerativo. Durante dos meses, en cada recorrido se sorteó si el tren usaba el
+perfil nuevo (`perfil` = 1) o el actual, y se midió la energía de tracción de cada tramo entre
+dos estaciones (`kwh`) junto con los pasajeros a bordo. La salida es la regresión con los
+`{python} f"{n2:,}".replace(",", ".")` tramos, cuya energía media es de
+`{python} es(tramos['kwh'].mean(), 1)` kWh. Reprogramar la flota tiene un costo de licencias y de
+pruebas, y solo es rentable si el perfil ahorra al menos `{python} es(umbral2, 1)` kWh por tramo.
+
+```{python}
+#| echo: false
+print(m2.summary().tables[1])
+```
+
+a. Lea el coeficiente de `perfil` y el de `pasajeros` en las unidades del problema, y compruebe
+   el intervalo del 95 % de `perfil` con su error estándar y el cuantil `{python} es(z975, 2)`.
+b. El valor $p$ de `perfil` aparece como 0,000. ¿Qué afirma ese número y qué no afirma?
+c. ¿Es rentable reprogramar la flota? Responda con el intervalo, no con el valor $p$.
+d. Otra línea quiere repetir la prueba con un piloto de `{python} n_piloto` tramos. Con la misma
+   variabilidad, ¿qué error estándar y qué semiancho de intervalo esperaría para el coeficiente de
+   `perfil`? ¿Podría ese piloto decir si el ahorro pasa de `{python} es(umbral2, 1)` kWh?
+

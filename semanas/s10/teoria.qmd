@@ -584,6 +584,39 @@ con cobertura aproximada $1 - \alpha$.
 Es la componente $j$ del @thm-asintotica, estandarizada, como en la nivelación N2.
 :::
 
+::: {#prp-sandwich-logit}
+## Varianza robusta del EMV de la logística
+Sean las filas independientes, sea $\beta^*$ la solución de
+$\sum_i \operatorname{E}\big[\mathbf{x}_i\big(Y_i - \Lambda(\mathbf{x}_i'\beta)\big)\big] = \mathbf{0}$, y sea
+$v_i = \operatorname{Var}(Y_i \mid \mathbf{x}_i)$. Bajo condiciones de regularidad, $\hat\beta$
+converge a $\beta^*$ y
+
+$$
+\operatorname{Var}(\hat\beta) \approx (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\,
+\mathbf{X}'\mathbf{V}\mathbf{X}\,(\mathbf{X}'\mathbf{W}\mathbf{X})^{-1},
+\qquad \mathbf{V} = \operatorname{diag}(v_1, \dots, v_n),
+$$
+
+con $\mathbf{W}$ evaluada en $\beta^*$. El estimador **robusto** reemplaza $\mathbf{V}$ por
+$\operatorname{diag}\big((y_i - \hat p_i)^2\big)$. Si las filas vienen en grupos $g$ que pueden
+estar correlacionados por dentro e independientes entre sí, el **agrupado** reemplaza
+$\mathbf{X}'\mathbf{V}\mathbf{X}$ por $\sum_g \mathbf{X}_g'\mathbf{e}_g\mathbf{e}_g'\mathbf{X}_g$, con
+$\mathbf{e}_g$ el vector de los $y_i - \hat p_i$ del grupo.
+:::
+
+La proposición se enuncia sin demostración y no se evalúa [@white1982]; la semana 11 hace la
+cuenta para la regresión de Poisson, y el argumento es el mismo con $\mathbf{W}$ cambiada. Es la
+forma sándwich de la semana 3, con $\mathbf{X}'\mathbf{W}\mathbf{X}$ en el lugar de
+$\mathbf{X}'\mathbf{X}$. Si el modelo es correcto, $\beta^* = \beta$ y
+$v_i = p_i(1 - p_i)$, de modo que $\mathbf{V} = \mathbf{W}$, el centro se cancela con una de las
+inversas y queda la varianza del @thm-asintotica. En una respuesta binaria la varianza no es un
+supuesto aparte: queda fijada por la probabilidad, y si la media está bien especificada y las
+filas son independientes, el error estándar del modelo y el robusto estiman lo mismo. Se
+separan cuando la media está mal especificada, y entonces $\hat\beta$ estima $\beta^*$, la
+mejor aproximación logística, o cuando las filas no son independientes, como varias sesiones
+de un mismo usuario o varias piezas de un mismo lote; en ese caso se usa el agrupado por la
+unidad que se repite.
+
 ::: {#prp-intervalo-rm}
 ## Intervalo para la razón de momios
 Si $[L, U]$ es un intervalo de confianza para $\beta_j$ con cobertura $1 - \alpha$, entonces

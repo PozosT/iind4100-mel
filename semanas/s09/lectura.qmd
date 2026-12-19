@@ -305,6 +305,62 @@ cada pliegue se estiman `{python} len(cols) + 1` coeficientes con
 decide cuánto se gana al penalizar: las direcciones planas aportan casi toda la varianza y
 casi nada del ajuste, y son las que la penalización encoge más.
 
+### Qué error estándar se reporta con 41 coeficientes y 80 celdas
+
+Los errores estándar de la figura de los ocho coeficientes son los clásicos de la semana 3. En
+estos datos su fórmula es la correcta, porque el mecanismo genera cada celda por separado y con
+un ruido de la misma varianza en todas (desviación de 75 ciclos). Con celdas reales esa garantía
+no existe y la regla es reportar el robusto. La celda calcula el error estándar de la suma de los
+ocho coeficientes con el clásico, con HC1 y con HC3, y con la $\sigma = 75$ del mecanismo, que
+da el valor verdadero.
+
+```{python}
+# 1) La suma de los ocho coeficientes como combinación lineal c'beta.
+c_suma = np.array([1.0 if nombre in dq else 0.0 for nombre in mco40.params.index])
+XtX_inv = np.linalg.inv(mco40.model.exog.T @ mco40.model.exog)
+ee_verdad = 75 * np.sqrt(c_suma @ XtX_inv @ c_suma)       # con la sigma del mecanismo
+
+# 2) La misma suma con tres estimadores de la varianza.
+filas_ee = []
+for tipo in ["nonrobust", "HC1", "HC3"]:
+    ajuste = smf.ols(formula40, data=dev).fit(cov_type=tipo)
+    filas_ee.append({"varianza": tipo, "ee de la suma": ajuste.t_test(c_suma).sd.item()})
+filas_ee.append({"varianza": "verdadero (sigma = 75)", "ee de la suma": ee_verdad})
+tabla_ee = pd.DataFrame(filas_ee).set_index("varianza")
+palanca_media = mco40.get_influence().hat_matrix_diag.mean()
+print(tabla_ee.round(1))
+print(f"\nPalanca promedio: {palanca_media:.3f}   suma de los ocho: {suma_dq:.0f} ciclos")
+```
+
+```{python}
+#| echo: false
+ee_cl, ee_h1, ee_h3 = tabla_ee["ee de la suma"].iloc[:3]
+assert abs(ee_cl / ee_verdad - 1) < 0.2 and ee_h3 > 1.4 * ee_verdad
+assert abs(suma_dq) > 8 * max(ee_cl, ee_h1, ee_h3)
+```
+
+**Lectura.** El valor verdadero es `{python} es(ee_verdad, 1)` ciclos. El clásico da
+`{python} es(ee_cl, 1)`: usa la fórmula correcta con una $s$ estimada en lugar de $\sigma$. El
+HC1 da `{python} es(ee_h1, 1)` y el HC3 `{python} es(ee_h3, 1)`,
+`{python} es(ee_h3 / ee_verdad, 1)` veces el verdadero. Con 41 coeficientes y 80 celdas la
+palanca promedio es `{python} es(palanca_media, 2)`, y los residuales $e_i$ son más
+pequeños que los errores $\varepsilon_i$ que representan, porque
+$\operatorname{Var}(e_i) = \sigma^2(1 - h_{ii})$ (semana 5). Los estimadores robustos se
+construyen con esos residuales y, con tan pocas filas por coeficiente, cambian mucho de una
+muestra a otra; el HC3, que divide cada residual al cuadrado por $(1 - h_{ii})^2$, queda del lado
+ancho. Con celdas reales y esta proporción de filas por coeficiente se reporta el HC3. Las cuatro
+cifras sostienen la misma conclusión: la suma, `{python} es(suma_dq, 0)` ciclos, está a más de
+ocho errores estándar del cero con cualquiera de ellas.
+
+Las celdas se simulan independientes. Si vinieran de varios lotes de fabricación que comparten
+un defecto de electrodo, las de un mismo lote se parecerían más entre sí que a las de otros
+lotes. Los pliegues de validación tendrían entonces que separar lotes enteros, como la
+validación por grupos de la semana 7, porque la pregunta es cómo le va al modelo con celdas de
+un lote que no vio; y los errores estándar de mínimos cuadrados serían los agrupados por lote de
+la semana 3, con la advertencia de que con menos de unos 30 lotes también el agrupado queda
+corto. Con ridge y el LASSO vale lo mismo: el castigo se escoge con los mismos pliegues por
+lote.
+
 ## Ridge: encoger los coeficientes
 
 La regresión **ridge** [@hoerl1970] agrega a la suma de cuadrados residual un término que

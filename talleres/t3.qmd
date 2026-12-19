@@ -1,0 +1,369 @@
+---
+title: "Taller 3 · Distorsión y roturas en el temple de vidrio"
+subtitle: "Semanas 10 a 12 · Pregunta principal: explicar · Sustentación en la semana 13"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+
+# Umbrales y costos de las tres decisiones.
+UMBRAL_PUNTOS = 10        # decisión 1: reducción mínima, en puntos porcentuales
+C_INSPECCION = 25_000     # decisión 2: pesos por inspeccionar un panel sin distorsión
+C_DEVOLUCION = 90_000     # decisión 2: pesos por despachar un panel con distorsión
+UMBRAL_RAZON = 1.15       # decisión 3: razón de tasas mínima del horno 1 frente al 2
+```
+
+## El problema de decisión
+
+Templados de la Sabana S.A.S., una empresa inventada para este taller, templa vidrio para
+fachadas en Tocancipá. Cada panel entra a un horno de rodillos cerámicos, se calienta hasta
+cerca de 650 °C y sale a una zona de enfriamiento en la que chorros de aire lo enfrían de golpe;
+ese enfriamiento deja la superficie comprimida y le da al vidrio templado su resistencia. La
+planta tiene dos hornos, el 1, antiguo y de mayor capacidad, y el 2, nuevo. Cada horneada lleva un
+solo panel de gran formato. Dos problemas le cuestan dinero.
+
+El primero es la **distorsión óptica**. Mientras el panel está blando sobre los rodillos se
+ondula, y la fachada refleja la ciudad deformada. Las constructoras revisan cada panel al
+recibirlo y devuelven los que pasan de su tolerancia. El segundo son las **roturas dentro del
+horno**: un panel que estalla durante el calentamiento o el enfriamiento detiene la línea, hay que
+retirar los fragmentos y la horneada se pierde.
+
+La gerencia enfrenta tres decisiones.
+
+1. **La convección forzada.** Un proveedor ofrece un sistema que sopla aire caliente sobre el
+   panel para calentarlo más parejo. Durante un piloto en los dos hornos, el sistema se encendió
+   o se apagó en cada horneada por sorteo. La inversión es rentable si el sistema baja la
+   proporción de paneles con distorsión al menos `{python} es(UMBRAL_PUNTOS, 0)` puntos
+   porcentuales en la mezcla de paneles que produce la planta. El jefe de producción propone
+   resolverla con la razón de momios de la convección: leerla como la razón entre las
+   proporciones de distorsión con y sin el sistema y aplicarla a la proporción sin él.
+2. **La inspección antes del despacho.** Cada panel puede pasar por una mesa de inspección
+   óptica que detecta la distorsión, y el panel detectado se vuelve a templar. Inspeccionar un
+   panel sin distorsión cuesta `{python} es(C_INSPECCION / 1000, 0)` mil pesos en tiempo de
+   línea y de inspector; despachar sin inspección un panel con distorsión cuesta
+   `{python} es(C_DEVOLUCION / 1000, 0)` mil pesos, porque la constructora lo devuelve y hay que
+   transportarlo dos veces. Las otras dos situaciones no cambian el costo. La gerencia quiere una
+   regla que decida, con la probabilidad de distorsión que da un modelo, qué paneles se
+   inspeccionan.
+3. **El horno 1.** Repotenciar el horno 1 (cambiar sus rodillos y las boquillas del enfriamiento)
+   se justifica si, con la misma mezcla de espesores, su tasa de roturas por cada 1.000 m²
+   templados es al menos `{python} es(100 * (UMBRAL_RAZON - 1), 0)` % mayor que la del horno 2,
+   es decir, si la razón de tasas llega a `{python} es(UMBRAL_RAZON, 2)`. El supervisor de
+   mantenimiento compara las roturas por turno de los dos hornos.
+
+Las decisiones contra un umbral se toman con el límite del intervalo del 95 % que corresponde:
+la inversión se aprueba solo si el intervalo entero queda del lado que la justifica. El taller usa
+la pregunta de **explicar** del curso: las decisiones 1 y 3 piden el efecto de un factor, leído
+en unidades del problema (puntos porcentuales de distorsión, roturas por cada 1.000 m²). La
+decisión 2 es una incursión en **predecir**, porque la regla usa la probabilidad de cada panel
+y se juzga en horneadas que no se usaron para estimar el modelo.
+
+## Los datos
+
+Los datos son simulados con un modelo estructural de verdad conocida: cada variable es función
+de sus padres más un ruido declarado, y el código completo está abajo. En la planta nadie
+conoce los parámetros del proceso, y las decisiones se toman con lo que muestran los datos; una
+respuesta que se apoye en los parámetros del generador no responde la pregunta. Hay tres
+tablas.
+
+- `piloto`: las horneadas del piloto de convección forzada, una fila por horneada. Con ella se
+  estiman los modelos de la distorsión.
+- `prueba`: las horneadas de las cuatro semanas siguientes, en las que el sorteo siguió. Solo se
+  usan para revisar la calibración y comparar las reglas de inspección.
+- `turnos`: los turnos del año en los dos hornos, una fila por turno, con las roturas.
+
+| Columna | Unidades | Qué mide |
+|---|---|---|
+| `horno` | — | 1, el antiguo; 2, el nuevo |
+| `espesor_mm` | mm | espesor del panel: 6, 8, 10 o 12 |
+| `area_m2` | m² | área del panel |
+| `conveccion` | — | 1 si la horneada tuvo convección forzada |
+| `distorsion` | — | 1 si el panel quedó con distorsión fuera de la tolerancia del cliente |
+| `m2_templados` | m² | área templada en el turno |
+| `frac_6mm` | — | fracción del área templada del turno que es vidrio de 6 mm |
+| `roturas` | paneles | paneles rotos dentro del horno durante el turno |
+
+El código siguiente genera las tres tablas. Córranlo tal cual en Colab, en una sola celda y sin
+cambiar las semillas.
+
+```{python}
+import numpy as np
+import pandas as pd
+
+# Efecto de cada espesor (mm) sobre el log-momio de la distorsión, frente a 8 mm.
+EFECTO_ESPESOR = {6: 0.9, 8: 0.0, 10: -0.4, 12: 0.5}
+
+# Bloques 1 y 2: las horneadas del piloto y las de las cuatro semanas siguientes.
+# Cada horneada lleva un solo panel de gran formato.
+horneadas = {}
+for bloque, semilla, n in [("piloto", 3101, 1200), ("prueba", 3102, 800)]:
+    rng = np.random.default_rng(semilla)
+    # 1) Horno: el 1 es el antiguo y el 2 el nuevo.
+    horno = rng.choice([1, 2], size=n, p=[0.55, 0.45])
+    # 2) Espesor y área del panel, según la mezcla de pedidos.
+    espesor = rng.choice([6, 8, 10, 12], size=n, p=[0.30, 0.30, 0.25, 0.15])
+    area = 1 + 5 * rng.beta(2, 3, size=n)
+    # 3) Convección forzada: se sortea en cada horneada con probabilidad 1/2.
+    conveccion = rng.integers(0, 2, size=n)
+    # 4) Distorsión: Bernoulli con log-momio lineal en sus padres.
+    efecto_espesor = pd.Series(espesor).map(EFECTO_ESPESOR).to_numpy()
+    log_momio = (-0.8 + 0.45 * (area - 3) + efecto_espesor
+                 + 0.5 * (horno == 1) - 0.6 * conveccion)
+    p = 1 / (1 + np.exp(-log_momio))
+    distorsion = rng.binomial(1, p)
+    horneadas[bloque] = pd.DataFrame({
+        "horno": horno,
+        "espesor_mm": espesor,
+        "area_m2": area.round(2),
+        "conveccion": conveccion,
+        "distorsion": distorsion,
+    })
+piloto = horneadas["piloto"]
+prueba = horneadas["prueba"]
+
+# Bloque 3: los turnos del año, para las roturas dentro del horno.
+rng = np.random.default_rng(3103)
+# 1) Turnos registrados: 300 del horno 1 y 220 del horno 2.
+horno_t = np.repeat([1, 2], [300, 220])
+n_t = len(horno_t)
+# 2) Metros cuadrados templados en el turno: el horno 1 es más grande.
+m2 = np.where(horno_t == 1, 900, 600) * rng.lognormal(0, 0.25, n_t)
+# 3) Fracción del área templada que es vidrio de 6 mm, según los pedidos de cada horno.
+frac_6mm = np.where(horno_t == 1, rng.beta(4.5, 5.5, n_t), rng.beta(2.5, 7.5, n_t))
+# 4) Calidad de los lotes de vidrio flotado del turno: gamma de media 1 y varianza 0,7.
+#    No se registra.
+calidad = rng.gamma(1 / 0.7, 0.7, n_t)
+# 5) Roturas en el horno: Poisson con media proporcional a los metros cuadrados templados.
+tasa_por_mil = np.exp(np.log(2.2) + np.log(1.08) * (horno_t == 1) + 1.2 * frac_6mm)
+roturas = rng.poisson(m2 / 1000 * tasa_por_mil * calidad)
+turnos = pd.DataFrame({
+    "horno": horno_t,
+    "m2_templados": m2.round(1),
+    "frac_6mm": frac_6mm.round(3),
+    "roturas": roturas,
+})
+```
+
+Las primeras filas de cada tabla:
+
+```{python}
+print(piloto.head())
+print()
+print(prueba.head())
+print()
+print(turnos.head())
+```
+
+**Control de generación.** La celda siguiente imprime las medias de cada tabla con cuatro
+decimales. Si alguna no coincide con la de esta página, hay un error de generación y todo lo que
+sigue saldrá distinto.
+
+```{python}
+# Control de generación: medias a cuatro decimales.
+for nombre, tabla in [("piloto", piloto), ("prueba", prueba), ("turnos", turnos)]:
+    print(nombre, len(tabla), "filas")
+    print(tabla.mean().round(4).to_string())
+```
+
+## Parte 1. La convección forzada: razón de momios y efecto en puntos
+
+La primera decisión pide un número en puntos porcentuales, y la regresión logística entrega
+coeficientes en log-momios. Esta parte trabaja la distancia entre las dos escalas: qué mide la
+razón de momios, cómo se escoge la forma del modelo con la devianza y cómo se traduce un
+coeficiente al cambio en la proporción de paneles que la constructora devolvería. Usa la tabla
+`piloto`.
+
+### P1
+
+**Objetivo.** Evaluar la cuenta que propone el jefe de producción para la decisión 1.
+
+**Procedimiento.**
+
+1. Calculen la proporción de paneles con distorsión con y sin convección, y también por espesor
+   y por horno.
+2. Ajusten una regresión logística de la distorsión con la convección, el área, el espesor como
+   variable numérica (en milímetros) y el horno. Reporten la razón de momios de la convección
+   con su intervalo del 95 %.
+3. Hagan la cuenta del jefe: multipliquen la proporción de distorsión sin convección por la razón
+   de momios y calculen la reducción en puntos porcentuales que resulta.
+
+**Pregunta.** ¿Qué mide la razón de momios de la convección, dicho en palabras que entienda el
+jefe? ¿Coincide la proporción con convección que resulta de su cuenta con la que se observó en el
+piloto? ¿Qué parte de su razonamiento sostienen los datos y cuál no?
+
+### P2
+
+**Objetivo.** Decidir cómo entra el espesor en el modelo de la distorsión, que es el modelo con
+que se toman las decisiones 1 y 2.
+
+**Procedimiento.**
+
+1. Ajusten el modelo de P1 con el espesor como variable categórica, con una indicadora por
+   espesor.
+2. Comparen los dos modelos con la diferencia de sus devianzas, su distribución de referencia y
+   su valor $p$, y con el AIC.
+3. Para cada espesor, comparen el número de paneles con distorsión observados con el esperado
+   según cada modelo, que es la suma de sus probabilidades ajustadas.
+
+**Pregunta.** ¿Son anidados los dos modelos, y cuántos grados de libertad tiene la comparación?
+¿Qué modelo usarían y por qué? ¿En qué espesores se aleja el otro de lo observado, y en qué
+dirección?
+
+### P3
+
+**Objetivo.** Medir el efecto de la convección en puntos porcentuales y tomar la decisión 1.
+
+**Procedimiento.**
+
+1. Con el modelo escogido en P2, calculen el efecto marginal promedio de la convección sobre la
+   probabilidad de distorsión en los paneles del piloto, tratándola como variable binaria, con
+   su intervalo del 95 %.
+2. Calculen el efecto de la convección en dos paneles: uno de 6 mm y 5 m² del horno 1, y otro de
+   10 mm y 1,5 m² del horno 2.
+3. Comparen la reducción estimada, y el límite del intervalo que corresponde, con el umbral de la
+   decisión 1.
+
+**Pregunta.** ¿Cuántos puntos baja la convección la proporción de paneles con distorsión, y con
+qué incertidumbre? ¿Cuál es el efecto en cada uno de los dos paneles, y de qué depende en un
+modelo que tiene un solo coeficiente para la convección? ¿Instala la planta la convección
+forzada? ¿Qué le responderían al jefe sobre su cuenta de P1?
+
+## Parte 2. Calibración y la regla de inspección
+
+La regla de inspección usa la probabilidad de cada panel, así que necesita probabilidades que
+coincidan con las frecuencias que se van a observar, y no solo coeficientes bien leídos. Esta
+parte revisa la calibración en horneadas que no se usaron para estimar los modelos y convierte la
+probabilidad en una regla con los dos costos de la decisión 2. Estima en `piloto` y evalúa en
+`prueba`.
+
+### P4
+
+**Objetivo.** Revisar si las probabilidades de los dos modelos de P2 sirven como probabilidades
+en las horneadas de prueba, antes de usarlas en la regla de inspección.
+
+**Procedimiento.**
+
+1. Con los dos modelos estimados en el piloto, calculen la probabilidad de distorsión de cada
+   horneada de prueba.
+2. Ordénenlas en diez grupos de igual tamaño según esa probabilidad y comparen, en cada grupo,
+   los paneles con distorsión observados y esperados. Calculen el estadístico de Hosmer y
+   Lemeshow con su valor $p$.
+3. Hagan la misma comparación por espesor.
+
+**Pregunta.** ¿Qué modelo queda mejor calibrado en las horneadas de prueba según cada una de las
+dos comparaciones? ¿Coinciden las dos revisiones? Si no coinciden, ¿a qué se debe?
+
+### P5
+
+**Objetivo.** Escoger la regla de inspección de menor costo y tomar la decisión 2.
+
+**Procedimiento.**
+
+1. Deduzcan, con los dos costos de la decisión 2, la probabilidad de distorsión a partir de la
+   cual inspeccionar un panel tiene menor costo esperado que despacharlo.
+2. En las horneadas de prueba, calculen para cada regla el número de paneles inspeccionados, los
+   paneles sin distorsión inspeccionados, los paneles con distorsión despachados y el costo
+   total. Las reglas son cinco: no inspeccionar ninguno, inspeccionar todos, inspeccionar si la
+   probabilidad del modelo escogido en P2 pasa de 0,5, inspeccionar si pasa del umbral del paso
+   1, y esta última regla con el otro modelo.
+
+**Pregunta.** ¿Qué regla recomiendan a la gerencia, y cuánto cuesta frente a las demás en las
+horneadas de prueba? ¿A qué relación entre los dos costos corresponde el umbral de 0,5? ¿Qué
+relación hay entre la calibración de P4 y el costo de cada modelo?
+
+## Parte 3. Roturas en el horno: tasas, exposición y sobredispersión
+
+La decisión 3 está planteada en tasas por área templada y con la misma mezcla de espesores.
+Esta parte modela las roturas como conteos con
+exposición, compara modelos anidados con la devianza y revisa si la varianza de los conteos es
+la que supone la Poisson, porque de eso dependen los intervalos con que se toma la decisión 3.
+Usa la tabla `turnos`.
+
+### P6
+
+**Objetivo.** Describir las roturas de los dos hornos y examinar la comparación del supervisor
+para la decisión 3.
+
+**Procedimiento.**
+
+1. Para cada horno, calculen el número de turnos, las roturas totales, los miles de metros
+   cuadrados templados, las roturas por turno, las roturas por cada 1.000 m² y la fracción media
+   de vidrio de 6 mm.
+2. Calculen el cociente entre el horno 1 y el horno 2 de las roturas por turno y de las roturas
+   por cada 1.000 m².
+3. Calculen la media y la varianza de las roturas por turno.
+
+**Pregunta.** ¿Qué compara el supervisor y qué pide la decisión 3? ¿Qué diferencias entre los
+turnos de los dos hornos, además del horno mismo, pueden mover cada uno de los dos cocientes?
+
+### P7
+
+**Objetivo.** Estimar la razón de tasas de roturas del horno 1 frente al horno 2 con un modelo de
+conteos que tenga en cuenta el área templada en cada turno.
+
+**Procedimiento.**
+
+1. Ajusten una regresión de Poisson de las roturas por turno con una indicadora del horno 1 y el
+   logaritmo de los miles de metros cuadrados templados como desplazamiento (*offset*).
+2. Ajusten el mismo modelo con la fracción de vidrio de 6 mm y comparen los dos con la
+   diferencia de devianzas.
+3. Reporten en cada modelo la razón de tasas del horno 1 con su intervalo del 95 %, y el
+   estadístico de Pearson dividido entre sus grados de libertad.
+
+**Pregunta.** ¿Qué mide la razón de tasas del horno 1 en cada modelo, en roturas por cada
+1.000 m²? ¿Cuál de los dos responde la decisión 3 tal como está planteada? ¿Qué dice el
+estadístico de Pearson sobre el supuesto de la Poisson, y qué consecuencia tiene sobre los
+intervalos de este paso?
+
+### P8
+
+**Objetivo.** Corregir la inferencia de P7 por la variación entre turnos que la Poisson no admite,
+y tomar la decisión 3.
+
+**Procedimiento.**
+
+1. Ajusten una binomial negativa con la indicadora del horno 1, la fracción de 6 mm y los miles
+   de metros cuadrados como exposición, y reporten $\hat\alpha$.
+2. Para el coeficiente del horno 1, reporten el error estándar y la razón de tasas con su
+   intervalo del 95 % según la Poisson, la cuasi-Poisson, la Poisson con errores robustos y la
+   binomial negativa.
+3. Comparen la Poisson y la binomial negativa con el AIC.
+
+**Pregunta.** ¿Cuánto cambian el coeficiente y el error estándar del horno 1 de un método a otro?
+¿Qué varianza de las roturas implica $\hat\alpha$ en un turno con 3 roturas esperadas? ¿Se
+repotencia el horno 1? ¿Qué le responderían al supervisor de mantenimiento?
+
+### P9
+
+**Objetivo.** Revisar cómo describe cada modelo la distribución de las roturas por turno, que es
+lo que sostiene los intervalos de P8.
+
+**Procedimiento.**
+
+1. Con la Poisson de P7 (la que incluye la fracción de 6 mm) y la binomial negativa de P8,
+   calculen el número esperado de turnos con 0, 1, …, 8 roturas y con 9 o más, sumando sobre los
+   turnos la probabilidad de cada valor.
+2. Compárenlo con el número observado.
+
+**Pregunta.** ¿Qué modelo reproduce los turnos sin roturas y los turnos con muchas? ¿Qué
+características de los turnos, no registradas en la base, podrían producir lo que se observa?
+Con lo anterior, ¿con qué modelo explicarían las roturas ante la gerencia, y por qué?
+
+## La sustentación
+
+El taller no tiene entregables. La nota sale de una sustentación oral, en la semana 13, sobre lo
+básico del taller: qué mide cada modelo, qué supuesto lo sostiene, qué cifra respondió cada
+pregunta y qué decisión permitió tomar. La docente escoge al integrante que sustenta, los tres
+integrantes están presentes y la nota de quien sustenta es la del grupo. Las reglas completas
+están en el programa del curso.

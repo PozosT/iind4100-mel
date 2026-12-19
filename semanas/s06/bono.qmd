@@ -1,0 +1,141 @@
+---
+title: "Bono"
+subtitle: "S06 · Sesgo por variable omitida y buenos y malos controles"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.formula.api as smf
+valor_bono = 0.1
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale `{python} es(valor_bono, 1)` sobre la nota, con la regla completa en el
+[programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: seis barcos de cabotaje de una naviera, fijados a mano.
+barcos = pd.DataFrame({"barco": list("ABCDEF"),
+                       "pintura": [1, 0, 1, 0, 1, 0],
+                       "temp_agua": [26, 22, 24, 26, 28, 24],
+                       "consumo": [28.8, 26.9, 27.1, 30.9, 31.1, 29.2]})
+m1_largo = smf.ols("consumo ~ pintura + temp_agua", data=barcos).fit()
+umbral1 = 1.0                # t/día de ahorro para repintar la flota
+t_975_3 = stats.t.ppf(0.975, len(barcos) - 3)
+```
+
+Una naviera de cabotaje aplicó el año pasado una pintura antiincrustante, que impide que se
+adhieran algas y moluscos al casco, a tres de sus seis barcos. Escogió los que navegan las rutas
+de aguas más cálidas, donde el casco se ensucia más rápido. La tabla trae el consumo de combustible
+de cada barco en el semestre siguiente, en toneladas por día de navegación, y la temperatura media
+del agua de su ruta. Repintar el resto de la flota es rentable si la pintura ahorra al menos
+`{python} es(umbral1, 1)` t por día. Debajo de la tabla está la regresión del consumo sobre la
+pintura y la temperatura.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for _, f in barcos.iterrows():
+    filas1.append([f["barco"], "sí" if f["pintura"] == 1 else "no", str(f["temp_agua"]),
+                   es(f["consumo"], 1)])
+print(tabla_md(["Barco", "Pintura", "Temperatura del agua (°C)", "Consumo (t/día)"], filas1))
+```
+
+```{python}
+#| echo: false
+print(m1_largo.summary().tables[1])
+```
+
+a. Calcule a mano el coeficiente de la pintura en la regresión corta, la del consumo sobre la
+   pintura sola. ¿Qué concluiría quien solo viera esa cifra?
+b. Calcule a mano la pendiente de la regresión auxiliar de la temperatura sobre la pintura.
+c. Compruebe con la salida la identidad entre el coeficiente corto, el largo y la regresión
+   auxiliar. Explique con los signos por qué la regresión corta se equivoca en esa dirección.
+d. Con el intervalo del 95 % del modelo largo, construido con el cuantil $t$ de
+   `{python} len(barcos) - 3` grados de libertad, `{python} es(t_975_3, 3)`, ¿repinta la naviera
+   el resto de la flota? ¿Qué otra diferencia entre las rutas podría quedar sin controlar?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: bandas transportadoras de equipaje de un operador de aeropuertos.
+rng = np.random.default_rng(20261806)
+n2 = 300
+edad = rng.uniform(1, 20, n2)
+maletas = rng.uniform(2, 12, n2)
+sensor = rng.binomial(1, 0.1 + 0.04 * edad)
+visitas = 1 + 2 * sensor + rng.poisson(1, n2)
+fallas = 1 + 0.25 * edad + 0.3 * maletas - 0.5 * visitas + rng.normal(0, 1, n2)
+renovado = (1 - 0.6 * fallas + 1.5 * sensor + rng.normal(0, 1, n2) > -2).astype(int)
+bandas = pd.DataFrame({"fallas": fallas, "sensor": sensor, "edad": edad, "maletas": maletas,
+                       "visitas": visitas, "renovado": renovado})
+especificaciones = [
+    ("(1)", "fallas ~ sensor", bandas),
+    ("(2)", "fallas ~ sensor + edad", bandas),
+    ("(3)", "fallas ~ sensor + edad + maletas", bandas),
+    ("(4)", "fallas ~ sensor + edad + maletas + visitas", bandas),
+    ("(5)", "fallas ~ sensor + edad + maletas, solo contratos renovados", bandas[bandas["renovado"] == 1]),
+]
+resultados2 = []
+for nombre, formula, datos in especificaciones:
+    modelo = smf.ols(formula.split(",")[0], data=datos).fit(cov_type="HC1")
+    resultados2.append((nombre, formula, modelo.params["sensor"], modelo.bse["sensor"], int(modelo.nobs)))
+umbral2 = 0.5                # fallas por semestre que el sensor debe evitar para instalarlo en todas
+z975 = stats.norm.ppf(0.975)
+```
+
+Un operador de aeropuertos tiene `{python} n2` bandas transportadoras de equipaje. Hace un año
+instaló un sensor de vibración que avisa cuando un rodillo empieza a fallar y programa una visita
+preventiva; lo puso primero en las bandas más viejas. Un analista quiere saber cuántas fallas por
+semestre evita el sensor, e instalarlo en todas las bandas es rentable si evita al menos
+`{python} es(umbral2, 1)`. Además de `sensor` (1 si la banda lo tiene) y `fallas` en el semestre
+siguiente, la base trae la edad de la banda (años), las maletas que mueve (miles por día), las
+visitas técnicas que recibió en el semestre y si el aeropuerto renovó al final del semestre el
+contrato de mantenimiento, que depende de cuántas fallas tuvo la banda y que se ofrece con
+descuento a las bandas con sensor. La tabla resume cinco especificaciones, con errores HC1.
+
+```{python}
+#| echo: false
+#| output: asis
+filas2 = []
+for nombre, formula, coef, ee, n in resultados2:
+    filas2.append([nombre, "`" + formula.split(",")[0] + "`" + ("," + formula.split(",")[1] if "," in formula else ""),
+                   es(coef, 3), es(ee, 3), str(n)])
+print(tabla_md(["", "Especificación", "Coeficiente de `sensor`", "Error estándar", "Bandas"], filas2))
+```
+
+a. Dibuje el diagrama causal de `sensor`, `fallas`, `edad`, `maletas`, `visitas` y `renovado`
+   según la descripción.
+b. Diga qué papel tiene cada candidato a control (`edad`, `maletas`, `visitas` y la restricción a
+   los contratos renovados) y si se controla o no.
+c. Explique por qué (1) queda cerca de cero, por qué (4) también, por qué (5) difiere de (3) y por
+   qué el error estándar de (3) es menor que el de (2).
+d. Escoja una especificación y, con su intervalo del 95 % (cuantil `{python} es(z975, 2)`), decida si
+   el sensor se instala en todas las bandas.
+

@@ -1040,6 +1040,47 @@ entre `{python} es(evit_lo, 0)` y `{python} es(evit_hi, 0)` según el intervalo 
 recomendación del informe inicial se invierte: el sistema reduce las fallas y hay que
 extenderlo, si su instalación cuesta menos que las fallas que evita.
 
+El trimestre siguiente, que se simuló para la pregunta de predecir, trae otra medición de los
+mismos 240 racks. Juntar los dos trimestres da 480 filas, pero las dos filas de un rack
+comparten su temperatura, que el modelo B deja en el error, y por eso no son independientes.
+El error que se reporta es el agrupado de la semana 3, con el rack como grupo: es la unidad
+que se sorteó y la que se repite, y hay 240 grupos, muchos más que los 30 desde los que el
+agrupado es confiable.
+
+```{python}
+# 1) Una fila por rack y trimestre, con el identificador del rack.
+trim_1 = racks.assign(rack=np.arange(n))
+trim_2 = trim_1.assign(fallas=fallas_sig)
+dos_trim = pd.concat([trim_1, trim_2], ignore_index=True)
+
+# 2) El modelo B sobre las 480 filas, con el error robusto y con el agrupado por rack.
+modelo_dos = smf.glm(formulas["B"], data=dos_trim, family=sm.families.Poisson())
+rob_dos = modelo_dos.fit(cov_type="HC1")
+agr_dos = modelo_dos.fit(cov_type="cluster", cov_kwds={"groups": dos_trim["rack"]})
+for nombre, ajuste in [("robusto (HC1)", rob_dos), ("agrupado por rack", agr_dos)]:
+    li, ls = np.exp(ajuste.conf_int().loc["nuevo"]) - 1
+    print(f"{nombre:18s} ee = {ajuste.bse['nuevo']:.4f}   IC del cambio: {li:.3f} a {ls:.3f}")
+print(f"Un solo trimestre, robusto: ee = {mB_rob.bse['nuevo']:.4f}")
+```
+
+```{python}
+#| echo: false
+r_agr = agr_dos.bse["nuevo"] / rob_dos.bse["nuevo"]
+r_trim = agr_dos.bse["nuevo"] / mB_rob.bse["nuevo"]
+ic_dos = np.exp(agr_dos.conf_int().loc["nuevo"]) - 1
+assert 1 < r_agr < 1.1 and r_trim < 0.8 and ic_dos.iloc[1] < 0
+```
+
+**Lectura.** El agrupado por rack es `{python} es(r_agr, 2)` veces el robusto: las dos
+mediciones de un rack se parecen poco más de lo que el modelo ya explica, porque lo que
+comparten es una parte pequeña de la variación de un conteo de Poisson. El segundo trimestre
+reduce el error estándar a `{python} es(r_trim, 2)` veces el de un solo trimestre, cerca del
+`{python} es(1 / np.sqrt(2), 2)` que darían 240 racks nuevos. El intervalo del cambio queda
+entre `{python} es(ic_dos.iloc[0], 1, pct=True)` y `{python} es(ic_dos.iloc[1], 1, pct=True)` y
+la decisión se sostiene. Cuando lo que comparten las filas de una unidad pesa más, como el
+factor propio de los alimentadores de la semana 11, el agrupado se separa mucho más del
+robusto.
+
 ### Por qué la devianza escogió mal
 
 Agregar una columna nunca aumenta la devianza, porque el modelo grande puede reproducir al
@@ -1106,7 +1147,8 @@ corrimiento de arriba.
   convergencia y entregar un coeficiente enorme con un error estándar enorme. Hay que
   reconocerlo y reportar los conteos.
 - **Observaciones dependientes.** Los mismos racks medidos en varios trimestres no son
-  independientes. La semana 13 trata ese caso.
+  independientes. El error agrupado por rack corrige la inferencia; comparar cada rack consigo
+  mismo a lo largo de los trimestres es otra herramienta, que llega en la semana 13.
 
 ## Para quien decide
 

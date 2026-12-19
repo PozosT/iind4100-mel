@@ -366,8 +366,8 @@ $$
 |---|---|---|
 | HC0 [@white1980] | $1$ | $e_i^2$ en lugar de $\sigma_i^2$ |
 | HC1 | $n/(n-p)$ | El ajuste que lleva de $\text{SCR}/n$ a $s^2$ |
-| HC2 | $1/(1-h_{ii})$ | Con varianza constante, $\operatorname{E}[e_i^2] = \sigma^2(1 - h_{ii})$, con $h_{ii}$ la diagonal de $\mathbf{P}$ (semana 5) |
-| HC3 [@mackinnon1985] | $1/(1-h_{ii})^2$ | Corrige de más; mejor con muestras pequeñas |
+| HC2 | $1/(1-h_{ii})$ | $\operatorname{E}[e_i^2] = \sigma^2(1 - h_{ii})$ si $\sigma_i^2 = \sigma^2$ |
+| HC3 [@mackinnon1985] | $1/(1-h_{ii})^2$ | Corrige de más; mejor con $n$ pequeño |
 
 ::: {.teorema}
 **Teorema (White).** Con observaciones independientes y momentos finitos,
@@ -375,8 +375,9 @@ $(c'\hat\beta - c'\beta)/\sqrt{c'\widehat{\mathbf{V}}c} \to N(0,1)$, haya o no
 heterocedasticidad. Se enuncia sin demostración y no se evalúa (Wooldridge, cap. 8).
 :::
 
-En `statsmodels`, `.fit(cov_type="HC1")`: `t_test` y `f_test` usan la matriz robusta y la tabla
-reporta `z` (`use_t=True` da la $t$).
+En `statsmodels`, `.fit(cov_type="HC1")`; la tabla reporta `z` (`use_t=True` da la $t$). Con
+filas en grupos que comparten un choque, el centro se suma por grupo,
+$\sum_g \mathbf{X}_g'e_ge_g'\mathbf{X}_g$: **error agrupado**, `cov_type="cluster"` (lectura).
 
 ## El clúster con errores robustos
 
@@ -823,7 +824,8 @@ rechaza la 03 y la 08. La muestra se escogió para exhibir los tres casos; la le
   interesa. Con una variable omitida se angosta alrededor de un valor equivocado (S06).
 - **Forma funcional.** El sándwich corrige la varianza de $\hat\beta$, no una recta que no
   describe los datos (S04, S05).
-- **Dependencia.** Errores correlacionados entre observaciones piden otra matriz (S13).
+- **Dependencia.** Dentro de grupos, error agrupado; con pocos grupos (menos de unos 30) o
+  correlación que cruza los grupos, otra corrección (S13).
 - **Normalidad.** $t$ y $F$ son exactas con errores normales; sin ella, aproximadas para
   $n$ grande. El intervalo de predicción depende de la normalidad aun con $n$ grande.
 - **Búsqueda.** Bonferroni y Holm valen para una familia fijada antes de mirar los datos.
@@ -835,8 +837,8 @@ El tiempo marginal que medimos en el clúster es compatible con el valor del con
 no tenemos evidencia para reclamarle al proveedor; el primer cálculo decía lo contrario porque
 suponía que todos los trabajos varían igual, y con ese supuesto un intervalo del 95 % acierta
 en `{python} es(cob.loc['clásico', ('cobertura', 200)], 0, pct=True)` de los casos. Desde ahora
-cualquier margen de error se calcula con errores robustos, y con pocos trabajos con la variante
-HC3. En la flota, una parada con sus cuatro minutos consume `{python} es(ef_cmb, 2)` kWh, así
+cualquier margen de error se calcula con errores robustos, con la variante HC3 si hay pocos
+trabajos y agrupados si los trabajos vienen en grupos que comparten choques. En la flota, una parada con sus cuatro minutos consume `{python} es(ef_cmb, 2)` kWh, así
 que reducir paradas ahorra energía aunque ninguna de las dos cifras por separado sea
 significativa. La ruta de 110 km cabe en la batería en promedio, pero esa ruta concreta la
 agota con probabilidad `{python} es(p_ag, 0, pct=True)` y va con una recarga intermedia. Que un

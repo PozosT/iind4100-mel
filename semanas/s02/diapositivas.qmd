@@ -402,9 +402,8 @@ assert b_t < 0 and ganancia_baja > 50
 **Lectura.** Entre días con la **misma irradiancia**, un módulo 1 °C más caliente produce
 `{python} es(-b_t, 1)` kWh menos por día (verdad del mecanismo: `{python} es(-beta_temp, 0)`). El signo
 cambió: la correlación entre irradiancia y temperatura es `{python} es(r_gt, 2)`, y los días
-calientes son los días de sol. El coeficiente responde por la ventilación porque la física
-de las celdas respalda el mecanismo; no compara días con el mismo viento ni la misma
-suciedad, y qué variables incluir es el tema de la semana 6.
+calientes son los días de sol. Es una asociación a igual irradiancia; no compara días con
+el mismo viento ni la misma suciedad, y qué variables incluir es el tema de la semana 6.
 
 ## Lo que hace la regresión múltiple
 
@@ -594,9 +593,12 @@ assert abs(scr_malla.min() - 4) < 0.01 and np.sqrt(val_b[1] / val_b[0]) > 5
 - Ganancia esperada de bajar 5 °C a igual irradiancia:
   5 × `{python} es(-b_t, 1)` = **`{python} es(ganancia, 0)` kWh por día**.
 - Con el coeficiente dos errores estándar menos negativo:
-  **`{python} es(ganancia_baja, 0)` kWh por día**. Ambas superan los 50 kWh: **se compra**.
-- La cifra del comienzo, `{python} es(5 * b_simple, 0)` kWh de pérdida, respondía cuánto
-  más producen los días calientes.
+  **`{python} es(ganancia_baja, 0)` kWh por día**. Ambas superan los 50 kWh.
+- El coeficiente es la **asociación condicional** dadas esas columnas. Leerlo como el efecto
+  de ventilar exige un argumento de asignación (semanas 1 y 6): con el mismo sol, la
+  temperatura cambia por la del aire, que no mueve la producción por otra vía. Con él,
+  **se compra**.
+- La pérdida de `{python} es(5 * b_simple, 0)` kWh del comienzo comparaba días con distinto sol.
 
 ## El $R^2$ no baja al agregar columnas
 
@@ -742,14 +744,14 @@ plt.show()
 ## Para quien decide
 
 La comparación entre días calientes y días frescos no sirve para decidir sobre la
-ventilación, porque los días calientes son también los días de más sol. Al comparar días con
-la misma irradiancia, cada grado de temperatura en los módulos le resta a la planta unos
-`{python} es(-b_t, 0)` kWh por día. La ventilación baja la temperatura 5 °C, lo que
-significa unos `{python} es(ganancia, 0)` kWh diarios más, por encima de los 50 que se
-pidieron. La cifra sigue por encima del umbral aun con un margen amplio por la incertidumbre
-de la estimación. Hay que comprar la ventilación y confirmar la ganancia comparando, en los
-mismos días, los módulos ventilados con módulos iguales sin ventilar, porque la producción de
-antes y la de después difieren también por el clima.
+ventilación, porque los días calientes son también los días de más sol. Entre días con la
+misma irradiancia, cada grado más en los módulos viene con unos `{python} es(-b_t, 0)` kWh
+menos por día: bajar 5 °C serían unos `{python} es(ganancia, 0)` kWh diarios más, por encima
+de los 50 pedidos aun con la incertidumbre. Leer esa asociación como el efecto de la
+ventilación exige saber por qué esos días difieren; aquí, con el mismo sol, la temperatura
+cambia por la del aire, que no mueve la producción por otra vía. Con ese argumento la
+ventilación se compra, y un piloto sorteado de módulos ventilados y sin ventilar, en los
+mismos días, confirma la ganancia sin depender de él.
 
 ## Referencias
 

@@ -160,10 +160,19 @@ ajust = mlp.fittedvalues
 print(f"Ajustadas < 0: {(ajust < 0).sum()}  mín.: {ajust.min():.3f}")
 ```
 
+```{python}
+#| echo: false
+cl = smf.ols("abandona ~ minutos + cierre", data=usuarios).fit()
+r_cie, r_min = mlp.bse["cierre"] / cl.bse["cierre"], mlp.bse["minutos"] / cl.bse["minutos"]
+assert abs(r_cie - 1) < 0.03 and r_min < 0.9 and max(cl.pvalues[1:]) < 1e-3
+```
+
 **Lectura.** «Un cierre sube el abandono `{python} es(100 * mlp.params['cierre'], 1)` puntos»;
 la cifra queda para compararla con la logística. Fallas: `{python} int((ajust < 0).sum())`
 «probabilidades» negativas, el mismo cambio por minuto para todos, y varianza $p_i(1 - p_i)$,
-que los robustos corrigen en la inferencia pero no en el rango ni en la forma.
+que los robustos corrigen en la inferencia pero no en el rango ni en la forma. Frente al
+clásico, el ee robusto del cierre cambia `{python} es(abs(r_cie - 1), 0, pct=True)` y el de los
+minutos baja `{python} es(1 - r_min, 0, pct=True)`; ninguna conclusión cambia.
 
 ## Momios y logit
 
@@ -512,9 +521,17 @@ $$\hat\beta \overset{a}{\sim} N\big(\beta,\ (\mathbf{X}'\mathbf{W}\mathbf{X})^{-
 la inversa de la **información de Fisher**.
 :::
 
+```{python}
+#| echo: false
+rob = smf.logit("abandona ~ minutos + cierre", data=usuarios).fit(disp=0, cov_type="HC1")
+dif_rob = np.abs(rob.bse / modelo.bse - 1).max()
+assert dif_rob < 0.01
+```
+
 Se enuncia sin demostración y no se evalúa [@casella2002, cap. 10]. De él salen la prueba de
-**Wald**, $z = \hat\beta_j / \operatorname{ee}(\hat\beta_j)$, y el intervalo
-$\hat\beta_j \pm 1{,}96\,\operatorname{ee}$, que exponenciado da el de la **razón de momios**.
+**Wald**, $z = \hat\beta_j / \operatorname{ee}$, y el intervalo $\hat\beta_j \pm 1{,}96\,\operatorname{ee}$.
+Supone filas independientes con varianza $p_i(1 - p_i)$: aquí el sándwich (HC1) difiere en menos
+de `{python} es(np.ceil(100 * dif_rob) / 100, 0, pct=True)`. Con varias filas por usuario, el agrupado.
 
 ```{python}
 p = 1 / (1 + np.exp(-X @ beta))                  # en el óptimo de Newton

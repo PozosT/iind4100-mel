@@ -1,0 +1,132 @@
+---
+title: "Bono"
+subtitle: "S05 · Diagnóstico del modelo lineal"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.formula.api as smf
+valor_bono = 0.1
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale `{python} es(valor_bono, 1)` sobre la nota, con la regla completa en el
+[programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: cinco pozos de agua perforados con el mismo equipo, fijados a mano.
+pozos = pd.DataFrame({"pozo": [1, 2, 3, 4, 5],
+                      "profundidad": [20, 30, 40, 50, 110],
+                      "horas": [13, 11, 17, 16, 38]})
+b0_1, b1_1 = 4, 0.3          # la recta ajustada que se entrega en el enunciado
+prof_nueva = 90              # m del pozo que se va a cotizar
+umbral1 = 28                 # horas esperadas máximas para ofrecer precio fijo
+```
+
+Una empresa de perforación registra las horas de trabajo de su equipo en cinco pozos de agua de
+la misma zona. La recta de mínimos cuadrados de las horas contra la profundidad, en metros, es
+$\hat y$ = `{python} b0_1` + `{python} es(b1_1, 1)`$x$. La empresa ofrece precio fijo por un pozo
+cuando el tiempo esperado de perforación no pasa de `{python} umbral1` horas, y un cliente pide
+uno de `{python} prof_nueva` m.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for _, f in pozos.iterrows():
+    filas1.append([str(f["pozo"]), str(f["profundidad"]), str(f["horas"])])
+print(tabla_md(["Pozo", "Profundidad (m)", "Horas de perforación"], filas1))
+```
+
+a. Calcule la palanca de cada pozo, $h_{ii} = 1/n + (x_i - \bar x)^2/S_{xx}$, y compruebe que
+   suman $p$. ¿Qué pozo pasa del umbral $2p/n$?
+b. Calcule los residuales, $s^2 = \text{SCR}/(n - p)$ y el residual estandarizado del pozo 5,
+   $r_5 = e_5/(s\sqrt{1 - h_{55}})$. ¿Por qué es mayor que su residual dividido por $s$?
+c. Calcule la distancia de Cook del pozo 5, $D_5 = \dfrac{r_5^2}{p}\,\dfrac{h_{55}}{1 - h_{55}}$, y
+   compárela con el umbral de 1. ¿Qué dice de la recta?
+d. Ajuste a mano la recta con los pozos 1 a 4 y calcule las horas que cada recta espera para el
+   pozo de `{python} prof_nueva` m. ¿Ofrece la empresa precio fijo? ¿Quitaría el pozo 5 de los
+   datos?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: audios procesados por un servicio de transcripción automática.
+rng = np.random.default_rng(20261805)
+n2 = 150
+duracion = rng.uniform(1, 90, n2)
+tiempo = 5 + 2 * duracion + rng.normal(0, 0.25 * duracion)
+audios = pd.DataFrame({"tiempo": tiempo, "duracion": duracion})
+m2 = smf.ols("tiempo ~ duracion", data=audios).fit()
+m2_hc3 = smf.ols("tiempo ~ duracion", data=audios).fit(cov_type="HC3")
+audios["e2"] = m2.resid ** 2
+aux2 = smf.ols("e2 ~ duracion", data=audios).fit()
+chi2_95 = stats.chi2.ppf(0.95, 1)
+z975 = stats.norm.ppf(0.975)
+dur_garantia = 80            # minutos del audio largo para el que se quiere una garantía
+```
+
+Un servicio de transcripción automática mide, para `{python} n2` audios, el tiempo de
+procesamiento en segundos de GPU y la duración del audio en minutos. El equipo de capacidad usa la
+pendiente para estimar cuántos segundos de GPU cuesta cada minuto de audio, y quiere además
+garantizar a sus clientes un tiempo máximo para audios largos. La salida trae la regresión con
+errores clásicos, el error estándar HC3 de la pendiente, y el $R^2$ de la regresión auxiliar de
+los residuales al cuadrado sobre la duración.
+
+```{python}
+#| echo: false
+print(m2.summary().tables[1])
+print(f"Error estándar HC3 de duracion: {m2_hc3.bse['duracion']:.4f}")
+print(f"R² de la regresión auxiliar de e² sobre duracion: {aux2.rsquared:.4f}  (n = {n2})")
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Residuales contra ajustados de la regresión del tiempo de procesamiento."
+#| fig-height: 3
+fig, ax = plt.subplots(figsize=(6.5, 3))
+ax.scatter(m2.fittedvalues, m2.resid, s=12, color="#3b6ea8", alpha=0.8)
+ax.axhline(0, color="0.4", lw=0.8)
+ax.set_xlabel("Tiempo ajustado (s)")
+ax.set_ylabel("Residual (s)")
+plt.tight_layout()
+plt.show()
+```
+
+a. ¿Qué patrón muestra la figura y qué supuesto del modelo pone en duda?
+b. Construya a mano la prueba de Breusch–Pagan, $LM = nR^2_{\text{aux}}$, y compárela con el cuantil
+   del 95 % de la $\chi^2_1$, `{python} es(chi2_95, 2)`. ¿Qué concluye?
+c. ¿Qué daña este problema en la pendiente y qué no? Calcule el cociente entre el error estándar
+   HC3 y el clásico, y el intervalo del 95 % de la pendiente con el HC3 y el cuantil `{python} es(z975, 2)`.
+d. El equipo discute tres medidas: quitar los audios de más de una hora, reportar la pendiente con
+   el error HC3, o ajustar por mínimos cuadrados ponderados con pesos $1/\text{duración}^2$. ¿Cuál
+   usaría para el costo por minuto, y cuál para la garantía de tiempo de un audio de `{python} dur_garantia` minutos?
+   Explique por qué el error HC3 no basta para la garantía.
+

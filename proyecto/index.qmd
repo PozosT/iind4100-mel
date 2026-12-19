@@ -3,10 +3,12 @@ title: "Proyecto"
 subtitle: "Una pregunta propia, respondida con los métodos del curso"
 ---
 
-El proyecto vale el 35 % de la nota. Se trabaja en grupos de tres personas, de composición
-distinta a la de los grupos de taller, que se conforman en la semana 2. Cada grupo escoge una
-base del catálogo del curso, formula una pregunta que pueda responderse con los métodos vistos
-y la responde con un argumento defendible. La calificación se concentra en la pregunta, en las
+El proyecto vale el 30 % de la nota y se trabaja en el último mes del curso, cuando ya se han
+visto los modelos para conteos y desenlaces binarios, los datos de panel y las diferencias en
+diferencias, que son las herramientas que piden las bases. Se trabaja en grupos de tres
+personas, de composición distinta a la de los grupos de taller, que se conforman en la semana
+12. Cada grupo escoge una base del catálogo del curso, formula una pregunta que pueda
+responderse con los métodos vistos y la responde con un argumento defendible. La calificación se concentra en la pregunta, en las
 decisiones de modelado y en el argumento. Describir los datos no da puntos.
 
 ## La prueba de cinco puntos
@@ -20,7 +22,8 @@ página.
 4. ¿Contra qué se compara? ¿Cuál es el contraste que le da sentido al número?
 5. ¿Qué número zanjaría el asunto y qué valor de ese número cambiaría la decisión?
 
-El punto 4 es el que más falla. Una pregunta de decidir sin un contraste explícito se convierte
+La [lectura de la semana 1](../semanas/s01/lectura.qmd) resuelve la prueba dos veces sobre un
+mismo ejemplo, una bien y otra mal. El punto 4 es el que más falla. Una pregunta de decidir sin un contraste explícito se convierte
 en una correlación con una recomendación pegada al final, que es justamente el error que la
 semana 1 enseña a ver.
 
@@ -47,17 +50,19 @@ cambio de definición a mitad de serie.
 Los datos y el diccionario de cada base se entregan en Bloque Neón. Dos grupos pueden compartir
 base si responden preguntas distintas.
 
-## Hitos y reparto de la nota
+## Entregas y reparto de la nota
 
-| Hito | Semana | Peso |
-|---|---|---|
-| Hito 1. Pregunta definitiva con la prueba de cinco puntos resuelta, en dos páginas | 5 | retroalimentación escrita, sin nota |
-| Hito 2. Modelo base, amenazas a la interpretación de los coeficientes y el hallazgo exploratorio que cambió una decisión | 10 | 6 % |
-| Hito 3. Clínica de proyectos: exposición y crítica del curso | 15 | 4 % |
-| Informe final | 16 | 17 % |
-| Presentación final | 16 | 8 % |
+| Entrega | Semana | Peso | Contenido |
+|---|---|---|---|
+| Entrega 1 | 14 | 10 % | La pregunta con la prueba de cinco puntos resuelta, el modelo base estimado, las amenazas a la lectura de sus coeficientes y el hallazgo exploratorio que cambió una decisión de modelado. Máximo tres páginas. |
+| Entrega 2 | 16 | 20 % | El informe final (12 %) y su presentación (8 %). |
 
-Un grupo puede cambiar de pregunta después del hito 1, hasta la semana 8, sin penalización.
+La semana 15 es una clínica de proyectos: cada grupo trae sus dudas y su análisis en curso y lo
+discute con la docente y con otro grupo. No tiene nota. Después de la entrega 1 el grupo puede
+ajustar la pregunta si la retroalimentación lo pide.
+
+Desde la semana 9, los bonos semanales se suman a la nota del proyecto, con tope de una unidad,
+según la regla del [programa](../programa.qmd).
 
 ## El informe final
 
@@ -67,13 +72,13 @@ decisión de modelado, con la figura o la tabla del anexo que lo sostiene.
 
 | Criterio | Puntos |
 |---|---|
-| La pregunta y su contraste: qué se compara contra qué, y qué número la zanjaría | 3 |
-| Selección y justificación del modelo, con al menos dos candidatos plausibles y un criterio riguroso para escoger entre ellos | 3 |
-| Comparación explícita entre un modelo interpretable y uno predictivo sobre la misma pregunta, con un argumento de cuál responde mejor y por qué | 3 |
-| Ajuste e interpretación, con los coeficientes leídos en unidades del problema y su significado práctico | 3 |
-| Diagnóstico y crítica, con los supuestos que podrían estar fallando y qué evidencia lo mostraría | 3 |
+| La pregunta y su contraste: qué se compara contra qué, y qué número la zanjaría | 2 |
+| Selección y justificación del modelo, con al menos dos candidatos plausibles y un criterio riguroso para escoger entre ellos | 2 |
+| Comparación explícita entre un modelo interpretable y uno predictivo sobre la misma pregunta, con un argumento de cuál responde mejor y por qué | 2 |
+| Ajuste e interpretación, con los coeficientes leídos en unidades del problema y su significado práctico | 2 |
+| Diagnóstico y crítica, con los supuestos que podrían estar fallando y qué evidencia lo mostraría | 2 |
 | Conclusión que responde la pregunta original, declara la incertidumbre que queda y dice qué decisión cambiaría | 2 |
-| **Total** | **17** |
+| **Total** | **12** |
 
 ## Métodos que el curso no vio
 

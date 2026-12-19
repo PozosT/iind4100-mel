@@ -946,11 +946,25 @@ de la múltiple queda entre `{python} es(tabla_signo["m"].min(), 1)` y
 tiene la temperatura, menos se aleja la pendiente simple, porque una parte mayor de sus
 cambios no viene con sol. La semana 6 da la fórmula exacta de esa diferencia.
 
-**La decisión.** La ventilación baja la temperatura 5 °C y deja la irradiancia igual. Con el
-coeficiente de la múltiple, la ganancia esperada es de 5 × `{python} es(-b_t, 1)` =
-`{python} es(ganancia, 0)` kWh por día, por encima de los 50 kWh que pide la empresa. Aun si
-el coeficiente fuera dos errores estándar menos negativo de lo estimado, la ganancia sería
-de `{python} es(ganancia_baja, 0)` kWh por día. La ventilación se compra. La cifra del
+**Qué estima el coeficiente.** El coeficiente de la temperatura en la múltiple es la
+**asociación condicional** entre la temperatura y la energía dadas esas columnas: cuánto
+difiere en promedio la producción entre días con la misma irradiancia cuya temperatura difiere
+en un grado. Con otras columnas en $\mathbf{X}$ sería otro número. Describe los datos; no dice
+por sí solo qué pasaría si se interviniera sobre la temperatura.
+
+**La decisión.** Para leer esa asociación como el efecto de la ventilación hace falta además
+un argumento sobre cómo se asignó lo que se compara, la pregunta de la semana 1 que la semana
+6 desarrolla: por qué, con el mismo sol, unos días tuvieron los módulos más calientes que
+otros. En la planta el argumento existe. A igual irradiancia, la temperatura del módulo
+cambia por la del aire, que no mueve la producción por otra vía, y la física de las celdas de
+silicio dice que el calor les resta eficiencia; en la simulación eso vale por construcción, y
+en una planta real hay que defenderlo, porque el viento o el polvo podrían viajar con la
+temperatura del aire. Con ese argumento, la ventilación, que baja la temperatura 5 °C y deja
+la irradiancia igual, gana 5 × `{python} es(-b_t, 1)` = `{python} es(ganancia, 0)` kWh por
+día, por encima de los 50 kWh que pide la empresa. Aun si el coeficiente fuera dos errores
+estándar menos negativo de lo estimado, la ganancia sería de
+`{python} es(ganancia_baja, 0)` kWh por día. La ventilación se compra, y la decisión descansa
+en el argumento sobre la temperatura del aire tanto como en la regresión. La cifra del
 comienzo, que decía que enfriar los módulos le quitaría a la planta unos
 `{python} es(5 * b_simple, 0)` kWh por día, respondía otra pregunta: cuánto más producen los
 días calientes, que son también los días de sol.
@@ -980,14 +994,16 @@ días calientes, que son también los días de sol.
 ## Para quien decide
 
 La comparación entre días calientes y días frescos no sirve para decidir sobre la
-ventilación, porque los días calientes son también los días de más sol. Al comparar días con
-la misma irradiancia, cada grado de temperatura en los módulos le resta a la planta unos
-`{python} es(-b_t, 0)` kWh por día. La ventilación baja la temperatura 5 °C, lo que
-significa unos `{python} es(ganancia, 0)` kWh diarios más, por encima de los 50 que se
-pidieron. La cifra sigue por encima del umbral aun con un margen amplio por la incertidumbre
-de la estimación. Hay que comprar la ventilación y confirmar la ganancia comparando, en los
-mismos días, los módulos ventilados con módulos iguales sin ventilar, porque la producción de
-antes y la de después difieren también por el clima.
+ventilación, porque los días calientes son también los días de más sol. Entre días con la
+misma irradiancia, cada grado más de temperatura en los módulos viene con unos
+`{python} es(-b_t, 0)` kWh menos por día, y bajar la temperatura 5 °C significaría unos
+`{python} es(ganancia, 0)` kWh diarios más, por encima de los 50 que se pidieron aun con un
+margen amplio por la incertidumbre. Esa cifra describe días que difieren en temperatura con
+el mismo sol, y leerla como el efecto de la ventilación exige saber por qué esos días
+difieren. Aquí la razón es física: con el mismo sol, la temperatura de los módulos cambia por
+la del aire, que no mueve la producción por otra vía. Con ese argumento la ventilación se
+compra, y un piloto que compare en los mismos días módulos ventilados con módulos iguales sin
+ventilar, escogidos por sorteo, confirma la ganancia sin depender del argumento.
 
 ## Preguntas para llevar a clase
 

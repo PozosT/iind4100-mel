@@ -1,5 +1,5 @@
 ---
-title: "Diferencias en diferencias e introducción a variables instrumentales"
+title: "Diferencias en diferencias"
 subtitle: "IIND-4100 Modelos Estadísticos Lineales · Semana 14"
 author: "Alejandra Tabares Pozos"
 format:
@@ -12,7 +12,7 @@ format:
     transition: none
     code-overflow: wrap
     include-in-header: ../../estilos/fuentes.html
-    footer: "IIND-4100 · S14 · Diferencias en diferencias y variables instrumentales"
+    footer: "IIND-4100 · S14 · Diferencias en diferencias"
 jupyter: python3
 execute:
   echo: true
@@ -61,18 +61,18 @@ _limite = threadpool_limits(1)
 ::: {.column width="50%"}
 **Jueves**
 
-1. Tres preguntas de la secretaría
-2. Pocos grupos: errores agrupados y permutación
-3. Adopción escalonada
-4. Variables instrumentales: endogeneidad, instrumento y Wald
-5. Dos etapas, instrumento débil y efecto local (LATE)
+1. Dos preguntas de la secretaría
+2. Pocos grupos: la tarifa horaria y el error agrupado
+3. Inferencia por permutación y su tamaño exacto
+4. Adopción escalonada: qué promedia el modelo de dos vías
+5. Lo que la herramienta no resuelve y la decisión
 6. El semestre en una tabla
 :::
 ::::
 
 ::: {.chico}
-**Lecturas:** Cunningham (2021), caps. 7 y 9 · Huntington-Klein (2022), caps. 18 y 19 ·
-Angrist y Pischke (2015), caps. 3 y 5 · Gertler et al. (2016), caps. 5 y 7.
+**Lecturas:** Cunningham (2021), cap. 9 · Huntington-Klein (2022), cap. 18 ·
+Angrist y Pischke (2015), cap. 5 · Gertler et al. (2016), cap. 7.
 :::
 
 ## Dos comparaciones del despacho de ambulancias
@@ -435,10 +435,10 @@ diferencia en diferencias se sesga en $0{,}15 \times 4 = 0{,}6$ minutos, **un te
 - **Con reserva.** La prueba de tendencias previas no rechaza ($p$ =
   `{python} es(p_prev, 2)`), pero detecta solo el `{python} es(pot, 0, pct=True)` de las veces
   una tendencia propia que sesga un tercio del efecto.
-- **Falta.** Qué cifra reportar si el sistema llega a pocas zonas, si se extiende por etapas
-  o si cada zona decide si lo adopta.
+- **Falta.** Qué cifra reportar si el sistema llega a pocas zonas o si se extiende por
+  etapas.
 
-## Jueves: tres preguntas de la secretaría
+## Jueves: dos preguntas de la secretaría
 
 El martes quedó una cifra, `{python} es(m_dv.params['D'], 2)` minutos, que vale con adopción
 simultánea, muchas zonas y un grupo que la secretaría escogió. ¿Qué cambia si la asignación
@@ -448,7 +448,6 @@ cambia?
 |---|---|
 | 1. Si solo tres zonas tuvieran el sistema, ¿qué valor $p$ se reporta? | Una tarifa horaria sorteada en 3 de 16 municipios |
 | 2. Si el sistema se extiende por etapas, ¿qué estima el modelo de dos vías? | La misma tarifa adoptada en dos olas |
-| 3. Si cada unidad decide si adopta, ¿con qué se compara? | Un curso voluntario de conducción con invitación sorteada |
 
 ## Pocos grupos: la tarifa horaria
 
@@ -637,236 +636,6 @@ ax.legend(frameon=False, fontsize=9, loc="upper right")
 plt.show()
 ```
 
-## Variables instrumentales: el tratamiento que escoge cada conductor
-
-Pregunta 3. Curso voluntario de conducción eficiente para 2.000 conductores de bus. Los más
-**cuidadosos** se inscriben más y consumen menos; el cuidado no se mide. La empresa
-**sorteó** invitaciones personales.
-
-```{python}
-#| code-fold: true
-#| code-summary: "Código de la simulación"
-rng = np.random.default_rng(20261406)
-n = 2000
-cuidado = rng.normal(0, 1, n)                        # no medido
-invitacion = rng.binomial(1, 0.5, n)                 # sorteada
-impulso = rng.logistic(0, 1, n)
-curso = (-1.9 + 2.0 * invitacion + 1.2 * cuidado + impulso > 0).astype(int)
-tau = -2.5 + 0.8 * cuidado + rng.normal(0, 0.5, n)   # litros por cada 100 km
-consumo = 38 - 1.5 * cuidado + rng.normal(0, 2, n) + tau * curso
-buses = pd.DataFrame({"consumo": consumo, "curso": curso, "invitacion": invitacion})
-```
-
-```{python}
-mco = smf.ols("consumo ~ curso", data=buses).fit(cov_type="HC1")
-print(mco.summary().tables[1])
-```
-
-En $Y_i = \beta_0 + \beta_1 D_i + u_i$, con $D_i$ el curso, el error $u_i$ contiene el
-cuidado, que también mueve la inscripción: $\operatorname{Cov}(D_i, u_i) \neq 0$ y $D_i$ es
-**endógena**. Inscritos contra no inscritos da `{python} es(mco.params['curso'], 2)` litros por
-cada 100 km, con el cuidado mezclado.
-
-## El instrumento: relevancia y exclusión
-
-:::: {.columns}
-::: {.column width="48%"}
-```{python}
-#| echo: false
-fig, ax = plt.subplots(figsize=(5.2, 3.0))
-pos = {"Z": (0, 0), "D": (2.0, 0), "Y": (4.0, 0), "C": (3.0, 1.35)}
-etq = {"Z": "invitación Z\n(sorteada)", "D": "curso D", "Y": "consumo Y",
-       "C": "cuidado\n(no medido)"}
-for k, (x0, y0) in pos.items():
-    ax.text(x0, y0, etq[k], ha="center", va="center", fontsize=12,
-            bbox=dict(boxstyle="round", fc="white", ec="0.3", ls="--" if k == "C" else "-"))
-flechas = [((0.75, 0), (1.45, 0), "#1f4e79"), ((2.55, 0), (3.25, 0), "#1f4e79"),
-           ((2.75, 1.0), (2.2, 0.3), "#c0392b"), ((3.25, 1.0), (3.8, 0.3), "#c0392b")]
-for ini_f, fin_f, col in flechas:
-    ax.annotate("", xy=fin_f, xytext=ini_f, arrowprops=dict(arrowstyle="->", color=col, lw=2))
-ax.set_xlim(-0.8, 4.85); ax.set_ylim(-0.4, 1.75); ax.axis("off")
-plt.show()
-```
-
-No hay flecha de $Z$ a $Y$ ni del cuidado a $Z$: el sorteo no mira el cuidado y la carta no
-cambia la manera de conducir.
-:::
-::: {.column width="52%"}
-::: {.definicion}
-**Instrumento.** $Z$ con **relevancia**, $\operatorname{Cov}(Z, D) \neq 0$, y **exclusión**,
-$\operatorname{Cov}(Z, u) = 0$: mueve el tratamiento y afecta el resultado solo a través de él.
-:::
-
-**Sesgo de MCO.** Por variable omitida (semana 6),
-$$
-\frac{\operatorname{Cov}(D, Y)}{\operatorname{Var}(D)} = \beta_1 + \frac{\operatorname{Cov}(D, u)}{\operatorname{Var}(D)} .
-$$
-Con la exclusión, $\operatorname{Cov}(Z, Y) = \beta_1 \operatorname{Cov}(Z, D)$, y por la
-relevancia se despeja $\beta_1 = \operatorname{Cov}(Z, Y)/\operatorname{Cov}(Z, D)$.
-:::
-::::
-
-## El estimador de Wald
-
-```{python}
-#| code-fold: true
-#| code-summary: "Código del estimador de Wald"
-e1 = smf.ols("curso ~ invitacion", data=buses).fit()   # primera etapa
-rf = smf.ols("consumo ~ invitacion", data=buses).fit()  # forma reducida
-wald = rf.params["invitacion"] / e1.params["invitacion"]
-```
-
-:::: {.columns}
-::: {.column width="50%"}
-::: {.teorema}
-**Teorema.** Con $Z$ binario,
-$$
-\beta_1 = \frac{\operatorname{E}[Y \mid Z{=}1] - \operatorname{E}[Y \mid Z{=}0]}{\operatorname{E}[D \mid Z{=}1] - \operatorname{E}[D \mid Z{=}0]}
-\quad \text{(Wald)}.
-$$
-:::
-
-*Demostración.* Con $q = P(Z = 1)$, para toda variable $W$,
-$\operatorname{Cov}(Z, W) = q(1 - q)\big(\operatorname{E}[W \mid Z{=}1] - \operatorname{E}[W \mid Z{=}0]\big)$.
-Se aplica a $Y$ y a $D$, y $q(1 - q)$ se cancela. $\blacksquare$
-
-**Lectura.** La invitación subió la inscripción del
-`{python} es(e1.params['Intercept'], 0, pct=True)` al
-`{python} es(e1.params['Intercept'] + e1.params['invitacion'], 0, pct=True)` y cambió el
-consumo en `{python} es(rf.params['invitacion'], 3)` litros. El cociente es
-`{python} es(wald, 2)` litros por cada 100 km.
-:::
-::: {.column width="50%"}
-```{python}
-#| echo: false
-q0 = e1.params["Intercept"]; q1 = q0 + e1.params["invitacion"]
-v0 = rf.params["Intercept"]; v1 = v0 + rf.params["invitacion"]
-n0 = buses.loc[buses.curso == 0, "consumo"].mean(); n1 = buses.loc[buses.curso == 1, "consumo"].mean()
-fig, ax = plt.subplots(figsize=(5.6, 3.6))
-ax.plot([0, 1], [v0 + wald * (0 - q0), v0 + wald * (1 - q0)], "--", color="#1f4e79", lw=1)
-ax.plot([q0, q1], [v0, v1], "o-", color="#1f4e79", ms=8, label=f"no invitados e invitados: pendiente {es(wald, 2)} (Wald)")
-ax.plot([0, 1], [n0, n1], "o-", color="0.55", ms=8, label=f"no inscritos e inscritos: pendiente {es(n1 - n0, 2)} (MCO)")
-ax.set_xlabel("Proporción inscrita"); ax.set_ylabel("L/100 km")
-ax.legend(frameon=False, fontsize=9, loc="upper center", bbox_to_anchor=(0.5, -0.2))
-plt.show()
-```
-:::
-::::
-
-## Dos etapas con dos regresiones
-
-```{python}
-# 1) Primera etapa: la parte del curso que mueve el sorteo.
-buses["curso_aj"] = e1.fittedvalues
-# 2) Segunda etapa: el consumo sobre esa parte.
-e2 = smf.ols("consumo ~ curso_aj", data=buses).fit()
-# 3) El error correcto usa el residual con el curso observado.
-b0, b1 = e2.params["Intercept"], e2.params["curso_aj"]
-res = buses["consumo"] - b0 - b1 * buses["curso"]
-ee_ok = e2.bse["curso_aj"] * np.sqrt(((res**2).sum() / (n - 2)) / e2.scale)
-print(f"pendiente {b1:.3f}   ee manual {e2.bse['curso_aj']:.3f}   ee correcto {ee_ok:.3f}")
-```
-
-```{python}
-#| echo: false
-assert abs(b1 - wald) < 1e-9
-li_iv, ls_iv = b1 - 1.96 * ee_ok, b1 + 1.96 * ee_ok
-assert ls_iv < 0 and abs(e2.bse["curso_aj"] - ee_ok) / ee_ok > 0.1
-```
-
-- Primera etapa: $\hat d_i = \hat\pi_0 + \hat\pi_1 z_i$. La pendiente de la segunda es **el
-  estimador de Wald**, porque $\hat d_i - \bar{\hat d} = \hat\pi_1 (z_i - \bar z)$.
-- La segunda etapa manual calcula su residual con $\hat d_i$; el del modelo es
-  $\hat u_i = y_i - \hat\beta_0 - \hat\beta_1 d_i$, con el curso **observado**. El error manual
-  puede errar en cualquier dirección y nunca se reporta.
-- Con el correcto, IC 95 %: `{python} es(li_iv, 2)` a `{python} es(ls_iv, 2)` litros por cada
-  100 km.
-
-## Instrumento débil
-
-Una invitación por correo masivo que casi nadie abre: 2.000 estudios, efecto constante de −2,5 litros.
-
-```{python}
-#| echo: false
-rng_d = np.random.default_rng(20261407)
-filas, todas = [], {}
-for nombre, fuerza in [("fuerte", 2.0), ("débil", 0.15)]:
-    est, efes, mc = [], [], []
-    for r in range(2000):
-        c = rng_d.normal(0, 1, n); z = rng_d.binomial(1, 0.5, n)
-        d = (-1.9 + fuerza * z + 1.2 * c + rng_d.logistic(0, 1, n) > 0).astype(float)
-        yy = 38 - 1.5 * c + rng_d.normal(0, 2, n) - 2.5 * d
-        est.append(np.cov(z, yy)[0, 1] / np.cov(z, d)[0, 1])
-        mc.append(np.cov(d, yy)[0, 1] / np.var(d, ddof=1))
-        p1, p0 = d[z == 1].mean(), d[z == 0].mean()
-        rs = d - np.where(z == 1, p1, p0); s2 = (rs**2).sum() / (n - 2)
-        efes.append((p1 - p0)**2 / (s2 * (1 / (z == 1).sum() + 1 / (z == 0).sum())))
-    est = np.array(est); todas[nombre] = est
-    filas.append({"invitación": nombre, "F mediana": np.median(efes), "mediana IV": np.median(est),
-                  "mediana MCO": np.median(mc), "IV p5": np.percentile(est, 5),
-                  "IV p95": np.percentile(est, 95)})
-debil = pd.DataFrame(filas).set_index("invitación")
-assert debil.loc["débil", "F mediana"] < 10 < debil.loc["fuerte", "F mediana"]
-assert debil.loc["débil", "mediana MCO"] < debil.loc["débil", "mediana IV"] < -2.5
-b = np.linspace(-15, 10, 101)
-fig, ax = plt.subplots(figsize=(10.5, 2.2))
-ax.hist(todas["fuerte"], bins=b, density=True, color="#1f4e79", alpha=0.75,
-        label=f"fuerte (F mediano {es(debil.loc['fuerte', 'F mediana'], 0)})")
-ax.hist(todas["débil"], bins=b, density=True, color="#c0392b", alpha=0.6,
-        label=f"débil (F mediano {es(debil.loc['débil', 'F mediana'], 1)})")
-ax.axvline(-2.5, color="k", ls="--", lw=1); ax.axvline(debil.loc["débil", "mediana MCO"], color="0.4", ls=":", lw=1.5)
-ax.set_xlim(-15, 10); ax.set_xlabel("Estimación (L/100 km); verdad −2,5, mediana de MCO punteada")
-ax.set_ylabel("Densidad"); ax.legend(frameon=False, fontsize=10)
-plt.show()
-```
-
-- El $F$ de la primera etapa contrasta la hipótesis de que el instrumento no mueve el
-  tratamiento. Con la invitación personal vale `{python} es(e1.fvalue, 0)`.
-- Con $F$ bajo, el 90 % de las estimaciones va de
-  `{python} es(debil.loc['débil', 'IV p5'], 0)` a `{python} es(debil.loc['débil', 'IV p95'], 0)`
-  litros, y la mediana se corre hacia la de MCO.
-- Regla práctica: $F$ **menor que 10** es alarma [@staiger1997]; se enuncia sin demostración
-  y no se evalúa.
-
-## Qué efecto mide el instrumento
-
-::: {.definicion}
-**Tipos** según $D(z)$, la decisión con invitación $z$: siempre, nunca, **cumplidores**
-($D(1) = 1$, $D(0) = 0$) y desafiantes. *Monotonía:* no hay desafiantes.
-:::
-
-::: {.teorema}
-**Teorema** [@imbens1994]. Con el instrumento sorteado, la exclusión, la relevancia y la
-monotonía, Wald $= \operatorname{E}[Y(1) - Y(0) \mid \text{cumplidor}]$, el **LATE**. Se
-enuncia sin demostración y no se evalúa.
-:::
-
-```{python}
-#| echo: false
-cumple = (-1.9 + 2.0 + 1.2 * cuidado + impulso > 0) & ~(-1.9 + 1.2 * cuidado + impulso > 0)
-siem = -1.9 + 1.2 * cuidado + impulso > 0
-tipos = {"siempre inscritos": siem, "cumplidores": cumple, "nunca inscritos": ~(siem | cumple)}
-fig, ax = plt.subplots(figsize=(11, 1.25))
-ax.boxplot([tau[f] for f in tipos.values()], vert=False, whis=(5, 95), showfliers=False, widths=0.5,
-           tick_labels=[f"{k} ({es(f.mean(), 0, pct=True)})" for k, f in tipos.items()],
-           medianprops={"color": "k"})
-for i, (et, v, col, estilo) in enumerate([("ATE", tau.mean(), "k", "-"), ("ATT", tau[curso == 1].mean(), "0.5", "-"),
-                                    ("LATE", tau[cumple].mean(), "#c0392b", "-"), ("Wald", wald, "#c0392b", ":")]):
-    ax.axvline(v, color=col, ls=estilo, lw=1.4, label=f"{et} {es(v, 2)}")
-ax.legend(frameon=False, fontsize=10, loc="center left", bbox_to_anchor=(1.01, 0.5))
-ax.set_xlabel("Efecto individual del curso (L/100 km)")
-plt.show()
-```
-
-```{python}
-#| echo: false
-assert li_iv < tau[cumple].mean() < ls_iv
-```
-
-El curso rinde menos en los más cuidadosos. A la empresa le sirve el LATE, porque su palanca
-es la invitación: en quienes se inscriben por ella, el consumo cambia en `{python} es(wald, 2)` litros por cada 100 km (`{python} es(li_iv, 2)` a
-`{python} es(ls_iv, 2)`).
-
 ## Lo que la herramienta no resuelve
 
 ::: {.alerta}
@@ -876,9 +645,8 @@ es la invitación: en quienes se inscriben por ella, el consumo cambia en `{pyth
 - **Anticipación.** Si el comportamiento cambia al anunciar la medida, el «antes» ya está
   contaminado.
 - **Pocos grupos.** La permutación declara la incertidumbre; no la reduce.
-- **La exclusión no se prueba** con un solo instrumento: si la carta traía consejos de
-  conducción, el efecto de la carta se atribuye al curso.
-- **El LATE es local.** Extenderlo a todos exige argumentar que los demás responderían igual.
+- **Adopción escalonada.** El coeficiente de dos vías no se reporta sin mirar antes las
+  comparaciones de dos por dos que lo componen.
 :::
 
 ## Para quien decide
@@ -905,7 +673,6 @@ invertir el signo.
 | Decidir | Confusores medidos | Controles y FWL (6) | Sin omitidos ni malos controles | Coeficiente del tratamiento |
 | Decidir | Panel | Efectos fijos (13) | Exogeneidad estricta | Efecto dentro, error agrupado |
 | Decidir | Grupos antes y después | Diferencia en diferencias (14) | Tendencias paralelas, no anticipación | ATT, prueba previa, permutación |
-| Decidir | Tratamiento escogido, con instrumento | Variables instrumentales (14) | Relevancia, exclusión, monotonía | LATE y $F$ de la primera etapa |
 :::
 
 ## Referencias

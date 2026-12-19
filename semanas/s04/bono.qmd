@@ -1,0 +1,128 @@
+---
+title: "Bono"
+subtitle: "S04 · Forma funcional: indicadoras, interacciones, logaritmos y polinomios"
+jupyter: python3
+---
+
+```{python}
+#| echo: false
+import numpy as np
+import pandas as pd
+from scipy import stats
+def es(x, d=1, signo=False, pct=False):
+    """Formato de número para el texto: coma decimal y signo menos tipográfico."""
+    v = 100 * x if pct else x
+    s = f"{v:+.{d}f}" if signo else f"{v:.{d}f}"
+    if float(s) == 0:
+        s = f"{0:.{d}f}"
+    s = s.replace("-", "−").replace(".", ",")
+    return s + (" %" if pct else "")
+def tabla_md(cabecera, filas):
+    """Tabla en Markdown a partir de una lista de encabezados y una lista de filas de texto."""
+    lineas = ["| " + " | ".join(cabecera) + " |",
+              "|" + "|".join([":-:"] * len(cabecera)) + "|"]
+    for fila in filas:
+        lineas.append("| " + " | ".join(fila) + " |")
+    return "\n".join(lineas)
+import statsmodels.formula.api as smf
+valor_bono = 0.1
+```
+
+Los dos ejercicios de esta página se resuelven a mano, con lápiz y una calculadora de cuatro
+operaciones y raíz cuadrada, y se presentan en el tablero en la clase siguiente. Cada ejercicio
+presentado vale `{python} es(valor_bono, 1)` sobre la nota, con la regla completa en el
+[programa](../../programa.qmd).
+
+## Ejercicio 1
+
+```{python}
+#| echo: false
+# Datos del ejercicio 1: ensayo de rueda cargada sobre doce probetas de mezcla asfáltica,
+# tres por combinación de polímero y clima, fijados a mano.
+asf = pd.DataFrame({
+    "probeta": list(range(1, 13)),
+    "polimero": [0, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1],
+    "calido":   [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1],
+    "huella":   [4, 6, 5, 5, 3, 4, 13, 11, 12, 7, 8, 6],
+})
+n_pasadas = 10000
+umbral1 = 3                  # mm de reducción de la huella para que el polímero sea rentable
+t_975_8 = stats.t.ppf(0.975, len(asf) - 4)
+```
+
+Un laboratorio de pavimentos evalúa si agregar un polímero a la mezcla asfáltica reduce el
+ahuellamiento, la huella que dejan las llantas en el carril. Ensaya doce probetas en una máquina
+de rueda cargada, la mitad con polímero, y la mitad de cada grupo a la temperatura típica de una
+vía de clima frío y la otra mitad a la de clima cálido. Mide la profundidad de la huella después de
+`{python} f"{n_pasadas:,}".replace(",", ".")` pasadas, en milímetros. El modelo es
+`huella ~ polimero + calido + polimero:calido`, con las dos indicadoras en 1 para el polímero y
+para el clima cálido. Agregar el polímero es rentable en una vía si reduce la huella en al menos
+`{python} umbral1` mm en el clima de esa vía.
+
+```{python}
+#| echo: false
+#| output: asis
+filas1 = []
+for _, f in asf.iterrows():
+    filas1.append([str(f["probeta"]), "sí" if f["polimero"] == 1 else "no",
+                   "cálido" if f["calido"] == 1 else "frío", str(f["huella"])])
+print(tabla_md(["Probeta", "Polímero", "Clima", "Huella (mm)"], filas1))
+```
+
+a. Calcule la huella media de cada una de las cuatro combinaciones y, con ellas, los cuatro
+   coeficientes del modelo. Lea cada coeficiente en milímetros.
+b. Escriba el efecto del polímero en clima cálido como combinación de coeficientes y calcúlelo.
+   ¿Qué coeficientes daría el mismo modelo con el clima cálido como referencia, es decir, con
+   `frio` en lugar de `calido`?
+c. Calcule $s^2 = \text{SCR}/(n - p)$ con las desviaciones de cada probeta respecto a la media de
+   su combinación. El efecto del polímero en un clima es una diferencia entre dos medias de tres
+   probetas; calcule su error estándar en cada clima.
+d. Con el cuantil $t$ de `{python} len(asf) - 4` grados de libertad, `{python} es(t_975_8, 3)`,
+   construya el intervalo del 95 % del efecto del polímero en cada clima. ¿En qué vías se agrega el
+   polímero?
+
+
+## Ejercicio 2
+
+```{python}
+#| echo: false
+# Datos del ejercicio 2: puntos de operación de los ventiladores de chorro de un túnel vial.
+rng = np.random.default_rng(20261804)
+n2 = 30
+k_vent = 30 / 1500 ** 3
+rpm = rng.uniform(800, 1500, n2).round()
+potencia = k_vent * rpm ** 3 * np.exp(rng.normal(0, 0.03, n2))
+vent = pd.DataFrame({"potencia": potencia, "rpm": rpm})
+m2 = smf.ols("np.log(potencia) ~ np.log(rpm)", data=vent).fit()
+n_vent = 12                  # ventiladores del túnel
+p_nominal = 30               # kW medidos a la velocidad nominal
+rpm_nominal = 1500
+reduccion = 0.20             # la velocidad nocturna es 20 % menor
+umbral2 = 16                 # kW de ahorro por ventilador para instalar los variadores
+t_975_28 = stats.t.ppf(0.975, n2 - 2)
+```
+
+Un túnel vial tiene `{python} n_vent` ventiladores de chorro que mueven el aire para sacar los
+gases de los vehículos. Cada uno consume `{python} p_nominal` kW a su velocidad nominal de
+`{python} f"{rpm_nominal:,}".replace(",", ".")` rpm. La operadora quiere instalar variadores de
+frecuencia para bajar la velocidad un `{python} es(reduccion, 0, pct=True)` en la noche, cuando el
+tráfico es poco, y la inversión es rentable si cada ventilador ahorra al menos `{python} umbral2` kW.
+Con `{python} n2` puntos de operación medidos en un ventilador, un ingeniero ajusta el modelo
+log-log de la potencia (kW) contra la velocidad (rpm). Las leyes de afinidad de los ventiladores
+dicen que la potencia crece con el cubo de la velocidad.
+
+```{python}
+#| echo: false
+print(m2.summary().tables[1])
+```
+
+a. Lea el coeficiente de `np.log(rpm)`: ¿en qué porcentaje cambia la potencia si la velocidad sube
+   un 1 %?
+b. Contraste la ley de afinidad, $H_0: \beta_1 = 3$, con el estadístico $t$ y el cuantil de
+   `{python} n2 - 2` grados de libertad, `{python} es(t_975_28, 3)`. ¿Contradicen los datos a la ley?
+c. Un analista estima el ahorro como el exponente por el cambio porcentual: «tres veces el
+   `{python} es(reduccion, 0, pct=True)`, un `{python} es(3 * reduccion, 0, pct=True)`». Con el
+   exponente de la ley, calcule el cambio exacto de la potencia al bajar la velocidad un
+   `{python} es(reduccion, 0, pct=True)`. ¿Por qué difieren las dos cifras?
+d. Calcule el ahorro por ventilador con las dos cifras del inciso (c). ¿Se instalan los variadores?
+

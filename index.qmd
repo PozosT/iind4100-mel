@@ -32,6 +32,12 @@ qué decisión permite tomar.
 :::
 
 ::: {.tarjeta}
+### [Talleres](talleres/index.qmd)
+Cuatro casos de práctica con datos simulados que los grupos resuelven en Colab y sustentan
+oralmente.
+:::
+
+::: {.tarjeta}
 ### [Evaluaciones resueltas](evaluaciones/index.qmd)
 Talleres y parciales de semestres anteriores con su enunciado y su solución explicada.
 :::
@@ -40,11 +46,12 @@ Talleres y parciales de semestres anteriores con su enunciado y su solución exp
 
 ## Cómo está organizado cada tema
 
-Cada semana tiene cuatro piezas. La **lectura** plantea un problema concreto de ingeniería o
+Cada semana tiene cinco piezas. La **lectura** plantea un problema concreto de ingeniería o
 de ciencia de datos y lo resuelve con código. La **teoría formal** enuncia y demuestra los
 resultados que la lectura usa. Las **diapositivas** son las de la clase, con el código y su
 salida. Los **ejercicios** piden leer resultados y tomar decisiones con ellos, y traen la
-respuesta desplegable para que cada quien se corrija.
+respuesta desplegable para que cada quien se corrija. El **bono** son dos ejercicios para
+resolver a mano y presentar en clase.
 
 Todo el código está en Python y usa `numpy`, `pandas`, `statsmodels` y `matplotlib`. Las
 cifras que aparecen en el texto salen de ejecutar ese código; ninguna se escribió a mano.
