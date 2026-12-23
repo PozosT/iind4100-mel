@@ -36,3 +36,19 @@ h2 { margin-top: 2.2rem; border-bottom: 1px solid #e3e8ee; padding-bottom: .3rem
 
 table { font-size: .95rem; }
 .pendiente { color: #7b8794; }
+
+/* Recuadros interactivos. El fondo queda claro también en el tema oscuro, como el de las figuras. */
+.explora {
+  background: #ffffff; color: #1f2933;
+  border: 1px solid #cfd8e3; border-top: 4px solid #2f855a; border-radius: 8px;
+  padding: .9rem 1.1rem .4rem; margin: 1.6rem 0;
+}
+.explora .cell, .explora .cell-output-display { margin-bottom: .3rem; }
+.explora form.oi-3a86ea, .explora form[class^="oi-"] { max-width: 100%; width: auto; color: #1f2933; }
+.explora input[type="number"], .explora button { color: #1f2933; background: #f6f8fa; border: 1px solid #cfd8e3; border-radius: 4px; }
+.explora-fila { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-start; }
+.explora-fila > * { max-width: 100%; }
+.explora strong { color: #1f2933; }
+.explora table { color: #1f2933; width: auto; }
+.explora table td, .explora table th { color: #1f2933; }
+.explora .code-copy-button { display: none; }

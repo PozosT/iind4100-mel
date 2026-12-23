@@ -23,6 +23,8 @@ def es(x, d=1, signo=False, pct=False):
     return s + (" %" if pct else "")
 ```
 
+{{< include _ayudas.qmd >}}
+
 Un modelo de regresión describe la **esperanza condicional** de una variable dada otras.
 Casi todo lo que el curso hace con él, desde leer un coeficiente hasta construir una prueba
 $F$, descansa en unas pocas herramientas de probabilidad: la esperanza y la varianza, la
@@ -50,6 +52,62 @@ Tres distribuciones aparecen en los ejemplos de ingeniería del curso.
 
 La igualdad entre la media y la varianza de la Poisson reaparece en la semana 11, donde los
 datos de conteo suelen tener una varianza mayor que su media.
+
+::: {.explora}
+**Para explorar: tres distribuciones y su función de distribución.** Escoja una distribución,
+cambie su parámetro y mueva $x$. El área azul es $F(x) = P(X \le x)$, la línea roja marca la
+media y la barra roja, una desviación estándar a cada lado.
+
+```{ojs}
+//| echo: false
+viewof va_d = Inputs.radio(["Bernoulli", "Poisson", "Exponencial"], {label: "Distribución", value: "Poisson"})
+```
+
+```{ojs}
+//| echo: false
+viewof va_p = va_d === "Bernoulli" ? Inputs.range([0.02, 0.98], {label: "p, probabilidad de defecto", step: 0.02, value: 0.3})
+  : va_d === "Poisson" ? Inputs.range([0.5, 15], {label: "λ, solicitudes por segundo", step: 0.5, value: 4})
+  : Inputs.range([50, 400], {label: "Media 1/λ, horas", step: 10, value: 200})
+viewof va_x = va_d === "Bernoulli" ? Inputs.range([0, 1], {label: "x", step: 1, value: 0})
+  : va_d === "Poisson" ? Inputs.range([0, 30], {label: "x", step: 1, value: 5})
+  : Inputs.range([0, 1200], {label: "x (horas)", step: 10, value: 200})
+```
+
+```{ojs}
+//| echo: false
+va = {
+  const p = va_p;
+  if (va_d === "Exponencial") return {media: p, de: p, F: 1 - Math.exp(-va_x / p), max: 1200, etiqueta: "horas entre fallas",
+    curva: d3.range(0, 1201, 5).map(x => ({x, y: Math.exp(-x / p) / p}))};
+  if (va_d === "Bernoulli") return {media: p, de: Math.sqrt(p * (1 - p)), F: va_x >= 1 ? 1 : 1 - p, etiqueta: "pieza defectuosa (1) o buena (0)",
+    dominio: [-0.6, 1.6], barras: [{x: 0, y: 1 - p}, {x: 1, y: p}]};
+  const barras = d3.range(0, 31).map(x => ({x, y: Math.exp(-p + x * Math.log(p) - nv.lgamma(x + 1))}));
+  return {media: p, de: Math.sqrt(p), F: d3.sum(barras.filter(d => d.x <= va_x), d => d.y), etiqueta: "solicitudes en un segundo", dominio: [-0.6, 30.6], barras};
+}
+va_alto = va.curva ? va.curva[0].y : d3.max(va.barras, d => d.y)
+Plot.plot({
+  width: 680, height: 290, marginLeft: 55, marginBottom: 40,
+  x: nv.ejeX(va.etiqueta, va.dominio ?? [0, va.max]),
+  y: {...nv.ejeY(va.curva ? "densidad" : "probabilidad", [-0.09 * va_alto, 1.05 * va_alto]), tickFormat: v => v < 0 ? "" : nv.f(v, va.curva ? 4 : 2)},
+  marks: [
+    va.curva ? [Plot.areaY(va.curva.filter(d => d.x <= va_x), {x: "x", y1: 0, y2: "y", fill: nv.azul, fillOpacity: 0.55}), Plot.line(va.curva, {x: "x", y: "y", stroke: nv.azul})]
+      : Plot.rect(va.barras, {x1: d => d.x - 0.35, x2: d => d.x + 0.35, y1: 0, y2: "y", fill: d => d.x <= va_x ? nv.azul : "#c9d1da"}),
+    Plot.ruleY([0], {stroke: "#555"}),
+    Plot.ruleX([va.media], {stroke: nv.rojo, strokeWidth: 2, y1: -0.09 * va_alto, y2: 1.05 * va_alto}),
+    Plot.link([0], {x1: va.media - va.de, x2: va.media + va.de, y1: -0.05 * va_alto, y2: -0.05 * va_alto, stroke: nv.rojo, strokeWidth: 5, clip: true})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Media **${nv.f(va.media)}**, desviación estándar **${nv.f(va.de)}**, varianza **${nv.f(va.de ** 2)}**. La probabilidad de observar ${va_x} o menos es **${nv.pct(va.F)}**.`
+```
+
+En la Poisson, la media y la varianza cambian juntas al mover $\lambda$. En la exponencial, la
+media queda a la derecha del pico y la probabilidad de estar por debajo de ella es 63,2 %, no
+50 %: la distribución es asimétrica.
+:::
 
 ## Esperanza y varianza
 
@@ -133,6 +191,51 @@ Un polinomio de grado dos en $t$ que nunca es negativo tiene discriminante no po
 $4\operatorname{Cov}(X, Y)^2 - 4\operatorname{Var}(X)\operatorname{Var}(Y) \le 0$.
 :::
 
+::: {.explora}
+**Para explorar: qué ve la correlación y qué no.** Cada punto es una pieza. Mueva la fuerza de
+la relación con las dos formas y compare la nube con el valor de $r$.
+
+```{ojs}
+//| echo: false
+viewof co_forma = Inputs.radio(["recta", "en forma de U"], {label: "Forma", value: "recta"})
+viewof co_rho = Inputs.range([-1, 1], {label: "Fuerza de la relación", step: 0.05, value: 0.7})
+```
+
+```{ojs}
+//| echo: false
+co_base = {
+  // 1) x simétrica alrededor de cero; 2) ruido sin correlación con x en la muestra.
+  const z = nv.normal(11), a = d3.range(150).map(() => Math.abs(z())), x = a.concat(a.map(v => -v));
+  const sx = Math.sqrt(d3.mean(x, v => v * v)), xs = x.map(v => v / sx), e = x.map(() => z());
+  const me = d3.mean(e), b = d3.mean(xs.map((v, i) => v * e[i])), r = e.map((v, i) => v - me - b * xs[i]);
+  const sr = Math.sqrt(d3.mean(r, v => v * v));
+  return xs.map((v, i) => ({x: v, e: r[i] / sr}));
+}
+co_datos = co_base.map(d => ({x: d.x, y: (co_forma === "recta" ? co_rho * d.x : co_rho * (d.x ** 2 - 1) / Math.SQRT2) + Math.sqrt(1 - co_rho ** 2) * d.e}))
+co_r = {
+  const my = d3.mean(co_datos, d => d.y), sxy = d3.mean(co_datos, d => d.x * (d.y - my));
+  return sxy / Math.sqrt(d3.mean(co_datos, d => (d.y - my) ** 2));
+}
+Plot.plot({
+  width: 560, height: 330, marginLeft: 45, marginBottom: 40, clip: true,
+  x: nv.ejeX("desviación de la temperatura (estandarizada)", [-3.2, 3.2]), y: nv.ejeY("pérdida (estandarizada)", [-4, 5]),
+  marks: [
+    Plot.dot(co_datos, {x: "x", y: "y", r: 2.6, fill: "#777", fillOpacity: 0.55}),
+    Plot.line(d3.range(-3.2, 3.21, 0.1).map(x => ({x, y: co_forma === "recta" ? co_rho * x : co_rho * (x * x - 1) / Math.SQRT2})), {x: "x", y: "y", stroke: nv.azul, strokeWidth: 2.5}),
+    Plot.line([-3.2, 3.2].map(x => ({x, y: co_r * x})), {x: "x", y: "y", stroke: nv.rojo, strokeWidth: 2, strokeDasharray: "6,4"})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Correlación de la muestra: **r = ${nv.f(co_r)}**. La curva azul es la media de la pérdida para cada temperatura; la roja punteada, la mejor recta.`
+```
+
+Con la forma recta, $r$ sigue a la fuerza de la relación. Con la forma de U, la relación puede
+ser perfecta y $r$ queda en cero, porque la mejor recta es horizontal.
+:::
+
 La correlación mide **dependencia lineal**. Dos variables pueden depender por completo una
 de la otra y tener correlación cero.
 
@@ -158,6 +261,58 @@ $\operatorname{E}[Y \mid X = x] = \sum_y y\,P(Y = y \mid X = x)$ para cada $x$ c
 $P(X = x) > 0$ (con densidades en el caso continuo). La función $m(x) = \operatorname{E}[Y \mid X = x]$
 se llama **función de esperanza condicional**, y $\operatorname{E}[Y \mid X] = m(X)$ es una
 variable aleatoria, porque depende de $X$.
+:::
+
+::: {.explora}
+**Para explorar: una esperanza condicional se construye franja por franja.** Los puntos son
+mediciones del consumo de un servidor con distintas cargas de CPU. Mueva la carga $x$: la figura
+derecha muestra solo los consumos de la franja escogida, y el punto rojo es su media.
+
+```{ojs}
+//| echo: false
+viewof ec_x = Inputs.range([0.04, 0.96], {label: "Carga de CPU, x", step: 0.02, value: 0.3})
+viewof ec_ver = Inputs.toggle({label: "Mostrar la función m(x)", value: false})
+```
+
+```{ojs}
+//| echo: false
+ec_datos = {
+  const u = nv.uniforme(21), z = nv.normal(22);
+  return d3.range(2200).map(() => { const x = u(); return {x, y: 120 + 60 * x + 150 * x ** 3 + 15 * z()}; });
+}
+ec_franja = ec_datos.filter(d => Math.abs(d.x - ec_x) <= 0.02)
+ec_m = d3.mean(ec_franja, d => d.y)
+ec_rastro = d3.range(0.04, ec_x + 0.001, 0.04).map(x => ({x, y: d3.mean(ec_datos.filter(d => Math.abs(d.x - x) <= 0.02), d => d.y)}))
+nv.fila(
+  Plot.plot({
+    width: 420, height: 320, marginLeft: 50, marginBottom: 40, clip: true,
+    x: nv.ejeX("carga de CPU (fracción)", [0, 1]), y: nv.ejeY("consumo (W)", [70, 390]),
+    marks: [
+      Plot.dot(ec_datos, {x: "x", y: "y", r: 1.5, fill: "#888", fillOpacity: 0.35}),
+      Plot.rect([0], {x1: ec_x - 0.02, x2: ec_x + 0.02, y1: 70, y2: 390, fill: nv.azul, fillOpacity: 0.28}),
+      ec_ver ? Plot.line(d3.range(0, 1.001, 0.02).map(x => ({x, y: 120 + 60 * x + 150 * x ** 3})), {x: "x", y: "y", stroke: nv.azul, strokeWidth: 2.5}) : null,
+      Plot.dot(ec_rastro, {x: "x", y: "y", r: 3, fill: nv.rojo, fillOpacity: 0.5}),
+      Plot.dot([{x: ec_x, y: ec_m}], {x: "x", y: "y", r: 6, fill: nv.rojo})
+    ]
+  }),
+  Plot.plot({
+    width: 250, height: 320, marginLeft: 50, marginBottom: 40,
+    x: nv.ejeX("mediciones en la franja", [0, 30]), y: nv.ejeY("consumo (W)", [70, 390]),
+    marks: [
+      Plot.rectX(ec_franja, Plot.binY({x: "count"}, {y: "y", thresholds: d3.range(70, 391, 8), fill: nv.azul, fillOpacity: 0.6})),
+      Plot.ruleX([0]), Plot.ruleY([ec_m], {stroke: nv.rojo, strokeWidth: 2})
+    ]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`Con carga cercana a ${nv.f(ec_x)}, el consumo medio es **${nv.f(ec_m, 1)} W**. En todos los datos, sin mirar la carga, es ${nv.f(d3.mean(ec_datos, d => d.y), 1)} W.`
+```
+
+Al recorrer todas las cargas, los puntos rojos dibujan una curva. Esa curva es
+$m(x) = \operatorname{E}[Y \mid X = x]$, el objeto que un modelo de regresión estima.
 :::
 
 Dos propiedades se usan sin demostrar a lo largo del curso. La primera,
@@ -206,6 +361,55 @@ $\operatorname{E}[Y^2] - (\operatorname{E}[Y])^2 = \operatorname{Var}(Y)$.
 La varianza de $Y$ se parte en la variación **dentro** de los grupos que define $X$ y la
 variación **entre** las medias de esos grupos. El $R^2$ de la semana 2 y la descomposición
 de los datos de panel en la semana 13 son versiones de esta identidad.
+
+::: {.explora}
+**Para explorar: variación dentro y entre grupos.** Tres zonas de una ciudad reciben 50 %,
+30 % y 20 % de los pedidos. Cambie cuánto se separan sus medias y cuánto varían los pedidos de
+una misma zona.
+
+```{ojs}
+//| echo: false
+viewof vt_sep = Inputs.range([0, 14], {label: "Diferencia entre zonas (min)", step: 0.5, value: 7})
+viewof vt_de = Inputs.range([2, 12], {label: "Desviación dentro (min)", step: 0.5, value: 6})
+```
+
+```{ojs}
+//| echo: false
+vt = {
+  const zonas = [{zona: "centro", p: 0.5}, {zona: "norte", p: 0.3}, {zona: "sur", p: 0.2}].map((d, i) => ({...d, m: 28 + i * vt_sep}));
+  const media = d3.sum(zonas, d => d.p * d.m), entre = d3.sum(zonas, d => d.p * (d.m - media) ** 2);
+  return {zonas, media, entre, dentro: vt_de ** 2};
+}
+vt_col = ({domain: ["centro", "norte", "sur"], range: [nv.azul, nv.verde, "#c77d11"], legend: true})
+nv.fila(
+  Plot.plot({
+    width: 430, height: 270, marginLeft: 20, marginBottom: 40, color: vt_col,
+    x: nv.ejeX("tiempo de entrega (min)", [0, 90]), y: {axis: null},
+    marks: [
+      vt.zonas.map(g => Plot.areaY(d3.range(0, 90.5, 0.5).map(x => ({x, y: g.p * nv.dnorm(x, g.m, vt_de), zona: g.zona})), {x: "x", y: "y", fill: "zona", fillOpacity: 0.45})),
+      Plot.ruleX(vt.zonas, {x: "m", stroke: "zona", strokeWidth: 2}),
+      Plot.ruleX([vt.media], {stroke: "black", strokeDasharray: "5,4", strokeWidth: 1.5}), Plot.ruleY([0])
+    ]
+  }),
+  Plot.plot({
+    width: 240, height: 270, marginLeft: 50, marginBottom: 40,
+    x: {label: null, domain: ["dentro", "entre", "total"]}, y: nv.ejeY("varianza (min²)", [0, Math.max(130, 1.05 * (vt.dentro + vt.entre))]),
+    marks: [
+      Plot.rectY([{k: "dentro", a: 0, b: vt.dentro, c: "#8a94a0"}, {k: "entre", a: vt.dentro, b: vt.dentro + vt.entre, c: nv.rojo}, {k: "total", a: 0, b: vt.dentro, c: "#8a94a0"}, {k: "total", a: vt.dentro, b: vt.dentro + vt.entre, c: nv.rojo}].map(d => d),
+        {x: "k", y1: "a", y2: "b", fill: "c", inset: 6}), Plot.ruleY([0])
+    ]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`Dentro ${nv.f(vt.dentro, 1)} + entre ${nv.f(vt.entre, 1)} = **${nv.f(vt.dentro + vt.entre, 1)} min²**. Saber la zona explica **${nv.pct(vt.entre / (vt.dentro + vt.entre), 0)}** de la varianza. La línea negra punteada es la media general, ${nv.f(vt.media, 1)} min.`
+```
+
+Con zonas de la misma media, la zona no explica nada. La fracción explicada crece cuando las
+medias se separan o cuando los pedidos de una misma zona se parecen más entre sí.
+:::
 
 **Ejemplo.** Una aplicación de domicilios registra el tiempo de entrega de 5.000 pedidos en
 tres zonas de la ciudad. En la muestra, las dos leyes se cumplen de manera exacta cuando las
@@ -320,6 +524,24 @@ que es la varianza del ruido, $15^2 = 225$. La mejor recta queda en
 $\operatorname{E}[(m(X) - g(X))^2]$ del @thm-mejor-predictor, el error adicional que
 produce imponer una forma lineal a una relación cúbica. La semana 4 trata cómo escoger la forma funcional.
 
+```{python}
+#| label: fig-tres-predictores
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Los tres predictores sobre las mismas mediciones. La media general ignora la carga; la recta se queda corta en las cargas bajas y altas y se pasa en las intermedias; la esperanza condicional sigue el centro de la nube."
+fig, ejes = plt.subplots(1, 3, figsize=(9.5, 3.1), sharey=True)
+orden = np.argsort(carga)                       # para dibujar las líneas de izquierda a derecha
+muestra = slice(0, 1500)                        # se dibujan 1.500 de las 20.000 mediciones
+for ax, (nombre, p) in zip(ejes, pred.items()):
+    ax.scatter(carga[muestra], consumo[muestra], s=4, color="0.7")
+    ax.plot(carga[orden], p[orden], color="#b2182b", lw=2.2)
+    ax.set_title(f"{nombre}\nECM = {es(np.mean((consumo - p) ** 2), 0)} W²", fontsize=10)
+    ax.set_xlabel("carga de CPU")
+ejes[0].set_ylabel("consumo (W)")
+plt.tight_layout()
+plt.show()
+```
+
 ## Independencia
 
 ::: {#def-independencia}
@@ -344,6 +566,33 @@ $\operatorname{E}[Y \mid X] = X^2$. Para la otra implicación, sea $Y = X\,Z$ co
 estándar independiente de $X$: $\operatorname{E}[Y \mid X] = 0$, pero
 $\operatorname{Var}(Y \mid X) = X^2$ depende de $X$.
 :::
+
+```{python}
+#| label: fig-grados-independencia
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Tres relaciones con correlación cero. La línea roja es la media de Y en cada franja de X. A la izquierda nada cambia con X; en el centro cambia la dispersión y no la media; a la derecha cambia la media."
+rng = np.random.default_rng(7)
+x_ind = rng.normal(size=4000)
+z_ind = rng.normal(size=4000)
+paneles = {"independientes\nY = Z": z_ind,
+           "independientes en media\nY = X Z": x_ind * z_ind,
+           "solo correlación cero\nY = X²": x_ind ** 2}
+cortes = np.linspace(-2.25, 2.25, 10)           # nueve franjas de X
+centros = (cortes[:-1] + cortes[1:]) / 2
+fig, ejes = plt.subplots(1, 3, figsize=(9.5, 3.1))
+for ax, (titulo, y_ind) in zip(ejes, paneles.items()):
+    ax.scatter(x_ind, y_ind, s=3, color="0.7")
+    medias_franja = [y_ind[(x_ind >= a) & (x_ind < b)].mean() for a, b in zip(cortes[:-1], cortes[1:])]
+    ax.plot(centros, medias_franja, color="#b2182b", marker="o", ms=4)
+    ax.set_title(titulo, fontsize=10)
+    ax.set_xlim(-3, 3)
+    ax.set_ylim(-5, 7)
+    ax.set_xlabel("X")
+ejes[0].set_ylabel("Y")
+plt.tight_layout()
+plt.show()
+```
 
 El segundo contraejemplo es el de la semana 3: una varianza que cambia con $X$
 (heterocedasticidad) es compatible con una media condicional que no cambia.
@@ -392,6 +641,49 @@ tiene media $k$ y varianza $2k$ por la @prp-varianza-suma.
 | $F_{k_1, k_2}$ | Prueba conjunta de varios coeficientes (S03) |
 | $\chi^2_k$ | Suma de residuales al cuadrado (S03); diferencia de devianzas (S12) |
 
+::: {.explora}
+**Para explorar: los grados de libertad.** Escoja una distribución y mueva los grados de
+libertad. El área roja es el 5 % más extremo, la región donde una prueba al 5 % rechaza.
+
+```{ojs}
+//| echo: false
+viewof gl_d = Inputs.radio(["t", "χ²", "F"], {label: "Distribución", value: "t"})
+viewof gl_1 = Inputs.range([1, 60], {label: "Grados de libertad", step: 1, value: 4})
+viewof gl_2 = Inputs.range([2, 120], {label: "Del denominador (solo F)", step: 1, value: 20, disabled: gl_d !== "F"})
+```
+
+```{ojs}
+//| echo: false
+gl = {
+  const k = gl_1, b = gl_2;
+  if (gl_d === "t") return {f: x => nv.dt(x, k), q: nv.cuantil(x => nv.pt(x, k), 0.975, 0, 50), dos: true, dom: [-6, 6], n: `t con ${k} grados`};
+  if (gl_d === "χ²") return {f: x => nv.dchi(x, k), q: nv.cuantil(x => nv.pchi(x, k), 0.95, 0, 500), dom: [0, Math.max(12, k + 5 * Math.sqrt(2 * k))], n: `χ² con ${k} grados`};
+  return {f: x => nv.df(x, k, b), q: nv.cuantil(x => nv.pf(x, k, b), 0.95, 0, 500), dom: [0, 6], n: `F con ${k} y ${b} grados`};
+}
+gl_malla = d3.range(0, 401).map(i => { const x = gl.dom[0] + (gl.dom[1] - gl.dom[0]) * (i + 0.5) / 401; return {x, y: Math.min(gl.f(x), 1.2)}; })
+Plot.plot({
+  width: 680, height: 280, marginLeft: 45, marginBottom: 40, clip: true,
+  x: nv.ejeX("valor del estadístico", gl.dom), y: {...nv.ejeY("densidad", [0, Math.min(1.1, 1.08 * Math.max(d3.max(gl_malla, d => d.y), gl_d === "t" ? 0.4 : 0))]), tickFormat: v => nv.f(v, 2)},
+  marks: [
+    Plot.areaY(gl_malla.filter(d => d.x >= gl.q), {x: "x", y: "y", fill: nv.rojo, fillOpacity: 0.6}),
+    gl.dos ? Plot.areaY(gl_malla.filter(d => d.x <= -gl.q), {x: "x", y: "y", fill: nv.rojo, fillOpacity: 0.6}) : null,
+    gl.dos ? Plot.line(gl_malla, {x: "x", y: d => nv.dnorm(d.x), stroke: "black", strokeDasharray: "3,4"}) : null,
+    Plot.line(gl_malla, {x: "x", y: "y", stroke: nv.azul, strokeWidth: 2.2}),
+    Plot.ruleX(gl.dos ? [-gl.q, gl.q] : [gl.q], {stroke: nv.rojo, strokeDasharray: "4,3"}), Plot.ruleY([0])
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`${gl.n}: el 5 % más extremo empieza en **${gl.dos ? "±" : ""}${nv.f(gl.q)}**.${gl.dos ? " En la normal, punteada, empieza en ±1,96." : gl_d === "χ²" ? ` La media es ${gl_1} y la desviación estándar, ${nv.f(Math.sqrt(2 * gl_1))}.` : ""}`
+```
+
+La $t$ con pocos grados de libertad tiene colas gruesas y exige un estadístico mayor para
+rechazar; con 30 o más ya se parece a la normal. La $\chi^2$ se corre a la derecha y se hace más
+simétrica al sumar más cuadrados.
+:::
+
 La construcción de la $t$ se puede comprobar por simulación: se fabrican $Z$ y $V$ como dice
 la definición y se compara el histograma con la densidad teórica.
 
@@ -439,6 +731,48 @@ $\operatorname{E}[\bar X_n] = \mu$ y $\operatorname{Var}(\bar X_n) = \sigma^2/n$
 @lem-chebyshev da $P(|\bar X_n - \mu| \ge \epsilon) \le \sigma^2/(n\epsilon^2) \to 0$.
 :::
 
+::: {.explora}
+**Para explorar: la media se acerca a la verdad.** Cada línea es una muestra distinta de tiempos
+entre fallas, con media verdadera de 200 horas. Aumente $n$ y sortee muestras nuevas.
+
+```{ojs}
+//| echo: false
+viewof gn_n = Inputs.range([10, 3000], {label: "Tiempos observados, n", step: 10, value: 100, transform: Math.log})
+viewof gn_otra = Inputs.button("Sortear otras cinco muestras", {value: 0, reduce: v => v + 1})
+```
+
+```{ojs}
+//| echo: false
+gn = d3.range(5).flatMap(k => {
+  const u = nv.uniforme(100 + 7 * gn_otra + k), filas = [];
+  let s = 0;
+  for (let i = 1; i <= 3000; i++) {
+    s += -200 * Math.log(1 - u());
+    if (i < 60 || i % 10 === 0) filas.push({n: i, media: s / i, k});
+  }
+  return filas;
+})
+gn_banda = d3.range(0, 121).map(i => { const n = Math.exp(i / 120 * Math.log(3000)); return {n, a: 200 - 400 / Math.sqrt(n), b: 200 + 400 / Math.sqrt(n)}; })
+Plot.plot({
+  width: 680, height: 300, marginLeft: 50, marginBottom: 40, clip: true,
+  x: {...nv.ejeX("número de tiempos observados (escala logarítmica)", [1, 3000]), type: "log", ticks: [1, 10, 100, 1000, 3000], tickFormat: v => nv.miles(v)}, y: nv.ejeY("media acumulada (h)", [0, 500]),
+  marks: [
+    Plot.areaY(gn_banda, {x: "n", y1: "a", y2: "b", fill: "#dfe6ee"}),
+    Plot.line(gn.filter(d => d.n <= gn_n), {x: "n", y: "media", z: "k", stroke: d => d.k === 0 ? nv.azul : "#8a94a0", strokeWidth: 1.6}),
+    Plot.ruleY([200], {stroke: nv.rojo, strokeWidth: 1.5})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Con n = ${nv.miles(gn_n)}, las cinco medias son ${d3.range(5).map(k => nv.f(gn.filter(d => d.k === k && d.n <= gn_n).at(-1).media, 0)).join("; ")} horas. La desviación estándar de la media es 200/√n = **${nv.f(200 / Math.sqrt(gn_n), 1)} h**.`
+```
+
+La banda gris contiene dos desviaciones estándar de la media a cada lado, $200 \pm 2 \cdot 200/\sqrt{n}$.
+Para reducirla a la mitad hay que cuadruplicar $n$.
+:::
+
 ::: {#thm-tcl}
 ## Teorema central del límite
 Si $X_1, \dots, X_n$ son independientes e idénticamente distribuidas, con media $\mu$ y
@@ -473,6 +807,48 @@ for ax, n_obs in zip(ejes, [2, 10, 50]):
 plt.tight_layout()
 plt.show()
 ```
+
+::: {.explora}
+**Para explorar: el teorema central del límite con sus propios datos.** Escoja de dónde salen los
+datos y cuántos se promedian. El histograma muestra 5.000 medias estandarizadas; la curva es la
+normal estándar.
+
+```{ojs}
+//| echo: false
+viewof tc_d = Inputs.radio(["uniforme", "exponencial", "defecto con p = 0,1"], {label: "Datos", value: "exponencial"})
+viewof tc_n = Inputs.range([1, 200], {label: "Datos por media, n", step: 1, value: 2, transform: Math.log})
+```
+
+```{ojs}
+//| echo: false
+tc = {
+  const u = nv.uniforme(31), n = Math.round(tc_n), v = new Float64Array(5000);
+  const s = {"uniforme": {g: () => u(), m: 0.5, de: Math.sqrt(1 / 12)}, "exponencial": {g: () => -Math.log(1 - u()), m: 1, de: 1},
+    "defecto con p = 0,1": {g: () => u() < 0.1 ? 1 : 0, m: 0.1, de: 0.3, paso: 1 / (0.3 * Math.sqrt(n))}}[tc_d];
+  for (let r = 0; r < 5000; r++) { let t = 0; for (let i = 0; i < n; i++) t += s.g(); v[r] = (t / n - s.m) / (s.de / Math.sqrt(n)); }
+  // Con datos 0 y 1 la media solo toma ciertos valores: las barras se alinean con ellos.
+  const w = s.paso ? s.paso * Math.max(1, Math.ceil(0.24 / s.paso)) : 0.25, ini = s.paso ? -s.m * Math.sqrt(n) / s.de - s.paso / 2 : -10;
+  const c = d3.rollup(v, g => g.length, z => Math.floor((z - ini) / w));
+  return {barras: [...c].map(([k, m]) => ({a: ini + k * w, b: ini + (k + 1) * w, y: m / 5000 / w})), der: v.filter(z => z > 1.96).length / 5000, izq: v.filter(z => z < -1.96).length / 5000, n};
+}
+Plot.plot({
+  width: 680, height: 290, marginLeft: 45, marginBottom: 40, clip: true,
+  x: nv.ejeX("media estandarizada, (media − μ) / (σ/√n)", [-4.5, 4.5]), y: {...nv.ejeY("densidad", [0, Math.max(0.6, Math.min(1.1, 1.05 * d3.max(tc.barras, d => d.y)))]), tickFormat: v => nv.f(v, 1)},
+  marks: [
+    Plot.rect(tc.barras, {x1: "a", x2: "b", y1: 0, y2: "y", fill: "#c3cbd4", stroke: "white", strokeWidth: 0.5}),
+    Plot.line(d3.range(-4.5, 4.51, 0.05).map(x => ({x, y: nv.dnorm(x)})), {x: "x", y: "y", stroke: nv.azul, strokeWidth: 2.2}), Plot.ruleY([0])
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Con n = ${tc.n}, el **${nv.pct(tc.der)}** de las medias queda más de 1,96 desviaciones por encima del centro y el **${nv.pct(tc.izq)}**, más de 1,96 por debajo. La normal daría 2,5 % en cada lado.`
+```
+
+Con datos simétricos bastan muy pocos. Con datos asimétricos hace falta un $n$ mayor, y la
+cola derecha del histograma es lo último en parecerse a la curva.
+:::
 
 ## Ejercicios
 
