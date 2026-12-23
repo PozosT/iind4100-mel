@@ -32,6 +32,7 @@ def es(x, d=1, signo=False, pct=False):
     s = s.replace("-", "−").replace(".", ",")
     return s + (" %" if pct else "")
 import itertools
+import math
 import statsmodels.formula.api as smf
 import matplotlib.pyplot as plt
 plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
@@ -51,22 +52,26 @@ _limite = threadpool_limits(1)
 ::: {.column width="50%"}
 **Martes**
 
-1. Dos comparaciones del despacho de ambulancias y voto
-2. Tendencias paralelas, el ATT y la tabla de cuatro medias
-3. Resolución del voto
-4. La diferencia en diferencias como regresión
-5. Muchos periodos: dos vías y estudio de eventos
-6. Potencia de la prueba de tendencias previas
+1. Dos cifras del despacho y voto
+2. Resultados potenciales y el ATT
+3. Tendencias paralelas y el teorema
+4. La tabla de cuatro medias
+5. Resolución del voto
+6. La escala y la regresión de dos por dos
+7. Panel: efectos fijos de dos vías
+8. Estudio de eventos y prueba previa
 :::
 ::: {.column width="50%"}
 **Jueves**
 
-1. Dos preguntas de la secretaría
-2. Pocos grupos: la tarifa horaria y el error agrupado
-3. Inferencia por permutación y su tamaño exacto
-4. Adopción escalonada: qué promedia el modelo de dos vías
-5. Lo que la herramienta no resuelve y la decisión
-6. El semestre en una tabla
+1. Tres preguntas de la secretaría
+2. Potencia de la prueba previa
+3. Pocos grupos y error agrupado
+4. Inferencia por permutación
+5. Adopción escalonada
+6. Lo que la herramienta no resuelve
+7. Para quien decide
+8. El semestre en una tabla
 :::
 ::::
 
@@ -75,10 +80,28 @@ _limite = threadpool_limits(1)
 Angrist y Pischke (2015), cap. 5 · Gertler et al. (2016), cap. 7.
 :::
 
+## La pregunta de la semana
+
+Esta semana responde la pregunta de **decidir**: ¿qué efecto tuvo una intervención que nadie
+sorteó?
+
+- La semana 1 mostró que la comparación de antes y después y la de tratados contra no
+  tratados casi nunca miden el efecto.
+- La semana 13 mostró que observar las mismas unidades varias veces elimina lo que es propio
+  de cada unidad y no cambia en el tiempo.
+- La **diferencia en diferencias** junta las dos ideas. Compara el cambio de las unidades
+  tratadas con el cambio de un grupo de comparación, bajo el supuesto de **tendencias
+  paralelas**.
+
+::: {.chico}
+La sección final de la lectura, sobre variables instrumentales, es de cierre y no se evalúa.
+:::
+
 ## Dos comparaciones del despacho de ambulancias
 
-Despacho inteligente de ambulancias en las cuatro zonas más lentas (A–D). Tiempo de
-respuesta en minutos, un año antes y uno después.
+Una secretaría de salud instaló un sistema de despacho inteligente de ambulancias en las
+cuatro zonas más lentas de ocho (A–D). El tiempo de respuesta se mide en minutos, un año antes
+y un año después.
 
 ```{python}
 zonas = pd.DataFrame({
@@ -100,7 +123,7 @@ sel = m.loc[1, "antes"] - m.loc[0, "antes"]
 assert len({ad, cs, dd_v, (ad + cs) / 2}) == 4
 ```
 
-- Secretaría: con el sistema, **`{python} es(ad, 0)` minutos**. Pide extenderlo.
+- Secretaría: con el sistema, **`{python} es(ad, 0)` minutos**. Pide extenderlo a E–H.
 - Concejal: las zonas con sistema tardan **`{python} es(cs, 0, signo=True)` minutos** más que
   las demás. Pide retirarlo.
 
@@ -125,41 +148,74 @@ Voto individual, discusión con el vecino, segundo voto.
 ## Resultados potenciales en dos periodos
 
 ::: {.definicion}
-**Definición.** Grupos $G_i \in \{0, 1\}$, periodos $t \in \{0, 1\}$, tratamiento
-$D_{it} = G_i\,t$. El efecto en los tratados es
-$$\text{ATT} = \operatorname{E}[Y_{i1}(1) - Y_{i1}(0) \mid G_i = 1].$$
-Falta $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$: cómo habrían estado A–D **sin** el sistema.
+**Definición.** Hay dos periodos, $t \in \{0, 1\}$. La indicadora $G_i$ marca las unidades que
+reciben el tratamiento en el periodo 1, de modo que $D_{it} = G_i\,t$. Cada unidad tiene en
+cada periodo dos resultados potenciales, $Y_{it}(1)$ si pertenece al grupo tratado y
+$Y_{it}(0)$ si no, y se observa el de su grupo. El **efecto promedio en los tratados** es
+$$
+\text{ATT} = \operatorname{E}[Y_{i1}(1) \mid G_i = 1] - \operatorname{E}[Y_{i1}(0) \mid G_i = 1].
+$$
 :::
+
+- El primer término se observa: es la media de A–D el año posterior,
+  `{python} es(m.loc[1, "despues"], 0)` minutos.
+- El segundo es un contrafactual: el tiempo de A–D el segundo año **sin** el sistema.
+- Cada cifra del debate pone algo en su lugar. La secretaría pone el año anterior de A–D; el
+  concejal, el año posterior de E–H.
+
+## No anticipación y tendencias paralelas
 
 ::: {.definicion}
 **Supuestos.** *No anticipación:* antes de llegar, el tratamiento no cambia nada,
-$Y_{i0}(1) = Y_{i0}(0)$, con $Y_{it}(g)$ el resultado si el grupo es $g$. *Tendencias paralelas:*
+$Y_{i0}(1) = Y_{i0}(0)$. *Tendencias paralelas:* sin el tratamiento, los dos grupos habrían
+cambiado lo mismo en promedio,
 $$
 \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1] = \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 0].
 $$
 :::
 
-Los grupos pueden diferir en **nivel**; el supuesto es sobre el **cambio**.
+- La no anticipación falla si las zonas que van a recibir el sistema cambian su operación al
+  enterarse.
+- Las tendencias paralelas hablan del **cambio** y no del **nivel**: A–D pueden ser más lentas
+  que E–H.
+- El lado derecho se observa, porque E–H nunca tienen el sistema. El izquierdo es un
+  contrafactual.
 
 ## La diferencia en diferencias identifica el ATT
 
 ::: {.teorema}
-**Teorema.** Bajo no anticipación y tendencias paralelas,
+**Teorema.** Sea $\bar\mu_{gt} = \operatorname{E}[Y_{it} \mid G_i = g]$ la media del grupo $g$
+en el periodo $t$, y sea la **diferencia en diferencias**
 $$
-(\bar\mu_{11} - \bar\mu_{10}) - (\bar\mu_{01} - \bar\mu_{00}) = \text{ATT},
-\qquad \bar\mu_{gt} = \operatorname{E}[Y_{it} \mid G_i = g].
+\text{DD} = (\bar\mu_{11} - \bar\mu_{10}) - (\bar\mu_{01} - \bar\mu_{00}).
 $$
+Bajo no anticipación y tendencias paralelas, $\text{DD} = \text{ATT}$.
 :::
 
-*Demostración.* Se suma y se resta $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$:
-$$
-\bar\mu_{11} - \bar\mu_{10} = \text{ATT} + \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1],
-$$
-y el cambio del grupo 0 es $\operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 0]$. Por tendencias
-paralelas, los dos cambios sin tratamiento se cancelan. $\blacksquare$
+**Lectura.** El cambio del grupo no tratado hace de contrafactual del cambio del grupo
+tratado. El teorema no pide sorteo ni que los grupos se parezcan. Pide que, sin el
+tratamiento, sus trayectorias promedio hubieran sido paralelas.
 
-**Lectura.** No se pide sorteo ni grupos parecidos: se pide que, sin el tratamiento, las
-trayectorias promedio hubieran sido paralelas.
+## Demostración del teorema
+
+**1) Lo que se observa en cada celda.** Por la definición y la no anticipación,
+$$
+\bar\mu_{11} = \operatorname{E}[Y_{i1}(1) \mid G_i = 1], \quad
+\bar\mu_{10} = \operatorname{E}[Y_{i0}(0) \mid G_i = 1], \quad
+\bar\mu_{0t} = \operatorname{E}[Y_{it}(0) \mid G_i = 0].
+$$
+
+**2) El cambio del grupo tratado.** Se suma y se resta $\operatorname{E}[Y_{i1}(0) \mid G_i = 1]$:
+$$
+\bar\mu_{11} - \bar\mu_{10}
+= \underbrace{\operatorname{E}[Y_{i1}(1) - Y_{i1}(0) \mid G_i = 1]}_{\text{ATT}}
++ \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1].
+$$
+
+**3) El cambio del grupo no tratado** es
+$\bar\mu_{01} - \bar\mu_{00} = \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 0]$. Por
+tendencias paralelas es igual al último término del paso 2. Al restar los dos cambios, esos
+términos se cancelan y queda $\text{DD} = \text{ATT}$. $\blacksquare$
 
 ## La tabla de cuatro medias
 
@@ -178,20 +234,62 @@ El cambio de E–H (`{python} es(m.loc[0, "cambio"], 0)`) hace de contrafactual 
 A–D. Si las tendencias son paralelas, sin el sistema A–D habrían cambiado también
 `{python} es(m.loc[0, "cambio"], 0)` minuto, y el ATT es `{python} es(dd, 0)` minutos.
 
+## Comprobación con la columna que nadie observa
+
+Los datos son de juguete y traen lo que cada zona habría tenido el segundo año **sin** el
+sistema, la columna que ningún analista tiene.
+
+```{python}
+zonas["y0_despues"] = [13, 14, 12, 13, 9, 8, 10, 9]
+zt = zonas[zonas["tratada"] == 1]                    # zonas A–D
+att = (zt["despues"] - zt["y0_despues"]).mean()
+sin_sis = (zt["y0_despues"] - zt["antes"]).mean()
+print(f"ATT, efecto promedio en A–D:   {att:+.2f} minutos")
+print(f"Cambio de A–D sin el sistema:  {sin_sis:+.2f} minutos")
+print(f"Cambio observado de E–H:       {cambio0:+.2f} minutos")
+```
+
+```{python}
+#| echo: false
+tr = zonas["tratada"] == 1
+assert att == dd == -2 and sin_sis == cambio0 == -1
+```
+
+**Lectura.** El ATT es `{python} es(att, 0)` minutos, igual a la diferencia en diferencias.
+Coinciden porque, sin el sistema, A–D habrían cambiado `{python} es(sin_sis, 0)` minuto, lo
+mismo que E–H: en estos datos las tendencias son paralelas por construcción.
+
 ## Las dos cifras del debate
 
 ::: {.teorema}
-**Corolario.**
+**Corolario.** Bajo no anticipación,
 $$
-\underbrace{\bar\mu_{11} - \bar\mu_{10}}_{\text{antes y después}} = \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G = 1]}_{\text{tendencia sin tratamiento}},
-\qquad
-\underbrace{\bar\mu_{11} - \bar\mu_{01}}_{\text{con y sin, después}} = \text{ATT} + \underbrace{\text{sesgo de selección}}_{\text{semana 1}} .
+\begin{aligned}
+\underbrace{\bar\mu_{11} - \bar\mu_{10}}_{\text{antes y después}}
+&= \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1]}_{\text{tendencia sin tratamiento}},\\[4pt]
+\underbrace{\bar\mu_{11} - \bar\mu_{01}}_{\text{con y sin, después}}
+&= \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) \mid G_i = 1] - \operatorname{E}[Y_{i1}(0) \mid G_i = 0]}_{\text{sesgo de selección (semana 1)}} .
+\end{aligned}
 $$
 :::
 
 ```{python}
 #| echo: false
+sesgo_sel = zonas.loc[tr, "y0_despues"].mean() - zonas.loc[~tr, "despues"].mean()
+assert ad == att + sin_sis and cs == att + sesgo_sel
+```
+
+- Secretaría: `{python} es(ad, 0)` = `{python} es(att, 0)` + (`{python} es(sin_sis, 0)`). Es el
+  efecto más la mejora que A–D habrían tenido de todos modos.
+- Concejal: `{python} es(cs, 0, signo=True)` = `{python} es(att, 0)` + `{python} es(sesgo_sel, 0)`.
+  Es el efecto más los minutos que A–D habrían seguido tardando de más sin el sistema.
+
+## Las tres cifras en una figura
+
+```{python}
+#| echo: false
 contraf = m.loc[1, "antes"] + m.loc[0, "cambio"]
+assert contraf == zonas.loc[tr, "y0_despues"].mean()
 fig, ax = plt.subplots(figsize=(10.5, 3.0))
 ax.plot([0, 1], m.loc[0, ["antes", "despues"]], "o-", color="#1f4e79", label="sin sistema (E–H)")
 ax.plot([0, 1], m.loc[1, ["antes", "despues"]], "o-", color="#c0392b", label="con sistema (A–D)")
@@ -214,6 +312,11 @@ ax.legend(frameon=False, fontsize=10, loc="upper center", bbox_to_anchor=(0.5, -
 plt.show()
 ```
 
+**Lectura.** La flecha roja mide la distancia entre lo que A–D tuvieron con el sistema y lo
+que habrían tenido si hubieran cambiado como E–H (punto hueco). Las otras dos flechas miden
+distancias contra puntos que no son el contrafactual: el año anterior de las mismas zonas y el
+año posterior de E–H.
+
 ## Resolución del voto
 
 - **A. `{python} es(dd_v, 0)` minutos.** ✔ Al cambio de A–D (`{python} es(ad, 0)`) le resta el
@@ -229,7 +332,114 @@ plt.show()
   (`{python} es(cambio0, 0)` y `{python} es(sel, 0, signo=True)`) tienen tamaños distintos y no
   se cancelan.
 
+## Las tendencias paralelas dependen de la escala
+
+E–H pasaron de `{python} es(m.loc[0, "antes"], 0)` a `{python} es(m.loc[0, "despues"], 0)`
+minutos: un minuto menos, o un `{python} es(1 - m.loc[0, "despues"] / m.loc[0, "antes"], 0, pct=True)`
+menos. ¿Qué habrían hecho A–D, que partían de `{python} es(m.loc[1, "antes"], 0)`?
+
+```{python}
+e_antes, e_desp = m.loc[0, "antes"], m.loc[0, "despues"]    # E–H
+a_antes = m.loc[1, "antes"]                                 # A–D
+# A–D sin el sistema, si hubieran cambiado como E–H en cada escala
+en_minutos = a_antes + (e_desp - e_antes)
+en_proporcion = a_antes * e_desp / e_antes
+print(f"El mismo cambio en minutos:    {en_minutos:.1f} minutos")
+print(f"El mismo cambio en proporción: {en_proporcion:.1f} minutos")
+```
+
+```{python}
+#| echo: false
+ef_min = m.loc[1, "despues"] - en_minutos
+ef_prop = m.loc[1, "despues"] - en_proporcion
+assert ef_min == dd and abs(ef_prop) < abs(ef_min)
+```
+
+El mismo cambio en proporción es lo que piden las tendencias paralelas en el logaritmo. Contra
+los `{python} es(m.loc[1, "despues"], 0)` minutos observados, el efecto es
+`{python} es(ef_min, 1)` minutos con un supuesto y `{python} es(ef_prop, 1)` con el otro. Como
+los grupos parten de niveles distintos, los dos supuestos no se cumplen a la vez. La escala se
+escoge antes de estimar, con el argumento de qué cambio habría sido común.
+
+## Lo que dos periodos no dejan comprobar
+
+Con dos periodos, el supuesto no se puede comprobar. Lo que A–D habrían cambiado sin el
+sistema es un contrafactual, y la tabla de cuatro medias es compatible con cualquier tendencia
+propia de esas zonas.
+
+**Preguntas para el curso.**
+
+1. ¿Cuánto tendría que haber cambiado el tiempo de A–D sin el sistema para que la diferencia
+   en diferencias se equivocara en un minuto?
+2. ¿Qué historia de la ciudad produciría ese cambio?
+
+Un minuto con el vecino antes de pasar a la respuesta.
+
+## Una tendencia propia de un minuto
+
+Sin tendencias paralelas, los pasos 2 y 3 de la demostración dan
+$$
+\text{DD} = \text{ATT} + \underbrace{\operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 1] - \operatorname{E}[Y_{i1}(0) - Y_{i0}(0) \mid G_i = 0]}_{\text{diferencia de tendencias sin tratamiento}} .
+$$
+
+```{python}
+#| echo: false
+alt1, alt2 = cambio0 - 1, cambio0 + 1
+ef1, ef2 = dd - (alt1 - cambio0), dd - (alt2 - cambio0)
+assert (alt1, ef1, alt2, ef2) == (-2, -1, 0, -3)
+```
+
+- E–H cambiaron `{python} es(cambio0, 0)` minuto. Si A–D hubieran cambiado
+  `{python} es(alt1, 0)` sin el sistema, el efecto sería `{python} es(ef1, 0)` minuto y no
+  `{python} es(dd, 0)`. Si no hubieran cambiado, sería `{python} es(ef2, 0)`.
+- Historias que lo producen: A–D se escogieron después de un año malo y habrían mejorado solas
+  (regresión a la media, semana 1), o ese año se abrió un punto de atención nuevo solo en A–D.
+- La tabla de cuatro medias es la misma en los tres casos. Con más periodos se puede mirar qué
+  pasaba antes del sistema.
+
 ## La diferencia en diferencias como regresión
+
+Se apilan las dieciséis observaciones, una por zona y año, y se ajusta
+$$
+Y_{it} = \beta_0 + \beta_1 G_i + \beta_2\,t + \beta_3\,G_i\,t + \varepsilon_{it} .
+$$
+
+::: {.resultado}
+**Proposición.** Con $\bar Y_{gt}$ la media muestral del grupo $g$ en el periodo $t$,
+$$
+\hat\beta_0 = \bar Y_{00}, \quad
+\hat\beta_1 = \bar Y_{10} - \bar Y_{00}, \quad
+\hat\beta_2 = \bar Y_{01} - \bar Y_{00}, \quad
+\hat\beta_3 = (\bar Y_{11} - \bar Y_{10}) - (\bar Y_{01} - \bar Y_{00}) .
+$$
+:::
+
+El modelo tiene cuatro parámetros para cuatro celdas, y por eso reproduce las cuatro medias.
+
+## Demostración: cuatro columnas para cuatro celdas
+
+**1) El mismo espacio columna.** Sean $C_{gt}$ las cuatro indicadoras de celda. Entonces
+$1 = C_{00} + C_{01} + C_{10} + C_{11}$, $G = C_{10} + C_{11}$, $t = C_{01} + C_{11}$ y
+$G\,t = C_{11}$. Al revés, $C_{10} = G - G\,t$, $C_{01} = t - G\,t$ y
+$C_{00} = 1 - G - t + G\,t$. Las dos matrices dan los mismos valores ajustados (semana 2).
+
+**2) Los ajustados son las medias de celda.** Las $C_{gt}$ son ortogonales entre sí, y la
+proyección de $Y$ sobre $C_{gt}$ tiene coeficiente $C_{gt}'Y / C_{gt}'C_{gt} = \bar Y_{gt}$.
+
+**3) Se iguala en las cuatro celdas.**
+$$
+\hat\beta_0 = \bar Y_{00}, \quad
+\hat\beta_0 + \hat\beta_1 = \bar Y_{10}, \quad
+\hat\beta_0 + \hat\beta_2 = \bar Y_{01}, \quad
+\hat\beta_0 + \hat\beta_1 + \hat\beta_2 + \hat\beta_3 = \bar Y_{11} .
+$$
+Al restar salen las expresiones de la proposición. $\blacksquare$
+
+**Pregunta para el curso.** Con las medias `{python} es(m.loc[0, "antes"], 0)` y
+`{python} es(m.loc[0, "despues"], 0)` de E–H y `{python} es(m.loc[1, "antes"], 0)` y
+`{python} es(m.loc[1, "despues"], 0)` de A–D, ¿cuánto vale cada coeficiente?
+
+## La regresión con las dieciséis observaciones
 
 ```{python}
 largo = pd.DataFrame({
@@ -238,19 +448,40 @@ largo = pd.DataFrame({
     "minutos": list(zonas["antes"]) + list(zonas["despues"]),
 })
 f = "minutos ~ tratada + despues + tratada:despues"
-print(smf.ols(f, data=largo).fit().params.round(3))
+m_2x2 = smf.ols(f, data=largo).fit()
+print(m_2x2.summary().tables[1])
 ```
 
-::: {.resultado}
-**Proposición.** Con cuatro celdas, las columnas $1, G, t, G\,t$ generan el mismo espacio que
-las cuatro indicadoras de celda; los ajustados son las medias de celda y
-$\hat\beta_3 = (\bar Y_{11} - \bar Y_{10}) - (\bar Y_{01} - \bar Y_{00})$.
+```{python}
+#| echo: false
+b = m_2x2.params
+assert np.allclose([b["Intercept"], b["tratada"], b["despues"], b["tratada:despues"]],
+                   [m.loc[0, "antes"], sel, cambio0, dd])
+```
+
+## Lectura de los cuatro coeficientes
+
+- **Intercepto**, `{python} es(b["Intercept"], 0)` minutos: la media de E–H el año anterior.
+- **`tratada`**, `{python} es(b["tratada"], 0, signo=True)`: la diferencia de partida entre
+  los grupos.
+- **`despues`**, `{python} es(b["despues"], 0, signo=True)`: el cambio de E–H, la tendencia
+  común.
+- **`tratada:despues`**, `{python} es(b["tratada:despues"], 0, signo=True)`: la diferencia en
+  diferencias, como dice la proposición.
+
+::: {.alerta}
+Los errores estándar de esta salida no se usan. Suponen observaciones independientes, y las
+dos observaciones de una misma zona no lo son.
 :::
 
-Intercepto: E–H antes. `tratada`: diferencia de partida. `despues`: tendencia común.
-Interacción: **la diferencia en diferencias**.
+La regresión importa porque se generaliza. Con más periodos, más grupos o más regresores, la
+diferencia en diferencias sigue siendo un coeficiente, con su error estándar.
 
 ## Panel de 30 zonas con adopción simultánea
+
+La secretaría tiene los tiempos de las 30 zonas de la ciudad durante ocho trimestres. Las 10
+más lentas adoptaron el sistema al comienzo del quinto. Los datos se simulan con un mecanismo a
+la vista.
 
 ```{python}
 #| code-fold: true
@@ -268,17 +499,33 @@ for i in range(nz):
 zona = np.repeat(np.arange(nz), nt); trim = np.tile(np.arange(1, nt + 1), nz)
 D = adopta[zona] * (trim >= ini)
 y = alpha[zona] + lam[trim - 1] + choque.ravel() + efecto * D
-panel = pd.DataFrame({"zona": zona, "trimestre": trim,
-                      "tratada": adopta[zona], "D": D, "minutos": y})
+panel = pd.DataFrame({"zona": zona, "trimestre": trim, "tratada": adopta[zona],
+                      "despues": (trim >= ini).astype(int), "D": D, "minutos": y})
 ```
 
-Efecto verdadero: **`{python} es(efecto, 1)` minutos** desde el trimestre `{python} ini`. Las
-curvas van paralelas antes y se acercan después.
+- Cada zona tiene un tiempo propio $\alpha_i$ que no cambia (distancias, hospitales).
+- Cada trimestre tiene un efecto $\lambda_t$ común a todas las zonas (lluvias, obras).
+- Cada zona tiene choques que se arrastran de un trimestre al siguiente.
+- El sistema reduce el tiempo de respuesta en 1,8 minutos desde que se adopta.
 
 ```{python}
 #| echo: false
+assert efecto == -1.8 and ini == 5 and nz == 30 and nt == 8 and adopta.sum() == 10
+```
+
+## Las dos comparaciones del debate con ocho trimestres
+
+```{python}
+#| echo: false
+g_t = panel[panel["tratada"] == 1]
+ad_panel = (g_t.loc[g_t["despues"] == 1, "minutos"].mean()
+            - g_t.loc[g_t["despues"] == 0, "minutos"].mean())
+pos = panel[panel["despues"] == 1]
+cs_panel = (pos.loc[pos["tratada"] == 1, "minutos"].mean()
+            - pos.loc[pos["tratada"] == 0, "minutos"].mean())
+assert ad_panel < efecto < 0 < cs_panel
 medias = panel.groupby(["trimestre", "tratada"])["minutos"].mean().unstack()
-fig, ax = plt.subplots(figsize=(10.5, 2.6))
+fig, ax = plt.subplots(figsize=(10.5, 2.7))
 ax.plot(medias.index, medias[1], "o-", color="#c0392b", label="adoptan (las 10 más lentas)")
 ax.plot(medias.index, medias[0], "o-", color="#1f4e79", label="no adoptan")
 ax.axvline(ini - 0.5, color="k", ls=":")
@@ -286,54 +533,150 @@ ax.set_xlabel("Trimestre"); ax.set_ylabel("Minutos"); ax.legend(frameon=False)
 plt.show()
 ```
 
+- Antes y después en las tratadas: `{python} es(ad_panel, 2)` minutos. Tratadas contra no
+  tratadas, después: `{python} es(cs_panel, 2, signo=True)` minutos. El efecto verdadero es
+  `{python} es(efecto, 1)`.
+- Antes de la adopción, las dos curvas suben y bajan juntas a distancia casi constante.
+  Después, la de las zonas tratadas se acerca a la otra. Esa distancia que se cierra es el
+  efecto.
+
 ## Efectos fijos de dos vías
 
+Con muchos periodos, la diferencia en diferencias se estima con el modelo de efectos fijos de
+dos vías de la semana 13,
 $$
-y_{it} = a_i + \lambda_t + \delta D_{it} + \varepsilon_{it}
+y_{it} = \alpha_i + \lambda_t + \delta D_{it} + \varepsilon_{it},
+$$
+donde $D_{it}$ vale 1 si la zona $i$ tiene el sistema en el trimestre $t$.
+
+- Los $\alpha_i$ absorben lo propio de cada zona que no cambia, incluida la regla que escogió
+  a las más lentas. Es la diferencia de partida que sesgaba la cifra del concejal.
+- Los $\lambda_t$ absorben lo común a cada trimestre. Es la mejora de toda la ciudad que
+  sesgaba la cifra de la secretaría.
+- $\delta$ se estima con lo que queda: cuánto cambian las zonas tratadas al adoptar, por
+  encima de lo que cambian las demás.
+
+## Dos vías con adopción simultánea
+
+::: {.resultado}
+**Proposición.** En un panel balanceado en que todas las tratadas adoptan a la vez, sea
+$\Delta_i$ la diferencia entre el promedio de la zona $i$ en los trimestres con el sistema
+disponible y en los anteriores, y sean $\bar\Delta_1$ y $\bar\Delta_0$ los promedios de
+$\Delta_i$ en las zonas que adoptan y en las que no. Entonces
+$$
+\hat\delta = \bar\Delta_1 - \bar\Delta_0 .
+$$
+:::
+
+**Lectura.** Con adopción simultánea, el modelo de dos vías hace lo mismo que la tabla de
+cuatro medias, aplicada a los promedios de cada zona antes y después. Si no hay anticipación y
+las tendencias son paralelas entre cada par de trimestres, $\hat\delta$ estima el promedio de
+los efectos de los trimestres posteriores.
+
+## Demostración con FWL y el doble centrado
+
+**1)** Por el teorema de Frisch-Waugh-Lovell (semana 6, se cita),
+$\hat\delta = \tilde D'y / \tilde D'\tilde D$, con $\tilde D$ el residual de $D$ sobre las
+indicadoras de zona y de trimestre.
+
+**2)** En un panel balanceado ese residual es el doble centrado (semana 13). Con
+$D_{it} = G_i P_t$, $\pi$ la fracción de zonas tratadas y $p$ la de trimestres posteriores,
+$$
+\tilde D_{it} = G_i P_t - G_i\,p - \pi P_t + \pi p = (G_i - \pi)(P_t - p).
 $$
 
+**3)** El numerador se suma primero sobre $t$ y después sobre $i$:
+$$
+\sum_t (P_t - p)\,y_{it} = Tp(1 - p)\,\Delta_i, \qquad
+\sum_i (G_i - \pi)\,\Delta_i = N\pi(1 - \pi)(\bar\Delta_1 - \bar\Delta_0).
+$$
+
+**4)** El denominador es $\sum_i (G_i - \pi)^2 \sum_t (P_t - p)^2 = N\pi(1 - \pi)\,Tp(1 - p)$. Al
+dividir, los factores se cancelan. $\blacksquare$
+
+## El modelo de dos vías en las 30 zonas
+
 ```{python}
-dv = smf.ols("minutos ~ D + C(zona) + C(trimestre)", data=panel)
-m_dv = dv.fit(cov_type="cluster", cov_kwds={"groups": panel["zona"]})
+dv = "minutos ~ D + C(zona) + C(trimestre)"
+m_dv = smf.ols(dv, data=panel).fit(
+    cov_type="cluster", cov_kwds={"groups": panel["zona"]})
 print(m_dv.summary2().tables[1].loc[["D"]].round(3))
+
+# La diferencia en diferencias de los promedios antes y después
+pp = panel.groupby(["tratada", "despues"])["minutos"].mean()
+dd_panel = (pp[1, 1] - pp[1, 0]) - (pp[0, 1] - pp[0, 0])
+print(f"\nDiferencia en diferencias de los promedios: {dd_panel:.3f}")
 ```
 
 ```{python}
 #| echo: false
 li, ls = m_dv.conf_int().loc["D"]
+m_dv_cl = smf.ols(dv, data=panel).fit()
 assert li < efecto < ls < 0
-pp = panel.assign(post=panel["trimestre"] >= ini).groupby(["tratada", "post"])["minutos"].mean()
-assert abs((pp[(1, True)] - pp[(1, False)]) - (pp[(0, True)] - pp[(0, False)])
-           - m_dv.params["D"]) < 1e-8
+assert abs(dd_panel - m_dv.params["D"]) < 1e-8
+assert m_dv_cl.bse["D"] < m_dv.bse["D"]
 ```
 
-::: {.resultado}
-**Proposición.** Con adopción simultánea y panel balanceado, $\hat\delta$ es el cambio
-promedio de las tratadas, de antes a después de la adopción, menos el de las demás. Se deduce
-con FWL (semana 6) y el doble centrado (semana 13) en la teoría formal.
-:::
+Solo se imprime la fila del tratamiento. Las indicadoras de zona y de trimestre no se leen.
 
-**Lectura.** El sistema reduce `{python} es(-m_dv.params['D'], 2)` minutos (IC 95 %:
-`{python} es(li, 2)` a `{python} es(ls, 2)`), con errores **agrupados por zona**.
+## Lectura de la salida de dos vías
+
+- El sistema reduce el tiempo de respuesta en `{python} es(-m_dv.params['D'], 2)` minutos (IC
+  95 %: `{python} es(li, 2)` a `{python} es(ls, 2)`). El intervalo contiene el efecto verdadero,
+  `{python} es(efecto, 1)`, y excluye el cero.
+- El coeficiente coincide con la diferencia en diferencias de los promedios, como dice la
+  proposición.
+- Los errores estándar están **agrupados por zona** (semana 13), porque los choques de una
+  zona se arrastran de un trimestre a otro. El error clásico,
+  `{python} es(m_dv_cl.bse['D'], 3)`, trata los ocho trimestres de una zona como ocho datos
+  independientes y es menor que el agrupado, `{python} es(m_dv.bse['D'], 3)`.
+- **Decisión.** Extender el sistema se sostiene si una reducción de entre
+  `{python} es(-ls, 1)` y `{python} es(-li, 1)` minutos justifica su costo, y si las
+  tendencias son paralelas.
 
 ## El estudio de eventos
 
+Si antes de la adopción las zonas tratadas ya cambiaban distinto de las otras, nada garantiza
+que después cambien igual. El **estudio de eventos** (*event study*) tiene un coeficiente por
+trimestre relativo a la adopción $t^\ast$, con $k = -1$ de referencia:
 $$
-y_{it} = a_i + \lambda_t + \sum_{k \neq -1} \delta_k\, G_i\, \mathbf{1}\{t - t^\ast = k\} + \varepsilon_{it}
+y_{it} = \alpha_i + \lambda_t + \sum_{k \neq -1} \delta_k\, G_i\, \mathbf{1}\{t - t^\ast = k\} + \varepsilon_{it} .
 $$
 
+::: {.resultado}
+**Proposición.** Cada $\hat\delta_k$ es la diferencia en diferencias entre el trimestre $k$ y
+el de referencia. Con no anticipación y tendencias paralelas entre cada par de trimestres,
+$\operatorname{E}[\hat\delta_k] = 0$ si $k < -1$, y $\operatorname{E}[\hat\delta_k]$ es el
+efecto del trimestre $k$ si $k \geq 0$. La demostración está en la teoría formal.
+:::
+
+Los coeficientes previos comparan trimestres en que nadie tenía el sistema.
+
+## El estudio de eventos del despacho
+
 ```{python}
-#| echo: false
+#| code-fold: true
+#| code-summary: "Código del estudio de eventos"
+# 1) Una indicadora por trimestre relativo a la adopción, solo en las zonas tratadas.
 relativos = [-4, -3, -2, 0, 1, 2, 3]
 nombres = []
 for k in relativos:
     nombre = f"k_m{-k}" if k < 0 else f"k_{k}"
     panel[nombre] = ((panel["tratada"] == 1) & (panel["trimestre"] - ini == k)).astype(int)
     nombres.append(nombre)
+# 2) Efectos de zona y de trimestre, errores agrupados por zona.
 f_ev = "minutos ~ " + " + ".join(nombres) + " + C(zona) + C(trimestre)"
 m_ev = smf.ols(f_ev, data=panel).fit(cov_type="cluster", cov_kwds={"groups": panel["zona"]})
+```
+
+```{python}
+#| echo: false
 coef = np.array([m_ev.params[c] for c in nombres]); ic = m_ev.conf_int().loc[nombres]
-fig, ax = plt.subplots(figsize=(10.5, 2.6))
+for c in nombres[:3]:
+    assert ic.loc[c, 0] < 0 < ic.loc[c, 1]
+for c in nombres[3:]:
+    assert ic.loc[c, 1] < 0
+fig, ax = plt.subplots(figsize=(10.5, 2.7))
 ax.errorbar(relativos, coef, yerr=[coef - ic[0], ic[1] - coef], fmt="o", color="#1f4e79", capsize=3)
 ax.plot([-1], [0], "o", color="0.5"); ax.axhline(0, color="k", lw=0.8)
 ax.axhline(efecto, color="#c0392b", ls="--", lw=1); ax.axvline(-0.5, color="k", ls=":")
@@ -341,14 +684,21 @@ ax.set_xlabel("Trimestres desde la adopción"); ax.set_ylabel("Minutos")
 plt.show()
 ```
 
-Cada $\hat\delta_k$ es la diferencia en diferencias entre el periodo $k$ y el $-1$. Con
-tendencias paralelas y no anticipación, los previos valen cero en esperanza; los posteriores
-dan el efecto trimestre a trimestre.
+**Lectura.** Los tres coeficientes previos tienen intervalos que contienen el cero. Desde el
+trimestre de adopción, los cuatro coeficientes están entre `{python} es(min(coef[3:]), 1)` y
+`{python} es(max(coef[3:]), 1)` minutos, con intervalos que excluyen el cero: el efecto aparece
+de inmediato y no se desvanece en el año siguiente. La línea discontinua es el efecto
+verdadero.
 
 ## La prueba de tendencias previas
 
+La **prueba de tendencias previas** contrasta
+$H_0:\ \delta_{-4} = \delta_{-3} = \delta_{-2} = 0$ con la prueba $F$ de restricciones lineales
+de la semana 3, calculada con la covarianza agrupada por zona.
+
 ```{python}
 prueba = m_ev.f_test("k_m4 = 0, k_m3 = 0, k_m2 = 0")
+print(prueba)
 ```
 
 ```{python}
@@ -364,67 +714,10 @@ $F$ = `{python} es(f_prev, 2)` con `{python} gl_num` y `{python} gl_den` grados 
 $p$ = `{python} es(p_prev, 2)`.
 
 ::: {.alerta}
-No rechazar **no confirma** tendencias paralelas. La prueba solo mira los trimestres previos,
-y el supuesto se refiere a los posteriores. ¿Qué tan grande tiene que ser una tendencia propia
-para que la prueba la vea?
+No rechazar **no confirma** las tendencias paralelas. La prueba solo mira los trimestres
+previos, y el supuesto se refiere a los posteriores. Falta saber qué tan grande tiene que ser
+una tendencia propia para que la prueba la vea.
 :::
-
-## Potencia de la prueba de tendencias previas
-
-```{python}
-#| echo: false
-rng_mc = np.random.default_rng(20261409)
-filas, guarda = [], {}
-for tend in [0.0, -0.15]:
-    rech, est, cf, ee, pv = 0, [], [], [], []
-    for r in range(300):
-        a = rng_mc.normal(11, 2.0, nz)
-        ad_z = np.zeros(nz, dtype=int); ad_z[np.argsort(-a)[:10]] = 1
-        ch = np.zeros((nz, nt))
-        for i in range(nz):
-            e = 0.0
-            for t in range(nt):
-                e = 0.4 * e + rng_mc.normal(0, 0.45); ch[i, t] = e
-        Dm = ad_z[zona] * (trim >= ini)
-        ym = a[zona] + lam[trim - 1] + ch.ravel() + efecto * Dm + tend * ad_z[zona] * (trim - ini + 1)
-        dat = pd.DataFrame({"zona": zona, "trimestre": trim, "D": Dm, "minutos": ym})
-        for k, nombre in zip(relativos, nombres):
-            dat[nombre] = ((ad_z[zona] == 1) & (trim - ini == k)).astype(int)
-        ev = smf.ols(f_ev, data=dat).fit(cov_type="cluster", cov_kwds={"groups": dat["zona"]})
-        pv.append(float(ev.f_test("k_m4 = 0, k_m3 = 0, k_m2 = 0").pvalue))
-        rech += pv[-1] < 0.05
-        cf.append(ev.params[nombres].to_numpy()); ee.append(ev.bse[nombres].to_numpy())
-        est.append(smf.ols("minutos ~ D + C(zona) + C(trimestre)", data=dat).fit().params["D"])
-    guarda[tend] = (np.array(est), np.array(cf), np.array(ee), np.array(pv))
-    filas.append({"tendencia propia (min/trim.)": tend, "estimación promedio": np.mean(est),
-                  "la prueba previa rechaza": rech / 300})
-tabla = pd.DataFrame(filas)
-pot = tabla.loc[1, "la prueba previa rechaza"]
-assert pot < 0.5
-est_t, cf_t, ee_t, pv_t = guarda[-0.15]
-fig, axes = plt.subplots(1, 2, figsize=(11, 2.6))
-ax = axes[0]
-ax.errorbar(relativos, cf_t.mean(axis=0), yerr=1.96 * ee_t.mean(axis=0), fmt="o", color="#c0392b", capsize=3)
-ax.plot([-1], [0], "o", color="0.5")
-ax.plot(range(-4, 4), [0] * 4 + [efecto] * 4, "--", color="k", lw=1)
-ax.axhline(0, color="0.6", lw=0.8); ax.axvline(-0.5, color="k", ls=":")
-ax.set_xlabel("Trimestres desde la adopción"); ax.set_ylabel("Coeficiente promedio")
-ax = axes[1]
-b = np.linspace(-3.4, -0.4, 31)
-ax.hist(guarda[0.0][0], bins=b, color="0.75", label="tendencias paralelas")
-ax.hist(est_t[pv_t >= 0.05], bins=b, color="#c0392b", alpha=0.75, label="tendencia propia, pasan la prueba")
-ax.axvline(efecto, color="k", ls="--", lw=1)
-ax.set_xlabel("Estimación de dos vías"); ax.legend(frameon=False, fontsize=10, loc="upper left")
-plt.tight_layout(); plt.show()
-```
-
-300 paneles en que las zonas tratadas mejoran 0,15 minutos por trimestre por su cuenta: la
-diferencia en diferencias se sesga en $0{,}15 \times 4 = 0{,}6$ minutos, **un tercio del efecto**.
-
-- Los coeficientes previos caben en el intervalo de un estudio típico, y la prueba detecta la
-  tendencia solo el `{python} es(pot, 0, pct=True)` de las veces. Los que pasan siguen sesgados.
-- Sirve para descartar violaciones grandes. El supuesto se defiende con **cómo se escogieron**
-  las unidades tratadas [@roth2022].
 
 ## Lo decidido el martes y lo que falta
 
@@ -432,27 +725,230 @@ diferencia en diferencias se sesga en $0{,}15 \times 4 = 0{,}6$ minutos, **un te
   sistema. Con las 30 zonas y efectos de zona y de trimestre, el sistema reduce el tiempo de
   respuesta en `{python} es(-m_dv.params['D'], 2)` minutos (IC 95 %: `{python} es(li, 2)` a
   `{python} es(ls, 2)`), si las tendencias son paralelas.
-- **Con reserva.** La prueba de tendencias previas no rechaza ($p$ =
-  `{python} es(p_prev, 2)`), pero detecta solo el `{python} es(pot, 0, pct=True)` de las veces
-  una tendencia propia que sesga un tercio del efecto.
-- **Falta.** Qué cifra reportar si el sistema llega a pocas zonas o si se extiende por
-  etapas.
+- **Con reserva.** Los coeficientes previos del estudio de eventos están cerca de cero y la
+  prueba conjunta no rechaza ($p$ = `{python} es(p_prev, 2)`). No rechazar no confirma el
+  supuesto.
+- **Falta.** Cuánto vale ese no rechazo, qué valor $p$ se reporta si el sistema llega a pocas
+  zonas y qué estima el modelo si el sistema se extiende por etapas.
 
-## Jueves: dos preguntas de la secretaría
+## Jueves: tres preguntas de la secretaría
 
-El martes quedó una cifra, `{python} es(m_dv.params['D'], 2)` minutos, que vale con adopción
-simultánea, muchas zonas y un grupo que la secretaría escogió. ¿Qué cambia si la asignación
-cambia?
+El martes quedó una cifra, `{python} es(m_dv.params['D'], 2)` minutos, que vale si las
+tendencias son paralelas, con adopción simultánea, muchas zonas y un grupo que la secretaría
+escogió. La prueba de tendencias previas no rechazó ($p$ = `{python} es(p_prev, 2)`).
 
 | Pregunta | Se responde con |
 |---|---|
-| 1. Si solo tres zonas tuvieran el sistema, ¿qué valor $p$ se reporta? | Una tarifa horaria sorteada en 3 de 16 municipios |
-| 2. Si el sistema se extiende por etapas, ¿qué estima el modelo de dos vías? | La misma tarifa adoptada en dos olas |
+| 1. ¿Cuánto vale que la prueba de tendencias previas no rechace? | Paneles de 30 zonas con una tendencia propia conocida |
+| 2. Si solo tres zonas tuvieran el sistema, ¿qué valor $p$ se reporta? | Una tarifa horaria sorteada en 3 de 16 municipios |
+| 3. Si el sistema se extiende por etapas, ¿qué estima el modelo de dos vías? | La misma tarifa adoptada en dos olas |
 
-## Pocos grupos: la tarifa horaria
+## Una tendencia propia de las zonas tratadas
 
-Pregunta 1. Tarifa más cara de 6 a 9 p. m. en **3 de 16 municipios** (sorteados), desde el
-mes 13 de 24. Consumo por hogar en la franja cara, kWh al mes; efecto verdadero −3.
+```{python}
+#| echo: false
+tend_p = -0.15
+sesgo_p = 4 * tend_p
+assert abs(sesgo_p / efecto - 1 / 3) < 0.01
+```
+
+Se repite el panel de las 30 zonas con un cambio: las zonas tratadas mejoran
+`{python} es(-tend_p, 2)` minutos por trimestre por su cuenta, tengan o no el sistema (por
+ejemplo, porque en ellas se abren puntos de atención nuevos).
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código del generador con tendencia propia"
+def generar_zonas(rng, tendencia):
+    """Panel de 30 zonas por 8 trimestres; 'tendencia' es el cambio propio de las tratadas."""
+    a = rng.normal(11, 2.0, nz)
+    ad_z = np.zeros(nz, dtype=int); ad_z[np.argsort(-a)[:10]] = 1
+    ch = np.zeros((nz, nt))
+    for i in range(nz):
+        e = 0.0
+        for t in range(nt):
+            e = 0.4 * e + rng.normal(0, 0.45); ch[i, t] = e
+    Dz = ad_z[zona] * (trim >= ini)
+    yz = (a[zona] + lam[trim - 1] + ch.ravel() + efecto * Dz
+          + tendencia * ad_z[zona] * (trim - ini + 1))
+    datos = pd.DataFrame({"zona": zona, "trimestre": trim, "D": Dz, "minutos": yz})
+    for k, nombre in zip(relativos, nombres):
+        datos[nombre] = ((ad_z[zona] == 1) & (trim - ini == k)).astype(int)
+    return datos
+```
+
+- Las tendencias ya no son paralelas. El efecto verdadero sigue siendo
+  `{python} es(efecto, 1)` minutos.
+- Entre el centro de los cuatro trimestres previos y el de los cuatro posteriores hay cuatro
+  trimestres de tendencia. La diferencia en diferencias se sesga en 4 ×
+  `{python} es(-tend_p, 2)` = `{python} es(-sesgo_p, 1)` minutos, un tercio del efecto.
+
+**Pregunta para el curso.** Se simulan 300 paneles con esa tendencia y en cada uno se hace la
+prueba de tendencias previas al 5 %. ¿En cuántos de cada 100 rechaza?
+
+## La potencia de la prueba en 300 paneles
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación"
+rng_mc = np.random.default_rng(20261409)
+filas, guarda = [], {}
+for tend in [0.0, tend_p]:
+    rech, est, cf, ee, pv = 0, [], [], [], []
+    for r in range(300):
+        datos = generar_zonas(rng_mc, tend)
+        # 1) La prueba de tendencias previas.
+        ev = smf.ols(f_ev, data=datos).fit(cov_type="cluster", cov_kwds={"groups": datos["zona"]})
+        pv.append(float(ev.f_test("k_m4 = 0, k_m3 = 0, k_m2 = 0").pvalue))
+        rech += pv[-1] < 0.05
+        cf.append(ev.params[nombres].to_numpy()); ee.append(ev.bse[nombres].to_numpy())
+        # 2) La diferencia en diferencias de dos vías.
+        est.append(smf.ols(dv, data=datos).fit().params["D"])
+    guarda[tend] = (np.array(est), np.array(cf), np.array(ee), np.array(pv))
+    filas.append({"tendencia propia": tend, "estimación promedio": np.mean(est),
+                  "rechaza la prueba previa": rech / 300})
+potencia = pd.DataFrame(filas)
+print(potencia.round(3))
+```
+
+```{python}
+#| echo: false
+tam = potencia.loc[0, "rechaza la prueba previa"]
+pot = potencia.loc[1, "rechaza la prueba previa"]
+est_0 = potencia.loc[0, "estimación promedio"]
+est_s = potencia.loc[1, "estimación promedio"]
+assert pot < 0.5 and tam < 0.1
+assert abs(est_s - (efecto + sesgo_p)) < 0.1 and abs(est_0 - efecto) < 0.05
+est_t, cf_t, ee_t, pv_t = guarda[tend_p]
+```
+
+- **Tendencias paralelas.** La estimación se centra en `{python} es(est_0, 2)` minutos y la
+  prueba rechaza el `{python} es(tam, 0, pct=True)` de las veces, cerca del 5 % nominal.
+- **Tendencia propia.** La estimación se centra en `{python} es(est_s, 2)` minutos, un tercio
+  más que el efecto, y la prueba solo la detecta en el `{python} es(pot, 0, pct=True)` de los
+  paneles.
+
+En la mayoría de los paneles con tendencia propia, el analista vería coeficientes previos
+compatibles con cero y reportaría un efecto exagerado.
+
+## Los coeficientes previos que deja la tendencia
+
+```{python}
+#| echo: false
+coef_medio, ee_tipico = cf_t.mean(axis=0), ee_t.mean(axis=0)
+assert np.all(np.abs(coef_medio[:3]) < 1.96 * ee_tipico[:3])
+fig, ax = plt.subplots(figsize=(10.5, 2.7))
+ax.errorbar(relativos, coef_medio, yerr=1.96 * ee_tipico, fmt="o", color="#c0392b", capsize=3,
+            label="promedio de 300 paneles, con el intervalo de un estudio típico")
+ax.plot([-1], [0], "o", color="0.5")
+ax.plot(range(-4, 4), [0] * 4 + [efecto] * 4, "--", color="k", lw=1, label="sin la tendencia propia")
+ax.axhline(0, color="0.6", lw=0.8); ax.axvline(-0.5, color="k", ls=":")
+ax.set_xlabel("Trimestres desde la adopción"); ax.set_ylabel("Coeficiente (minutos)")
+ax.legend(frameon=False, fontsize=10, ncol=2, loc="lower center", bbox_to_anchor=(0.5, 1.0))
+plt.show()
+```
+
+**Lectura.** Los tres coeficientes previos que deja la tendencia propia valen en promedio
+`{python} es(coef_medio[0], 2)`, `{python} es(coef_medio[1], 2)` y
+`{python} es(coef_medio[2], 2)` minutos. Los tres caben dentro del intervalo de un estudio
+típico, que mide unos `{python} es(1.96 * ee_tipico[0], 2)` minutos hacia cada lado. Después de
+la adopción, la tendencia sigue y se suma al efecto.
+
+## Las estimaciones de los paneles que pasan la prueba
+
+```{python}
+#| echo: false
+pasan = pv_t >= 0.05
+est_pasan = est_t[pasan].mean()
+bajo_verdad = np.mean(est_t[pasan] < efecto)
+assert bajo_verdad > 0.8
+fig, ax = plt.subplots(figsize=(10.5, 2.7))
+bordes = np.linspace(-3.4, -0.4, 31)
+ax.hist(guarda[0.0][0], bins=bordes, color="0.75", label="tendencias paralelas")
+ax.hist(est_t[pasan], bins=bordes, color="#c0392b", alpha=0.75,
+        label="tendencia propia, pasan la prueba")
+ax.axvline(efecto, color="k", ls="--", lw=1)
+ax.set_xlabel("Estimación de dos vías (minutos)"); ax.set_ylabel("Paneles")
+ax.legend(frameon=False, fontsize=10, loc="upper left")
+plt.show()
+```
+
+**Lectura.** Los paneles con tendencia propia en que la prueba no rechaza se centran en
+`{python} es(est_pasan, 2)` minutos, y el `{python} es(bajo_verdad, 1, pct=True)` de ellos
+exagera la reducción. Pasar la prueba no quita el sesgo. Reportar un estudio solo cuando pasa
+la prueba puede incluso aumentar el sesgo de lo reportado [@roth2022]; ese resultado se enuncia
+sin demostración y no se evalúa.
+
+## Sesgo y tasa de rechazo con siete tendencias
+
+```{python}
+#| echo: false
+rng_malla = np.random.default_rng(20261410)
+tendencias_malla = [-0.3, -0.2, -0.1, 0.0, 0.1, 0.2, 0.3]
+filas_malla = []
+for tendencia in tendencias_malla:
+    rechazos, estimaciones = 0, []
+    for r in range(150):
+        datos = generar_zonas(rng_malla, tendencia)
+        ev = smf.ols(f_ev, data=datos).fit(cov_type="cluster",
+                                           cov_kwds={"groups": datos["zona"]})
+        rechazos += float(ev.f_test("k_m4 = 0, k_m3 = 0, k_m2 = 0").pvalue) < 0.05
+        # Con adopción simultánea, el coeficiente de dos vías es la diferencia de los cambios.
+        trat = datos.groupby("zona")["D"].transform("max") == 1
+        desp = datos["trimestre"] >= ini
+        ym = datos["minutos"]
+        estimaciones.append((ym[trat & desp].mean() - ym[trat & ~desp].mean())
+                            - (ym[~trat & desp].mean() - ym[~trat & ~desp].mean()))
+    filas_malla.append({"t": tendencia, "sesgo": np.mean(estimaciones) - efecto,
+                        "rechaza": rechazos / 150})
+malla_t = pd.DataFrame(filas_malla)
+assert np.allclose(malla_t["sesgo"], 4 * malla_t["t"], atol=0.12)
+r01 = malla_t.loc[malla_t["t"] == -0.1, "rechaza"].item()
+r03 = malla_t.loc[malla_t["t"] == -0.3, "rechaza"].item()
+s01 = malla_t.loc[malla_t["t"] == -0.1, "sesgo"].item()
+s03 = malla_t.loc[malla_t["t"] == -0.3, "sesgo"].item()
+assert r01 < 0.3 and r03 > 0.5 and abs(s03) > abs(efecto) / 2
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.4))
+ax = axes[0]
+ax.plot(malla_t["t"], malla_t["sesgo"], "o-", color="#c0392b")
+ax.axhline(0, color="0.6", lw=0.8)
+ax.set_xlabel("Tendencia propia (min por trimestre)"); ax.set_ylabel("Sesgo (minutos)")
+ax = axes[1]
+ax.plot(malla_t["t"], 100 * malla_t["rechaza"], "o-", color="#1f4e79")
+ax.axhline(5, color="k", ls="--", lw=1)
+ax.set_ylim(0, 100)
+ax.set_xlabel("Tendencia propia (min por trimestre)"); ax.set_ylabel("La prueba rechaza (%)")
+plt.tight_layout(); plt.show()
+```
+
+La simulación se repite con siete tendencias propias, 150 paneles cada una. Una tendencia
+negativa quiere decir que las zonas tratadas mejoran por su cuenta.
+
+- El sesgo es cuatro veces la tendencia y crece en línea recta.
+- La tasa de rechazo apenas se mueve con las tendencias pequeñas. Con −0,1 minutos por
+  trimestre el sesgo ya es de `{python} es(s01, 2)` minutos y la prueba rechaza el
+  `{python} es(r01, 0, pct=True)` de las veces.
+- Con −0,3 la prueba rechaza el `{python} es(r03, 0, pct=True)` de las veces, cuando el sesgo
+  ya pasa de la mitad del efecto.
+
+## Lo que vale un no rechazo
+
+Respuesta a la primera pregunta de la secretaría.
+
+- La prueba sirve para descartar violaciones grandes. No rechazar es compatible con
+  tendencias paralelas y también con una violación que la prueba no detecta.
+- El supuesto se defiende con el conocimiento de cómo se escogieron las unidades tratadas.
+- En el despacho, las zonas se escogieron por lentas. Si son lentas de siempre, es una
+  diferencia de nivel y los efectos de zona la absorben. Si se escogieron por un mal periodo
+  reciente, habrían mejorado solas y las tendencias no serían paralelas.
+- La cifra de `{python} es(m_dv.params['D'], 2)` minutos se reporta con el supuesto escrito y
+  con el estudio de eventos al lado.
+
+## Pocos grupos: la tarifa horaria en 16 municipios
+
+Una distribuidora de energía cobra una tarifa más cara de 6 a 9 p. m. en **3 de sus 16
+municipios**, escogidos por sorteo, desde el mes 13 de un registro de 24. La respuesta es el
+consumo por hogar en la franja cara, en kWh al mes, y el efecto verdadero es −3.
 
 ```{python}
 #| code-fold: true
@@ -473,62 +969,217 @@ kwh = nivel[mun] + estac[mes - 1] + ch.ravel() + rng.normal(0, 0.8, nm * nmes) -
 energia = pd.DataFrame({"municipio": mun, "mes": mes, "D": Dm, "kwh": kwh})
 ```
 
+- El tratamiento se asigna a **municipios**, y el consumo de los hogares de un municipio se
+  mueve junto de un mes a otro (clima, actividad económica).
+- La unidad de la inferencia es el municipio. Hay 16 grupos y solo 3 tratados, aunque el panel
+  tenga `{python} len(energia)` filas, una por municipio y mes.
+
+## El modelo de dos vías con tres municipios tratados
+
 ```{python}
-m_en = smf.ols("kwh ~ D + C(municipio) + C(mes)", data=energia).fit(
+f_en = "kwh ~ D + C(municipio) + C(mes)"
+m_en = smf.ols(f_en, data=energia).fit(
     cov_type="cluster", cov_kwds={"groups": energia["municipio"]})
 print(m_en.summary2().tables[1].loc[["D"]].round(4))
-```
 
-El error agrupado es asintótico en el número de grupos: con **3 tratados** queda corto
-[@bertrand2004; @cameron2015].
-
-## Inferencia por permutación
-
-Si la tarifa no tuviera efecto en ningún municipio, los 16 cambios de consumo serían los
-mismos con cualquier trío sorteado. Se recalcula la diferencia en diferencias con cada trío.
-
-```{python}
-#| code-fold: true
-#| code-summary: "Código de la permutación"
-energia["post"] = (energia["mes"] >= ini_m).astype(int)
-pr = energia.groupby(["municipio", "post"])["kwh"].mean().unstack()
-cambio = (pr[1] - pr[0]).to_numpy()
-obs = cambio[tarifa == 1].mean() - cambio[tarifa == 0].mean()
-estad = []
-for trio in itertools.combinations(range(nm), 3):
-    asig = np.zeros(nm, dtype=bool); asig[list(trio)] = True
-    estad.append(cambio[asig].mean() - cambio[~asig].mean())
-p_perm = np.mean(np.abs(estad) >= abs(obs) - 1e-12)
-print(f"{len(estad)} tríos; valor p = {p_perm:.4f}")
+m_en_cl = smf.ols(f_en, data=energia).fit()
+print(f"\nClásico: error estándar {m_en_cl.bse['D']:.4f},"
+      f" valor p {m_en_cl.pvalues['D']:.2g}")
+print(f"Agrupado: valor p {m_en.pvalues['D']:.2g}")
 ```
 
 ```{python}
 #| echo: false
-assert p_perm > 10 * m_en.pvalues["D"] and p_perm < 0.05
-estad = np.array(estad); ext = np.abs(estad) >= abs(obs) - 1e-12
-fig, ax = plt.subplots(figsize=(10.5, 2.4))
-b = np.linspace(estad.min() - 0.1, estad.max() + 0.1, 41)
-ax.hist(estad[~ext], bins=b, color="0.75"); ax.hist(estad[ext], bins=b, color="#c0392b")
-ax.axvline(obs, color="#c0392b", lw=1.5)
+assert m_en.pvalues["D"] < 0.001 and m_en_cl.pvalues["D"] < 0.001
+```
+
+**Lectura.** La estimación es de `{python} es(m_en.params['D'], 2)` kWh al mes por hogar, y
+los dos errores estándar dan valores $p$ diminutos.
+
+## Lo que supone cada valor $p$
+
+- El **clásico** supone `{python} len(energia)` observaciones independientes. Los 24 meses de
+  un municipio no lo son.
+- El **agrupado** corrige la dependencia dentro de cada municipio, pero su justificación es
+  asintótica en el número de grupos [@cameron2015].
+- Con pocos grupos tratados, los errores agrupados tienden a ser demasiado pequeños y las
+  pruebas rechazan más de lo nominal [@bertrand2004]. Este resultado se enuncia sin
+  demostración y no se evalúa. Más adelante se mide por simulación.
+
+Hace falta un valor $p$ que no dependa de una aproximación con muchos grupos.
+
+## La idea de la permutación
+
+Suponga que la tarifa no tiene efecto en ningún municipio ni en ningún mes. Es la **nula
+estricta**, $Y_{it}(1) = Y_{it}(0)$.
+
+- El consumo de cada municipio sería el mismo con la tarifa o sin ella. Los 16 cambios de
+  consumo, de antes a después del mes 13, serían los mismos con cualquier trío sorteado.
+- La diferencia en diferencias observada sería una más entre las que se obtendrían al asignar
+  la tarifa a cualquier otro trío.
+- Hay `{python} math.comb(16, 3)` tríos posibles, y el sorteo le dio a cada uno la misma
+  probabilidad.
+
+La prueba pregunta qué tan rara es la diferencia observada entre esas
+`{python} math.comb(16, 3)` posibles.
+
+## El valor $p$ por permutación
+
+::: {.definicion}
+**Definición.** Sea $\mathbf{G}$ la asignación observada, con $N_1$ tratados entre $N$
+unidades, $\mathcal{A}$ el conjunto de las $M = \binom{N}{N_1}$ asignaciones posibles y
+$T(\mathbf{g})$ la diferencia en diferencias que se obtiene si los tratados fueran los de
+$\mathbf{g}$. El **valor $p$ por permutación** es
+$$
+p(\mathbf{G}) = \frac{1}{M}\sum_{\mathbf{g} \in \mathcal{A}} \mathbf{1}\big\{|T(\mathbf{g})| \geq |T(\mathbf{G})|\big\} .
+$$
+:::
+
+- Es la fracción de asignaciones con un estadístico al menos tan extremo como el observado.
+- No usa un error estándar ni una aproximación normal.
+- No puede bajar de $1/M$, porque la asignación observada siempre entra en la cuenta.
+
+## Los cambios de los 16 municipios
+
+```{python}
+# 1) Cambio de cada municipio: promedio después menos promedio antes
+energia["despues"] = (energia["mes"] >= ini_m).astype(int)
+pr = energia.groupby(["municipio", "despues"])["kwh"].mean().unstack()
+cambio = (pr[1] - pr[0]).to_numpy()
+# 2) Diferencia en diferencias observada
+obs = cambio[tarifa == 1].mean() - cambio[tarifa == 0].mean()
+print(f"Diferencia en diferencias observada: {obs:.3f} kWh")
+```
+
+```{python}
+#| echo: false
+assert abs(obs - m_en.params["D"]) < 1e-9
+fig, ax = plt.subplots(figsize=(10.5, 1.2))
+ax.plot(cambio[tarifa == 0], np.zeros(np.sum(tarifa == 0)), "o", color="#1f4e79", alpha=0.7,
+        label="sin tarifa")
+ax.plot(cambio[tarifa == 1], np.zeros(3), "o", color="#c0392b", ms=9, label="con tarifa")
+ax.set_yticks([]); ax.spines["left"].set_visible(False); ax.set_ylim(-0.6, 1.4)
+ax.set_xlabel("Cambio del consumo del municipio (kWh)")
+ax.legend(frameon=False, fontsize=10, ncol=2, loc="upper right")
+plt.show()
+```
+
+**Lectura.** La diferencia de los cambios coincide con el coeficiente de dos vías,
+`{python} es(obs, 2)` kWh. Los tres municipios con la tarifa están entre los que más bajaron su
+consumo, pero no muy lejos de los otros trece.
+
+## La diferencia en diferencias de cada trío posible
+
+```{python}
+# 3) La misma cuenta para cada trío posible de municipios
+estad = []
+for trio in itertools.combinations(range(nm), 3):
+    asig = np.zeros(nm, dtype=bool)
+    asig[list(trio)] = True
+    estad.append(cambio[asig].mean() - cambio[~asig].mean())
+estad = np.array(estad)
+# 4) Fracción de tríos al menos tan extremos como el observado
+p_perm = np.mean(np.abs(estad) >= abs(obs) - 1e-12)
+print(f"Tríos posibles: {len(estad)}")
+print(f"Valor p por permutación: {p_perm:.4f}")
+print(f"Valor p agrupado:        {m_en.pvalues['D']:.2g}")
+```
+
+```{python}
+#| echo: false
+assert p_perm > 500 * m_en.pvalues["D"] and p_perm < 0.05
+ext = np.abs(estad) >= abs(obs) - 1e-12
+n_ext = int(ext.sum())
+assert n_ext == int(round(p_perm * len(estad)))
+```
+
+Los cambios de los municipios no se vuelven a calcular. Solo cambia cuáles tres se cuentan
+como tratados.
+
+## Lectura del valor $p$ por permutación
+
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(10.5, 2.5))
+bordes = np.linspace(estad.min() - 0.1, estad.max() + 0.1, 41)
+ax.hist(estad[~ext], bins=bordes, color="0.75"); ax.hist(estad[ext], bins=bordes, color="#c0392b")
+ax.axvline(obs, color="#c0392b", lw=1.5); ax.axvline(-obs, color="#c0392b", lw=1, ls=":")
 ax.set_xlabel("Diferencia en diferencias de cada trío posible (kWh)"); ax.set_ylabel("Tríos")
 plt.show()
 ```
 
-**Lectura.** `{python} int(round(p_perm * len(estad)))` de los `{python} len(estad)` tríos dan
-una diferencia tan extrema como la observada: $p$ = `{python} es(p_perm, 3)`, más de diez veces
-el agrupado y aún por debajo del 5 %. El mínimo posible es 1/`{python} len(estad)`.
+- El valor $p$ es la fracción roja del histograma: `{python} n_ext` de los
+  `{python} len(estad)` tríos dan una diferencia al menos tan grande en valor absoluto, $p$ =
+  `{python} es(p_perm, 3)`.
+- Es más de 500 veces el valor $p$ agrupado y queda por debajo del 5 %. La reducción del
+  consumo en la franja cara se sostiene.
+- Con 3 tratados entre 16, el menor valor $p$ posible es 1/`{python} len(estad)` =
+  `{python} es(1 / len(estad), 4)`.
 
-## El tamaño de la permutación es exacto
+## Dos municipios tratados entre cuarenta
+
+```{python}
+#| echo: false
+p_preg = 0.001
+m_preg = math.comb(40, 2)
+assert 1 / m_preg > p_preg
+```
+
+Otro analista estima el efecto de la tarifa horaria con 2 municipios tratados, sorteados entre
+40, y obtiene un valor $p$ agrupado de `{python} es(p_preg, 3)`.
+
+**Preguntas para el curso.**
+
+1. ¿Cuál es el menor valor $p$ que podría dar la permutación?
+2. ¿Qué dice la comparación de los dos valores?
+
+Un minuto con el vecino antes de pasar a la respuesta.
+
+## El menor valor $p$ que permite el diseño
+
+- Con 2 tratados entre 40 hay $\binom{40}{2}$ = `{python} m_preg` asignaciones posibles. El
+  menor valor $p$ por permutación es 1/`{python} m_preg` = `{python} es(1 / m_preg, 4)`.
+- El valor $p$ agrupado, `{python} es(p_preg, 3)`, es menor que el menor valor que el sorteo
+  puede dar. Declara más evidencia de la que hay en el diseño.
+- La diferencia viene de la aproximación con muchos grupos, que con dos tratados no se
+  sostiene.
+- El número de asignaciones posibles limita la evidencia que el diseño puede dar. Con 3
+  tratados entre 16 eran `{python} len(estad)`.
+
+## El tamaño de la prueba por permutación
 
 ::: {.teorema}
-**Teorema.** Si el tratamiento no tiene efecto en ninguna unidad y la asignación es uniforme
-sobre los $M$ conjuntos posibles, $P(p \leq \alpha) \leq \alpha$ para todo $\alpha$.
+**Teorema.** Suponga la nula estricta, $Y_{it}(1) = Y_{it}(0)$ en toda unidad y periodo, y que
+la asignación fue un sorteo: $\mathbf{G}$ es uniforme sobre $\mathcal{A}$. Entonces, para todo
+$\alpha \in [0, 1]$,
+$$
+P\big(p(\mathbf{G}) \leq \alpha\big) \leq \alpha .
+$$
 :::
 
-*Idea de la demostración.* Bajo la nula los datos no dependen de la asignación; cada
-estadístico es un número fijo y la asignación observada es una de las $M$ al azar. A lo sumo
-$\alpha M$ de ellas tienen valor $p \leq \alpha$. La demostración completa está en la teoría
-formal.
+**Lectura.** La prueba rechaza un efecto que no existe a lo sumo con probabilidad $\alpha$,
+con cualquier número de grupos. La validez no usa normalidad, independencia entre periodos ni
+muchos grupos. Usa solo que el sorteo pudo haber escogido cualquier otro conjunto de unidades.
+
+## Demostración del tamaño exacto
+
+**1) Los estadísticos son números fijos.** Bajo la nula estricta, los datos observados son
+$Y_{it}(0)$ cualquiera que sea la asignación. Cada $T(\mathbf{g})$ es un número fijo, y lo
+único aleatorio es cuál de los $M$ vectores es el observado.
+
+**2) El valor $p$ como función.** Sea
+$F(v) = \frac{1}{M}\,\#\{\mathbf{g}: |T(\mathbf{g})| \geq v\}$, de modo que
+$p(\mathbf{G}) = F(|T(\mathbf{G})|)$, y sea
+$S = \{\mathbf{g}: F(|T(\mathbf{g})|) \leq \alpha\}$. Como $\mathbf{G}$ es uniforme,
+$P(p(\mathbf{G}) \leq \alpha) = |S| / M$.
+
+**3) El conjunto $S$ es pequeño.** Si $S$ no es vacío, sea $v^\ast$ el menor $|T(\mathbf{g})|$
+con $\mathbf{g} \in S$. Todo elemento de $S$ cumple $|T(\mathbf{g})| \geq v^\ast$, así que
+$$
+|S| \leq \#\{\mathbf{g}: |T(\mathbf{g})| \geq v^\ast\} = M\,F(v^\ast) \leq \alpha M . \qquad \blacksquare
+$$
+
+## El tamaño de las dos pruebas en 400 paneles sin efecto
 
 ```{python}
 #| echo: false
@@ -538,43 +1189,65 @@ ra, rp = 0, 0
 for r in range(400):
     niv = rng_t.normal(62, 6, nm)
     tar = np.zeros(nm, dtype=int); tar[rng_t.choice(nm, 3, replace=False)] = 1
-    c2 = np.zeros((nm, nmes))
+    ch2 = np.zeros((nm, nmes))
     for i in range(nm):
         e = rng_t.normal(0, 1.5 / np.sqrt(1 - 0.8**2))
         for t in range(nmes):
-            e = 0.8 * e + rng_t.normal(0, 1.5); c2[i, t] = e
-    yk = niv[mun] + estac[mes - 1] + c2.ravel() + rng_t.normal(0, 0.8, nm * nmes)
+            e = 0.8 * e + rng_t.normal(0, 1.5); ch2[i, t] = e
+    yk = niv[mun] + estac[mes - 1] + ch2.ravel() + rng_t.normal(0, 0.8, nm * nmes)
     dat = pd.DataFrame({"municipio": mun, "mes": mes, "D": tar[mun] * (mes >= ini_m), "kwh": yk})
-    mm = smf.ols("kwh ~ D + C(municipio) + C(mes)", data=dat).fit(cov_type="cluster", cov_kwds={"groups": dat["municipio"]})
-    ra += mm.pvalues["D"] < 0.05
-    dat["post"] = (dat["mes"] >= ini_m).astype(int)
-    pp = dat.groupby(["municipio", "post"])["kwh"].mean().unstack(); cc = (pp[1] - pp[0]).to_numpy()
-    o = cc[tar == 1].mean() - cc[tar == 0].mean(); ext = 0
+    mod = smf.ols(f_en, data=dat).fit(cov_type="cluster", cov_kwds={"groups": dat["municipio"]})
+    ra += mod.pvalues["D"] < 0.05
+    dat["despues"] = (dat["mes"] >= ini_m).astype(int)
+    prm = dat.groupby(["municipio", "despues"])["kwh"].mean().unstack(); cc = (prm[1] - prm[0]).to_numpy()
+    o = cc[tar == 1].mean() - cc[tar == 0].mean(); cuenta = 0
     for trio in trios:
         asg = np.zeros(nm, dtype=bool); asg[list(trio)] = True
-        ext += abs(cc[asg].mean() - cc[~asg].mean()) >= abs(o) - 1e-12
-    rp += ext / len(trios) <= 0.05
-assert ra / 400 > 0.10 and rp / 400 < 0.08
-fig, ax = plt.subplots(figsize=(10, 1.6))
-tasas = [rp / 400, ra / 400]
+        cuenta += abs(cc[asg].mean() - cc[~asg].mean()) >= abs(o) - 1e-12
+    rp += cuenta / len(trios) <= 0.05
+tam_agr, tam_perm = ra / 400, rp / 400
+ee_sim = np.sqrt(0.05 * 0.95 / 400)
+assert tam_agr > 0.10 and tam_perm < 0.08 and abs(tam_perm - 0.05) < 2 * ee_sim
+fig, ax = plt.subplots(figsize=(10.5, 1.7))
+tasas = [tam_perm, tam_agr]
 ax.barh([0, 1], tasas, color=["#1f4e79", "#c0392b"], height=0.55, zorder=2)
-banda = 1.96 * np.sqrt(0.05 * 0.95 / 400)
+banda = 1.96 * ee_sim
 ax.axvspan(0.05 - banda, 0.05 + banda, color="0.85", zorder=0); ax.axvline(0.05, color="k", ls="--", lw=1, zorder=3)
-for i, t in enumerate(tasas):
-    ax.text(t + 0.003, i, es(t, 1, pct=True), va="center", fontsize=11)
+for i, tasa in enumerate(tasas):
+    ax.text(tasa + 0.003, i, es(tasa, 1, pct=True), va="center", fontsize=11)
 ax.set_yticks([0, 1], ["permutación", "error agrupado"])
-ax.set_xlabel("Rechaza sin efecto, al 5 %, en 400 paneles (banda: error de simulación)")
+ax.set_xlabel("Rechaza sin efecto, al 5 % (banda gris: error de simulación)")
 ax.set_xlim(0, max(tasas) + 0.04)
 plt.show()
 ```
 
-Con pocos grupos tratados y la asignación **sorteada**, el valor $p$ que se reporta es el de
-permutación. Si los tratados se escogieron, como las zonas más lentas, el teorema no aplica.
+Se generan 400 paneles de 16 municipios con el mismo mecanismo y **sin efecto** de la tarifa,
+y se cuenta cuántas veces rechaza cada procedimiento al 5 %.
 
-## Adopción escalonada
+- El error agrupado rechaza un efecto que no existe el `{python} es(tam_agr, 1, pct=True)` de
+  las veces, más del doble del 5 % nominal.
+- La permutación rechaza el `{python} es(tam_perm, 1, pct=True)`, dentro del error de
+  simulación: con 400 paneles, una proporción cercana al 5 % se estima con un error estándar
+  de `{python} es(ee_sim, 1, pct=True)`.
 
-Pregunta 2. Dos olas de 8 municipios adoptan en los meses 3 y 19, y ninguno queda sin
-tarifa; el efecto crece 0,4 kWh por mes desde la adopción.
+## El valor $p$ que se reporta con pocos grupos
+
+Respuesta a la segunda pregunta de la secretaría.
+
+- Con pocos grupos tratados y la asignación **sorteada**, se reporta el valor $p$ por
+  permutación. En la tarifa es `{python} es(p_perm, 3)`.
+- Si las unidades tratadas se escogieron, como las zonas más lentas del despacho, el teorema
+  no aplica. La permutación se lee entonces como una comparación: qué tan rara es la
+  estimación observada entre las que darían otras asignaciones.
+- Con tres zonas sorteadas entre 30 habría `{python} math.comb(30, 3)` asignaciones posibles,
+  y la prueba tendría el tamaño que dice el teorema.
+- La permutación declara la incertidumbre que tiene el diseño. No la reduce.
+
+## Adopción escalonada: la tarifa en dos olas
+
+La distribuidora extiende la tarifa en dos olas de 8 municipios, que la adoptan en los meses
+3 y 19. Ninguno queda sin ella. Los hogares aprenden a mover su consumo, y el efecto crece 0,4
+kWh por cada mes desde la adopción.
 
 ```{python}
 #| code-fold: true
@@ -591,59 +1264,170 @@ esc = pd.DataFrame({"municipio": mun, "mes": mes, "ola": ola, "D": De, "kwh": y}
 
 ```{python}
 #| echo: false
-m_esc = smf.ols("kwh ~ D + C(municipio) + C(mes)", data=esc).fit()
-att_v = ef[De == 1].mean()
-assert m_esc.params["D"] > 0 > att_v
-v1 = esc[esc["mes"] <= 18]; c1 = v1.groupby([v1["ola"] == 3, v1["mes"] >= 3])["kwh"].mean()
-limpia = (c1[(True, True)] - c1[(True, False)]) - (c1[(False, True)] - c1[(False, False)])
-v2 = esc[esc["mes"] >= 3]; c2 = v2.groupby([v2["ola"] == 19, v2["mes"] >= 19])["kwh"].mean()
-contam = (c2[(True, True)] - c2[(True, False)]) - (c2[(False, True)] - c2[(False, False)])
-assert limpia < 0 < contam
-# Pesos de Goodman-Bacon con dos olas del mismo tamaño y sin unidades nunca tratadas.
-dk, dl = (24 - 3 + 1) / 24, (24 - 19 + 1) / 24
-s_k = (1 - dl) ** 2 * (dk - dl) / (1 - dl) * (1 - dk) / (1 - dl)
-s_l = dk ** 2 * (dl / dk) * (dk - dl) / dk
-w_l = s_k / (s_k + s_l)
-assert abs(w_l * limpia + (1 - w_l) * contam - m_esc.params["D"]) < 1e-8
+assert np.all(ef <= 0) and np.all(ef[De == 1] < 0)
+medias_ola = esc.groupby(["mes", "ola"])["kwh"].mean().unstack()
+fig, ax = plt.subplots(figsize=(10.5, 2.3))
+ax.plot(medias_ola.index, medias_ola[3], "o-", ms=3, color="#c0392b", label="ola temprana (mes 3)")
+ax.plot(medias_ola.index, medias_ola[19], "o-", ms=3, color="#1f4e79", label="ola tardía (mes 19)")
+for a_mes in [3, 19]:
+    ax.axvline(a_mes - 0.5, color="k", ls=":")
+ax.set_xlabel("Mes"); ax.set_ylabel("Consumo (kWh)")
+ax.set_ylim(medias_ola.min().min() - 4.5, medias_ola.max().max() + 1)
+ax.legend(frameon=False, fontsize=10, ncol=2, loc="lower center", bbox_to_anchor=(0.42, 0))
+plt.show()
 ```
 
-El modelo de dos vías da **`{python} es(m_esc.params['D'], 2, signo=True)` kWh**; el ATT
-verdadero es `{python} es(att_v, 2)`. Promedia la temprana contra la tardía aún sin tarifa
-(`{python} es(limpia, 2)` kWh, peso `{python} es(w_l, 2)`) y la tardía contra la temprana
-**ya con tarifa** (`{python} es(contam, 2, signo=True)` kWh, peso `{python} es(1 - w_l, 2)`),
-que resta el crecimiento del efecto de la temprana [@goodmanbacon2021]. Cada ola se compara
-con las que aún no adoptan [@callaway2021].
+**Pregunta para el curso.** La tarifa reduce el consumo en todos los municipios y en todos los
+meses. ¿Qué signo tendrá el coeficiente del modelo de dos vías?
+
+## El modelo de dos vías con adopción escalonada
+
+```{python}
+m_esc = smf.ols("kwh ~ D + C(municipio) + C(mes)", data=esc).fit()
+d_esc = m_esc.params["D"]
+att_v = ef[De == 1].mean()       # promedio de los efectos verdaderos
+print(f"Dos vías, coeficiente de D:       {d_esc:+.2f} kWh")
+print(f"Efecto promedio en los tratados:  {att_v:+.2f} kWh")
+```
+
+```{python}
+#| echo: false
+assert m_esc.params["D"] > 0 > att_v
+```
+
+**Lectura.** El modelo de dos vías dice que la tarifa **aumenta** el consumo en la franja cara
+en `{python} es(m_esc.params['D'], 1)` kWh, cuando en cada municipio y en cada mes lo reduce.
+El efecto promedio verdadero en los municipios con tarifa es `{python} es(att_v, 2)` kWh.
+
+El estimador no está mal programado. Con adopción escalonada, el modelo hace comparaciones
+distintas de las que hacía el martes.
+
+## Lo que promedia el modelo de dos vías
+
+::: {.resultado}
+**Resultado.** En un panel balanceado sin otros regresores, $\hat\delta$ es un promedio
+ponderado, con pesos no negativos que suman uno, de todas las diferencias en diferencias de dos
+grupos y dos ventanas de tiempo que se pueden armar con los datos [@goodmanbacon2021]. Se
+enuncia sin demostración y no se evalúa.
+:::
+
+Con dos olas y ningún municipio sin tarifa, las comparaciones son dos.
+
+| Comparación | «Antes» y «después» | Grupo de comparación |
+|---|---|---|
+| Temprana contra tardía | meses 1–2 y 3–18 | la tardía, que aún no tiene la tarifa |
+| Tardía contra temprana | meses 3–18 y 19–24 | la temprana, que **ya tiene** la tarifa |
+
+## Las dos comparaciones en los datos
+
+```{python}
+# 1) Temprana contra tardía, meses 1 a 18
+v1 = esc[esc["mes"] <= 18]
+c1 = v1.groupby([v1["ola"] == 3, v1["mes"] >= 3])["kwh"].mean()
+limpia = ((c1[True, True] - c1[True, False])
+          - (c1[False, True] - c1[False, False]))
+# 2) Tardía contra temprana, meses 3 a 24
+v2 = esc[esc["mes"] >= 3]
+c2 = v2.groupby([v2["ola"] == 19, v2["mes"] >= 19])["kwh"].mean()
+contam = ((c2[True, True] - c2[True, False])
+          - (c2[False, True] - c2[False, False]))
+print(f"Temprana contra tardía: {limpia:+.2f} kWh")
+print(f"Tardía contra temprana: {contam:+.2f} kWh")
+```
+
+```{python}
+#| echo: false
+assert limpia < 0 < contam
+verdad_limpia = ef[(ola == 3) & (mes >= 3) & (mes <= 18)].mean()
+assert abs(limpia - verdad_limpia) < 0.6
+```
+
+**Lectura.** La primera da `{python} es(limpia, 1)` kWh, cerca del efecto promedio verdadero
+de la ola temprana en sus primeros 16 meses, `{python} es(verdad_limpia, 1)` kWh. La segunda da
+`{python} es(contam, 1, signo=True)` kWh, con el signo contrario.
+
+## La comparación con un control ya tratado
+
+::: {.resultado}
+**Proposición.** La ola temprana $e$ adopta en el mes $a$ y la tardía $\ell$ en el mes
+$b > a$. Sean $W_0 = \{a, \dots, b - 1\}$, $W_1 = \{b, \dots, T\}$ y $\text{ATT}_g(W)$ el efecto
+promedio de la ola $g$ en los meses de $W$. Si no hay anticipación y las tendencias sin
+tratamiento son paralelas, la comparación de la tardía contra la temprana da
+$$
+\text{DD}_{\ell e} = \text{ATT}_\ell(W_1) - \big[\text{ATT}_e(W_1) - \text{ATT}_e(W_0)\big].
+$$
+:::
+
+*Demostración.* La tardía tiene el tratamiento solo en $W_1$, y la temprana en las dos
+ventanas. El cambio de la tardía es su cambio sin tratamiento más $\text{ATT}_\ell(W_1)$, y el
+de la temprana es su cambio sin tratamiento más $\text{ATT}_e(W_1) - \text{ATT}_e(W_0)$. Al
+restar, los cambios sin tratamiento se cancelan por tendencias paralelas. $\blacksquare$
+
+## Las tres piezas en la tarifa
 
 ```{python}
 #| echo: false
 mm = np.arange(1, 25)
 fe = np.where(mm >= 3, -0.4 * (mm - 2), 0.0); fl = np.where(mm >= 19, -0.4 * (mm - 18), 0.0)
 a0, a1, l1 = fe[2:18].mean(), fe[18:].mean(), fl[18:].mean()
-fig, ax = plt.subplots(figsize=(11, 1.45))
+pieza = l1 - (a1 - a0)
+assert abs(contam - pieza) < 0.3 and a1 - a0 < 0 < pieza
+fig, ax = plt.subplots(figsize=(10.5, 2.5))
 ax.axvspan(2.5, 18.5, color="0.93"); ax.axvspan(18.5, 24.5, color="#f6dcd8")
 ax.plot(mm, fe, color="#c0392b", lw=1, label="efecto de la temprana")
 ax.plot(mm, fl, color="#1f4e79", lw=1, label="efecto de la tardía")
 ax.hlines(a0, 3, 18, color="#c0392b", lw=3); ax.hlines(a1, 19, 24, color="#c0392b", lw=3)
 ax.hlines(l1, 19, 24, color="#1f4e79", lw=3)
-ax.text(3.3, a0 - 1.3, f"{es(a0, 1)}", color="#c0392b", fontsize=11)
+ax.text(3.3, a0 - 1.4, f"{es(a0, 1)}", color="#c0392b", fontsize=11)
 ax.text(18.2, a1, f"{es(a1, 1)}", color="#c0392b", fontsize=11, ha="right", va="center")
 ax.text(18.2, l1, f"{es(l1, 1)}", color="#1f4e79", fontsize=11, ha="right", va="center")
-ax.text(10.5, 0.5, "«antes»", ha="center", fontsize=11); ax.text(21.5, 0.5, "«después»", ha="center", fontsize=11)
-ax.text(25, -4.5, f"{es(l1, 1)} − ({es(a1 - a0, 1)}) = {es(l1 - (a1 - a0), 1, signo=True)}",
-        fontsize=12, va="center")
-ax.set_ylim(-9.5, 1.6); ax.set_xlim(0, 33); ax.set_xlabel("Mes"); ax.set_ylabel("kWh")
-ax.legend(frameon=False, fontsize=9, loc="upper right")
+ax.text(10.5, 0.5, "«antes» (meses 3 a 18)", ha="center", fontsize=11)
+ax.text(21.5, 0.5, "«después»", ha="center", fontsize=11)
+ax.set_ylim(-9.5, 1.8); ax.set_xlim(0, 30); ax.set_xlabel("Mes"); ax.set_ylabel("Efecto (kWh)")
+ax.legend(frameon=False, fontsize=10, loc="center right")
 plt.show()
 ```
+
+**Lectura.** Al pasar del «antes» al «después», la tardía recibe la tarifa y su efecto
+promedio es `{python} es(l1, 1)` kWh. La temprana ya la tenía, y su efecto pasa de
+`{python} es(a0, 1)` a `{python} es(a1, 1)`. La resta trata ese crecimiento de
+`{python} es(a1 - a0, 1)` como si fuera tendencia común, y queda `{python} es(l1, 1)` −
+(`{python} es(a1 - a0, 1)`) = `{python} es(pieza, 1, signo=True)` kWh, la cifra de los datos
+salvo el ruido.
+
+## Los pesos y la regla para la adopción escalonada
+
+```{python}
+#| echo: false
+# Pesos de Goodman-Bacon con dos olas del mismo tamaño y sin unidades nunca tratadas.
+dk, dl = (24 - 3 + 1) / 24, (24 - 19 + 1) / 24
+s_k = (1 - dl) ** 2 * (dk - dl) / (1 - dl) * (1 - dk) / (1 - dl)
+s_l = dk ** 2 * (dl / dk) * (dk - dl) / dk
+w_l = s_k / (s_k + s_l)
+assert abs(w_l * limpia + (1 - w_l) * contam - m_esc.params["D"]) < 1e-8
+assert w_l < 0.5
+```
+
+- El modelo de dos vías pondera la comparación con el control aún sin tarifa con
+  `{python} es(w_l, 2)` y la del control ya tratado con `{python} es(1 - w_l, 2)`. El resultado
+  es `{python} es(w_l, 2)` × (`{python} es(limpia, 2)`) + `{python} es(1 - w_l, 2)` ×
+  `{python} es(contam, 2)` = `{python} es(m_esc.params['D'], 2, signo=True)` kWh, el
+  coeficiente del modelo.
+- Si el efecto de la temprana fuera constante, el corchete de la proposición valdría cero y
+  la segunda comparación sería válida. El problema aparece cuando el efecto cambia con el
+  tiempo o entre olas.
+- **Regla.** Con adopción escalonada, el coeficiente de dos vías no se reporta sin mirar antes
+  las comparaciones de dos por dos que lo componen. Hay estimadores que solo comparan cada ola
+  con las que aún no adoptan [@callaway2021]; el curso no los desarrolla.
 
 ## Lo que la herramienta no resuelve
 
 ::: {.alerta}
-- **Tendencias paralelas es un supuesto.** Falla si las unidades se escogieron por un mal
-  periodo reciente (regresión a la media), si otro cambio llegó solo a las tratadas o si ya
-  venían con tendencia propia.
+- **Tendencias paralelas es un supuesto.** Ninguna prueba lo confirma. Falla si las unidades
+  se escogieron por un mal periodo reciente (regresión a la media), si otro cambio llegó solo
+  a las tratadas o si ya venían con tendencia propia.
 - **Anticipación.** Si el comportamiento cambia al anunciar la medida, el «antes» ya está
-  contaminado.
+  contaminado y la diferencia en diferencias subestima el efecto.
 - **Pocos grupos.** La permutación declara la incertidumbre; no la reduce.
 - **Adopción escalonada.** El coeficiente de dos vías no se reporta sin mirar antes las
   comparaciones de dos por dos que lo componen.
@@ -651,19 +1435,20 @@ plt.show()
 
 ## Para quien decide
 
-La cifra de la secretaría incluye una mejora que tuvo toda la ciudad, y la del concejal, la
-desventaja de partida de las zonas más lentas, donde se instaló el sistema. Comparar cuánto cambiaron las zonas con
-sistema contra cuánto cambiaron las demás quita las dos cosas a la vez: con las 30 zonas, el
-sistema reduce el tiempo de respuesta en `{python} es(-m_dv.params['D'], 1)` minutos (de
-`{python} es(-ls, 1)` a `{python} es(-li, 1)`). La cifra vale si, sin el sistema, los dos
-grupos habrían cambiado igual, algo que los trimestres previos no contradicen pero no
-garantizan. Se recomienda extender el sistema por etapas, en un orden sorteado, y medir cada
-etapa contra las zonas que todavía no lo tienen: un solo modelo con todas las etapas puede
-invertir el signo.
+La caída de `{python} es(-ad, 0)` minutos en las zonas con el sistema incluye una mejora que
+tuvo toda la ciudad, y la desventaja de `{python} es(cs, 0)` minutos frente a las zonas sin él
+incluye el hecho de que el sistema se instaló en las zonas más lentas. Comparar cuánto
+cambiaron las zonas con sistema contra cuánto cambiaron las demás quita las dos cosas a la
+vez. Con los ocho trimestres de las 30 zonas, el sistema reduce el tiempo de respuesta en
+`{python} es(-m_dv.params['D'], 1)` minutos, con un margen de `{python} es(-ls, 1)` a
+`{python} es(-li, 1)` minutos. Esa cifra es válida si, sin el sistema, los dos grupos de zonas
+habrían cambiado igual, algo que los trimestres anteriores a la adopción no contradicen pero
+tampoco garantizan. Se recomienda extender el sistema por etapas, sorteando el orden de las
+zonas, y medir cada etapa contra las zonas que todavía no lo tienen.
 
 ## El semestre en una tabla
 
-::: {.chico}
+::: {style="font-size: 0.85em;"}
 | Pregunta | Datos | Herramienta (semana) | Lo que la sostiene | Qué se reporta |
 |---|---|---|---|---|
 | Predecir | Muestra del proceso que se pronostica | Validación cruzada, bootstrap (7); ridge, LASSO, Elastic Net (9) | Datos nuevos del mismo proceso | Error fuera de muestra |

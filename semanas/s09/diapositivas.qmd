@@ -51,20 +51,24 @@ warnings.filterwarnings("ignore")
 ::: {.column width="50%"}
 **Martes**
 
-1. Cuarenta rasgos y una cifra equivocada
-2. Mínimos cuadrados con columnas parecidas y pocas filas
-3. Ridge: definición, voto, base singular y resolución
-4. Sesgo, varianza y el teorema de Hoerl y Kennard
-5. Estandarizar, y ridge sobre las baterías
+1. Cuarenta rasgos, 80 celdas y una cifra equivocada
+2. Validación cruzada del modelo de 40 rasgos
+3. La suma, el reparto y la varianza por direcciones
+4. Ridge: definición, solución y voto
+5. Dos termopares a mano y la base singular
+6. Sesgo, varianza y el teorema de Hoerl y Kennard
+7. Unidades, intercepto y ridge sobre las baterías
 :::
 ::: {.column width="50%"}
 **Jueves**
 
-1. LASSO y el umbral suave
+1. LASSO: umbral suave y diseño ortogonal
 2. Forma restringida y condiciones de optimalidad
-3. Descenso por coordenadas y Elastic Net
-4. Escoger λ y comparar los tres métodos en las baterías
-5. Qué mediciones sobran, y el lote de prueba
+3. Descenso por coordenadas y camino de coeficientes
+4. Elastic Net y el efecto de agrupamiento
+5. Escoger λ y comparar los tres métodos
+6. La lista del LASSO y los valores $p$ tras seleccionar
+7. El lote de prueba y la decisión
 :::
 ::::
 
@@ -73,28 +77,34 @@ warnings.filterwarnings("ignore")
 Hastie, Tibshirani y Wainwright (2015), caps. 2 a 4.
 :::
 
-## Cuarenta rasgos para la vida de una batería
+## Pronosticar la vida útil de una celda de ion-litio
 
-La pregunta de hoy es **predecir**: importa el error en datos nuevos, no los coeficientes. Un
-laboratorio certifica celdas de ion-litio. Ciclarlas hasta el 80 % de capacidad toma meses;
-la propuesta es pronosticar la vida útil con los **primeros 100 ciclos** [@severson2019].
-Adopta el pronóstico si su error típico estimado en celdas nuevas no pasa de **110 ciclos**,
-y quiere saber además qué mediciones puede dejar de tomar.
+La pregunta de la semana es **predecir**: importa el error en datos nuevos, no los
+coeficientes.
 
-- 26 rasgos en cuatro familias: 8 de la curva de descarga (`dq_`), 6 capacidades, 6
-  resistencias y 6 temperaturas; y 14 auxiliares del ciclador.
-- 80 celdas de desarrollo y un lote posterior de 60 que se guarda.
+Un laboratorio certifica celdas de ion-litio. Ciclar cada celda hasta que su capacidad cae al
+80 % de la nominal toma meses; la propuesta es pronosticar la vida útil con lo que se mide en
+los **primeros 100 ciclos** [@severson2019].
+
+- Adopta el pronóstico si su error típico en celdas nuevas no pasa de **110 ciclos**.
+- Quiere saber además qué mediciones puede dejar de tomar.
+
+::: {.definicion}
+**Error típico.** La raíz del error cuadrático medio de los pronósticos (RECM), en ciclos.
+:::
+
+## Cuarenta rasgos medidos en 80 celdas
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código que genera los datos"
 rng = np.random.default_rng(20260901)
-n = 140
-degrad = rng.normal(size=n)                                   # latentes, no se observan
+n = 140                                   # 80 de desarrollo y 60 de prueba
+degrad = rng.normal(size=n)               # 1) latentes: no se observan
 resist = 0.5 * degrad + np.sqrt(0.75) * rng.normal(size=n)
 termico = rng.normal(size=n)
 capac = rng.normal(size=n)
-rasgos = {}
+rasgos = {}                               # 2) rasgos medidos, con su ruido
 for k in range(1, 9):
     rasgos[f"dq_{k}"] = -4.0 + 0.5 * (degrad + 0.35 * rng.normal(size=n))
 for k in range(1, 7):
@@ -106,39 +116,58 @@ for k in range(1, 7):
 for k in range(1, 15):
     rasgos[f"aux_{k}"] = rng.normal(size=n)
 celdas = pd.DataFrame(rasgos)
-cols = list(rasgos)
+cols = list(rasgos)                       # 3) vida útil en ciclos
 celdas["vida"] = 900 - 200 * degrad - 70 * resist + 25 * capac + rng.normal(0, 75, n)
 dev, prueba = celdas.iloc[:80].copy(), celdas.iloc[80:].copy()
-X, y = dev[cols], dev["vida"].values
 ```
+
+Los datos se simulan con un mecanismo conocido. Cada celda tiene cuatro rasgos latentes que
+el laboratorio no observa; la vida útil depende de tres de ellos.
+
+- **26 rasgos en cuatro familias**, lecturas ruidosas de los latentes: 8 de la curva de
+  descarga (`dq_`), 6 capacidades (`cap_`), 6 resistencias (`res_`) y 6 temperaturas (`temp_`).
+  Los ocho `dq_` miden la misma degradación.
+- **14 auxiliares** del ciclador (`aux_`), sin relación con la vida útil.
+- **80 celdas de desarrollo** y un lote posterior de 60, que se guarda.
+
+En las 80 celdas la vida útil tiene media `{python} es(dev["vida"].mean(), 0)` y desviación
+`{python} es(dev["vida"].std(), 0)` ciclos.
 
 ## Mínimos cuadrados con los 40 rasgos
 
 ```{python}
 mco40 = smf.ols("vida ~ " + " + ".join(cols), data=dev).fit()
 dentro = np.sqrt(np.mean(mco40.resid ** 2))
-print(f"R² = {mco40.rsquared:.3f}   valor p de la F = {mco40.f_pvalue:.1e}")
+print(f"R² = {mco40.rsquared:.3f}, "
+      f"valor p de la F = {mco40.f_pvalue:.1e}")
 print(f"Error típico en las 80 celdas: {dentro:.1f} ciclos")
 ```
 
 ```{python}
 #| echo: false
-assert dentro < 110
+assert dentro < 110 and mco40.rsquared > 0.9
 ```
 
 El error típico es **`{python} es(dentro, 0)` ciclos**, bien por debajo de 110. El analista
-propone dejar de ciclar celdas hasta el fin de vida y certificar con el modelo. Esta cifra
-divide por $n = 80$ y se calcula con las mismas celdas que estimaron los 41 coeficientes.
+propone dejar de ciclar celdas hasta el fin de vida y certificar con el modelo.
+
+::: {.alerta}
+**Antes de la salida siguiente:** esa cifra se calculó con las mismas 80 celdas que estimaron
+los 41 coeficientes. En celdas que el modelo no vio, ¿el error será parecido, el doble o más
+del doble? Escriba su respuesta.
+:::
 
 ## Validación cruzada en cinco pliegues
 
 ```{python}
+X, y = dev[cols], dev["vida"].values
 cinco = KFold(n_splits=5, shuffle=True, random_state=1)
 cinco_rasgos = ["dq_1", "cap_1", "res_1", "temp_1", "aux_1"]
-for nombre, columnas in [("40 rasgos", cols), (" 5 rasgos", cinco_rasgos)]:
-    mse = -cross_val_score(LinearRegression(), X[columnas], y, cv=cinco,
-                           scoring="neg_mean_squared_error").mean()
-    print(f"{nombre}: {np.sqrt(mse):.1f} ciclos")
+candidatos = {"40 rasgos": cols, " 5 rasgos": cinco_rasgos}
+for nombre, columnas in candidatos.items():
+    mse = -cross_val_score(LinearRegression(), X[columnas], y,
+                           cv=cinco, scoring="neg_mean_squared_error")
+    print(f"{nombre}: {np.sqrt(mse.mean()):.1f} ciclos")
 ```
 
 ```{python}
@@ -147,7 +176,21 @@ cv40 = np.sqrt(-cross_val_score(LinearRegression(), X, y, cv=cinco,
                                 scoring="neg_mean_squared_error").mean())
 cv5 = np.sqrt(-cross_val_score(LinearRegression(), X[cinco_rasgos], y, cv=cinco,
                                scoring="neg_mean_squared_error").mean())
-assert cv40 > cv5 > 110 > dentro
+assert cv40 > cv5 > 110 > dentro and cv40 > 2 * dentro
+```
+
+Cada pliegue se pronostica con un modelo ajustado a las otras 64 celdas (semana 7). El modelo
+de cinco rasgos lo escogió un ingeniero a mano, uno por familia.
+
+**Lectura.** En celdas que no vio, el modelo de 40 rasgos se equivoca en
+`{python} es(cv40, 0)` ciclos, `{python} es(cv40 / dentro, 1)` veces su error dentro de la
+muestra, y queda peor que el de cinco rasgos (`{python} es(cv5, 0)`). Con estos pliegues
+ninguno de los dos cumple el umbral de 110.
+
+## La validación con 30 particiones distintas
+
+```{python}
+#| echo: false
 # La misma validación con otras 30 particiones: la cifra cambia, el orden no.
 part40, part5 = [], []
 for semilla in range(1, 31):
@@ -157,16 +200,28 @@ for semilla in range(1, 31):
     part5.append(np.sqrt(-cross_val_score(LinearRegression(), X[cinco_rasgos], y, cv=pl_s,
                                           scoring="neg_mean_squared_error").mean()))
 part40, part5 = np.array(part40), np.array(part5)
-assert (part40 > part5).all() and part40.min() > 1.8 * dentro
+assert np.isclose(part40[0], cv40) and (part40 > part5).all()
+assert cv40 > np.percentile(part40, 90) and part40.min() > 1.8 * dentro
 assert part5.min() < 110 < part5.max() and part40.mean() > 120
+fig, ax = plt.subplots(figsize=(11, 1.9))
+ax.plot(part40, np.full(30, 1.0), "o", color="#1f4e79", alpha=0.55)
+ax.plot(part5, np.full(30, 0.0), "o", color="#e67e22", alpha=0.55)
+ax.plot([cv40, cv5], [1, 0], "o", mfc="none", mec="k", ms=12)
+ax.axvline(110, ls="--", color="#c0392b", lw=1)
+ax.axvline(dentro, ls=":", color="0.4")
+ax.text(dentro + 1, 1.35, "dentro de la muestra", color="0.4", fontsize=10)
+ax.text(111, 1.35, "umbral", color="#c0392b", fontsize=10)
+ax.set_yticks([0, 1], ["5 rasgos", "40 rasgos"]); ax.set_ylim(-0.5, 1.7)
+ax.set_xlabel("RECM de validación en cinco pliegues (ciclos); un punto por partición")
+plt.show()
 ```
 
-**Lectura.** La validación estima que, en celdas que no vio, el modelo de 40 rasgos se
-equivoca en `{python} es(cv40, 0)` ciclos, `{python} es(cv40 / dentro, 1)` veces su error
-dentro de la muestra. Con 30 particiones va de `{python} es(part40.min(), 0)` a
-`{python} es(part40.max(), 0)` (promedio `{python} es(part40.mean(), 0)`) y la de cinco rasgos de
-`{python} es(part5.min(), 0)` a `{python} es(part5.max(), 0)`, alrededor del umbral. Ninguno
-queda bajo 110 con holgura.
+**Lectura.** Con otras particiones el modelo de 40 rasgos valida entre
+`{python} es(part40.min(), 0)` y `{python} es(part40.max(), 0)` ciclos (media
+`{python} es(part40.mean(), 0)`); la partición anterior, en el círculo, es de las más
+desfavorables. El de cinco va de `{python} es(part5.min(), 0)` a
+`{python} es(part5.max(), 0)` y queda sobre el umbral en `{python} int(np.sum(part5 > 110))`
+de las 30. En las 30, el de 40 rasgos valida peor que el de cinco.
 
 ::: {.alerta}
 **Antes de seguir:** ¿qué haría el laboratorio? (a) quitar más rasgos, (b) conseguir más
@@ -182,7 +237,8 @@ suma_t = mco40.t_test(" + ".join(dq) + " = 0")
 est = list(mco40.params[dq]) + [suma_t.effect.item()]
 ees = list(mco40.bse[dq]) + [suma_t.sd.item()]
 corr_dq = X[dq].corr().values[np.triu_indices(8, 1)].mean()
-fig, ax = plt.subplots(figsize=(11, 3.1))
+n_contra = int((mco40.params[dq] > 0).sum())
+fig, ax = plt.subplots(figsize=(11, 2.9))
 for i in range(9):
     color = "#c0392b" if i == 8 else "#1f4e79"
     ax.errorbar(est[i], i, xerr=2 * ees[i], fmt="o", color=color, capsize=3)
@@ -193,83 +249,191 @@ ax.set_xlabel("Coeficiente de MCO ± 2 errores estándar (ciclos por unidad)")
 plt.tight_layout()
 plt.show()
 assert all(abs(e) < 2 * s for e, s in zip(est[:8], ees[:8])) and abs(est[8]) > 4 * ees[8]
+assert n_contra == 1 and est[8] < 0
 ee_hc3 = (smf.ols("vida ~ " + " + ".join(cols), data=dev).fit(cov_type="HC3")
           .t_test(" + ".join(dq) + " = 0").sd.item())
 assert ee_hc3 > ees[8] and abs(est[8]) > 8 * ee_hc3
 ```
 
-Las ocho miden la misma degradación (correlación media `{python} es(corr_dq, 2)`). Cada
-intervalo cubre el cero; el de la suma, `{python} es(est[8], 0)` ± `{python} es(2 * ees[8], 0)`,
-no. Los datos determinan bien **la suma** y casi nada **el reparto**, que cambia de un pliegue a
-otro. El pronóstico no depende de la correlación: falla fuera de muestra porque estima 41
-coeficientes con 64 celdas en cada pliegue.
+**Lectura.** Las ocho miden la misma degradación (correlación media
+`{python} es(corr_dq, 2)`). Cada intervalo cubre el cero y uno tiene el signo contrario; el
+de la suma, `{python} es(est[8], 0)` ± `{python} es(2 * ees[8], 0)`, no lo cubre. Los datos
+determinan bien **la suma** y casi nada **el reparto**, que cambia de un pliegue a otro.
 
+::: {.chico}
 Los errores estándar son clásicos porque el mecanismo da a todas las celdas el mismo ruido; con
 celdas reales se reporta el HC3, que lleva el de la suma de `{python} es(ees[8], 0)` a
 `{python} es(ee_hc3, 0)` ciclos sin cambiar la conclusión.
-
-## La varianza por direcciones
-
-::: {.resultado}
-**Proposición.** Si $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ tiene rango $p$,
-$$
-\operatorname{Var}(\hat\beta_{\text{MCO}}) = \sigma^2\sum_{j=1}^p \frac{1}{d_j^2}\,\mathbf{v}_j\mathbf{v}_j',
-\qquad
-\operatorname{E}\lVert\hat\beta_{\text{MCO}} - \beta\rVert^2 = \sigma^2\sum_{j=1}^p \frac{1}{d_j^2}.
-$$
-con errores homocedásticos e incorrelacionados y $\mathbf{X}$ fija.
 :::
 
-*Demostración.* $(\mathbf{X}'\mathbf{X})^{-1} = (\mathbf{V}\mathbf{D}^2\mathbf{V}')^{-1} = \mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$; la
-traza de $\mathbf{v}_j\mathbf{v}_j'$ es 1. $\blacksquare$
+## Descomposición en valores singulares de la matriz de diseño
+
+::: {.definicion}
+**Recordatorio (nivelación N5).** Si $\mathbf{X}$, de $n \times p$ y con columnas centradas, tiene
+rango $p$,
+$$
+\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}' = \sum_{j=1}^p d_j\,\mathbf{u}_j\mathbf{v}_j', \qquad d_1 \geq \dots \geq d_p > 0,
+\qquad \mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}^2\mathbf{V}' ,
+$$
+con $\mathbf{U}'\mathbf{U} = \mathbf{I}_p$ y $\mathbf{V}$ ortogonal. Los $d_j^2$ son los valores propios de
+$\mathbf{X}'\mathbf{X}$ y los $\mathbf{v}_j$ sus vectores propios.
+:::
 
 ```{python}
 #| echo: false
-Z = StandardScaler().fit_transform(X)            # columnas con media 0 y varianza 1
-d = np.linalg.svd(Z, compute_uv=False)
-aporte = (1 / d ** 2) / np.sum(1 / d ** 2)
+par = StandardScaler().fit_transform(X[["dq_1", "dq_2"]])
+rho_par = np.corrcoef(par.T)[0, 1]
+d2_par = np.linalg.svd(par, compute_uv=False) ** 2
+assert np.allclose(d2_par, [80 * (1 + rho_par), 80 * (1 - rho_par)])
 ```
 
 ::: {.columns}
-::: {.column width="52%"}
-$\sum_j 1/d_j^2$ = `{python} es(np.sum(1 / d**2), 2)`, contra `{python} es(40 / 80, 2)` con
-columnas ortogonales ($d_j^2 = n = 80$). Las cinco direcciones más planas, en rojo, cargan el
-`{python} es(aporte[-5:].sum(), 0, pct=True)`: combinaciones que casi no varían, como **la
-diferencia entre dos `dq`**.
+::: {.column width="62%"}
+Cada $\mathbf{v}_j$ es una **dirección**: una combinación de columnas. Como
+$\mathbf{X}\mathbf{v}_j = d_j\mathbf{u}_j$, $d_j^2$ es la suma de cuadrados de esa combinación en la muestra.
+Con $d_j$ pequeño, la combinación casi no varía en los datos.
+
+Con dos columnas estandarizadas de correlación $\rho$, $d^2 = n(1 + \rho)$ en la suma y
+$n(1 - \rho)$ en la diferencia. Con `dq_1` y `dq_2`:
+`{python} es(d2_par[0], 0)` y `{python} es(d2_par[1], 0)`.
 :::
-::: {.column width="48%"}
+::: {.column width="38%"}
 ```{python}
 #| echo: false
-fig, ax = plt.subplots(figsize=(5.6, 2.1))
-ax.bar(range(1, 41), aporte, color=["#c0392b" if k >= 35 else "#9db7d5" for k in range(40)])
-ax.set_ylabel("parte de $\\sum_j 1/d_j^2$")
-ax.set_xlabel("dirección $j$, de mayor a menor $d_j^2$")
+fig, ax = plt.subplots(figsize=(4.4, 2.6))
+ax.plot(par[:, 0], par[:, 1], "o", ms=3, color="#9db7d5")
+for v, texto, color in [(np.array([1, 1]) / np.sqrt(2), "suma", "#1f4e79"),
+                        (np.array([1, -1]) / np.sqrt(2), "diferencia", "#c0392b")]:
+    ax.annotate("", xy=1.8 * v, xytext=-1.8 * v,
+                arrowprops=dict(arrowstyle="<->", color=color))
+    ax.text(*(2.0 * v), texto, color=color, fontsize=10, ha="center",
+            bbox=dict(facecolor="white", edgecolor="none", pad=1, alpha=0.8))
+ax.set_aspect("equal"); ax.set_xlim(-3, 3); ax.set_ylim(-2.6, 2.6)
+ax.set_xlabel("dq_1 (desviaciones)"); ax.set_ylabel("dq_2 (desviaciones)")
 plt.tight_layout()
 plt.show()
 ```
 :::
 :::
 
-## Ridge
+## La varianza de mínimos cuadrados por direcciones
 
-::: {.definicion}
-**Definición** [@hoerl1970]. Para $\lambda > 0$,
-$\hat\beta_R(\lambda) = \arg\min_\beta\ \lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 + \lambda\lVert\beta\rVert_2^2$.
+::: {.resultado}
+**Proposición.** Si $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ tiene rango $p$, con errores homocedásticos e
+incorrelacionados y $\mathbf{X}$ fija,
+$$
+\operatorname{Var}(\hat\beta_{\text{MCO}}) = \sigma^2\sum_{j=1}^p \frac{1}{d_j^2}\,\mathbf{v}_j\mathbf{v}_j',
+\qquad
+\operatorname{Var}(\mathbf{v}_j'\hat\beta_{\text{MCO}}) = \frac{\sigma^2}{d_j^2},
+\qquad
+\operatorname{E}\lVert\hat\beta_{\text{MCO}} - \beta\rVert^2 = \sigma^2\sum_{j=1}^p \frac{1}{d_j^2}.
+$$
 :::
 
+*Demostración.* Por la semana 2, $\operatorname{Var}(\hat\beta_{\text{MCO}}) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$.
+Como $\mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}^2\mathbf{V}'$ con $\mathbf{V}$ ortogonal,
+$(\mathbf{X}'\mathbf{X})^{-1} = \mathbf{V}\mathbf{D}^{-2}\mathbf{V}' = \sum_j d_j^{-2}\mathbf{v}_j\mathbf{v}_j'$. Entonces
+$\operatorname{Var}(\mathbf{v}_j'\hat\beta_{\text{MCO}}) = \sigma^2\mathbf{v}_j'(\mathbf{X}'\mathbf{X})^{-1}\mathbf{v}_j = \sigma^2/d_j^2$,
+por la ortonormalidad de los $\mathbf{v}_k$. El estimador es insesgado, así que
+$\operatorname{E}\lVert\hat\beta_{\text{MCO}} - \beta\rVert^2$ es la traza de su varianza, y
+$\operatorname{tr}(\mathbf{v}_j\mathbf{v}_j') = \mathbf{v}_j'\mathbf{v}_j = 1$. $\blacksquare$
+
+**Lectura.** Cada dirección aporta $\sigma^2/d_j^2$ al error total. Sobre una combinación de
+columnas que casi no varía, los datos no informan.
+
+## Las 40 direcciones de las baterías
+
+```{python}
+#| echo: false
+Z = StandardScaler().fit_transform(X)            # columnas con media 0 y varianza 1
+d = np.linalg.svd(Z, compute_uv=False)
+suma_inv = np.sum(1 / d ** 2)
+aporte = (1 / d ** 2) / suma_inv
+cinco_planas = aporte[-5:].sum()
+assert suma_inv > 10 * 40 / 80 and 0.4 < cinco_planas < 0.6
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.7))
+j40 = np.arange(1, 41)
+axes[0].plot(j40, d ** 2, "o", ms=4, color="#1f4e79")
+axes[0].axhline(80, ls=":", color="k")
+axes[0].text(40, 100, "columnas ortogonales", ha="right", fontsize=10)
+axes[0].set_yscale("log"); axes[0].set_ylabel("$d_j^2$")
+axes[0].set_xlabel("dirección $j$, de mayor a menor $d_j^2$")
+axes[1].bar(j40, aporte, color=["#c0392b" if k >= 35 else "#9db7d5" for k in range(40)])
+axes[1].set_ylabel("parte de $\\sum_j 1/d_j^2$"); axes[1].set_xlabel("dirección $j$")
+plt.tight_layout()
+plt.show()
+```
+
+**Lectura.** Con columnas estandarizadas y ortogonales cada $d_j^2$ valdría $n = 80$ y la suma
+de los $1/d_j^2$ sería `{python} es(40 / 80, 2)`. Aquí es `{python} es(suma_inv, 2)`,
+`{python} es(suma_inv / 0.5, 0)` veces más. Las cinco direcciones más planas, en rojo, cargan
+el `{python} es(cinco_planas, 0, pct=True)` de esa suma: son diferencias entre rasgos de la
+misma familia, como **la diferencia entre dos `dq`**. Mínimos cuadrados reparte el efecto
+entre ellas con ese ruido.
+
+## Correlación entre columnas y pronóstico de mínimos cuadrados
+
+Los ajustados y los pronósticos de mínimos cuadrados son los mismos con cualquier combinación
+invertible de las columnas, correlacionadas o no (semana 2).
+
+```{python}
+# Las 40 columnas estandarizadas, rotadas: quedan sin correlación.
+U, d, Vt = np.linalg.svd(Z, full_matrices=False)
+rotadas = Z @ Vt.T
+corr_max = np.abs(np.corrcoef(rotadas.T) - np.eye(40)).max()
+mse_rot = -cross_val_score(LinearRegression(), rotadas, y, cv=cinco,
+                           scoring="neg_mean_squared_error").mean()
+print(f"Mayor correlación entre columnas rotadas: {corr_max:.1e}")
+print(f"Validación con las rotadas: {np.sqrt(mse_rot):.1f} ciclos")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(np.sqrt(mse_rot), cv40) and corr_max < 1e-10
+```
+
+**Lectura.** Sin correlación entre columnas, mínimos cuadrados valida en los mismos
+`{python} es(np.sqrt(mse_rot), 0)` ciclos. La correlación hace inestables los coeficientes, no
+los pronósticos. El error de validación es alto por el tamaño: cada pliegue estima 41
+coeficientes con 64 celdas. La correlación decide cuánto se gana al penalizar, porque las
+direcciones planas aportan casi toda la varianza y casi nada del ajuste.
+
+## Ridge: definición
+
+::: {.definicion}
+**Definición** [@hoerl1970]. Para $\lambda > 0$, el estimador ridge es
+$$
+\hat\beta_R(\lambda) = \arg\min_\beta\ \lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 + \lambda\lVert\beta\rVert_2^2,
+\qquad \lVert\beta\rVert_2^2 = \sum_{j=1}^p \beta_j^2 .
+$$
+:::
+
+- El primer término es la suma de cuadrados residual; el segundo crece con el tamaño de los
+  coeficientes, y $\lambda$ fija cuánto pesa frente al primero.
+- Con $\lambda = 0$ es mínimos cuadrados; cuando $\lambda \to \infty$, $\hat\beta_R \to \mathbf{0}$.
+- Es la opción (c) de la apuesta: conserva las 40 columnas y encoge los coeficientes. Acepta
+  un sesgo a cambio de reducir la varianza.
+- Las columnas van centradas y estandarizadas, la respuesta centrada, y el intercepto no se
+  penaliza. Las dos convenciones se justifican al final de la clase.
+
+## Solución de ridge
+
 ::: {.teorema}
-**Teorema.** $\mathbf{X}'\mathbf{X} + \lambda\mathbf{I}$ es definida positiva para todo $\lambda > 0$, aunque
-$p > n$, y
+**Teorema.** Para todo $\lambda > 0$ la matriz $\mathbf{X}'\mathbf{X} + \lambda\mathbf{I}$ es definida positiva,
+aunque $p > n$; el problema tiene un único minimizador y
 $$\hat\beta_R(\lambda) = (\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})^{-1}\mathbf{X}'\mathbf{y}.$$
 :::
 
-*Demostración.* $\mathbf{a}'(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\mathbf{a} = \lVert\mathbf{X}\mathbf{a}\rVert^2 + \lambda\lVert\mathbf{a}\rVert^2 > 0$
-si $\mathbf{a} \neq \mathbf{0}$. El objetivo es
-$\mathbf{y}'\mathbf{y} - 2\beta'\mathbf{X}'\mathbf{y} + \beta'(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\beta$, estrictamente
-convexo; su gradiente $-2\mathbf{X}'\mathbf{y} + 2(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\beta$ se anula en un
-único punto, que es el mínimo global. $\blacksquare$
+*Demostración.* Para $\mathbf{a} \neq \mathbf{0}$,
+$\mathbf{a}'(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\mathbf{a} = \lVert\mathbf{X}\mathbf{a}\rVert^2 + \lambda\lVert\mathbf{a}\rVert^2 \geq \lambda\lVert\mathbf{a}\rVert^2 > 0$:
+la matriz es definida positiva e invertible. El objetivo desarrollado es
+$Q(\beta) = \mathbf{y}'\mathbf{y} - 2\beta'\mathbf{X}'\mathbf{y} + \beta'(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\beta$, con gradiente
+$-2\mathbf{X}'\mathbf{y} + 2(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\beta$ y hessiana $2(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})$, definida
+positiva. $Q$ es estrictamente convexa (nivelación N6), y su único punto crítico, que resuelve
+$(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})\beta = \mathbf{X}'\mathbf{y}$, es el mínimo global. $\blacksquare$
 
-Con $\lambda = 0$ es mínimos cuadrados; con $\lambda \to \infty$, $\hat\beta_R \to \mathbf{0}$.
+**Lectura.** Mínimos cuadrados necesita invertir $\mathbf{X}'\mathbf{X}$. Ridge le suma $\lambda$ a la
+diagonal antes de invertir, y por eso existe aunque haya más columnas que filas.
 
 ## Voto: ¿qué le pasa a cada coeficiente cuando λ crece?
 
@@ -290,47 +454,113 @@ Voto individual, discusión con el vecino, segundo voto.
 
 ## Ridge a mano: dos termopares con correlación 0,9
 
+Un horno de curado tiene dos termopares en la misma zona. En 10 lotes se registran sus
+lecturas y el tiempo de curado. Con las columnas estandarizadas y la respuesta centrada,
+$$
+\mathbf{X}'\mathbf{X} = \begin{pmatrix} 10 & 9 \\ 9 & 10 \end{pmatrix},
+\qquad
+\mathbf{X}'\mathbf{y} = \begin{pmatrix} 19{,}5 \\ 18{,}5 \end{pmatrix}.
+$$
+
+Con $\lambda = 1$, $(\mathbf{X}'\mathbf{X} + \mathbf{I})^{-1} = \frac{1}{40}\begin{pmatrix} 11 & -9 \\ -9 & 11\end{pmatrix}$ y
+$$
+\hat\beta_R(1) = \tfrac{1}{40}\,(11 \times 19{,}5 - 9 \times 18{,}5;\ \ -9 \times 19{,}5 + 11 \times 18{,}5)
+= \tfrac{1}{40}\,(48;\ 28) = (1{,}2;\ 0{,}7).
+$$
+
 ```{python}
-XtX = np.array([[10.0, 9.0], [9.0, 10.0]])      # 10 lotes, correlación 0,9
+#| echo: false
+XtX = np.array([[10.0, 9.0], [9.0, 10.0]])
 Xty = np.array([19.5, 18.5])
 b_mco = np.linalg.solve(XtX, Xty)
+b1 = np.linalg.solve(XtX + np.eye(2), Xty)
+assert np.allclose(np.linalg.inv(XtX + np.eye(2)) * 40, [[11, -9], [-9, 11]])
+assert np.allclose(b_mco, [1.5, 0.5]) and np.allclose(b1, [1.2, 0.7]) and b1[1] > b_mco[1]
+```
+
+**Lectura.** La penalización empuja el vector hacia cero y, sin embargo, el segundo
+coeficiente **sube**, de `{python} es(b_mco[1], 1)` a `{python} es(b1[1], 1)`.
+
+## Los dos termopares con λ creciente
+
+```{python}
+XtX = np.array([[10.0, 9.0], [9.0, 10.0]])   # 10 lotes, corr. 0,9
+Xty = np.array([19.5, 18.5])
 for lam in [0, 1, 5, 20]:
     b_r = np.linalg.solve(XtX + lam * np.eye(2), Xty)
-    print(f"λ = {lam:>2}: β = {np.round(b_r, 3)},  ‖β‖² = {b_r @ b_r:.3f}")
+    print(f"λ = {lam:>2}: β = {np.round(b_r, 3)}, "
+          f"‖β‖² = {b_r @ b_r:.3f}")
 valores = np.linalg.eigvalsh(XtX)
-print("d²:", valores, "  factores con λ = 1:", valores / (valores + 1))
+print("d²:", valores, " factores con λ = 1:", valores / (valores + 1))
 ```
 
 ```{python}
 #| echo: false
-b1 = np.linalg.solve(XtX + np.eye(2), Xty)
-assert np.allclose(b1, [1.2, 0.7]) and b1[1] > b_mco[1]
+normas = [np.sum(np.linalg.solve(XtX + l * np.eye(2), Xty) ** 2) for l in [0, 1, 5, 20]]
+b5 = np.linalg.solve(XtX + 5 * np.eye(2), Xty)
+assert np.all(np.diff(normas) < 0) and b5[1] > b_mco[1]
 ```
 
-**Lectura.** Con $\lambda = 1$ la norma baja y el segundo coeficiente **sube**, de
-`{python} es(b_mco[1], 1)` a `{python} es(b1[1], 1)`. La base singular explica por qué.
+**Lectura.** La norma baja en cada renglón. El segundo coeficiente, en cambio, está por encima
+de su valor de mínimos cuadrados con $\lambda = 1$ y con $\lambda = 5$, y solo después baja.
+La última línea trae la explicación: los dos valores propios de $\mathbf{X}'\mathbf{X}$ y lo que
+ridge conserva en cada dirección.
 
 ## Ridge en la base singular
 
 ::: {.resultado}
-**Proposición.** Con $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ de rango $p$,
+**Proposición.** Con $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ de rango $p$ y $\hat\alpha_j = \mathbf{v}_j'\hat\beta_{\text{MCO}}$,
 $$
-\hat\beta_R(\lambda) = \sum_{j=1}^p \frac{d_j}{d_j^2 + \lambda}\,(\mathbf{u}_j'\mathbf{y})\,\mathbf{v}_j,
-\qquad
-\mathbf{v}_j'\hat\beta_R(\lambda) = \underbrace{\frac{d_j^2}{d_j^2 + \lambda}}_{\text{factor de encogimiento}}\ \mathbf{v}_j'\hat\beta_{\text{MCO}} .
+\hat\beta_R(\lambda) = \sum_{j=1}^p \frac{d_j}{d_j^2 + \lambda}\,(\mathbf{u}_j'\mathbf{y})\,\mathbf{v}_j
+= \sum_{j=1}^p \frac{d_j^2}{d_j^2 + \lambda}\,\hat\alpha_j\,\mathbf{v}_j .
 $$
 :::
 
-*Demostración.* $\mathbf{X}'\mathbf{X} + \lambda\mathbf{I} = \mathbf{V}(\mathbf{D}^2 + \lambda\mathbf{I})\mathbf{V}'$ y
-$\mathbf{X}'\mathbf{y} = \mathbf{V}\mathbf{D}\mathbf{U}'\mathbf{y}$, así que
-$\hat\beta_R = \mathbf{V}(\mathbf{D}^2 + \lambda\mathbf{I})^{-1}\mathbf{D}\mathbf{U}'\mathbf{y}$. Con $\lambda = 0$,
-$\mathbf{v}_j'\hat\beta_{\text{MCO}} = \mathbf{u}_j'\mathbf{y}/d_j$; se reemplaza. $\blacksquare$
+*Demostración.* Como $\mathbf{V}$ es ortogonal,
+$\mathbf{X}'\mathbf{X} + \lambda\mathbf{I} = \mathbf{V}(\mathbf{D}^2 + \lambda\mathbf{I})\mathbf{V}'$, con inversa
+$\mathbf{V}(\mathbf{D}^2 + \lambda\mathbf{I})^{-1}\mathbf{V}'$. Además $\mathbf{X}'\mathbf{y} = \mathbf{V}\mathbf{D}\mathbf{U}'\mathbf{y}$. Entonces
+$\hat\beta_R = \mathbf{V}(\mathbf{D}^2 + \lambda\mathbf{I})^{-1}\mathbf{D}\,\mathbf{U}'\mathbf{y}$, y la matriz diagonal tiene
+entradas $d_j/(d_j^2 + \lambda)$. Con $\lambda = 0$ la misma cuenta da
+$\hat\alpha_j = \mathbf{u}_j'\mathbf{y}/d_j$; al reemplazar $\mathbf{u}_j'\mathbf{y} = d_j\hat\alpha_j$ sale la segunda
+suma. $\blacksquare$
 
-En los termopares, $\mathbf{v}_1 = (1, 1)/\sqrt 2$ (suma, $d^2 = 19$) y $\mathbf{v}_2 = (1, -1)/\sqrt 2$
-(diferencia, $d^2 = 1$), y $\hat\beta_{\text{MCO}} = \tfrac{2}{\sqrt 2}\mathbf{v}_1 + \tfrac{1}{\sqrt 2}\mathbf{v}_2$.
+**Lectura.** Ridge multiplica la coordenada de mínimos cuadrados en cada dirección por el
+**factor de encogimiento** $d_j^2/(d_j^2 + \lambda)$: cerca de 1 si $d_j^2$ es grande frente a
+$\lambda$, cerca de 0 si es pequeño.
+
+## Los termopares en la base singular
+
+::: {.columns}
+::: {.column width="55%"}
+$\mathbf{v}_1 = (1, 1)/\sqrt 2$ es la suma, con $d^2 = 19$, y $\mathbf{v}_2 = (1, -1)/\sqrt 2$ la
+diferencia, con $d^2 = 1$. Mínimos cuadrados se descompone así:
+$$(1{,}5;\ 0{,}5) = 1\,(1, 1) + 0{,}5\,(1, -1).$$
+
 Con $\lambda = 1$ la suma se multiplica por $19/20$ y la diferencia por $1/2$:
-$0{,}95\,(1, 1) + 0{,}25\,(1, -1) = (1{,}2;\ 0{,}7)$. Ridge **encoge más donde estaba la
-varianza**, en las direcciones con $d_j^2$ pequeño.
+$$0{,}95\,(1, 1) + 0{,}25\,(1, -1) = (1{,}2;\ 0{,}7).$$
+
+Ridge **encoge más donde estaba la varianza**: la dirección con $d^2 = 1$ tiene 19 veces la
+varianza de la otra.
+:::
+::: {.column width="45%"}
+```{python}
+#| echo: false
+malla_f = np.logspace(-2, 3, 300)
+fig, ax = plt.subplots(figsize=(5.2, 3.1))
+for d2, nombre, color in [(19, "suma, $d^2 = 19$", "#1f4e79"),
+                          (1, "diferencia, $d^2 = 1$", "#c0392b")]:
+    ax.plot(malla_f, d2 / (d2 + malla_f), color=color, label=nombre)
+    ax.plot(1, d2 / (d2 + 1), "o", color=color)
+ax.axvline(1, color="0.5", ls=":")
+ax.set_xscale("log"); ax.set_xlabel("λ"); ax.set_ylabel("factor de encogimiento")
+ax.legend(frameon=False, fontsize=10)
+plt.tight_layout()
+plt.show()
+assert np.allclose(0.95 * np.array([1, 1]) + 0.25 * np.array([1, -1]), b1)
+assert np.allclose(1.0 * np.array([1, 1]) + 0.5 * np.array([1, -1]), b_mco)
+```
+:::
+:::
 
 ## El camino de ridge en los dos termopares
 
@@ -357,72 +587,130 @@ ax.set_xscale("symlog", linthresh=1); ax.set_xlim(0, 400)
 ax.set_xlabel("λ"); ax.legend(frameon=False)
 plt.tight_layout()
 plt.show()
+assert (camino > 0).all() and camino[:, 1].max() > 0.7
 ```
 
 El camino sale de mínimos cuadrados (cruz) casi paralelo a la **diferencia**, que se encoge
 primero, y después gira hacia el origen por la suma. Por eso $\beta_2$ sube hasta
 `{python} es(camino[:, 1].max(), 2)` antes de bajar.
 
-## Resolución del voto
+## Resolución del voto: opciones A y B
 
-- **A. Los dos bajan.** Es la intuición de «penalizar empuja hacia cero» aplicada coordenada
-  por coordenada. El segundo termopar sube de `{python} es(b_mco[1], 1)` a
-  `{python} es(b1[1], 1)`: ridge encoge **direcciones**, y la diferencia se encoge más rápido
-  que la suma.
-- **B. La norma baja, un coeficiente puede subir.** ✔ $\lVert\hat\beta_R(\lambda)\rVert^2 =
-  \sum_j \big(d_j^2/(d_j^2 + \lambda)\big)^2(\mathbf{v}_j'\hat\beta_{\text{MCO}})^2$ es
-  estrictamente decreciente; cada coordenada es una suma con signos distintos.
-- **C. Alguno llega a cero.** Cada factor $d_j^2/(d_j^2 + \lambda)$ es positivo para todo
-  $\lambda$ finito; ridge no anula coeficientes. Eso lo hará el LASSO.
-- **D. Los pronósticos no cambian.** $\mathbf{X}\hat\beta_R = \sum_j \frac{d_j^2}{d_j^2 + \lambda}
-  \mathbf{u}_j\mathbf{u}_j'\mathbf{y}$ cambia con $\lambda$. Lo que cambia poco es el pronóstico en la
-  dirección de la suma, la que más varía en los datos.
+- **A. Los dos bajan, cada uno de forma monótona.** Es la intuición de «penalizar empuja hacia
+  cero» aplicada coordenada por coordenada. El segundo termopar sube de
+  `{python} es(b_mco[1], 1)` a `{python} es(b1[1], 1)`: ridge encoge **direcciones**, y la
+  diferencia se encoge más rápido que la suma.
+- **B. La norma baja, un coeficiente puede subir.** ✔ Por la ortonormalidad de los
+  $\mathbf{v}_j$,
+  $$\lVert\hat\beta_R(\lambda)\rVert^2 = \sum_j \Big(\frac{d_j^2}{d_j^2 + \lambda}\Big)^2\hat\alpha_j^2 ,$$
+  una suma de términos estrictamente decrecientes en $\lambda$. Cada coordenada, en cambio, es
+  una suma con signos distintos. En los termopares,
+  $$\hat\beta_{R,2}(\lambda) = \frac{19}{19 + \lambda} - \frac{0{,}5}{1 + \lambda} .$$
 
-## Sesgo, varianza y error cuadrático medio
+## Resolución del voto: opciones C y D
+
+```{python}
+#| echo: false
+malla_c = np.linspace(0, 5000, 50001)
+beta2_c = 19 / (19 + malla_c) - 0.5 / (1 + malla_c)
+assert (beta2_c > 0).all() and np.allclose(beta2_c[:5], [np.linalg.solve(XtX + l * np.eye(2), Xty)[1] for l in malla_c[:5]])
+```
+
+- **C. Alguno llega exactamente a cero.** En los termopares los dos coeficientes son positivos
+  para todo $\lambda$ finito: $19(1 + \lambda) > 0{,}5(19 + \lambda)$. En general, un
+  coeficiente de ridge puede cruzar el cero en un $\lambda$ aislado al cambiar de signo, pero no
+  se queda en cero: ridge no escoge columnas. Eso lo hará el LASSO.
+- **D. Los pronósticos no cambian.** Como $\mathbf{X}\mathbf{v}_j = d_j\mathbf{u}_j$, los ajustados son
+  $$\mathbf{X}\hat\beta_R(\lambda) = \sum_j \frac{d_j^2}{d_j^2 + \lambda}\,\mathbf{u}_j\mathbf{u}_j'\mathbf{y} ,$$
+  y cambian con $\lambda$. Mientras $\lambda$ es pequeño frente a $d_1^2$, lo que casi no
+  cambia es su componente en la dirección de la suma, la que más varía en los datos.
+
+## Sesgo y varianza de ridge
 
 ::: {.resultado}
-**Proposición.** Con $\alpha_j = \mathbf{v}_j'\beta$,
+**Proposición.** Con $\mathbf{X}$ fija de rango $p$, errores homocedásticos e incorrelacionados y
+$\alpha_j = \mathbf{v}_j'\beta$,
+$$
+\operatorname{E}[\hat\beta_R(\lambda)] - \beta = -\sum_{j=1}^p\frac{\lambda}{d_j^2 + \lambda}\,\alpha_j\,\mathbf{v}_j,
+\qquad
+\operatorname{Var}[\hat\beta_R(\lambda)] = \sigma^2\sum_{j=1}^p\frac{d_j^2}{(d_j^2 + \lambda)^2}\,\mathbf{v}_j\mathbf{v}_j' .
+$$
+:::
+
+*Demostración.* Sea $\mathbf{A}_\lambda = (\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})^{-1} = \sum_j (d_j^2 + \lambda)^{-1}\mathbf{v}_j\mathbf{v}_j'$.
+Entonces $\operatorname{E}[\hat\beta_R] = \mathbf{A}_\lambda\mathbf{X}'\mathbf{X}\beta = \sum_j \frac{d_j^2}{d_j^2 + \lambda}\alpha_j\mathbf{v}_j$,
+y se resta $\beta = \sum_j\alpha_j\mathbf{v}_j$. Como $\hat\beta_R = \mathbf{A}_\lambda\mathbf{X}'\mathbf{y}$ con
+$\mathbf{A}_\lambda\mathbf{X}'$ fija, $\operatorname{Var}(\hat\beta_R) = \sigma^2\mathbf{A}_\lambda\mathbf{X}'\mathbf{X}\mathbf{A}_\lambda$
+(nivelación N4), diagonal en la base de los $\mathbf{v}_j$ con entradas
+$d_j^2/(d_j^2 + \lambda)^2$. $\blacksquare$
+
+**Lectura.** Ridge es sesgado. En cada dirección su varianza es menor que la de mínimos
+cuadrados, $d_j^2/(d_j^2 + \lambda)^2 < 1/d_j^2$, y su sesgo es la parte de la señal que vive
+en esa dirección por la fracción que ridge le quita.
+
+## Error cuadrático medio de ridge
+
+::: {.resultado}
+**Proposición.** Si $\mathbf{z}$ tiene media $\mu$ y covarianza $\boldsymbol\Sigma$, entonces
+$\operatorname{E}\lVert\mathbf{z}\rVert^2 = \lVert\mu\rVert^2 + \operatorname{tr}\boldsymbol\Sigma$.
+:::
+
+*Demostración.* $\lVert\mathbf{z}\rVert^2 = \lVert\mathbf{z} - \mu\rVert^2 + 2\mu'(\mathbf{z} - \mu) + \lVert\mu\rVert^2$. El
+término central tiene esperanza cero, y
+$\operatorname{E}\lVert\mathbf{z} - \mu\rVert^2 = \operatorname{E}\operatorname{tr}[(\mathbf{z} - \mu)(\mathbf{z} - \mu)'] = \operatorname{tr}\boldsymbol\Sigma$. $\blacksquare$
+
+::: {.teorema}
+**Teorema.** Con $\mathbf{z} = \hat\beta_R(\lambda) - \beta$ y la proposición anterior,
 $$
 \operatorname{ECM}(\lambda) = \operatorname{E}\lVert\hat\beta_R(\lambda) - \beta\rVert^2
 = \underbrace{\sigma^2\sum_j \frac{d_j^2}{(d_j^2 + \lambda)^2}}_{\text{varianza}}
-+ \underbrace{\sum_j \frac{\lambda^2\alpha_j^2}{(d_j^2 + \lambda)^2}}_{\text{sesgo}^2} ,
++ \underbrace{\sum_j \frac{\lambda^2\alpha_j^2}{(d_j^2 + \lambda)^2}}_{\text{sesgo}^2} .
 $$
-con errores homocedásticos e incorrelacionados y $\mathbf{X}$ fija. Se demuestra en la
-[teoría formal](teoria.qmd#thm-ecm-ridge).
 :::
+
+Los $\mathbf{v}_j$ son ortonormales y $\operatorname{tr}(\mathbf{v}_j\mathbf{v}_j') = 1$. Con $\lambda = 0$ queda
+$\sigma^2\sum_j 1/d_j^2$, el error de mínimos cuadrados.
+
+## Teorema de Hoerl y Kennard
 
 ::: {.teorema}
-**Teorema** [@hoerl1970]. $\operatorname{ECM}'(\lambda) = 2\sum_j d_j^2(\lambda\alpha_j^2 - \sigma^2)/(d_j^2 + \lambda)^3$,
-así que $\operatorname{ECM}'(0) = -2\sigma^2\sum_j d_j^{-4} < 0$: **existe $\lambda > 0$ con menor
-error que mínimos cuadrados**. Se demuestra derivando término a término
-([teoría formal](teoria.qmd#thm-hoerl-kennard)).
+**Teorema** [@hoerl1970].
+$$
+\operatorname{ECM}'(\lambda) = 2\sum_{j=1}^p\frac{d_j^2\,(\lambda\alpha_j^2 - \sigma^2)}{(d_j^2 + \lambda)^3},
+\qquad
+\operatorname{ECM}'(0) = -2\sigma^2\sum_{j=1}^p\frac{1}{d_j^4} < 0 .
+$$
+Existe $\lambda > 0$ con **menor error cuadrático medio que mínimos cuadrados**.
 :::
 
-Para el error de pronóstico en las mismas $\mathbf{X}$ la derivada en 0 es
-$-2\sigma^2\sum_j d_j^{-2} < 0$ (se enuncia sin demostración y no se evalúa).
+*Demostración.* En la varianza,
+$\frac{d}{d\lambda}\,d_j^2(d_j^2 + \lambda)^{-2} = -2d_j^2(d_j^2 + \lambda)^{-3}$. En el sesgo,
+$$
+\frac{d}{d\lambda}\frac{\lambda^2}{(d_j^2 + \lambda)^2}
+= \frac{2\lambda(d_j^2 + \lambda)^2 - 2\lambda^2(d_j^2 + \lambda)}{(d_j^2 + \lambda)^4}
+= \frac{2\lambda d_j^2}{(d_j^2 + \lambda)^3}.
+$$
+Se multiplica por $\sigma^2$ y por $\alpha_j^2$ y se suma. En $\lambda = 0$ cada sumando vale
+$-2\sigma^2/d_j^4$; como la derivada es continua, el error decrece en un intervalo
+$[0, \epsilon)$. $\blacksquare$
 
-## Error cuadrático medio de ridge en una planta de agua
-
-Dosis de coagulante (mg/L) con 12 sensores de agua cruda y 40 pruebas de jarras: tres
-turbidímetros en el mismo canal (correlación 0,99), color, dos pH y seis sensores sin efecto.
+## Una planta de agua: doce sensores y 40 pruebas de jarras
 
 ```{python}
 #| code-fold: true
-#| code-summary: "Código que genera los datos y la simulación"
+#| code-summary: "Código que genera los datos"
 rng_a = np.random.default_rng(20260911)
 n_a = 40
-turb = rng_a.lognormal(np.log(20), 0.5, n_a)
+turb = rng_a.lognormal(np.log(20), 0.5, n_a)            # turbidez (NTU)
 sens = {f"turb_{k}": turb * (1 + 0.05 * rng_a.normal(size=n_a)) for k in (1, 2, 3)}
 sens["color"] = 2.5 * turb + rng_a.normal(0, 15, n_a)
 ph = 7.2 + 0.25 * rng_a.normal(size=n_a)
 sens["ph_1"] = ph + 0.08 * rng_a.normal(size=n_a)
 sens["ph_2"] = ph + 0.08 * rng_a.normal(size=n_a)
-sens["alcalinidad"] = rng_a.normal(60, 8, n_a)
-sens["temperatura"] = rng_a.normal(19, 2, n_a)
-sens["conductividad"] = rng_a.normal(180, 25, n_a)
-sens["caudal"] = rng_a.normal(900, 80, n_a)
-sens["oxigeno"] = rng_a.normal(7.5, 0.6, n_a)
-sens["nivel"] = rng_a.normal(12, 1.5, n_a)
+for nombre, media, desv in [("alcalinidad", 60, 8), ("temperatura", 19, 2),
+                            ("conductividad", 180, 25), ("caudal", 900, 80),
+                            ("oxigeno", 7.5, 0.6), ("nivel", 12, 1.5)]:
+    sens[nombre] = rng_a.normal(media, desv, n_a)       # sin efecto en la dosis
 jarras = pd.DataFrame(sens)
 sensores = list(jarras.columns)
 beta_a = np.array([0.1, 0.1, 0.1, 0.04, -2, -2, 0, 0, 0, 0, 0, 0])
@@ -430,81 +718,159 @@ sigma_a = 1.2
 media_a = 25 + (jarras.values - jarras.values.mean(axis=0)) @ beta_a
 jarras["dosis"] = media_a + rng_a.normal(0, sigma_a, n_a)
 ya = jarras["dosis"].values
-Za = StandardScaler().fit_transform(jarras[sensores])
-beta_z = beta_a * jarras[sensores].std(ddof=0).values
+Za = StandardScaler().fit_transform(jarras[sensores])   # columnas estandarizadas
+beta_z = beta_a * jarras[sensores].std(ddof=0).values   # verdad en esa escala
 Ua, da, Vta = np.linalg.svd(Za, full_matrices=False)
+```
+
+Una planta de agua potable define la dosis de coagulante (mg/L) con pruebas de jarras y quiere
+pronosticarla con 12 sensores de agua cruda. Hay 40 pruebas. En el mecanismo la dosis depende
+del promedio de tres turbidímetros del mismo canal, del color y del promedio de dos medidores
+de pH; los otros seis sensores no la afectan.
+
+```{python}
+#| echo: false
+print("d²:", " ".join(es(v, 2) for v in da ** 2))
+corr_turb = jarras[["turb_1", "turb_2", "turb_3"]].corr().values[np.triu_indices(3, 1)].min()
+n_planas_a = int(np.sum(da ** 2 < 1))
+parte_planas_a = np.sum(1 / da[da ** 2 < 1] ** 2) / np.sum(1 / da ** 2)
+assert corr_turb > 0.985 and n_planas_a == 2 and parte_planas_a > 0.9
+```
+
+**Lectura.** Los tres turbidímetros tienen correlaciones de al menos
+`{python} es(corr_turb, 2)` entre sí. Con columnas ortogonales cada $d_j^2$ valdría 40; aquí
+`{python} n_planas_a` direcciones tienen $d_j^2$ menor que 1 y cargan el
+`{python} es(parte_planas_a, 0, pct=True)` de $\sum_j 1/d_j^2$. Como el mecanismo se conoce,
+la toma de las 40 pruebas se puede repetir.
+
+## El error de ridge en la planta: fórmula y simulación
+
+```{python}
+rng_mc = np.random.default_rng(20260912)
+lambdas, R = np.logspace(-2, 3, 30), 2000
+b_sim = np.empty((R, len(lambdas), 12))
+for r in range(R):
+    yc = media_a + rng_mc.normal(0, sigma_a, n_a)   # 1) ruido nuevo
+    yc = yc - yc.mean()                             # 2) centrada
+    for k, lam in enumerate(lambdas):               # 3) ridge por λ
+        b_sim[r, k] = np.linalg.solve(Za.T @ Za + lam * np.eye(12),
+                                      Za.T @ yc)
+sesgo2_mc = ((b_sim.mean(axis=0) - beta_z) ** 2).sum(axis=1)
+var_mc = b_sim.var(axis=0).sum(axis=1)
+```
+
+```{python}
+#| echo: false
 alfa = Vta @ beta_z
-lambdas = np.logspace(-2, 3, 30)
 var_f = np.array([sigma_a**2 * np.sum(da**2 / (da**2 + lam)**2) for lam in lambdas])
 ses_f = np.array([np.sum(lam**2 * alfa**2 / (da**2 + lam)**2) for lam in lambdas])
-rng_mc = np.random.default_rng(20260912)
-R = 500
-est = np.empty((R, len(lambdas), 12))
-for r in range(R):
-    yc = media_a + rng_mc.normal(0, sigma_a, n_a)
-    yc = yc - yc.mean()
-    for k, lam in enumerate(lambdas):
-        est[r, k] = np.linalg.solve(Za.T @ Za + lam * np.eye(12), Za.T @ yc)
-ecm_mc = ((est - beta_z) ** 2).sum(axis=2).mean(axis=0)
 k_opt = np.argmin(var_f + ses_f)
 mco_ecm = sigma_a**2 * np.sum(1 / da**2)
+ecm_opt = var_f[k_opt] + ses_f[k_opt]
+print(f"Mínimos cuadrados: error cuadrático medio {mco_ecm:.2f}")
+print(f"Ridge con λ = {lambdas[k_opt]:.1f}: fórmula {ecm_opt:.3f}, "
+      f"simulación {sesgo2_mc[k_opt] + var_mc[k_opt]:.3f}")
+assert abs(sesgo2_mc[k_opt] + var_mc[k_opt] - ecm_opt) / ecm_opt < 0.05
+assert mco_ecm > 20 * ecm_opt
+```
+
+**Lectura.** La simulación coincide con la fórmula. Ridge baja el error cuadrático medio de los
+12 coeficientes de `{python} es(mco_ecm, 1)` a `{python} es(ecm_opt, 2)`: acepta un sesgo al
+cuadrado de `{python} es(ses_f[k_opt], 2)` y deja la varianza en `{python} es(var_f[k_opt], 2)`.
+
+::: {.alerta}
+**Pregunta.** Ese $\lambda$ = `{python} es(lambdas[k_opt], 1)` se calculó con $\beta$ y $\sigma$
+del mecanismo. El teorema de Hoerl y Kennard, ¿dice cuál $\lambda$ usar con datos reales?
+:::
+
+## Sesgo y varianza de ridge contra λ en la planta de agua
+
+```{python}
+#| echo: false
 # Error de pronóstico de una repetición en las mismas condiciones, por jarra.
 pron_mco = sigma_a**2 * (1 + 12 / n_a)
 pron_r = np.array([sigma_a**2 + (sigma_a**2 * np.sum((da**2 / (da**2 + lam))**2)
                    + np.sum(lam**2 * alfa**2 * da**2 / (da**2 + lam)**2)) / n_a
                    for lam in lambdas])
 k_pron = np.argmin(pron_r)
-```
-
-```{python}
-#| echo: false
-fig, ax = plt.subplots(figsize=(10.5, 2.5))
+fig, ax = plt.subplots(figsize=(10.5, 2.3))
 ax.plot(lambdas, var_f, color="#1f4e79", label="varianza")
 ax.plot(lambdas, ses_f, color="#c0392b", label="sesgo²")
-ax.plot(lambdas, var_f + ses_f, color="k", label="ECM (fórmula)")
-ax.scatter(lambdas, ecm_mc, s=12, color="k", label=f"ECM ({R} simulaciones)")
+ax.plot(lambdas, var_f + ses_f, color="k", label="ECM")
+ax.scatter(lambdas, var_mc, s=10, color="#1f4e79")
+ax.scatter(lambdas, sesgo2_mc, s=10, color="#c0392b")
+ax.scatter(lambdas, var_mc + sesgo2_mc, s=10, color="k")
 ax.set_xscale("log"); ax.set_yscale("log"); ax.set_xlabel("λ")
-ax.legend(frameon=False, fontsize=10, ncol=2)
+ax.set_ylabel("suma en 12 coef.")
+ax.legend(frameon=False, fontsize=10, ncol=3, loc="lower center", bbox_to_anchor=(0.5, 0.98))
 plt.show()
-assert mco_ecm > 20 * (var_f[k_opt] + ses_f[k_opt])
-assert pron_r[k_pron] > 0.85 * pron_mco
+assert pron_mco > pron_r[k_pron] > 0.85 * pron_mco and R == 2000
+# Con λ pequeño el sesgo² simulado trae el error de Monte Carlo, del orden de varianza / R.
+assert ses_f[0] < 1e-4 and 0.2 * var_f[0] / R < sesgo2_mc[0] < 5 * var_f[0] / R
 ```
 
-ECM de los coeficientes: `{python} es(mco_ecm, 1)` con mínimos cuadrados y
-`{python} es(var_f[k_opt] + ses_f[k_opt], 2)` con ridge en $\lambda$ = `{python} es(lambdas[k_opt], 1)`.
-El error cuadrático de pronóstico de una jarra repetida baja mucho menos, de
-`{python} es(pron_mco, 2)` a `{python} es(pron_r[k_pron], 2)` (mg/L)². El teorema no dice
-**dónde** está el mejor $\lambda$, porque depende de $\beta$ y $\sigma$.
+::: {.chico}
+Líneas: fórmula exacta. Puntos: 2.000 repeticiones; con $\lambda$ pequeño, los del sesgo² traen
+el error de Monte Carlo.
+:::
 
-## Estandarizar y no penalizar el intercepto
+**Lectura.** Cerca de $\lambda = 0$ la varianza baja y el sesgo al cuadrado casi no crece.
+A la pregunta: el teorema no dice **dónde** está el mejor $\lambda$, que
+depende de $\beta$ y de $\sigma$, desconocidos; se escoge con validación cruzada. El error
+cuadrático de pronóstico de una jarra repetida baja mucho menos, de
+`{python} es(pron_mco, 2)` a `{python} es(pron_r[k_pron], 2)` (mg/L)².
+
+## Ridge depende de las unidades de cada columna
 
 ::: {.resultado}
 **Proposición.** Si la columna $j$ se multiplica por $s_j > 0$, mínimos cuadrados divide su
-coeficiente por $s_j$ y no cambia los ajustados. Ridge equivale a penalizar esa columna con
-$\lambda/s_j^2$ en la escala original.
+coeficiente por $s_j$ y no cambia los ajustados. Ridge con las columnas reescaladas equivale a
+penalizar el coeficiente $j$ con $\lambda/s_j^2$ en la escala original.
 :::
 
-*Demostración.* Con $\gamma_j = s_j\beta_j$, el ajuste es el mismo y la penalización
-$\lambda\sum_j\beta_j^2 = \lambda\sum_j\gamma_j^2/s_j^2$. $\blacksquare$
+*Demostración.* Sea $\tilde{\mathbf{X}} = \mathbf{X}\mathbf{S}$, con $\mathbf{S} = \operatorname{diag}(s_1, \dots, s_p)$. Con
+$\gamma = \mathbf{S}\beta$, que es una biyección, $\tilde{\mathbf{X}}\beta = \mathbf{X}\gamma$ y
+$$
+\lVert\mathbf{y} - \tilde{\mathbf{X}}\beta\rVert^2 + \lambda\lVert\beta\rVert^2
+= \lVert\mathbf{y} - \mathbf{X}\gamma\rVert^2 + \lambda\sum_{j=1}^p\frac{\gamma_j^2}{s_j^2} .
+$$
+$\beta$ minimiza el lado izquierdo si y solo si $\gamma = \mathbf{S}\beta$ minimiza el derecho. Con
+$\lambda = 0$ es mínimos cuadrados: los mismos ajustados, con $\beta_j = \gamma_j/s_j$. $\blacksquare$
 
-Una resistencia en ohmios varía en milésimas: su coeficiente es enorme y ridge lo lleva casi
-a cero. En miliohmios se penaliza un millón de veces menos. **Se estandariza cada columna**,
-con la media y la desviación del pliegue de entrenamiento.
+**Lectura.** Una resistencia en ohmios varía en milésimas: su coeficiente es enorme y ridge lo
+lleva casi a cero. En miliohmios se penaliza un millón de veces menos. Por eso **se
+estandariza cada columna**.
 
-El intercepto no se penaliza: con columnas centradas, $\hat\beta_0 = \bar y$ y las pendientes
-son ridge sobre $\mathbf{y} - \bar y\mathbf{1}$ ([teoría formal](teoria.qmd#prp-intercepto)).
+## El intercepto no se penaliza
 
-## Ridge sobre las baterías: lo decidido y lo pendiente
+::: {.resultado}
+**Proposición.** En
+$\min_{\beta_0, \beta}\ \lVert\mathbf{y} - \beta_0\mathbf{1} - \mathbf{X}\beta\rVert^2 + \lambda\lVert\beta\rVert^2$,
+con las columnas de $\mathbf{X}$ centradas, la solución es
+$$\hat\beta_0 = \bar y, \qquad \hat\beta = (\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})^{-1}\mathbf{X}'(\mathbf{y} - \bar y\mathbf{1}).$$
+:::
+
+*Demostración.* La derivada respecto a $\beta_0$ es
+$-2\,\mathbf{1}'(\mathbf{y} - \beta_0\mathbf{1} - \mathbf{X}\beta)$. Como $\mathbf{1}'\mathbf{X} = \mathbf{0}$, se anula en
+$\beta_0 = \mathbf{1}'\mathbf{y}/n = \bar y$ para cualquier $\beta$. Al reemplazar, el problema en $\beta$
+es ridge con respuesta $\mathbf{y} - \bar y\mathbf{1}$. $\blacksquare$
+
+**Lectura.** Sumar una constante $c$ a la respuesta cambia $\hat\beta_0$ en $c$ y deja iguales
+las pendientes. Si se penalizara también $\beta_0^2$, quedaría
+$\hat\beta_0 = n\bar y/(n + \lambda)$, y medir una temperatura en kelvin en lugar de grados
+Celsius cambiaría los pronósticos. `scikit-learn` centra y deja el intercepto sin penalizar.
+
+## Ridge sobre las baterías: validación cruzada
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código: validación cruzada de ridge, escalando dentro de cada pliegue"
-curvas = {}
-filas = []
+curvas, filas = {}, []
 for a in np.logspace(-1, 4, 50):
-    proc = make_pipeline(StandardScaler(), Ridge(alpha=a))   # escalar DENTRO del pliegue
-    mse = -cross_val_score(proc, X, y, cv=cinco, scoring="neg_mean_squared_error")
-    filas.append({"alpha": a, "VC": mse.mean(), "EE": mse.std(ddof=1) / np.sqrt(5)})
+    # el escalado es parte del procedimiento: va en cada pliegue
+    proc = make_pipeline(StandardScaler(), Ridge(alpha=a))
+    mse = -cross_val_score(proc, X, y, cv=cinco,
+                           scoring="neg_mean_squared_error")
+    filas.append({"alpha": a, "VC": mse.mean(),
+                  "EE": mse.std(ddof=1) / np.sqrt(5)})
 curvas["ridge"] = pd.DataFrame(filas)
 ```
 
@@ -512,26 +878,49 @@ curvas["ridge"] = pd.DataFrame(filas)
 #| echo: false
 cr = curvas["ridge"]
 r_min = np.sqrt(cr["VC"].min())
+a_ridge = cr.loc[cr["VC"].idxmin(), "alpha"]
 assert r_min < 110 and r_min < part5.min()
-fig, ax = plt.subplots(figsize=(11, 2.3))
+fig, ax = plt.subplots(figsize=(11, 1.9))
 ax.plot(cr["alpha"], np.sqrt(cr["VC"]), "o-", ms=3, color="#1f4e79", label="ridge")
 ax.axhline(cv40, ls=":", color="0.4", label="MCO con 40 rasgos")
 ax.axhline(110, ls="--", color="#c0392b", lw=0.8, label="umbral")
 ax.set_xscale("log"); ax.set_ylim(80, 170); ax.legend(frameon=False, fontsize=10, ncol=3)
-ax.set_xlabel("λ (alpha de ridge en scikit-learn)"); ax.set_ylabel("RECM de validación (ciclos)")
+ax.set_xlabel("λ (alpha de ridge en scikit-learn)"); ax.set_ylabel("RECM (ciclos)")
 plt.show()
 ```
 
-Con los mismos 40 rasgos y los mismos pliegues, ridge valida en `{python} es(r_min, 0)` ciclos
-en su mejor $\lambda$, contra `{python} es(cv40, 0)` de mínimos cuadrados. **Quedó decidido**:
-para la apuesta del comienzo, cambiar la forma de estimar (c) baja el error más que quitar
-rasgos. **Falta**: escoger $\lambda$ sin el optimismo del mínimo de la curva, saber qué
-mediciones sobran y confirmar en el lote de prueba.
+**Lectura.** Con los mismos 40 rasgos y los mismos pliegues, ridge valida en
+`{python} es(r_min, 0)` ciclos en su mejor $\lambda$, `{python} es(a_ridge, 1)`, contra
+`{python} es(cv40, 0)` de mínimos cuadrados y `{python} es(cv5, 0)` del modelo de cinco
+rasgos. Queda bajo el umbral de 110.
+
+## Lo decidido el martes y lo que falta
+
+**Quedó decidido.** Para la apuesta del comienzo, cambiar la forma de estimar (c) baja el
+error más que quitar rasgos (a): con los 40 rasgos ridge valida en `{python} es(r_min, 0)`
+ciclos, contra `{python} es(cv40, 0)` de mínimos cuadrados y `{python} es(cv5, 0)` de cinco
+rasgos. Conseguir más celdas (b) toma meses por celda.
+
+**Por qué.** Mínimos cuadrados tiene casi toda su varianza en unas pocas direcciones planas.
+Ridge las encoge con el factor $d_j^2/(d_j^2 + \lambda)$ y acepta un sesgo pequeño.
+
+**Falta.**
+
+1. Escoger $\lambda$ sin el optimismo del mínimo de la curva.
+2. Saber qué mediciones sobran: ridge conserva las 40.
+3. Confirmar el error en el lote de 60 celdas, que sigue guardado.
 
 ## Jueves: pronosticar con menos mediciones
 
-Ridge conserva los 40 rasgos con coeficientes distintos de cero: el laboratorio tendría que
-seguir midiendo todo.
+```{python}
+#| echo: false
+ridge_min = make_pipeline(StandardScaler(), Ridge(alpha=a_ridge)).fit(X, y)
+assert np.all(ridge_min[-1].coef_ != 0)
+```
+
+El martes quedó decidido que encoger los 40 coeficientes con ridge baja el error de validación
+de `{python} es(cv40, 0)` a `{python} es(r_min, 0)` ciclos. Ridge conserva los 40 rasgos con
+coeficientes distintos de cero: el laboratorio tendría que seguir midiendo todo.
 
 ::: {.alerta}
 **Pregunta para abrir:** ¿existe un estimador que, como ridge, encoja los coeficientes y que
@@ -539,50 +928,140 @@ además deje algunos exactamente en cero? ¿Bastaría su lista para dejar de med
 que quedan fuera?
 :::
 
-## LASSO y el umbral suave
+## LASSO: definición
 
 ::: {.definicion}
-**Definición** [@tibshirani1996]. $\hat\beta_L(\lambda) = \arg\min_\beta\ \tfrac12\lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 + \lambda\lVert\beta\rVert_1$,
-con $\lVert\beta\rVert_1 = \sum_j|\beta_j|$.
+**Definición** [@tibshirani1996]. Para $\lambda > 0$, el LASSO (*least absolute shrinkage and
+selection operator*) es
+$$
+\hat\beta_L(\lambda) = \arg\min_\beta\ \tfrac12\lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 + \lambda\lVert\beta\rVert_1,
+\qquad \lVert\beta\rVert_1 = \sum_{j=1}^p|\beta_j| .
+$$
 :::
+
+- Cambia el cuadrado de cada coeficiente por su valor absoluto.
+- El objetivo es convexo y tiene al menos un minimizador; si $\mathbf{X}$ tiene rango $p$, es
+  único.
+- El valor absoluto no es derivable en cero y, en general, no hay fórmula cerrada. Sí la hay
+  con una sola variable y con columnas ortogonales.
+- El factor $\tfrac12$ y la escala de $\lambda$ son convenciones: `scikit-learn` minimiza el
+  objetivo dividido por $n$, con $\alpha = \lambda/n$.
+
+## El problema de una variable: umbral suave
 
 ::: {.teorema}
-**Teorema.** $\tfrac12(z - \beta)^2 + \lambda|\beta|$ tiene un único minimizador,
-$S(z, \lambda) = \operatorname{sign}(z)\,(|z| - \lambda)_+$. Si $\mathbf{X}'\mathbf{X} = n\mathbf{I}$ y $b_j$ es el
-coeficiente de MCO: $\hat\beta_{L,j} = S(b_j, \lambda/n)$ y $\hat\beta_{R,j} = \frac{n}{n + \lambda}\,b_j$.
+**Teorema.** Para $z$ real y $\lambda > 0$, $f(\beta) = \tfrac12(z - \beta)^2 + \lambda|\beta|$ tiene
+un único minimizador, el **umbral suave** (*soft thresholding*), con $(a)_+ = \max(a, 0)$:
+$$
+S(z, \lambda) = \operatorname{sign}(z)\,(|z| - \lambda)_+ =
+\begin{cases} z - \lambda & z > \lambda, \\ 0 & |z| \leq \lambda, \\ z + \lambda & z < -\lambda. \end{cases}
+$$
 :::
 
-*Demostración.* En $\beta \geq 0$ la función es $\tfrac12(\beta - (z - \lambda))^2 + c_+$: su mínimo
-en esa mitad es $\max(z - \lambda, 0)$. En $\beta \leq 0$, $\min(z + \lambda, 0)$. Si $z > \lambda$, la
-primera mitad gana estrictamente al cero; si $z < -\lambda$, la segunda; si $|z| \leq \lambda$, ambas
-dan cero. Con $\mathbf{X}'\mathbf{X} = n\mathbf{I}$ el objetivo es
-$\text{cte} + n\sum_j[\tfrac12(\beta_j - b_j)^2 + \tfrac{\lambda}{n}|\beta_j|]$. $\blacksquare$
+*Demostración.* En $\beta \geq 0$, $f(\beta) = \tfrac12\big(\beta - (z - \lambda)\big)^2 + c_+$: una
+parábola con vértice en $z - \lambda$, cuyo mínimo en esa mitad es $m_+ = \max(z - \lambda, 0)$. En
+$\beta \leq 0$, $f(\beta) = \tfrac12\big(\beta - (z + \lambda)\big)^2 + c_-$, con mínimo en
+$m_- = \min(z + \lambda, 0)$. Si $z > \lambda$, entonces $m_+ = z - \lambda > 0$ y $m_- = 0$; el cero
+pertenece a la primera mitad, donde $m_+$ es el único mínimo, así que $f(m_+) < f(0)$. El caso
+$z < -\lambda$ es simétrico. Si $|z| \leq \lambda$, $m_+ = m_- = 0$. $\blacksquare$
 
-**Lectura.** Ridge **divide**; el LASSO **resta** $\lambda/n$ al valor absoluto, y lo que no
-alcanza queda en cero.
-
-## Umbral suave en un diseño ortogonal 2³
-
-Adherencia de un recubrimiento (MPa) con tres factores en $\pm 1$, sin ruido y con los tres
-efectos distintos de cero.
+## El mínimo de una variable para tres valores de z
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código del experimento y de los dos encogimientos"
-fact = pd.DataFrame({"temp": [-1, 1] * 4, "tiempo": [-1, -1, 1, 1] * 2,
-                     "vent": [-1] * 4 + [1] * 4})
-fact["adherencia"] = (40 + 3.0 * fact["temp"] - 0.5 * fact["tiempo"] + 1.2 * fact["vent"]
-                      + 0.4 * fact["temp"] * fact["tiempo"] * fact["vent"])
+#| echo: false
+malla_u = np.linspace(-1, 2.6, 400)
+fig, axes = plt.subplots(1, 3, figsize=(11, 2.9), sharey=True)
+for ax, z in zip(axes, [0.6, 1.0, 2.0]):
+    f_u = 0.5 * (z - malla_u) ** 2 + 1.0 * np.abs(malla_u)
+    ax.plot(malla_u, 0.5 * (z - malla_u) ** 2, ":", color="0.5")
+    ax.plot(malla_u, f_u, color="#1f4e79")
+    minimo = np.sign(z) * max(abs(z) - 1.0, 0)
+    ax.plot(minimo, 0.5 * (z - minimo) ** 2 + abs(minimo), "o", color="#c0392b")
+    assert np.isclose(malla_u[np.argmin(f_u)], minimo, atol=0.01)
+    ax.axvline(0, color="0.8", lw=0.8)
+    ax.set_title(f"z = {es(z, 1)}", fontsize=11)
+    ax.set_xlabel("β"); ax.set_ylim(0, 3)
+axes[0].set_ylabel("f(β)")
+plt.tight_layout()
+plt.show()
+```
+
+::: {.chico}
+$f(\beta) = \tfrac12(z - \beta)^2 + \lambda|\beta|$ con $\lambda = 1$ (continua) y la parábola sin
+penalización (punteada). El punto rojo es el minimizador.
+:::
+
+**Lectura.** La parábola sola tiene su mínimo en $z$. El valor absoluto agrega un pico en cero.
+Con $z = 0{,}6$ y con $z = 1$ el pico gana y el mínimo queda exactamente en cero; con $z = 2$
+está en $z - \lambda = 1$. Ese es el mecanismo de la selección: lo que no supera el umbral
+queda en cero, y lo que lo supera se encoge en $\lambda$.
+
+## Diseño ortogonal: el LASSO resta y ridge divide
+
+::: {.resultado}
+**Corolario.** Si $\mathbf{X}'\mathbf{X} = n\mathbf{I}$ y $b_j = \mathbf{x}_j'\mathbf{y}/n$ es el coeficiente de mínimos
+cuadrados,
+$$
+\hat\beta_{L,j} = S(b_j, \lambda/n) = \operatorname{sign}(b_j)\,\big(|b_j| - \lambda/n\big)_+ ,
+\qquad
+\hat\beta_{R,j} = \frac{n}{n + \lambda}\, b_j .
+$$
+:::
+
+*Demostración.* Con $\mathbf{X}'\mathbf{X} = n\mathbf{I}$,
+$\tfrac12\lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 = \tfrac12\mathbf{y}'\mathbf{y} - \beta'\mathbf{X}'\mathbf{y} + \tfrac{n}{2}\lVert\beta\rVert^2
+= \text{cte} + \tfrac{n}{2}\sum_j(\beta_j - b_j)^2$. El objetivo del LASSO es
+$\text{cte} + n\sum_j\big[\tfrac12(\beta_j - b_j)^2 + \tfrac{\lambda}{n}|\beta_j|\big]$: una suma de
+problemas de una coordenada, y cada uno se resuelve con el umbral suave. Para ridge,
+$(n\mathbf{I} + \lambda\mathbf{I})^{-1}n\mathbf{b}$. $\blacksquare$
+
+```{python}
+#| echo: false
+b0 = np.array([3.0, -0.5, 1.2])      # efectos del experimento de la lámina siguiente
+```
+
+::: {.alerta}
+**Pregunta.** Un experimento con tres columnas ortogonales y $n = 8$ da por mínimos cuadrados
+`{python} es(b0[0], 1)`, `{python} es(b0[1], 1)` y `{python} es(b0[2], 1)`. Con $\lambda = 8$,
+¿qué coeficientes da el LASSO? ¿Y ridge?
+:::
+
+## Ejemplo a mano: un experimento factorial 2³
+
+Adherencia de un recubrimiento (MPa); temperatura, tiempo y ventilador en $\pm 1$, ortogonales.
+
+```{python}
+fact = pd.DataFrame({"temp": [-1, 1] * 4, "vent": [-1] * 4 + [1] * 4,
+                     "tiempo": [-1, -1, 1, 1] * 2})
+te, ti, ve = fact["temp"], fact["tiempo"], fact["vent"]
+fact["adherencia"] = (40 + 3.0 * te - 0.5 * ti + 1.2 * ve
+                      + 0.4 * te * ti * ve)
 Xf = fact[["temp", "tiempo", "vent"]].values
-b = Xf.T @ (fact["adherencia"] - fact["adherencia"].mean()) / 8      # MCO
+b = Xf.T @ fact["adherencia"].values / 8   # MCO: columnas centradas
 lam = 8.0
-ridge_f, lasso_f = 8 / (8 + lam) * b, np.sign(b) * np.maximum(np.abs(b) - lam / 8, 0)
+ridge_f = 8 / (8 + lam) * b
+lasso_f = np.sign(b) * np.maximum(np.abs(b) - lam / 8, 0) + 0.0
+print(pd.DataFrame({"MCO": b, "ridge": ridge_f, "LASSO": lasso_f},
+                   index=["temp", "tiempo", "vent"]))
 ```
 
 ```{python}
 #| echo: false
+assert np.allclose(b, b0) and np.allclose(lasso_f, [2.0, 0.0, 0.2])
+assert np.allclose(ridge_f, b / 2)
+```
+
+**Lectura.** El umbral es $\lambda/n = 1$ MPa. Ridge parte cada coeficiente por la mitad. El
+LASSO le quita 1 MPa al valor absoluto de cada uno: la temperatura pasa de
+`{python} es(b[0], 1)` a `{python} es(lasso_f[0], 1)`, el ventilador de `{python} es(b[2], 1)`
+a `{python} es(lasso_f[2], 1)`, y el tiempo queda en cero.
+
+## Umbral suave y encogimiento proporcional
+
+```{python}
+#| echo: false
 malla_b = np.linspace(-3.5, 3.5, 300)
-fig, ax = plt.subplots(figsize=(11, 2.3))
+fig, ax = plt.subplots(figsize=(11, 2.9))
 ax.axvspan(-1, 1, color="#c0392b", alpha=0.08)
 ax.plot(malla_b, malla_b, ":", color="0.4", label="MCO")
 ax.plot(malla_b, malla_b / 2, color="#1f4e79", label="ridge")
@@ -596,22 +1075,36 @@ ax.legend(frameon=False, loc="upper left")
 plt.show()
 ```
 
-```{python}
-#| echo: false
-assert np.allclose(b, [3.0, -0.5, 1.2]) and lasso_f[1] == 0
-```
+**Lectura.** La punteada es mínimos cuadrados. Ridge es una recta de pendiente $1/2$: quita
+más, en MPa, a los coeficientes grandes, y no anula ninguno. El LASSO quita lo mismo a todos
+y anula los de la zona sombreada, $|b_j| \leq \lambda/n = 1$. El experimento no tiene ruido y
+el efecto del tiempo es distinto de cero: el umbral es de **magnitud**, no de evidencia. El
+LASSO escoge columnas y encoge las que conserva, y las dos cosas vienen del mismo umbral.
 
-**Lectura.** MCO da `{python} es(b[0], 1)`, `{python} es(b[1], 1)` y `{python} es(b[2], 1)`. Con
-$\lambda = 8$ ridge divide los tres por dos y el LASSO resta 1 MPa a cada valor absoluto: el
-tiempo queda en cero. El umbral $\lambda/n$ es de **magnitud**, no de evidencia.
-
-## Forma restringida: rombo contra círculo
+## Forma restringida de ridge
 
 ::: {.teorema}
-**Teorema** (se demuestra en la [teoría formal](teoria.qmd#thm-ridge-restringido)). Ridge con
-$\lambda > 0$ minimiza la SCR sujeta a $\lVert\beta\rVert_2^2 \leq t$, y el LASSO sujeta a
-$\lVert\beta\rVert_1 \leq t$, con $t$ la norma de su solución y $\lambda$ el multiplicador
-de Lagrange (nivelación N6).
+**Teorema.** Sea $\mathbf{X}$ de rango $p$ y $0 < t < \lVert\hat\beta_{\text{MCO}}\rVert^2$. Existe un único
+$\lambda > 0$ con $\lVert\hat\beta_R(\lambda)\rVert^2 = t$, y $\hat\beta_R(\lambda)$ es la única solución de
+$$\min_{\beta}\ \lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 \quad \text{sujeto a} \quad \lVert\beta\rVert_2^2 \leq t .$$
+:::
+
+*Demostración.* La norma $\lVert\hat\beta_R(\lambda)\rVert^2$ es continua y estrictamente decreciente,
+de $\lVert\hat\beta_{\text{MCO}}\rVert^2$ a $0$ (resolución del voto): toma el valor $t$ en un único
+$\lambda$. Sea $\hat\beta_\lambda$ esa solución. Como minimiza el problema penalizado,
+$\text{SCR}(\beta) + \lambda\lVert\beta\rVert^2 \geq \text{SCR}(\hat\beta_\lambda) + \lambda t$ para todo
+$\beta$. Si $\lVert\beta\rVert^2 \leq t$, entonces
+$\text{SCR}(\beta) \geq \text{SCR}(\hat\beta_\lambda) + \lambda(t - \lVert\beta\rVert^2) \geq \text{SCR}(\hat\beta_\lambda)$.
+La unicidad sale de la del problema penalizado. $\blacksquare$
+
+**Lectura.** $\lambda$ es el multiplicador de Lagrange de la restricción (nivelación N6). Un
+$\lambda$ mayor corresponde a un círculo más pequeño.
+
+## Forma restringida del LASSO: rombo contra círculo
+
+::: {.resultado}
+**Proposición.** Si $\hat\beta_\lambda$ minimiza el LASSO y $t = \lVert\hat\beta_\lambda\rVert_1$, entonces
+$\hat\beta_\lambda$ minimiza la SCR sujeta a $\lVert\beta\rVert_1 \leq t$. El argumento es el de ridge.
 :::
 
 ```{python}
@@ -622,7 +1115,7 @@ assert abs(Xty[1] - XtX[1, 0] * b_lasso2[0]) <= lam_l
 g1, g2 = np.meshgrid(np.linspace(-0.6, 2.2, 300), np.linspace(-0.9, 1.6, 300))
 rss = (XtX[0, 0] * (g1 - b_mco[0])**2 + 2 * XtX[0, 1] * (g1 - b_mco[0]) * (g2 - b_mco[1])
        + XtX[1, 1] * (g2 - b_mco[1])**2)
-fig, axes = plt.subplots(1, 2, figsize=(9, 2.8))
+fig, axes = plt.subplots(1, 2, figsize=(9, 2.3))
 for ax, sol, titulo in [(axes[0], b1, "Ridge, λ = 1"), (axes[1], b_lasso2, "LASSO, λ = 10")]:
     nivel = (XtX @ (sol - b_mco)) @ (sol - b_mco)
     ax.contour(g1, g2, rss, levels=[nivel / 4, nivel, 2 * nivel], colors="#1f4e79", linewidths=1)
@@ -637,81 +1130,273 @@ for ax, sol, titulo in [(axes[0], b1, "Ridge, λ = 1"), (axes[1], b_lasso2, "LAS
 plt.show()
 ```
 
-Las elipses de la SCR tocan el rombo en una **esquina**, sobre un eje: con los termopares y
-$\lambda = 10$, el LASSO da (`{python} es(b_lasso2[0], 2)`; 0); el círculo no tiene esquinas.
+Las curvas de nivel de la SCR son elipses centradas en mínimos cuadrados (cruz), y la solución
+es el primer punto en que una elipse toca la región. El círculo no tiene esquinas; el rombo las
+tiene sobre los ejes, y la elipse suele tocarlo en una **esquina**: con los termopares y
+$\lambda = 10$, el LASSO da (`{python} es(b_lasso2[0], 2)`; 0).
 
 ## Condiciones de optimalidad del LASSO
 
 ::: {.teorema}
 **Teorema.** $\hat\beta$ minimiza el LASSO si y solo si, con $\hat{\mathbf{r}} = \mathbf{y} - \mathbf{X}\hat\beta$,
-$\mathbf{x}_j'\hat{\mathbf{r}} = \lambda\operatorname{sign}(\hat\beta_j)$ si $\hat\beta_j \neq 0$ y
-$|\mathbf{x}_j'\hat{\mathbf{r}}| \leq \lambda$ si $\hat\beta_j = 0$. En particular, $\hat\beta = \mathbf{0}$ si y solo si
-$\lambda \geq \lambda_{\max} = \max_j|\mathbf{x}_j'\mathbf{y}|$.
+$$
+\mathbf{x}_j'\hat{\mathbf{r}} = \lambda\operatorname{sign}(\hat\beta_j) \ \text{ si } \hat\beta_j \neq 0,
+\qquad
+|\mathbf{x}_j'\hat{\mathbf{r}}| \leq \lambda \ \text{ si } \hat\beta_j = 0,
+\qquad j = 1, \dots, p .
+$$
+En particular, $\hat\beta = \mathbf{0}$ si y solo si $\lambda \geq \lambda_{\max} = \max_j|\mathbf{x}_j'\mathbf{y}|$.
 :::
 
-La demostración completa está en la [teoría formal](teoria.qmd#thm-kkt-lasso): la necesidad
-aplica el umbral suave a cada coordenada; la suficiencia usa
+**Lectura.** $\mathbf{x}_j'\hat{\mathbf{r}}$ es el producto de la columna $j$ con el residual. En una
+columna activa vale exactamente $\lambda$ en valor absoluto; en una inactiva no alcanza
+$\lambda$. Por encima de $\lambda_{\max}$ ninguna columna entra, porque con
+$\hat\beta = \mathbf{0}$ el residual es $\mathbf{y}$.
+
+Son las condiciones de Karush–Kuhn–Tucker (nivelación N6), escritas sin derivar el valor
+absoluto en cero. La necesidad se demuestra en la lámina siguiente. La suficiencia está en la
+[teoría formal](teoria.qmd#thm-kkt-lasso) y usa
 $\tfrac12\lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 \geq \tfrac12\lVert\hat{\mathbf{r}}\rVert^2 - (\beta - \hat\beta)'\mathbf{X}'\hat{\mathbf{r}}$.
 
-**Lectura.** Un coeficiente es cero cuando $|\mathbf{x}_j'\hat{\mathbf{r}}|$, el producto de su
-columna con el residual, no alcanza $\lambda$; en los que no son cero vale exactamente $\lambda$. Por
-encima de $\lambda_{\max}$ ninguna columna entra.
+## Demostración de la necesidad: una coordenada a la vez
 
-## Descenso por coordenadas sobre la planta de agua
+Si $\hat\beta$ minimiza el objetivo $F$, lo minimiza como función de $\beta_j$ con las demás
+coordenadas fijas. Sea $\mathbf{r}_{(-j)} = \mathbf{y} - \sum_{k \neq j}\mathbf{x}_k\hat\beta_k$ el residual sin la
+columna $j$. Entonces
+$$
+F = \tfrac12\lVert\mathbf{r}_{(-j)} - \mathbf{x}_j\beta_j\rVert^2 + \lambda|\beta_j| + \text{cte}
+= \lVert\mathbf{x}_j\rVert^2\Big[\tfrac12(\beta_j - z_j)^2 + \tfrac{\lambda}{\lVert\mathbf{x}_j\rVert^2}|\beta_j|\Big] + \text{cte},
+\qquad z_j = \frac{\mathbf{x}_j'\mathbf{r}_{(-j)}}{\lVert\mathbf{x}_j\rVert^2} .
+$$
 
-Fijas las demás, la coordenada $j$ óptima es
-$\beta_j \leftarrow S\big(\mathbf{x}_j'\mathbf{r}_{(-j)},\ \lambda\big)/\lVert\mathbf{x}_j\rVert^2$, con
-$\mathbf{r}_{(-j)}$ el residual sin la columna $j$ [@friedman2010]. Cada paso no aumenta el
-objetivo; que el ciclo converja se enuncia sin demostración y no se evalúa [@tseng2001].
+Por el umbral suave, $\hat\beta_j = S\big(z_j,\ \lambda/\lVert\mathbf{x}_j\rVert^2\big)$.
+
+- Si $\hat\beta_j \neq 0$: $\hat\beta_j = z_j - \frac{\lambda}{\lVert\mathbf{x}_j\rVert^2}\operatorname{sign}(\hat\beta_j)$.
+  Se multiplica por $\lVert\mathbf{x}_j\rVert^2$ y se usa
+  $\hat{\mathbf{r}} = \mathbf{r}_{(-j)} - \mathbf{x}_j\hat\beta_j$: queda
+  $\mathbf{x}_j'\hat{\mathbf{r}} = \lambda\operatorname{sign}(\hat\beta_j)$.
+- Si $\hat\beta_j = 0$: $|z_j| \leq \lambda/\lVert\mathbf{x}_j\rVert^2$ y $\hat{\mathbf{r}} = \mathbf{r}_{(-j)}$, de donde
+  $|\mathbf{x}_j'\hat{\mathbf{r}}| \leq \lambda$. $\blacksquare$
+
+## Las condiciones en los dos termopares con λ = 10
 
 ```{python}
-alpha = 0.05                          # scikit-learn minimiza (1/2n)SCR + alpha‖β‖₁
-lam_cd = n_a * alpha
-beta_cd, r = np.zeros(12), ya - ya.mean()
-for vuelta in range(500):
-    for j in range(12):
-        r = r + Za[:, j] * beta_cd[j]                     # residual sin la columna j
-        zj = Za[:, j] @ r
-        beta_cd[j] = np.sign(zj) * max(abs(zj) - lam_cd, 0) / (Za[:, j] @ Za[:, j])
-        r = r - Za[:, j] * beta_cd[j]
-skl = Lasso(alpha=alpha, tol=1e-12, max_iter=100000).fit(Za, ya)
-print(f"Diferencia máxima con scikit-learn: {np.abs(beta_cd - skl.coef_).max():.1e}")
-print(f"Sensores en cero: {np.sum(beta_cd == 0)} de 12")
+#| echo: false
+r_x1 = Xty[0] - XtX[0, 0] * b_lasso2[0]          # x_1' r con la solución (0,95; 0)
+r_x2 = Xty[1] - XtX[1, 0] * b_lasso2[0]          # x_2' r
+lam_max_t = np.abs(Xty).max()
+assert np.isclose(r_x1, lam_l) and np.isclose(b_lasso2[0], 0.95)
+assert np.isclose(r_x2, 9.95) and r_x2 <= lam_l and lam_max_t == 19.5
+```
+
+Con $\mathbf{X}'\mathbf{X}$ y $\mathbf{X}'\mathbf{y}$ del martes,
+$\mathbf{x}_1'\hat{\mathbf{r}} = 19{,}5 - 10\hat\beta_1 - 9\hat\beta_2$ y
+$\mathbf{x}_2'\hat{\mathbf{r}} = 18{,}5 - 9\hat\beta_1 - 10\hat\beta_2$. Se busca una solución con
+$\hat\beta_1 > 0$ y $\hat\beta_2 = 0$.
+
+- **Coordenada activa.** $19{,}5 - 10\,\hat\beta_1 = 10$, de donde $\hat\beta_1 = 0{,}95$.
+- **Coordenada nula.** $|18{,}5 - 9 \times 0{,}95| = 9{,}95 \leq 10$. Se cumple.
+
+El punto $(0{,}95;\ 0)$ cumple las condiciones, así que es solución, y es la única porque
+$\mathbf{X}$ tiene rango 2. Es la esquina del rombo.
+
+Con $\lambda \geq \lambda_{\max} = \max(19{,}5;\ 18{,}5) = 19{,}5$ los dos coeficientes quedan en cero.
+
+**Lectura.** El segundo termopar queda fuera aunque su coeficiente de mínimos cuadrados es
+`{python} es(b_mco[1], 1)`: el primero ya explica casi todo lo que el segundo aportaría.
+
+## Descenso por coordenadas
+
+::: {.resultado}
+**Proposición.** Fijas las demás, la coordenada $j$ que minimiza el objetivo del LASSO es
+$$
+\beta_j \leftarrow \frac{S\big(\mathbf{x}_j'\mathbf{r}_{(-j)},\ \lambda\big)}{\lVert\mathbf{x}_j\rVert^2},
+\qquad \mathbf{r}_{(-j)} = \mathbf{y} - \sum_{k \neq j}\mathbf{x}_k\beta_k .
+$$
+Ningún paso aumenta el objetivo, y un punto en que ninguna coordenada cambia es un minimizador.
+:::
+
+*Demostración.* Es la cuenta de la necesidad: el minimizador en $\beta_j$ es
+$S(z_j, \lambda/\lVert\mathbf{x}_j\rVert^2)$, y como $S(cz, c\lambda) = cS(z, \lambda)$ para $c > 0$, vale
+$S(\mathbf{x}_j'\mathbf{r}_{(-j)}, \lambda)/\lVert\mathbf{x}_j\rVert^2$. En un punto fijo cada coordenada cumple su
+condición de optimalidad y, por la suficiencia, el punto es un minimizador global. $\blacksquare$
+
+Que el ciclo converja a un punto fijo se enuncia sin demostración y no se evalúa
+[@tseng2001]. Es el algoritmo de `scikit-learn` [@friedman2010], que recorre una malla de
+$\lambda$ de mayor a menor.
+
+## Descenso por coordenadas en los dos termopares
+
+```{python}
+beta_t = b_mco.copy()                  # arranca en mínimos cuadrados
+traza = [beta_t.copy()]
+for vuelta in range(40):
+    for j in range(2):
+        otro = 1 - j
+        zj = Xty[j] - XtX[j, otro] * beta_t[otro]      # x_j' r_(-j)
+        beta_t[j] = np.sign(zj) * max(abs(zj) - lam_l, 0) / XtX[j, j]
+        traza.append(beta_t.copy())
 ```
 
 ```{python}
 #| echo: false
-assert np.abs(beta_cd - skl.coef_).max() < 1e-6
+traza = np.array(traza)
+def objetivo_t(b1_, b2_):
+    return (0.5 * (XtX[0, 0] * b1_**2 + 2 * XtX[0, 1] * b1_ * b2_ + XtX[1, 1] * b2_**2)
+            - Xty[0] * b1_ - Xty[1] * b2_ + lam_l * (np.abs(b1_) + np.abs(b2_)))
+objetivo = objetivo_t(g1, g2)
+F_traza = objetivo_t(traza[:, 0], traza[:, 1])
+pasos_cd = int(np.argmax(np.abs(traza - b_lasso2).max(axis=1) < 1e-9))
+assert np.allclose(traza[-1], b_lasso2) and 4 < pasos_cd < 60
+assert np.all(np.diff(F_traza) <= 1e-12)
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.15), gridspec_kw={"width_ratios": [1.2, 1]})
+ax = axes[0]
+ax.contour(g1, g2, objetivo, levels=np.quantile(objetivo, [0.005, 0.03, 0.1, 0.25]),
+           colors="0.6", linewidths=0.8, linestyles="solid")
+ax.plot(traza[:, 0], traza[:, 1], "-o", color="#c0392b", ms=4)
+ax.plot(*b_mco, "kx")
+ax.axhline(0, color="0.7", lw=0.5); ax.axvline(0, color="0.7", lw=0.5)
+ax.set_xlim(0.4, 1.6); ax.set_ylim(-0.08, 0.6)
+ax.set_xlabel("β₁"); ax.set_ylabel("β₂")
+ax = axes[1]
+n_pasos = pasos_cd + 3
+ax.plot(range(n_pasos), F_traza[:n_pasos] - F_traza[-1], "-o", color="#1f4e79", ms=3)
+ax.set_yscale("symlog", linthresh=1e-3)
+ax.set_xlabel("paso"); ax.set_ylabel("objetivo − mín.")
+plt.tight_layout()
+plt.show()
 ```
 
-**Lectura.** Sobre los 12 sensores estandarizados de la planta de agua, los cuatro pasos por
-coordenada coinciden con `scikit-learn`, que usa $\alpha = \lambda/n$.
+**Lectura.** Con $\lambda = 10$ y desde mínimos cuadrados (cruz), cada paso mueve un solo
+coeficiente, paralelo a un eje, y el objetivo baja en cada paso. Llega a la esquina (`{python} es(b_lasso2[0], 2)`; 0) en `{python} pasos_cd` pasos y ahí se queda.
 
-## Elastic Net y el agrupamiento
+## Descenso por coordenadas sobre la planta de agua
+
+```{python}
+alpha = 0.05                   # scikit-learn: SCR/(2n) + alpha‖β‖₁
+lam_cd = n_a * alpha           # λ = n·alpha
+norma2 = (Za ** 2).sum(axis=0)
+beta_cd, r = np.zeros(12), ya - ya.mean()
+for vuelta in range(500):
+    for j in range(12):
+        r = r + Za[:, j] * beta_cd[j]   # 1) residual sin la columna j
+        zj = Za[:, j] @ r               # 2) producto con la columna
+        umbral = np.sign(zj) * max(abs(zj) - lam_cd, 0)  # 3) umbral
+        beta_cd[j] = umbral / norma2[j]
+        r = r - Za[:, j] * beta_cd[j]   # 4) residual actualizado
+skl = Lasso(alpha=alpha, tol=1e-12, max_iter=100000).fit(Za, ya)
+```
+
+```{python}
+#| echo: false
+dif = np.abs(beta_cd - skl.coef_).max()
+print(f"Diferencia máxima con scikit-learn: {dif:.1e}")
+print(f"Sensores en cero: {np.sum(beta_cd == 0)} de 12")
+assert dif < 1e-6
+```
+
+**Lectura.** Sobre los 12 sensores estandarizados, los cuatro pasos por coordenada coinciden
+con `scikit-learn`. Con este $\lambda$ el LASSO deja `{python} int(np.sum(beta_cd == 0))`
+sensores en cero y, de los tres turbidímetros, que miden lo mismo, conserva
+`{python} int(np.sum(beta_cd[:3] != 0))`.
+
+## El camino de los coeficientes
+
+```{python}
+#| echo: false
+yac = ya - ya.mean()
+alphas_r = np.logspace(-1, 4, 100)
+camino_r = np.array([np.linalg.solve(Za.T @ Za + a * np.eye(12), Za.T @ yac) for a in alphas_r])
+alphas_l, camino_l, _ = lasso_path(Za, yac, n_alphas=100, eps=1e-3)
+lam_max_a = np.abs(Za.T @ yac).max()
+entrada = [alphas_l[np.argmax(camino_l[j] != 0)] * n_a for j in range(3)]
+assert np.isclose(alphas_l.max() * n_a, lam_max_a) and np.all(camino_l[:, 0] == 0)
+assert (camino_r[0, :3] < 0).any() and (camino_r[-1, :3] > 0).all() and np.all(camino_r != 0)
+j_primero = int(np.argmax(entrada))
+assert (np.abs(camino_l[j_primero]) >= np.abs(camino_l[:3]).max(axis=0) - 1e-12).all()
+colores_c = ["#c0392b"] * 3 + ["0.6"] + ["#1f4e79"] * 2 + ["0.6"] * 6
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.9))
+for j in range(12):
+    axes[0].plot(alphas_r, camino_r[:, j], color=colores_c[j], lw=1.2)
+    axes[1].plot(alphas_l * n_a, camino_l[j], color=colores_c[j], lw=1.2)
+for ax, titulo in zip(axes, ["Ridge", "LASSO"]):
+    ax.set_xscale("log"); ax.axhline(0, color="k", lw=0.5)
+    ax.set_xlabel("λ (escala logarítmica)"); ax.set_title(titulo, fontsize=11)
+axes[0].set_ylabel("coeficiente (mg/L)")
+plt.tight_layout()
+plt.show()
+```
+
+::: {.chico}
+Planta de agua, coeficientes por desviación estándar. Rojo: los tres turbidímetros; azul: los
+dos medidores de pH; gris: los demás.
+:::
+
+**Lectura.** El **camino de coeficientes** (*regularization path*) dibuja cada coeficiente
+contra $\lambda$. En ridge ninguno llega a cero, y un turbidímetro parte negativo y cruza a
+positivo: es el fenómeno del segundo termopar. En el LASSO los coeficientes entran uno por
+uno cuando $\lambda$ baja desde $\lambda_{\max}$ = `{python} es(lam_max_a, 0)`; de los tres
+turbidímetros, uno entra primero y lleva el mayor coeficiente de los tres en todo el camino.
+
+## Elastic Net: definición
+
+Con columnas casi idénticas el LASSO escoge una y descarta las demás, y cuál escoge depende de
+detalles de la muestra. La **Elastic Net** suma las dos penalizaciones.
 
 ::: {.definicion}
-**Definición** [@zou2005]. $\min_\beta\ \tfrac12\lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 + \lambda_1\lVert\beta\rVert_1 + \tfrac{\lambda_2}{2}\lVert\beta\rVert_2^2$.
+**Definición** [@zou2005]. Para $\lambda_1 \geq 0$ y $\lambda_2 > 0$,
+$$
+\hat\beta_{EN} = \arg\min_\beta\ \tfrac12\lVert\mathbf{y} - \mathbf{X}\beta\rVert^2 + \lambda_1\lVert\beta\rVert_1 + \tfrac{\lambda_2}{2}\lVert\beta\rVert_2^2 .
+$$
 :::
+
+- Con $\lambda_1 = 0$ es ridge y con $\lambda_2 = 0$ es el LASSO. Con $\lambda_2 > 0$ el objetivo
+  es estrictamente convexo y el minimizador es único, aunque $p > n$.
+- Las condiciones de optimalidad se demuestran igual, con el término cuadrático añadido:
+  $\mathbf{x}_j'\hat{\mathbf{r}} = \lambda_1\operatorname{sign}(\hat\beta_j) + \lambda_2\hat\beta_j$ si $\hat\beta_j \neq 0$, y
+  $|\mathbf{x}_j'\hat{\mathbf{r}}| \leq \lambda_1$ si $\hat\beta_j = 0$.
+- En `scikit-learn`, `ElasticNet` usa $\alpha$ y una proporción `l1_ratio`, con
+  $\lambda_1 = n\alpha\,\texttt{l1\_ratio}$ y $\lambda_2 = n\alpha\,(1 - \texttt{l1\_ratio})$.
+
+## Columnas idénticas
+
+::: {.resultado}
+**Proposición.** Si $\lambda_2 > 0$ y $\mathbf{x}_i = \mathbf{x}_j$, la solución de la Elastic Net cumple
+$\hat\beta_i = \hat\beta_j$.
+:::
+
+*Demostración.* Sea $c = \hat\beta_i + \hat\beta_j$. Si $\hat\beta_i \neq \hat\beta_j$, se cambian los
+dos coeficientes por $c/2$. El ajuste $\mathbf{X}\beta$ es el mismo, porque $\mathbf{x}_i = \mathbf{x}_j$. La
+parte $\ell_1$ no aumenta: $|c/2| + |c/2| = |c| \leq |\hat\beta_i| + |\hat\beta_j|$. La parte
+$\ell_2$ baja estrictamente:
+$$\hat\beta_i^2 + \hat\beta_j^2 - 2\,(c/2)^2 = \tfrac12(\hat\beta_i - \hat\beta_j)^2 > 0 .$$
+El objetivo bajaría, y $\hat\beta$ no sería el minimizador. $\blacksquare$
+
+**Lectura.** Con $\lambda_2 = 0$ el argumento falla: si dos columnas son idénticas, el LASSO
+puede repartir $c$ entre ellas de infinitas maneras con el mismo valor del objetivo, y el
+programa devuelve una. La parte cuadrática es la que obliga a repartir por igual.
+
+## El efecto de agrupamiento
 
 ::: {.teorema}
-**Teorema.** Con columnas de norma 1 y correlación $\rho_{ij}$, si $\hat\beta_i\hat\beta_j > 0$:
-$|\hat\beta_i - \hat\beta_j| \leq \lVert\mathbf{y}\rVert\sqrt{2(1 - \rho_{ij})}\,/\,\lambda_2$.
+**Teorema** [@zou2005]. Con columnas centradas de norma 1 y correlación
+$\rho_{ij} = \mathbf{x}_i'\mathbf{x}_j$, si $\lambda_2 > 0$ y $\hat\beta_i\hat\beta_j > 0$,
+$$|\hat\beta_i - \hat\beta_j| \leq \frac{\lVert\mathbf{y}\rVert}{\lambda_2}\sqrt{2(1 - \rho_{ij})} .$$
 :::
 
-*Demostración.* Con columnas centradas, la condición de optimalidad para $\hat\beta_j \neq 0$ es
-$\mathbf{x}_j'\hat{\mathbf{r}} = \lambda_1\operatorname{sign}(\hat\beta_j) + \lambda_2\hat\beta_j$. Restando las de
-$i$ y $j$, del mismo signo, se cancela $\lambda_1$:
+*Demostración.* Los dos coeficientes son distintos de cero y tienen el mismo signo $s$. Por
+las condiciones de optimalidad, $\mathbf{x}_i'\hat{\mathbf{r}} = \lambda_1 s + \lambda_2\hat\beta_i$ y
+$\mathbf{x}_j'\hat{\mathbf{r}} = \lambda_1 s + \lambda_2\hat\beta_j$. Al restar se cancela $\lambda_1 s$:
 $(\mathbf{x}_i - \mathbf{x}_j)'\hat{\mathbf{r}} = \lambda_2(\hat\beta_i - \hat\beta_j)$. Por Cauchy–Schwarz,
-$\lVert\mathbf{x}_i - \mathbf{x}_j\rVert = \sqrt{2(1 - \rho_{ij})}$, y
-$\lVert\hat{\mathbf{r}}\rVert \leq \lVert\mathbf{y}\rVert$ porque el objetivo en $\hat\beta$ no supera
-al de $\beta = \mathbf{0}$. $\blacksquare$
+$\lambda_2|\hat\beta_i - \hat\beta_j| \leq \lVert\mathbf{x}_i - \mathbf{x}_j\rVert\,\lVert\hat{\mathbf{r}}\rVert$, con
+$\lVert\mathbf{x}_i - \mathbf{x}_j\rVert = \sqrt{2(1 - \rho_{ij})}$. Y $\lVert\hat{\mathbf{r}}\rVert \leq \lVert\mathbf{y}\rVert$,
+porque el objetivo en $\hat\beta$ no supera al de $\beta = \mathbf{0}$. $\blacksquare$
 
-**Lectura.** Con $\lambda_2 > 0$, dos columnas casi iguales reciben coeficientes casi iguales.
+**Lectura.** La cota tiende a cero cuando la correlación tiende a uno: dos columnas casi
+iguales reciben coeficientes casi iguales. Con $\lambda_2 = 0$ la cota es infinita, y el LASSO
+no da ninguna garantía de ese tipo.
 
 ## Tres turbidímetros, cuatro métodos
-
-Los tres miden la misma turbidez y tienen el mismo efecto verdadero. Coeficientes en mg/L por
-desviación estándar, con $\lambda$ escogido por validación cruzada en cinco pliegues:
 
 ```{python}
 #| echo: false
@@ -724,12 +1409,15 @@ coef = pd.DataFrame({
 }, index=sensores)
 turb3 = coef.iloc[:3]
 assert turb3["EN"].std() < turb3["LASSO"].std() and (turb3["LASSO"] == 0).sum() >= 1
+assert turb3["MCO"].max() - turb3["MCO"].min() > 3 and (turb3["MCO"] < 0).sum() == 1
+assert turb3["ridge"].std() < turb3["EN"].std()
 metodos = ["verdad", "MCO", "ridge", "LASSO", "EN"]
 colores_m = ["black", "#9e9e9e", "#1f4e79", "#c0392b", "#e67e22"]
-fig, axes = plt.subplots(1, 2, figsize=(11, 3), gridspec_kw={"width_ratios": [2.4, 1]})
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.8), gridspec_kw={"width_ratios": [2.4, 1]})
 for k, (met, col) in enumerate(zip(metodos, colores_m)):
     axes[0].bar(np.arange(3) + (k - 2) * 0.16, turb3[met], 0.16, color=col, label=met)
 axes[0].set_xticks(range(3), sensores[:3]); axes[0].axhline(0, color="0.5", lw=0.8)
+axes[0].set_ylabel("mg/L por desviación")
 axes[0].legend(frameon=False, ncol=5, fontsize=10, loc="lower left", bbox_to_anchor=(0, 1.0))
 axes[1].bar(range(5), turb3.sum().values, color=colores_m)
 axes[1].set_xticks(range(5), metodos); axes[1].set_title("suma de los tres", fontsize=11)
@@ -737,61 +1425,62 @@ plt.tight_layout()
 plt.show()
 ```
 
-**Lectura.** Mínimos cuadrados los reparte con un signo negativo; el LASSO se queda con
-`{python} int((turb3["LASSO"] != 0).sum())`; la Elastic Net y ridge los agrupan. La suma de los
-tres es parecida en todos: para pronosticar la dosis el reparto importa poco, y para decidir
-qué turbidímetro mantener ninguno de los cuatro métodos sirve.
+::: {.chico}
+Planta de agua, con $\lambda$ escogido por validación cruzada en cinco pliegues. EN: Elastic Net.
+:::
 
-## Escoger λ: validación cruzada y un error estándar
+**Lectura.** Los tres miden la misma turbidez y tienen el mismo efecto verdadero, cerca de
+`{python} es(beta_z[:3].mean(), 2)` mg/L por desviación estándar. Mínimos cuadrados les asigna
+`{python} es(turb3["MCO"].iloc[0], 2)`, `{python} es(turb3["MCO"].iloc[1], 2)` y
+`{python} es(turb3["MCO"].iloc[2], 2)`. El LASSO deja
+`{python} int((turb3["LASSO"] == 0).sum())` en cero; la Elastic Net reparte más y ridge casi
+por igual. La suma es parecida en todos, de `{python} es(turb3.sum().min(), 2)` a
+`{python} es(turb3.sum().max(), 2)`: para pronosticar la dosis el reparto importa poco, y para
+decidir qué turbidímetro mantener ninguno de los cuatro métodos sirve.
+
+## Escoger λ: validación cruzada y regla de un error estándar
 
 ::: {.definicion}
-Para cada $\lambda$, $\text{VC}(\lambda)$ es el promedio de los $K$ errores de validación y
-$\text{EE}(\lambda)$ su desviación estándar sobre $\sqrt K$. La **regla de un error estándar**
-escoge el mayor $\lambda$ con $\text{VC}(\lambda) \leq \text{VC}(\lambda_{\min}) + \text{EE}(\lambda_{\min})$.
+**Definición.** Para cada $\lambda$ de una malla, $\text{ECM}_k(\lambda)$ es el error cuadrático medio
+en el pliegue $k$ del procedimiento completo, estandarizar y ajustar, aplicado a los demás.
+$$
+\text{VC}(\lambda) = \frac1K\sum_{k=1}^K\text{ECM}_k(\lambda),
+\qquad
+\text{EE}(\lambda) = \frac{\text{desviación estándar de los } K \text{ errores}}{\sqrt K} .
+$$
+$\lambda_{\min}$ minimiza $\text{VC}$, y $\lambda_{1\text{EE}}$ es el mayor $\lambda$ con
+$\text{VC}(\lambda) \leq \text{VC}(\lambda_{\min}) + \text{EE}(\lambda_{\min})$.
 :::
 
-$\text{EE}$ es una escala y no un intervalo con nivel: los pliegues comparten celdas
-[@hastie2009]. Entre métodos que no se distinguen, se escoge el de menos columnas.
+- La **regla de un error estándar** escoge $\lambda_{1\text{EE}}$: el modelo más encogido entre
+  los que no se distinguen del mínimo. Es una convención [@hastie2009].
+- $\text{EE}$ es una escala y no un intervalo con nivel, porque los pliegues comparten casi
+  todo el entrenamiento.
+- $\text{VC}(\lambda_{\min})$ es optimista como error del modelo escogido: es el mínimo de varias
+  estimaciones ruidosas (semana 7).
+
+## La curva de validación del LASSO en las baterías
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código: validación cruzada del LASSO y la Elastic Net, como la de ridge del martes"
-mallas = {"LASSO": np.logspace(-0.5, 2.5, 50), "Elastic Net": np.logspace(-1, 2.5, 50)}
-modelos = {"LASSO": lambda a: Lasso(alpha=a, max_iter=50000),
-           "Elastic Net": lambda a: ElasticNet(alpha=a, l1_ratio=0.5, max_iter=50000)}
-for metodo, malla in mallas.items():
-    filas = []
-    for a in malla:                   # escalar DENTRO de cada pliegue
-        proc = make_pipeline(StandardScaler(), modelos[metodo](a))
-        mse = -cross_val_score(proc, X, y, cv=cinco, scoring="neg_mean_squared_error")
-        filas.append({"alpha": a, "VC": mse.mean(), "EE": mse.std(ddof=1) / np.sqrt(5)})
-    curvas[metodo] = pd.DataFrame(filas)
+filas = []
+for a in np.logspace(-0.5, 2.5, 50):           # alpha = λ/n
+    proc = make_pipeline(StandardScaler(),
+                         Lasso(alpha=a, max_iter=50000))
+    mse = -cross_val_score(proc, X, y, cv=cinco,
+                           scoring="neg_mean_squared_error")
+    filas.append({"alpha": a, "VC": mse.mean(),
+                  "EE": mse.std(ddof=1) / np.sqrt(5)})
+curvas["LASSO"] = pd.DataFrame(filas)
 ```
 
 ```{python}
 #| echo: false
-c = curvas["LASSO"]
-i_m = c["VC"].idxmin()
-i_u = c.index[c["VC"] <= c.loc[i_m, "VC"] + c.loc[i_m, "EE"]].max()
-fig, ax = plt.subplots(figsize=(11, 1.6))
-ax.errorbar(c["alpha"], np.sqrt(c["VC"]), yerr=c["EE"] / (2 * np.sqrt(c["VC"])),
-            fmt="o", ms=3, color="#1f4e79", ecolor="0.6")
-ax.axhline(np.sqrt(c.loc[i_m, "VC"] + c.loc[i_m, "EE"]), ls=":", color="k")
-ax.plot(c.loc[i_u, "alpha"], np.sqrt(c.loc[i_u, "VC"]), "o", color="#c0392b", ms=8)
-ax.axhline(110, ls="--", color="#c0392b", lw=0.8)
-ax.set_xscale("log"); ax.set_ylim(90, 200)
-ax.set_xlabel("alpha del LASSO en scikit-learn (λ/n)"); ax.set_ylabel("RECM de validación (ciclos)")
-plt.show()
-```
-
-::: {.chico}
-LASSO: puntos ± un EE; punteada, mínimo + 1 EE; rojo, el $\lambda$ escogido.
-:::
-
-## Ridge, LASSO y Elastic Net sobre las baterías
-
-```{python}
-#| echo: false
+filas = []
+for a in np.logspace(-1, 2.5, 50):
+    proc = make_pipeline(StandardScaler(), ElasticNet(alpha=a, l1_ratio=0.5, max_iter=50000))
+    mse = -cross_val_score(proc, X, y, cv=cinco, scoring="neg_mean_squared_error")
+    filas.append({"alpha": a, "VC": mse.mean(), "EE": mse.std(ddof=1) / np.sqrt(5)})
+curvas["Elastic Net"] = pd.DataFrame(filas)
 resumen = []
 for metodo, c in curvas.items():
     i_min = c["VC"].idxmin()
@@ -802,9 +1491,114 @@ for metodo, c in curvas.items():
                     "alpha 1EE": c.loc[i_1ee, "alpha"], "RECM 1EE": np.sqrt(c.loc[i_1ee, "VC"])})
 resumen = pd.DataFrame(resumen).set_index("método")
 lam_1ee = resumen.loc["LASSO", "alpha 1EE"]
+assert list(resumen.index) == ["ridge", "LASSO", "Elastic Net"]
+assert np.isclose(resumen.loc["ridge", "alpha mín"], a_ridge)
 assert resumen["RECM 1EE"].max() < 110 and resumen["RECM mín"].max() < cv5
 assert resumen["RECM mín"].max() - resumen["RECM mín"].min() < resumen["EE"].min()
+c = curvas["LASSO"]
+i_m = c["VC"].idxmin()
+i_u = c.index[c["VC"] <= c.loc[i_m, "VC"] + c.loc[i_m, "EE"]].max()
+fig, ax = plt.subplots(figsize=(11, 1.65))
+ax.errorbar(c["alpha"], np.sqrt(c["VC"]), yerr=c["EE"] / (2 * np.sqrt(c["VC"])),
+            fmt="o", ms=3, color="#1f4e79", ecolor="0.6")
+ax.axhline(np.sqrt(c.loc[i_m, "VC"] + c.loc[i_m, "EE"]), ls=":", color="k")
+ax.plot(c.loc[i_u, "alpha"], np.sqrt(c.loc[i_u, "VC"]), "o", color="#c0392b", ms=8)
+ax.axhline(110, ls="--", color="#c0392b", lw=0.8)
+ax.set_xscale("log"); ax.set_ylim(90, 200)
+ax.set_xlabel("alpha del LASSO en scikit-learn (λ/n)"); ax.set_ylabel("RECM (ciclos)")
+plt.show()
 ```
+
+**Lectura.** Barras de ± un error estándar; la punteada es el mínimo más un error estándar. El
+mínimo está en `alpha` = `{python} es(resumen.loc["LASSO", "alpha mín"], 1)`
+(`{python} es(resumen.loc["LASSO", "RECM mín"], 1)` ciclos); la regla escoge el punto rojo,
+`{python} es(lam_1ee, 1)` (`{python} es(resumen.loc["LASSO", "RECM 1EE"], 1)` ciclos).
+
+## Las unidades y la estandarización dentro del pliegue
+
+```{python}
+X_mili = X.copy()
+for k in range(1, 7):              # las resistencias, en miliohmios
+    X_mili[f"res_{k}"] = 1000 * X[f"res_{k}"]
+con_escala = make_pipeline(StandardScaler(), Ridge(alpha=a_ridge))
+unidades = {}
+for nombre, Xu in [("ohmios", X), ("miliohmios", X_mili)]:
+    sin = -cross_val_score(Ridge(alpha=a_ridge), Xu, y, cv=cinco,
+                           scoring="neg_mean_squared_error").mean()
+    con = -cross_val_score(con_escala, Xu, y, cv=cinco,
+                           scoring="neg_mean_squared_error").mean()
+    unidades[nombre] = {"sin estandarizar": np.sqrt(sin),
+                        "estandarizando": np.sqrt(con)}
+```
+
+```{python}
+#| echo: false
+unidades = pd.DataFrame(unidades).T
+print(unidades.round(1))
+assert abs(unidades.iloc[0, 0] - unidades.iloc[1, 0]) > 5
+assert abs(unidades.iloc[0, 1] - unidades.iloc[1, 1]) < 1e-6
+# Estandarizar con toda la base antes de validar (fuga), para comparar.
+Z_toda = StandardScaler().fit_transform(X)
+fuga = np.sqrt(-cross_val_score(Lasso(alpha=lam_1ee, max_iter=50000), Z_toda, y, cv=cinco,
+                                scoring="neg_mean_squared_error").mean())
+assert abs(fuga - resumen.loc["LASSO", "RECM 1EE"]) < 3
+```
+
+**Lectura.** Con el $\lambda$ mínimo de ridge y sin estandarizar, el error de validación pasa
+de `{python} es(unidades.iloc[0, 0], 0)` a `{python} es(unidades.iloc[1, 0], 0)` ciclos con
+solo cambiar las unidades de una familia. Estandarizando dentro de cada pliegue es
+`{python} es(unidades.iloc[0, 1], 1)` en las dos. Si se estandariza con toda la base antes de
+validar, el LASSO escogido valida `{python} es(fuga, 1)` ciclos en lugar de
+`{python} es(resumen.loc["LASSO", "RECM 1EE"], 1)`: la diferencia es pequeña, y la regla se
+sigue igual porque la validación estima el error del procedimiento que se aplicará a celdas
+nuevas.
+
+## Grados de libertad efectivos de ridge
+
+::: {.resultado}
+**Proposición.** Los ajustados de ridge son $\hat{\mathbf{y}}_\lambda = \mathbf{H}_\lambda\mathbf{y}$, con
+$\mathbf{H}_\lambda = \mathbf{X}(\mathbf{X}'\mathbf{X} + \lambda\mathbf{I})^{-1}\mathbf{X}'$. Sus **grados de libertad efectivos** son
+$$\operatorname{gl}(\lambda) = \operatorname{tr}(\mathbf{H}_\lambda) = \sum_{j=1}^p\frac{d_j^2}{d_j^2 + \lambda} .$$
+:::
+
+*Demostración.* Por la base singular,
+$\mathbf{H}_\lambda = \sum_j \frac{d_j^2}{d_j^2 + \lambda}\mathbf{u}_j\mathbf{u}_j'$, y $\operatorname{tr}(\mathbf{u}_j\mathbf{u}_j') = 1$. $\blacksquare$
+
+**Lectura.** Mínimos cuadrados con $p$ columnas gasta $p$ grados de libertad, la traza de
+$\mathbf{P}$. Ridge cuenta cada dirección por la fracción que conserva: con $\lambda = 0$ son $p$,
+y bajan hacia cero cuando $\lambda$ crece. Miden la complejidad del ajuste sin quitar columnas.
+
+## Grados de libertad efectivos en las baterías
+
+```{python}
+#| echo: false
+gl_min = np.sum(d**2 / (d**2 + a_ridge))
+fac_planas = np.max(d[-5:] ** 2 / (d[-5:] ** 2 + a_ridge))
+fac_mayor = d[0] ** 2 / (d[0] ** 2 + a_ridge)
+assert fac_planas < 0.1 and fac_mayor > 0.9 and 5 < gl_min < 40
+malla_l = np.logspace(-1, 4, 300)
+fig, ax = plt.subplots(figsize=(11, 2.9))
+for k in range(40):
+    color, grosor = ("#c0392b", 1.4) if k >= 35 else ("#9db7d5", 0.9)
+    ax.plot(malla_l, d[k] ** 2 / (d[k] ** 2 + malla_l), color=color, lw=grosor)
+ax.axvline(a_ridge, color="k", ls="--", lw=1)
+ax.text(a_ridge, 1.06, f"λ mínimo de ridge: gl = {es(gl_min, 1)}", fontsize=10, ha="center")
+ax.set_xscale("log"); ax.set_xlabel("λ"); ax.set_ylabel("fracción que conserva")
+plt.show()
+```
+
+::: {.chico}
+Una curva por cada una de las 40 direcciones de las baterías. Rojo: las cinco más planas.
+:::
+
+**Lectura.** El ridge de $\lambda$ mínimo usa 40 columnas y se comporta como un modelo de
+`{python} es(gl_min, 0)` coeficientes libres: una complejidad intermedia entre 40 rasgos y
+cinco. De las cinco direcciones más planas conserva a lo sumo el
+`{python} es(fac_planas, 0, pct=True)`, y de la de mayor $d_j^2$, el
+`{python} es(fac_mayor, 0, pct=True)`. Así se entiende que valide mejor que mínimos
+cuadrados con 40 columnas y que el modelo de cinco.
+
+## Ridge, LASSO y Elastic Net sobre las baterías
 
 ```{python}
 print(resumen.round(1).to_string())     # RECM y su EE en ciclos
@@ -812,48 +1606,113 @@ print(resumen.round(1).to_string())     # RECM y su EE en ciclos
 
 **Lectura.** Los tres validan entre `{python} es(resumen['RECM mín'].min(), 0)` y
 `{python} es(resumen['RECM mín'].max(), 0)` ciclos en su mínimo, contra `{python} es(cv40, 0)`
-de MCO y `{python} es(cv5, 0)` de cinco rasgos; con la regla de un error estándar, todos bajo
-110. Las diferencias entre ellos son menores que un error estándar, así que manda el desempate
-fijado antes de mirar las curvas: **se escoge el LASSO con la regla de un error estándar**, el
-que deja menos columnas en el modelo de pronóstico.
+de mínimos cuadrados y `{python} es(cv5, 0)` de cinco rasgos; con la regla de un error
+estándar quedan entre `{python} es(resumen['RECM 1EE'].min(), 0)` y
+`{python} es(resumen['RECM 1EE'].max(), 0)`, todos bajo 110. Las diferencias entre ellos son
+menores que un error estándar, así que manda el desempate fijado antes de mirar las curvas:
+**se escoge el LASSO con la regla de un error estándar**, el que deja menos columnas en el
+modelo de pronóstico.
 
-## Qué mediciones sobran: la lista del LASSO en 100 remuestras
+::: {.alerta}
+**Pregunta.** Si ese mismo LASSO se repite sobre 200 remuestras de las 80 celdas, ¿cuántas
+listas de rasgos distintas espera: menos de 10, unas 50 o más de 100?
+:::
+
+## Qué mediciones sobran: la lista del LASSO en 200 remuestras
 
 ```{python}
 #| code-fold: true
-#| code-summary: "Código: el LASSO escogido con las 80 celdas y sobre 100 remuestras"
+#| code-summary: "Código: el LASSO escogido con las 80 celdas y sobre 200 remuestras"
 final = make_pipeline(StandardScaler(), Lasso(alpha=lam_1ee, max_iter=50000)).fit(X, y)
-n_activos = np.sum(final[-1].coef_ != 0)
-print(f"Rasgos activos con las 80 celdas: {n_activos} de 40")
+n_activos = int(np.sum(final[-1].coef_ != 0))
 rng_s = np.random.default_rng(20260914)
-B = 100
+B = 200
 entra = np.zeros((B, 40))
 for b_ in range(B):
-    idx = rng_s.integers(0, 80, 80)                     # remuestra de celdas
+    idx = rng_s.integers(0, 80, 80)                     # 1) una remuestra de celdas
     ajuste = make_pipeline(StandardScaler(), Lasso(alpha=lam_1ee, max_iter=50000))
-    entra[b_] = ajuste.fit(X.iloc[idx], y[idx])[-1].coef_ != 0
+    ajuste.fit(X.iloc[idx], y[idx])                     # 2) el mismo procedimiento
+    entra[b_] = ajuste[-1].coef_ != 0                   # 3) qué rasgos quedaron
 frecuencia = pd.Series(entra.mean(axis=0), index=cols)
-print(f"Listas distintas en {B} remuestras: {len({tuple(f) for f in entra.astype(int)})}")
+listas = {tuple(fila) for fila in entra.astype(int)}
+print(f"Rasgos activos con las 80 celdas: {n_activos} de 40")
+print(f"Listas distintas en {B} remuestras: {len(listas)}")
 ```
 
 ```{python}
 #| echo: false
-assert frecuencia[dq].min() < 0.5 < frecuencia[dq].max()
-assert (entra[:, :8].sum(axis=1) > 0).all()
+aux = [c_ for c_ in cols if c_.startswith("aux_")]
+assert len(listas) > B / 2 and frecuencia[dq].min() < 0.5 < frecuencia[dq].max()
+assert (entra[:, :8].sum(axis=1) > 0).all() and frecuencia[aux].max() < 0.15
 familias = {"dq": "#c0392b", "cap": "#e67e22", "res": "#1f4e79", "temp": "#7f8c8d", "aux": "#bdbdbd"}
-fig, ax = plt.subplots(figsize=(11, 2.3))
-ax.bar(range(40), frecuencia.values, color=[familias[c.split("_")[0]] for c in cols])
+fig, ax = plt.subplots(figsize=(11, 2.2))
+ax.bar(range(40), frecuencia.values, color=[familias[c_.split("_")[0]] for c_ in cols])
 for fam, col in familias.items():
     ax.bar(0, 0, color=col, label=fam)
 ax.set_xticks(range(40), cols, rotation=90, fontsize=8)
-ax.set_ylabel("fracción de remuestras"); ax.legend(frameon=False, ncol=5, loc="upper right")
+ax.set_ylabel("fracción de remuestras"); ax.set_ylim(0, 1.3); ax.set_yticks([0, 0.5, 1])
+ax.legend(frameon=False, ncol=5, loc="upper right", fontsize=10)
 plt.show()
 ```
 
-**Lectura.** La familia `dq` entra en todas las remuestras; **cuáles** de sus miembros, no. A la
-pregunta del jueves: la lista autoriza un modelo de pronóstico con `{python} n_activos` columnas;
-no autoriza dejar de medir las otras `{python} 40 - n_activos`, porque otra muestra de celdas
+**Lectura.** De `{python} B` remuestras salen `{python} len(listas)` listas distintas. La
+familia `dq` entra en todas; **cuáles** de sus miembros, no: sus frecuencias van de
+`{python} es(frecuencia[dq].min(), 2)` a `{python} es(frecuencia[dq].max(), 2)`. A la pregunta
+del jueves: la lista autoriza un modelo de pronóstico con `{python} n_activos` columnas; no
+autoriza dejar de medir las otras `{python} 40 - n_activos`, porque otra muestra de celdas
 habría escogido otras [@meinshausen2010].
+
+## Valores p después de seleccionar con el LASSO
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código: 1.000 laboratorios donde ningún rasgo afecta la vida útil"
+rng_p = np.random.default_rng(20260915)
+R_p = 1000
+p_mismo, p_partido = [], []
+for r in range(R_p):
+    Xn = rng_p.normal(size=(80, 40))          # 1) ruido puro: 80 celdas, 40 rasgos
+    yn = rng_p.normal(size=80)
+    for mitad_sel, mitad_aj, destino in [(slice(0, 80), slice(0, 80), p_mismo),
+                                         (slice(0, 40), slice(40, 80), p_partido)]:
+        # 2) El LASSO escoge los cinco primeros rasgos que entran en su camino.
+        Zs = StandardScaler().fit_transform(Xn[mitad_sel])
+        _, camino_p, _ = lasso_path(Zs, yn[mitad_sel] - yn[mitad_sel].mean(), eps=0.05)
+        k = np.argmax((camino_p != 0).sum(axis=0) >= 5)
+        escogidos = np.flatnonzero(camino_p[:, k])
+        # 3) Mínimos cuadrados con lo escogido y sus valores p.
+        ajuste = sm.OLS(yn[mitad_aj], sm.add_constant(Xn[mitad_aj][:, escogidos])).fit()
+        destino.extend(ajuste.pvalues[1:])
+p_mismo, p_partido = np.array(p_mismo), np.array(p_partido)
+```
+
+Un uso frecuente es escoger columnas con el LASSO y reajustar mínimos cuadrados con ellas para
+reportar valores $p$. Se simulan laboratorios donde la vida útil no depende de ningún rasgo.
+
+```{python}
+#| echo: false
+assert np.mean(p_mismo < 0.05) > 0.2 and abs(np.mean(p_partido < 0.05) - 0.05) < 0.015
+assert R_p == 1000 and B == 200
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.2), sharey=True)
+for ax, valores_p, titulo in [(axes[0], p_mismo, "Escoger y probar con los mismos datos"),
+                              (axes[1], p_partido, "Escoger con una mitad, probar con la otra")]:
+    _, bordes, barras = ax.hist(valores_p, bins=20, range=(0, 1), density=True, color="#9db7d5")
+    barras[0].set_color("#c0392b")
+    ax.axhline(1, color="k", ls="--", lw=1)
+    ax.set_title(titulo, fontsize=10); ax.set_xlabel("valor $p$")
+axes[0].set_ylabel("densidad")
+plt.tight_layout()
+plt.show()
+```
+
+**Lectura.** Ningún rasgo tiene efecto, y aun así el
+`{python} es(np.mean(p_mismo < 0.05), 0, pct=True)` de los valores $p$ queda bajo 0,05 (barra
+roja), `{python} es(np.mean(p_mismo < 0.05) / 0.05, 0)` veces el nivel nominal: el LASSO escogió
+esos rasgos porque estaban correlacionados con la respuesta en esa muestra. Escogiendo con una
+mitad y probando con la otra, la proporción vuelve a
+`{python} es(np.mean(p_partido < 0.05), 1, pct=True)`. La
+[teoría formal](teoria.qmd#prp-pvalor-seleccion) calcula el exceso exacto con columnas
+ortogonales.
 
 ## El lote de prueba, una sola vez y al final
 
@@ -864,21 +1723,58 @@ errores = prueba["vida"].values - final.predict(prueba[cols])
 recm_prueba = np.sqrt(np.mean(errores ** 2))
 rng_b = np.random.default_rng(20260913)
 remuestras = [np.sqrt(np.mean(rng_b.choice(errores, 60) ** 2)) for _ in range(2000)]
-li, ls = np.percentile(remuestras, [5, 95])
-print(f"Error típico en las 60 celdas: {recm_prueba:.1f} ciclos (90 %: {li:.1f} a {ls:.1f})")
+li, ls = np.percentile(remuestras, [5, 95])        # intervalo del 90 %
 ```
 
 ```{python}
 #| echo: false
-assert recm_prueba < 110 < ls
-# A modo de constancia: mínimos cuadrados con los 40 rasgos en el mismo lote.
-recm_mco = np.sqrt(np.mean((prueba["vida"].values - LinearRegression().fit(X, y).predict(prueba[cols])) ** 2))
-assert recm_mco < 110 and abs(recm_mco - recm_prueba) < 5
-# Y lo que pasa en promedio: 200 muestras de desarrollo del mismo mecanismo, 2.000 celdas nuevas.
-from sklearn.linear_model import LassoCV
+assert recm_prueba < 110 and li < 110 < ls
+filas_f = [("MCO 40, dentro de la muestra", dentro, None), ("MCO 40, validación", cv40, None),
+           ("MCO 5, validación", cv5, None)]
+for metodo in resumen.index:
+    filas_f.append((f"{metodo} 1 EE, validación", resumen.loc[metodo, "RECM 1EE"], None))
+filas_f.append(("LASSO 1 EE, lote de prueba", recm_prueba, (li, ls)))
+fig, ax = plt.subplots(figsize=(11, 1.9))
+for i, (nombre, v, ic) in enumerate(filas_f):
+    color = "#c0392b" if ic else "#1f4e79"
+    if ic:
+        ax.plot(ic, [i, i], color=color)
+    ax.plot(v, i, "o", color=color, mfc="white" if i == 0 else color)
+ax.axvline(110, ls="--", color="#c0392b", lw=1)
+ax.set_yticks(range(len(filas_f)), [f[0] for f in filas_f], fontsize=10)
+ax.invert_yaxis(); ax.set_xlabel("Error típico (ciclos)")
+plt.show()
+```
+
+**Lectura.** El procedimiento quedó fijado antes de abrir el lote. El LASSO escogido usa
+`{python} n_activos` de los 40 rasgos y se equivoca en `{python} es(recm_prueba, 0)` ciclos
+en celdas que nunca vio, bajo 110. El intervalo bootstrap del 90 %, de `{python} es(li, 0)` a
+`{python} es(ls, 0)`, cruza el umbral.
+
+::: {.alerta}
+**Pregunta.** Mínimos cuadrados con los 40 rasgos validó en `{python} es(cv40, 0)` ciclos. En
+este mismo lote, ¿se equivoca en más de 150, cerca de 130 o cerca de 100?
+:::
+
+## Mínimos cuadrados en el mismo lote y en 200 muestras
+
+```{python}
+#| echo: false
+# A modo de constancia, y no para escoger: mínimos cuadrados con los 40 rasgos en el mismo lote.
+errores_mco = prueba["vida"].values - LinearRegression().fit(X, y).predict(prueba[cols])
+recm_mco = np.sqrt(np.mean(errores_mco ** 2))
+rng_d = np.random.default_rng(20260915)
+dif_b = []
+for _ in range(2000):
+    idx = rng_d.integers(0, 60, 60)
+    dif_b.append(np.sqrt(np.mean(errores_mco[idx] ** 2)) - np.sqrt(np.mean(errores[idx] ** 2)))
+li_d, ls_d = np.percentile(dif_b, [5, 95])
+assert recm_mco < 110 and li_d < 0 < ls_d and abs(recm_mco - recm_prueba) < 5
+# Lo que pasa en promedio: 200 muestras de desarrollo del mismo mecanismo, 2.000 celdas nuevas.
 rng_r = np.random.default_rng(20260914)
 R_rep, n_r = 200, 2080
 recm_rep = np.empty((R_rep, 2))
+recm_64 = np.empty(R_rep)
 for r in range(R_rep):
     degrad = rng_r.normal(size=n_r)
     resist = 0.5 * degrad + np.sqrt(0.75) * rng_r.normal(size=n_r)
@@ -895,33 +1791,47 @@ for r in range(R_rep):
     lasso_r = make_pipeline(StandardScaler(), LassoCV(cv=5, max_iter=50000)).fit(X_r[:80], y_r[:80])
     recm_rep[r, 0] = np.sqrt(np.mean((y_r[80:] - mco_r.predict(X_r[80:])) ** 2))
     recm_rep[r, 1] = np.sqrt(np.mean((y_r[80:] - lasso_r.predict(X_r[80:])) ** 2))
+    mco_64 = LinearRegression().fit(X_r[:64], y_r[:64])
+    recm_64[r] = np.sqrt(np.mean((y_r[80:] - mco_64.predict(X_r[80:])) ** 2))
 media_mco, media_lasso = recm_rep.mean(axis=0)
-assert media_mco > 110 > media_lasso and np.mean(recm_rep[:, 1] < recm_rep[:, 0]) > 0.95
-filas_f = [("MCO 40, dentro de la muestra", dentro, None), ("MCO 40, validación", cv40, None),
-           ("MCO 5, validación", cv5, None)]
-for metodo in resumen.index:
-    filas_f.append((f"{metodo} 1 EE, validación", resumen.loc[metodo, "RECM 1EE"], None))
-filas_f.append(("LASSO 1 EE, lote de prueba", recm_prueba, (li, ls)))
-filas_f.append(("MCO 40, lote de prueba", recm_mco, (recm_mco, recm_mco)))
-fig, ax = plt.subplots(figsize=(11, 2.6))
-for i, (nombre, v, ic) in enumerate(filas_f):
-    color = "#c0392b" if ic else "#1f4e79"
-    if ic:
-        ax.plot(ic, [i, i], color=color)
-    ax.plot(v, i, "o", color=color, mfc="white" if i == 0 else color)
+gana_lasso = np.mean(recm_rep[:, 1] < recm_rep[:, 0])
+bajo_mco, bajo_lasso = np.mean(recm_rep < 110, axis=0)
+assert media_mco > 110 > media_lasso and gana_lasso > 0.95 and bajo_lasso > 0.95 and bajo_mco < 0.6
+assert recm_mco < media_mco and recm_64.mean() > media_mco + 10
+assert R_rep == 200 and n_r - 80 == 2000
+assert abs(recm_64.mean() - part40.mean()) < 10
+fig, ax = plt.subplots(figsize=(11, 2.3))
+bordes_r = np.linspace(recm_rep.min() - 2, recm_rep.max() + 2, 40)
+ax.hist(recm_rep[:, 0], bins=bordes_r, color="#c0392b", alpha=0.6, label="mínimos cuadrados, 40 rasgos")
+ax.hist(recm_rep[:, 1], bins=bordes_r, color="#1f4e79", alpha=0.7, label="LASSO")
 ax.axvline(110, ls="--", color="#c0392b", lw=1)
-ax.set_yticks(range(len(filas_f)), [f[0] for f in filas_f], fontsize=10)
-ax.invert_yaxis(); ax.set_xlabel("Error típico (ciclos)")
+ax.set_xlabel("Error típico en 2.000 celdas nuevas (ciclos); 200 muestras de desarrollo")
+ax.set_ylabel("muestras"); ax.legend(frameon=False, fontsize=10)
 plt.show()
 ```
 
-**Lectura.** El LASSO escogido se equivoca en `{python} es(recm_prueba, 0)` ciclos en celdas
-nuevas, bajo 110, con un intervalo bootstrap del 90 % que va de `{python} es(li, 0)` a
-`{python} es(ls, 0)`. En este lote MCO con 40
-rasgos queda casi igual (`{python} es(recm_mco, 0)`): 60 celdas no separan los métodos. En 200
-muestras del mismo mecanismo sí: MCO `{python} es(media_mco, 0)` y LASSO
-`{python} es(media_lasso, 0)` en promedio. **Se adopta el pronóstico** y se sigue ciclando una
-muestra de cada lote para confirmarlo.
+**Lectura.** En el lote, mínimos cuadrados se equivoca en `{python} es(recm_mco, 0)` ciclos,
+casi igual que el LASSO: la diferencia, `{python} es(recm_mco - recm_prueba, 1)` ciclos, tiene
+un intervalo del 90 % de `{python} es(li_d, 0)` a `{python} es(ls_d, 0)`. Sesenta celdas no
+separan los métodos. En 200 muestras de desarrollo del mismo mecanismo sí se separan:
+`{python} es(media_mco, 0)` ciclos en promedio contra `{python} es(media_lasso, 0)`, y el LASSO
+queda bajo 110 en el `{python} es(bajo_lasso, 0, pct=True)` de las muestras; mínimos cuadrados,
+en el `{python} es(bajo_mco, 0, pct=True)`. Los `{python} es(cv40, 0)` de la validación venían
+de una partición desfavorable y de ajustes con 64 celdas, que dan
+`{python} es(recm_64.mean(), 0)` en promedio. **Se adopta el pronóstico** y se sigue ciclando
+una muestra de cada lote.
+
+## Lo que la herramienta no resuelve
+
+- **El encogimiento no da causalidad.** Un coeficiente de ridge o del LASSO está sesgado hacia
+  cero a propósito y no se lee como el efecto de intervenir el rasgo (semana 6).
+- **Los coeficientes encogidos no traen errores estándar**, y no se fabrican reajustando
+  mínimos cuadrados sobre lo escogido.
+- **La validación sigue teniendo varianza.** Con 80 celdas los tres métodos no se distinguen,
+  y el intervalo del lote de prueba cruza el umbral.
+- **El futuro tiene que parecerse al pasado.** Un cambio de proveedor o de protocolo de carga
+  cambia la relación entre los rasgos y la vida útil.
+- **Un rasgo que no se midió no se recupera** con ninguna penalización.
 
 ## Para quien decide
 

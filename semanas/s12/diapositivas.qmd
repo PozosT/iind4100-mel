@@ -45,21 +45,26 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 ::: {.column width="50%"}
 **Martes**
 
-1. Tres preguntas y un centro de datos con tres modelos
-2. La familia exponencial: media y varianza desde $b$
-3. El modelo lineal generalizado y las ecuaciones de puntaje
-4. IRLS: cada iteración es una regresión ponderada
-5. IRLS sobre el modelo del centro de datos
+1. Un centro de datos y tres modelos
+2. La familia exponencial
+3. El modelo lineal generalizado
+4. Las ecuaciones de puntaje
+5. IRLS: regresiones ponderadas
+6. Los seis lotes de resina, a mano
+7. Un estimador que no existe
+8. IRLS en el centro de datos
 :::
 ::: {.column width="50%"}
 **Jueves**
 
-1. La devianza y los modelos anidados del centro de datos
-2. Cuándo vale la $\chi^2$
-3. Tiempos de reparación con la gamma: dispersión y AIC
-4. Voto sobre la cifra del informe
-5. Predecir, explicar y decidir con el centro de datos
-6. Resolución y lo que la devianza no decide
+1. El modelo saturado y la devianza
+2. La diferencia de devianzas
+3. Cuándo vale la $\chi^2$
+4. Reparaciones con la gamma
+5. Residuales, dispersión y AIC
+6. Voto sobre la cifra del informe
+7. Predecir, explicar y decidir
+8. Resolución y cierre
 :::
 ::::
 
@@ -80,10 +85,11 @@ La regresión lineal, la logística (semana 10) y la Poisson (semana 11) son cas
 clase de modelos, con un mismo algoritmo y una misma medida de ajuste. La semana los reúne y
 juzga cada una de las tres preguntas con su criterio.
 
-## Un centro de datos y tres modelos
+## Un centro de datos con 240 racks
 
-240 racks; el sistema de refrigeración nuevo se **sortea** entre 120. Se cuentan las fallas
-de disco del trimestre y se registran la carga y la temperatura de entrada de cada rack.
+Un centro de datos tiene 240 racks de almacenamiento. Al comienzo del trimestre instala un
+sistema de refrigeración nuevo en 120, escogidos por **sorteo**. Al final cuenta las fallas
+de disco de cada rack y registra su carga (% de utilización) y su temperatura de entrada (°C).
 
 ```{python}
 #| code-fold: true
@@ -100,6 +106,17 @@ mu_fallas = np.exp(-1.5 + 0.09 * temp + 0.012 * carga)
 racks = pd.DataFrame({"fallas": rng.poisson(mu_fallas), "nuevo": nuevo,
                       "carga": carga, "temp": temp})
 ```
+
+```{python}
+print(racks.head(4).round(1).to_string())
+```
+
+Cada fila es un rack, con una media de `{python} es(racks['fallas'].mean(), 1)` fallas en el
+trimestre. La respuesta es un conteo, y el analista de confiabilidad ajusta modelos de
+Poisson con enlace logarítmico (semana 11). La decisión pendiente es si el sistema se instala
+en los otros 120 racks.
+
+## Tres modelos de Poisson y la recomendación del informe
 
 ```{python}
 #| code-fold: true
@@ -131,32 +148,48 @@ AIC: el sistema cambia las fallas en
 `{python} es(mC.pvalues['nuevo'], 2)`, y recomienda no extenderlo. **Apuesta:** ¿lo
 extendería con esta tabla? Se anota; el jueves se vuelve sobre ella.
 
-## La familia exponencial
+## La familia exponencial de dispersión
 
 ::: {.definicion}
-**Definición.** $Y$ pertenece a la familia exponencial de dispersión si
+**Definición.** $Y$ pertenece a la familia exponencial de dispersión si su densidad, o su
+función de masa, se escribe
 $$
 f(y;\theta,\phi) = \exp\left\{\frac{y\,\theta - b(\theta)}{a(\phi)} + c(y,\phi)\right\},
 $$
-con $\theta$ el **parámetro canónico**, $\phi$ la **dispersión** y $a(\phi) = \phi/w$, con
-$w$ un peso conocido ($w = m$ en una proporción de $m$ piezas; $w = 1$ en lo demás). La
-**función de varianza** $V(\mu)$ es $b''(\theta)$ escrita en términos de la media.
+con $\theta$ el **parámetro canónico**, $\phi > 0$ la **dispersión** y $a(\phi) = \phi/w$,
+con $w$ un peso conocido.
 :::
 
-| Distribución | $\theta$ | $b(\theta)$ | $a(\phi)$ | $V(\mu)$ |
-|---|---|---|---|---|
-| Normal | $\mu$ | $\theta^2/2$ | $\sigma^2$ | $1$ |
-| Binomial, proporción de $m$ (Bernoulli: $m = 1$) | $\log\frac{\mu}{1-\mu}$ | $\log(1+e^\theta)$ | $1/m$ | $\mu(1-\mu)$ |
-| Poisson | $\log\mu$ | $e^\theta$ | $1$ | $\mu$ |
-| Gamma (forma $\nu$) | $-1/\mu$ | $-\log(-\theta)$ | $1/\nu$ | $\mu^2$ |
+- $\theta$ fija la media y $\phi$ la escala; la función $b$ cambia de una distribución a
+  otra.
+- $c(y,\phi)$ solo normaliza. Como no depende de $\theta$, no interviene en la estimación de
+  la media: toda la información sobre la media pasa por $b$.
+- La Normal, la Bernoulli, la binomial, la Poisson y la gamma tienen esta forma
+  [@nelder1972; @mccullagh1989].
 
-[@nelder1972; @mccullagh1989]
+## La Poisson y la proporción binomial en la forma de la familia
+
+Se toma el logaritmo de la función de masa y se reordena hasta leer $\theta$, $b$ y $a(\phi)$.
+
+**Poisson.** $\log f(y) = y\log\mu - \mu - \log(y!)$. Con $\theta = \log\mu$ se lee
+$b(\theta) = e^\theta$, $a(\phi) = 1$ y $c(y,\phi) = -\log(y!)$.
+
+**Proporción binomial.** Si $Y = S/m$ con $S \sim \text{Bin}(m, \pi)$,
+$$
+\log P(Y = y) = \frac{y\,\log\frac{\pi}{1-\pi} + \log(1-\pi)}{1/m} + \log\tbinom{m}{my} .
+$$
+Con $\theta = \log\frac{\pi}{1-\pi}$ se tiene $\log(1-\pi) = -\log(1+e^\theta)$, de modo que
+$b(\theta) = \log(1+e^\theta)$ y $a(\phi) = 1/m$: $\phi = 1$ y peso $w = m$. La Bernoulli es
+el caso $m = 1$.
+
+La Normal y la gamma salen con la misma cuenta, que está en la
+[teoría formal](teoria.qmd#prp-miembros).
 
 ## Media y varianza desde $b$
 
 ::: {.teorema}
 **Teorema.** $\operatorname{E}[Y] = b'(\theta)$ y
-$\operatorname{Var}(Y) = a(\phi)\,b''(\theta) = a(\phi)\,V(\mu)$.
+$\operatorname{Var}(Y) = a(\phi)\,b''(\theta)$.
 :::
 
 *Demostración.* Se deriva $\int f(y;\theta,\phi)\,dy = 1$ con respecto a $\theta$, dentro de
@@ -169,10 +202,50 @@ Una segunda derivada da
 $\int\big[-b''(\theta)/a(\phi) + (y - b'(\theta))^2/a(\phi)^2\big] f\,dy = 0$, es decir,
 $\operatorname{Var}(Y) = a(\phi)\,b''(\theta)$. $\blacksquare$
 
-**Lectura.** Una sola función, $b$, fija la media y la **forma** de la varianza; $\phi$ solo
-la escala. La función de varianza $V(\mu)$ distingue a cada familia.
+::: {.chico}
+Derivar dentro de la integral es válido en el interior del conjunto de valores de $\theta$;
+ese resultado de análisis se enuncia sin demostración y no se evalúa
+[@casella2002, sección 2.4].
+:::
 
-## La versión numérica
+**Lectura.** Una sola función, $b$, fija la media y la **forma** de la varianza; $\phi$ solo
+la escala.
+
+## La función de varianza
+
+::: {.resultado}
+**Corolario.** Si $Y$ no es degenerada, $b''(\theta) > 0$. Entonces $\mu = b'(\theta)$ es
+creciente e invertible, la **función de varianza** $V(\mu) = b''\big(\theta(\mu)\big)$ está
+bien definida, $d\mu/d\theta = V(\mu)$ y $\operatorname{Var}(Y) = a(\phi)\,V(\mu)$.
+:::
+
+*Demostración.* $a(\phi)\,b''(\theta) = \operatorname{Var}(Y) > 0$ y $a(\phi) > 0$.
+$\blacksquare$
+
+| Distribución | $\theta$ | $b(\theta)$ | $\mu = b'(\theta)$ | $a(\phi)$ | $V(\mu)$ |
+|---|---|---|---|---|---|
+| Normal | $\mu$ | $\theta^2/2$ | $\theta$ | $\sigma^2$ | $1$ |
+| Proporción binomial de $m$ | $\log\frac{\mu}{1-\mu}$ | $\log(1+e^\theta)$ | $\frac{e^\theta}{1+e^\theta}$ | $1/m$ | $\mu(1-\mu)$ |
+| Poisson | $\log\mu$ | $e^\theta$ | $e^\theta$ | $1$ | $\mu$ |
+| Gamma (forma $\nu$) | $-1/\mu$ | $-\log(-\theta)$ | $-1/\theta$ | $1/\nu$ | $\mu^2$ |
+
+**Lectura.** En la Normal la varianza no depende de la media, en la Poisson es igual a la
+media y en la gamma crece con su cuadrado. $V(\mu)$ distingue a cada familia.
+
+## Pregunta: la varianza contra la media
+
+Se simulan 50.000 sorteos de una Normal con $\sigma = 2$, de una Poisson y de una gamma de
+forma 2, en diez medias entre 1 y 60. Para cada familia se dibuja la varianza de los sorteos
+contra su media, con los dos ejes en escala logarítmica.
+
+**Preguntas para el curso.**
+
+1. ¿Qué forma tiene la nube de puntos de cada familia, y en qué se diferencian las tres?
+2. Si la forma de la gamma pasa de 2 a 4, ¿qué cambia en su nube?
+
+Un minuto con el vecino antes de pasar a la simulación.
+
+## Simulación: la varianza contra la media
 
 :::: {.columns}
 ::: {.column width="42%"}
@@ -188,7 +261,7 @@ for media in medias:          # 50.000 sorteos por punto
     var_g.append(rng_v.gamma(2.0, media / 2.0, 50_000).var())
 pend = [np.polyfit(np.log(medias), np.log(v), 1)[0]
         for v in (var_n, var_p, var_g)]
-print("pendientes:", np.round(pend, 2))
+print("pendientes:", np.round(pend, 2) + 0.0)
 ```
 
 ```{python}
@@ -220,92 +293,235 @@ plt.tight_layout(); plt.show()
 ## El modelo lineal generalizado
 
 ::: {.definicion}
-**Definición.** Tres componentes:
+**Definición.** Un modelo lineal generalizado tiene tres componentes:
 
-1. **Aleatoria.** $Y_i$ independientes de la familia exponencial, media $\mu_i$,
-   varianza $\phi\,V(\mu_i)/w_i$.
+1. **Aleatoria.** $Y_1, \dots, Y_n$ independientes, de la familia exponencial, con media
+   $\mu_i$ y varianza $\phi\,V(\mu_i)/w_i$.
 2. **Predictor lineal.** $\eta_i = \mathbf{x}_i'\beta$.
-3. **Enlace.** $g$ monótona con $g(\mu_i) = \eta_i$.
+3. **Enlace.** Una función $g$ monótona y derivable con $g(\mu_i) = \eta_i$.
 :::
 
-- **Enlace canónico:** $g(\mu) = \theta$. Identidad (Normal), logit (Bernoulli),
-  logaritmo (Poisson), $-1/\mu$ (gamma).
-- No es obligatorio: con la gamma se usa el **logaritmo**, que mantiene $\mu > 0$ y da
-  coeficientes que se leen como cambios porcentuales.
-- El modelo describe $g(\operatorname{E}[Y])$, no $\operatorname{E}[g(Y)]$.
+- La componente aleatoria se escoge por el tipo de respuesta: continua, binaria, conteo o
+  tiempo positivo.
+- El predictor lineal es la misma combinación $\beta_0 + \beta_1 x_{i1} + \dots$ del modelo
+  de mínimos cuadrados.
+- El enlace lleva la media, que puede estar restringida a $(0, 1)$ o a los positivos, a la
+  escala en que el modelo es lineal.
 
-## Las ecuaciones de puntaje
+## El enlace canónico
+
+::: {.definicion}
+**Definición.** El enlace es **canónico** si $g(\mu_i) = \theta_i$: el predictor lineal es
+el parámetro canónico.
+:::
+
+| Familia | Enlace canónico | Modelo del curso |
+|---|---|---|
+| Normal | identidad, $\mu$ | Regresión lineal (semanas 2 a 5) |
+| Bernoulli y binomial | logit, $\log\frac{\mu}{1-\mu}$ | Logística (semana 10) |
+| Poisson | logaritmo, $\log\mu$ | Regresión de Poisson (semana 11) |
+| Gamma | recíproco, $-1/\mu$ | El jueves, con el logaritmo |
+
+- Usar el canónico es opcional. Con la gamma se usa el **logaritmo**, que mantiene $\mu > 0$
+  y da coeficientes que se leen como cambios porcentuales.
+- El modelo describe $g(\operatorname{E}[Y])$, no $\operatorname{E}[g(Y)]$. La gamma con
+  enlace logarítmico modela $\log\operatorname{E}[Y]$; la regresión de $\log Y$ de la semana
+  4 modela $\operatorname{E}[\log Y]$, que es otra cantidad.
+
+## La log-verosimilitud y las ecuaciones de puntaje
+
+La log-verosimilitud del modelo es
+$$
+\ell(\beta) = \sum_{i=1}^n \left[\frac{w_i\big(y_i\theta_i - b(\theta_i)\big)}{\phi}
++ c(y_i,\phi)\right],
+$$
+donde $\theta_i$ depende de $\beta$ por la cadena $\beta \to \eta_i \to \mu_i \to \theta_i$.
 
 ::: {.teorema}
-**Teorema.** El estimador de máxima verosimilitud resuelve, para cada columna $j$,
+**Teorema.** El puntaje $\mathbf{U}(\beta) = \partial\ell/\partial\beta$ tiene componentes
 $$
-U_j(\beta) = \sum_{i=1}^n \frac{w_i\,(y_i - \mu_i)\,x_{ij}}{\phi\,V(\mu_i)\,g'(\mu_i)} = 0 .
+U_j(\beta) = \sum_{i=1}^n \frac{w_i\,(y_i - \mu_i)\,x_{ij}}{\phi\,V(\mu_i)\,g'(\mu_i)},
+\qquad j = 1, \dots, p,
 $$
+y el estimador de máxima verosimilitud, si existe en el interior, resuelve
+$\mathbf{U}(\hat\beta) = \mathbf{0}$.
 :::
 
-*Demostración.* Regla de la cadena $\beta_j \to \eta_i \to \mu_i \to \theta_i$:
-$\frac{\partial\ell_i}{\partial\theta_i} = \frac{w_i(y_i - \mu_i)}{\phi}$,
-$\frac{d\theta_i}{d\mu_i} = \frac{1}{V(\mu_i)}$,
-$\frac{d\mu_i}{d\eta_i} = \frac{1}{g'(\mu_i)}$,
-$\frac{\partial\eta_i}{\partial\beta_j} = x_{ij}$. $\blacksquare$
+Es la condición de primer orden de la verosimilitud, con una ecuación por columna de
+$\mathbf{X}$.
 
-- El residual crudo se pondera por el **inverso de su varianza**; $\phi$ se cancela y
-  $\hat\beta$ no depende de la dispersión.
-- Enlace canónico: $\mathbf{X}'(\mathbf{y} - \boldsymbol\mu) = \mathbf{0}$; con constante,
-  los residuales crudos suman cero, como en MCO.
-- Un grupo sin ninguna respuesta positiva pide $\sum_{\text{grupo}} \hat{\mu}_i = 0$,
-  imposible con el logit o el logaritmo: el estimador **no existe** (separación, semana 10) y
-  se reporta «0 de $N$».
+## Demostración: la regla de la cadena
 
-## IRLS: puntaje de Fisher como regresión ponderada
-
-Newton (semanas 10 y 11) actualiza con la hessiana $\mathbf{H}$ de $\ell$. El **puntaje de
-Fisher** usa su valor esperado, la información $-\operatorname{E}[\mathbf{H}] =
-\mathbf{X}'\mathbf{W}\mathbf{X}$; con el enlace canónico los dos coinciden.
-
-::: {.teorema}
-**Teorema.** La actualización
-$\beta^{(t+1)} = \beta^{(t)} + (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{U}$ es
 $$
-\beta^{(t+1)} = (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'\mathbf{W}\mathbf{z},
-\qquad z_i = \eta_i + (y_i - \mu_i)\,g'(\mu_i), \qquad
-W_i = \frac{w_i}{\phi\,V(\mu_i)\,g'(\mu_i)^2}.
+\frac{\partial \ell}{\partial \beta_j}
+= \sum_{i=1}^n \frac{\partial \ell_i}{\partial \theta_i}\,
+\frac{d\theta_i}{d\mu_i}\,\frac{d\mu_i}{d\eta_i}\,
+\frac{\partial \eta_i}{\partial \beta_j}
 $$
+
+1. $\dfrac{\partial\ell_i}{\partial\theta_i} = \dfrac{w_i\big(y_i - b'(\theta_i)\big)}{\phi}
+   = \dfrac{w_i(y_i - \mu_i)}{\phi}$, porque $\operatorname{E}[Y_i] = b'(\theta_i)$.
+2. $\dfrac{d\theta_i}{d\mu_i} = \dfrac{1}{V(\mu_i)}$, por el corolario:
+   $d\mu/d\theta = V(\mu)$.
+3. Al derivar $g(\mu_i) = \eta_i$ con respecto a $\eta_i$, $g'(\mu_i)\,d\mu_i/d\eta_i = 1$,
+   así que $\dfrac{d\mu_i}{d\eta_i} = \dfrac{1}{g'(\mu_i)}$.
+4. $\dfrac{\partial\eta_i}{\partial\beta_j} = x_{ij}$.
+
+El producto de los cuatro factores es el sumando del teorema. $\blacksquare$
+
+## Lectura de las ecuaciones de puntaje
+
+$$
+\sum_{i=1}^n \frac{w_i\,(y_i - \mu_i)\,x_{ij}}{\phi\,V(\mu_i)\,g'(\mu_i)} = 0
+$$
+
+- Cada ecuación pondera el residual crudo $y_i - \mu_i$ por el **inverso de la varianza** de
+  la observación y por el enlace.
+- La dispersión $\phi$ es un factor común y se cancela al igualar a cero: $\hat\beta$ no
+  depende de $\phi$.
+- Con la Normal y el enlace identidad, $V = 1$ y $g' = 1$: quedan las ecuaciones normales
+  $\mathbf{X}'(\mathbf{y} - \mathbf{X}\beta) = \mathbf{0}$ de la semana 2.
+- En las demás familias $\mu_i$ depende de $\beta$ a través de $g^{-1}$ y las ecuaciones no
+  tienen solución en forma cerrada. Se resuelven por iteraciones.
+
+## El enlace canónico: tres consecuencias
+
+::: {.resultado}
+**Corolario.** Con el enlace canónico:
+
+1. $\mathbf{U}(\beta) = \frac{1}{\phi}\,\mathbf{X}'\boldsymbol{\Omega}(\mathbf{y} - \boldsymbol\mu)$,
+   con $\boldsymbol{\Omega} = \operatorname{diag}(w_1, \dots, w_n)$.
+2. Si $\mathbf{X}$ tiene una columna de unos, $\sum_i w_i (y_i - \hat\mu_i) = 0$.
+3. La hessiana de $\ell$ es
+   $-\frac{1}{\phi}\,\mathbf{X}'\operatorname{diag}\big(w_i V(\mu_i)\big)\mathbf{X}$: no depende de
+   $\mathbf{y}$ y es definida negativa. La log-verosimilitud es estrictamente cóncava y tiene
+   a lo sumo un máximo.
 :::
 
-*Demostración.* $\mathbf{U} = \mathbf{X}'\mathbf{W}\mathbf{v}$ con
-$v_i = (y_i - \mu_i)g'(\mu_i)$, y
-$\beta^{(t)} = (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'\mathbf{W}\boldsymbol\eta$;
-se suman y $\boldsymbol\eta + \mathbf{v} = \mathbf{z}$. $\blacksquare$
+*Demostración.* Si $g = (b')^{-1}$, entonces $g'(\mu) = d\theta/d\mu = 1/V(\mu)$ y el producto
+$V(\mu_i)\,g'(\mu_i)$ del puntaje vale 1: es el punto 1, y el 2 es la ecuación de la columna
+de unos. Para el 3, $\partial\mu_i/\partial\beta_k = V(\mu_i)\,x_{ik}$ y, con $\mathbf{X}$ de
+rango $p$, $\sum_i w_i V(\mu_i)(\mathbf{x}_i'\mathbf{v})^2 > 0$ para todo
+$\mathbf{v} \neq \mathbf{0}$. $\blacksquare$
 
-**Lectura.** Cada iteración es una regresión ponderada (semana 5) de la **variable de
-trabajo** $z$, la respuesta en la escala del predictor, con pesos inversos a su varianza.
+## Las ecuaciones de puntaje en el modelo C
 
-## IRLS a mano: piezas defectuosas por lote
-
-Dos proveedores de resina, tres lotes de $m_i = 200$ piezas cada uno. Binomial en
-proporciones con enlace logit: $g'(\mu) = 1/[\mu(1-\mu)]$ y $W_i = m_i\,\mu_i(1-\mu_i)$.
+El modelo C es una Poisson con su enlace canónico, el logaritmo, y pesos $w_i = 1$.
 
 ```{python}
-lotes = pd.DataFrame({"b": [0, 0, 0, 1, 1, 1], "piezas": 200,
-                      "defect": [6, 10, 8, 14, 18, 22]})
-lotes["prop"] = lotes["defect"] / lotes["piezas"]
-X = np.column_stack([np.ones(6), lotes["b"]])
-beta = np.zeros(2)
-for t in range(6):
-    eta = X @ beta
-    p = 1 / (1 + np.exp(-eta))
-    z = eta + (lotes["prop"] - p) / (p * (1 - p))   # var. de trabajo
-    w = lotes["piezas"] * p * (1 - p)                  # pesos
-    paso = smf.wls("z ~ b", data=lotes.assign(z=z), weights=w).fit()
-    beta = paso.params.values
-    print(t + 1, beta.round(5))
+X_r = np.column_stack([np.ones(n), racks[["nuevo", "carga", "temp"]]])
+res_C = racks["fallas"] - mC.fittedvalues          # residuales crudos
+print("X'(y - mu):", (X_r.T @ res_C).round(5) + 0.0)
+con = racks["nuevo"] == 1
+print("240 racks:   observadas", racks["fallas"].sum(),
+      " ajustadas", round(mC.fittedvalues.sum(), 3))
+print("con sistema: observadas", racks.loc[con, "fallas"].sum(),
+      " ajustadas", round(mC.fittedvalues[con].sum(), 3))
 ```
 
-## IRLS contra `smf.glm`
+```{python}
+#| echo: false
+assert np.allclose(X_r.T @ res_C, 0, atol=1e-5)
+```
+
+**Lectura.** Los residuales crudos de C son ortogonales a cada columna de $\mathbf{X}$, como
+$\mathbf{X}'\mathbf{e} = \mathbf{0}$ en la semana 2. La ecuación de la columna de unos iguala
+las fallas ajustadas a las observadas en los 240 racks; la de `nuevo`, en los 120 que tienen
+el sistema.
+
+## Del puntaje al algoritmo: la información de Fisher
+
+Newton (semanas 10 y 11) actualiza con la hessiana de $\ell$. El **puntaje de Fisher** la
+reemplaza por la **información de Fisher**, la varianza del puntaje, que no depende de
+$\mathbf{y}$.
+
+::: {.teorema}
+**Proposición.** Sea $\mathbf{W} = \operatorname{diag}(W_1, \dots, W_n)$ con
+$W_i = \dfrac{w_i}{\phi\,V(\mu_i)\,g'(\mu_i)^2}$. Si el modelo es correcto,
+$\operatorname{E}[\mathbf{U}(\beta)] = \mathbf{0}$ y la información de Fisher es
+$\operatorname{Var}\big(\mathbf{U}(\beta)\big) = \mathbf{X}'\mathbf{W}\mathbf{X}$.
+:::
+
+*Demostración.* $\operatorname{E}[Y_i - \mu_i] = 0$ en cada sumando. Con
+$k_i = w_i/(\phi\,V(\mu_i)\,g'(\mu_i))$, $U_j = \sum_i k_i (Y_i - \mu_i)\,x_{ij}$ y, por
+independencia,
+$$
+\operatorname{Cov}(U_j, U_k) = \sum_i k_i^2\,x_{ij}x_{ik}\,\frac{\phi\,V(\mu_i)}{w_i}
+= \sum_i W_i\,x_{ij}x_{ik}. \qquad \blacksquare
+$$
+
+La actualización es
+$\beta^{(t+1)} = \beta^{(t)} + (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\,\mathbf{U}$. Con el
+enlace canónico la hessiana tampoco depende de $\mathbf{y}$, y los dos métodos coinciden.
+
+## IRLS: cada iteración es una regresión ponderada
+
+::: {.teorema}
+**Teorema.** La actualización del puntaje de Fisher,
+$\beta^{(t+1)} = \beta^{(t)} + (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{U}$, es
+$$
+\beta^{(t+1)} = (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'\mathbf{W}\mathbf{z},
+\qquad z_i = \eta_i + (y_i - \mu_i)\,g'(\mu_i),
+$$
+con $\mathbf{W}$, $\eta$ y $\mu$ evaluados en $\beta^{(t)}$.
+:::
+
+*Demostración.* Como $\frac{w_i}{\phi V(\mu_i) g'(\mu_i)} = W_i\,g'(\mu_i)$, el puntaje es
+$\mathbf{U} = \mathbf{X}'\mathbf{W}\mathbf{v}$ con $v_i = (y_i - \mu_i)\,g'(\mu_i)$. Además
+$\beta^{(t)} = (\mathbf{X}'\mathbf{W}\mathbf{X})^{-1}\mathbf{X}'\mathbf{W}\boldsymbol\eta$,
+porque $\mathbf{X}\beta^{(t)} = \boldsymbol\eta$. Al sumar,
+$\boldsymbol\eta + \mathbf{v} = \mathbf{z}$. $\blacksquare$
+
+**Lectura.** Cada iteración es una regresión de mínimos cuadrados ponderados (semana 5) de
+la **variable de trabajo** $\mathbf{z}$ sobre $\mathbf{X}$. El procedimiento se llama
+mínimos cuadrados ponderados iterados (IRLS, *iteratively reweighted least squares*).
+
+## La variable de trabajo y los pesos
+
+- $z_i = \eta_i + (y_i - \mu_i)\,g'(\mu_i)$ es la aproximación de primer orden de $g(y_i)$
+  alrededor de $\mu_i$: la respuesta llevada a la escala del predictor lineal.
+- $W_i$ es el inverso de la varianza de $z_i$ con $\mu_i$ fija,
+  $g'(\mu_i)^2\,\phi\,V(\mu_i)/w_i$. El factor $1/\phi$ es común a todos los pesos y no
+  cambia la solución.
+
+| Familia y enlace | $g'(\mu)$ | $z_i$ | $W_i$, sin el factor $1/\phi$ |
+|---|---|---|---|
+| Normal, identidad | $1$ | $y_i$ | $1$ |
+| Proporción binomial de $m_i$, logit | $\dfrac{1}{\mu(1-\mu)}$ | $\eta_i + \dfrac{y_i - \mu_i}{\mu_i(1-\mu_i)}$ | $m_i\,\mu_i(1-\mu_i)$ |
+
+La variable de trabajo y los pesos dependen de la estimación actual y se recalculan en cada
+iteración. Es lo que `statsmodels` ejecuta cuando se llama `smf.glm`.
+
+## Piezas defectuosas por lote: los datos
+
+Una planta de inyección de plástico compra resina a dos proveedores. Inspecciona tres lotes
+de 200 piezas de cada uno y cuenta las defectuosas. ¿Cuánto más defectuosa es la producción
+con la resina de B?
 
 ```{python}
+lotes = pd.DataFrame({"prov": ["A", "A", "A", "B", "B", "B"],
+                      "piezas": 200, "defect": [6, 10, 8, 14, 18, 22]})
 lotes["buenas"] = lotes["piezas"] - lotes["defect"]
+lotes["prop"] = lotes["defect"] / lotes["piezas"]
+lotes["b"] = (lotes["prov"] == "B").astype(int)    # indicadora de B
+print(lotes.to_string(index=False))
+```
+
+```{python}
+#| echo: false
+pA = lotes.loc[lotes["b"] == 0, "defect"].sum() / 600
+pB = lotes.loc[lotes["b"] == 1, "defect"].sum() / 600
+```
+
+Cada lote es una binomial con $m_i = 200$ ensayos. Se modela la proporción $y_i/m_i$, con
+$V(\mu) = \mu(1-\mu)$ y $a_i(\phi) = 1/m_i$. En total, A tiene
+`{python} es(pA, 1, pct=True)` de piezas defectuosas y B `{python} es(pB, 1, pct=True)`.
+
+## El modelo binomial de los lotes
+
+En `statsmodels`, la respuesta binomial se escribe como dos columnas, éxitos y fracasos.
+
+```{python}
 glm_l = smf.glm("defect + buenas ~ b", data=lotes,
                 family=sm.families.Binomial()).fit()
 print(glm_l.summary().tables[1])
@@ -313,15 +529,78 @@ print(glm_l.summary().tables[1])
 
 ```{python}
 #| echo: false
-assert np.allclose(beta, glm_l.params.values, atol=1e-6)
 rm = np.exp(glm_l.params["b"])
 ic_rm = np.exp(glm_l.conf_int().loc["b"])
+assert ic_rm[0] > 1 and rm > 2
+assert abs(glm_l.params["Intercept"] - np.log(pA / (1 - pA))) < 1e-6
 ```
 
-**Lectura.** Seis regresiones ponderadas reproducen a `smf.glm`. Los momios de que una pieza
-salga defectuosa se multiplican por **`{python} es(rm, 2)`** con la resina de B (IC 95 %:
-`{python} es(ic_rm[0], 2)` a `{python} es(ic_rm[1], 2)`): hay argumentos para exigirle a B un
-control de calidad.
+**Lectura.** El intercepto es el logit de la proporción de A, y el coeficiente de `b`, la
+diferencia de logits entre los dos proveedores. Su exponencial es la razón de momios de la
+semana 10: **`{python} es(rm, 2)`** (IC 95 %: `{python} es(ic_rm[0], 2)` a
+`{python} es(ic_rm[1], 2)`). Los momios de que una pieza salga defectuosa son más del doble
+con la resina de B, y el intervalo excluye el 1: la planta tiene argumentos para exigirle a B
+un control de calidad o pasar sus pedidos a A.
+
+## IRLS a mano: la primera iteración
+
+Se arranca en $\beta = (0, 0)$: una probabilidad de 0,5 en los seis lotes. Con el logit,
+$g'(\mu) = 1/[\mu(1-\mu)]$ y $W_i = m_i\,\mu_i(1-\mu_i)$.
+
+```{python}
+X = np.column_stack([np.ones(6), lotes["b"]])
+eta = X @ np.zeros(2)                           # 1) predictor lineal
+p = 1 / (1 + np.exp(-eta))                      # 2) media
+z = eta + (lotes["prop"] - p) / (p * (1 - p))   # 3) variable de trabajo
+w = lotes["piezas"] * p * (1 - p)               # 4) pesos
+paso1 = smf.wls("z ~ b", data=lotes.assign(z=z), weights=w).fit()
+print(pd.DataFrame({"prop": lotes["prop"], "z": z, "w": w}).T.round(2))
+print("beta(1):", paso1.params.round(4).values)
+```
+
+```{python}
+#| echo: false
+assert w.nunique() == 1 and abs(paso1.params["b"] - glm_l.params["b"]) > 0.3
+```
+
+**Lectura.** Los seis lotes pesan igual, `{python} es(w.iloc[0], 0)`, porque todos parten de
+la misma probabilidad. La regresión ponderada de $z$ sobre `b` da la primera estimación, con
+pendiente `{python} es(paso1.params['b'], 3)`, lejos del `{python} es(glm_l.params['b'], 3)`
+de `smf.glm`: los pesos se calcularon con una probabilidad que no se parece a la de ningún
+lote.
+
+## IRLS a mano: seis iteraciones
+
+```{python}
+beta = np.zeros(2)
+for t in range(1, 7):
+    eta = X @ beta
+    p = 1 / (1 + np.exp(-eta))
+    z = eta + (lotes["prop"] - p) / (p * (1 - p))   # var. de trabajo
+    w = lotes["piezas"] * p * (1 - p)                  # pesos
+    paso = smf.wls("z ~ b", data=lotes.assign(z=z), weights=w).fit()
+    beta = paso.params.values
+    print(t, beta.round(5))
+print("smf.glm", glm_l.params.values.round(5))
+```
+
+```{python}
+#| echo: false
+assert np.allclose(beta, glm_l.params.values, atol=5e-6)
+b_h, hist = np.zeros(2), []
+for t in range(6):
+    p_h = 1 / (1 + np.exp(-(X @ b_h)))
+    z_h = X @ b_h + (lotes["prop"] - p_h) / (p_h * (1 - p_h))
+    b_h = smf.wls("z ~ b", data=lotes.assign(z=z_h),
+                  weights=lotes["piezas"] * p_h * (1 - p_h)).fit().params.values
+    hist.append(b_h.copy())
+assert np.all(np.abs(hist[4] - glm_l.params.values) < 1e-3)
+assert abs(hist[3][1] - glm_l.params["b"]) > 1e-3
+```
+
+**Lectura.** Desde la quinta iteración las dos cifras difieren de las de `smf.glm` en menos
+de una milésima, y en la sexta coinciden en los cinco decimales. El ajuste de una logística
+es, por dentro, una sucesión de regresiones ponderadas como las de la semana 5.
 
 ## Cada iteración, una regresión ponderada
 
@@ -368,7 +647,8 @@ assert abs(camino[3] - glm_l.params["b"]) < 0.01 and abs(camino[2] - glm_l.param
 
 ::: {.resultado}
 **Corolario.** Con la Normal y el enlace identidad, $g' = 1$ y $V = 1$: $z_i = y_i$ y los
-pesos son constantes. Desde **cualquier** $\beta^{(0)}$, la primera iteración es MCO.
+pesos son constantes. Desde **cualquier** $\beta^{(0)}$, la primera iteración es MCO, y las
+siguientes no la cambian.
 :::
 
 ```{python}
@@ -381,17 +661,78 @@ print("IRLS, un paso:", paso.params.round(6).values)
 print("MCO:          ", mco.params.round(6).values)
 ```
 
-Mínimos cuadrados es el modelo lineal generalizado en que el algoritmo termina en el primer
-paso.
+```{python}
+#| echo: false
+assert np.allclose(paso.params.values, mco.params.values, atol=1e-10)
+```
+
+**Lectura.** Ni la variable de trabajo ni los pesos dependen de $\beta$. Mínimos cuadrados
+es el modelo lineal generalizado en que el algoritmo termina en el primer paso.
+
+## Un proveedor sin defectuosas
+
+Un tercer proveedor, C, entrega tres lotes de 200 piezas sin ninguna defectuosa.
+
+```{python}
+lotes_c = pd.concat([lotes, pd.DataFrame({
+    "prov": ["C", "C", "C"], "piezas": 200, "defect": 0,
+    "buenas": 200})], ignore_index=True)
+glm_c = smf.glm("defect + buenas ~ C(prov)", data=lotes_c,
+                family=sm.families.Binomial()).fit()
+print(glm_c.summary().tables[1])
+print("¿Convergió?", glm_c.converged)
+```
+
+```{python}
+#| echo: false
+coef_c = glm_c.params["C(prov)[T.C]"]
+ee_c = glm_c.bse["C(prov)[T.C]"]
+sup_c = 1 - 0.05 ** (1 / 600)
+assert coef_c < -15 and ee_c > 1000 and glm_c.converged
+```
+
+**Lectura.** `statsmodels` informa que el ajuste convergió, con un coeficiente de
+`{python} es(coef_c, 1)` para C y un error estándar de
+`{python} f'{ee_c:,.0f}'.replace(',', '.')`. Ninguna de las dos cifras significa algo: el
+algoritmo se detuvo en un punto que depende de su tolerancia y no de los datos.
+
+## Un estimador que no existe
+
+::: {.teorema}
+**Proposición.** En la Poisson o la binomial con enlace canónico, sea la columna $j$ la
+indicadora de un grupo $G$. Si $y_i = 0$ para todo $i \in G$, entonces $U_j(\beta) < 0$ para
+todo $\beta$: la log-verosimilitud crece siempre que $\beta_j$ baja y no tiene máximo.
+:::
+
+*Demostración.* Con el enlace canónico,
+$U_j = \frac1\phi\sum_{i \in G} w_i(y_i - \mu_i) = -\frac1\phi\sum_{i \in G} w_i\,\mu_i < 0$,
+porque $\mu_i > 0$ para todo $\beta$. $\blacksquare$
+
+- La ecuación de C pide que las probabilidades ajustadas de sus lotes sumen cero
+  defectuosas, y una probabilidad del logit nunca vale cero.
+- Es la **separación** de la semana 10. Se reportan los conteos: 0 defectuosas en 600
+  piezas, con una cota superior exacta del 95 % de `{python} es(sup_c, 2, pct=True)` para la
+  proporción de C.
+
+## Pregunta: la variable de trabajo y el peso en la Poisson
+
+El modelo C del centro de datos es una Poisson con enlace logarítmico,
+$g(\mu) = \log\mu$ y $V(\mu) = \mu$.
+
+**Preguntas para el curso.**
+
+1. ¿Cuánto valen la variable de trabajo $z_i$ y el peso $W_i$ de un rack?
+2. ¿Qué racks pesan más en cada regresión ponderada, los de media alta o los de media baja?
+
+Un minuto con el vecino antes de pasar a la respuesta.
 
 ## IRLS sobre el modelo C del centro de datos
 
-El mismo bucle de los lotes con la Poisson y el enlace logarítmico: $g'(\mu) = 1/\mu$,
-$V(\mu) = \mu$ y $W_i = \mu_i$.
+Con $g'(\mu) = 1/\mu$: $z_i = \eta_i + (y_i - \mu_i)/\mu_i$ y $W_i = \mu_i$. Pesan más los
+racks de media alta, porque en la escala del logaritmo $z_i$ tiene varianza $1/\mu_i$.
 
 ```{python}
 y_r = racks["fallas"]
-X_r = np.column_stack([np.ones(n), racks[["nuevo", "carga", "temp"]]])
 beta_r = np.r_[np.log(y_r.mean()), 0, 0, 0]     # arranque en la media
 for t in range(5):
     eta_r = X_r @ beta_r
@@ -408,13 +749,25 @@ print("smf.glm C:", mC.params.values.round(5))
 assert np.allclose(beta_r, mC.params.values, atol=1e-6)
 ```
 
-::: {.resultado}
-**Lo decidido el martes.** Los tres modelos del informe son modelos lineales generalizados de
-Poisson que salen del mismo algoritmo; el
-`{python} es(np.exp(mC.params['nuevo']) - 1, 1, signo=True, pct=True)` de C es el máximo de su
-verosimilitud, no un error de cálculo. **Lo que falta:** qué mide la devianza con que el
-informe escogió C, y si el modelo de mejor ajuste es el que responde la decisión.
-:::
+**Lectura.** Cinco regresiones ponderadas, desde la media común de los 240 racks, reproducen
+los coeficientes de `smf.glm`. El mismo bucle de los lotes ajusta el modelo del informe.
+
+## Lo decidido el martes y lo que falta
+
+**Queda decidido**
+
+- La regresión lineal, la logística y la Poisson son modelos lineales generalizados: una
+  familia, un predictor lineal y un enlace.
+- Los tres se ajustan con el mismo algoritmo, una sucesión de regresiones ponderadas; con la
+  Normal termina en el primer paso.
+- Los tres modelos del informe salen de ese algoritmo. El
+  `{python} es(np.exp(mC.params['nuevo']) - 1, 1, signo=True, pct=True)` de C es el máximo
+  de su verosimilitud, no un error de cálculo.
+
+**Falta**
+
+- Qué mide la devianza con que el informe escogió C.
+- Si el modelo de mejor ajuste es el que responde la decisión de extender el sistema.
 
 ## Jueves: la medida de ajuste del informe
 
@@ -431,31 +784,77 @@ se decide si se extiende el sistema?
 
 Hoy: la devianza y su prueba, la gamma, y un criterio para cada pregunta sobre esta tabla.
 
-## La devianza
+## El modelo saturado y la devianza
 
 ::: {.definicion}
-**Definición.** El **modelo saturado** tiene $\hat\mu_i = y_i$ y log-verosimilitud $\ell_s$,
-la máxima posible. La **devianza** es
+**Definición.** El **modelo saturado** deja libre un parámetro por observación: ajusta cada
+dato exactamente, $\tilde\mu_i = y_i$, y su log-verosimilitud $\ell_s$ es la máxima que
+admite la familia. La **devianza** de un modelo ajustado es
 $$
-D = 2\,\phi\,\big(\ell_s - \ell(\hat\beta)\big) = \sum_i d_i \geq 0 .
+D = 2\,\phi\,\big(\ell_s - \ell(\hat\beta)\big) = \sum_{i=1}^n d_i, \qquad
+d_i = 2\,w_i\Big[y_i(\tilde\theta_i - \hat\theta_i) - b(\tilde\theta_i) + b(\hat\theta_i)\Big].
 $$
 :::
 
-::: {.chico}
+- $h(\theta) = y\,\theta - b(\theta)$ tiene segunda derivada $-b''(\theta) < 0$, y su único
+  punto crítico, $b'(\theta) = y$, es el máximo: por eso $\tilde\mu_i = y_i$.
+- Los términos $c(y_i, \phi)$ se cancelan en la resta, y el factor $\phi$ deja a $D$ sin
+  depender de la dispersión.
+- $d_i \geq 0$, con igualdad solo si $\hat\mu_i = y_i$. La devianza es una distancia, en la
+  escala de la log-verosimilitud, entre el modelo y el ajuste perfecto.
+
+## La devianza en cada familia
+
 | Familia | $D$ |
 |---|---|
 | Normal | $\sum_i (y_i - \hat\mu_i)^2$ = SCR |
 | Poisson | $2\sum_i[y_i\log(y_i/\hat\mu_i) - (y_i - \hat\mu_i)]$ |
-| Binomial | $2\sum_i[s_i\log\frac{s_i}{\hat\mu_i} + (m_i - s_i)\log\frac{m_i - s_i}{m_i - \hat\mu_i}]$ |
+| Binomial, $s_i$ éxitos en $m_i$ | $2\sum_i[s_i\log\frac{s_i}{\hat\mu_i} + (m_i - s_i)\log\frac{m_i - s_i}{m_i - \hat\mu_i}]$, con $\hat\mu_i = m_i\hat\pi_i$ |
 | Gamma | $2\sum_i[-\log(y_i/\hat\mu_i) + (y_i - \hat\mu_i)/\hat\mu_i]$ |
-:::
 
-Con la Normal, la devianza **es** la SCR de las semanas 2 y 3.
+Se reemplazan $\theta$ y $b$ de cada familia en $d_i$, con $\tilde\mu_i = y_i$ y la
+convención $0\log 0 = 0$.
+
+**Normal.** $\tilde\theta_i = y_i$, $\hat\theta_i = \hat\mu_i$ y $b(\theta) = \theta^2/2$:
+$d_i = 2\big[y_i(y_i - \hat\mu_i) - y_i^2/2 + \hat\mu_i^2/2\big] = (y_i - \hat\mu_i)^2$.
+
+**Poisson.** $\tilde\theta_i = \log y_i$, $\hat\theta_i = \log\hat\mu_i$ y
+$b(\theta) = e^\theta$: $d_i = 2\big[y_i\log(y_i/\hat\mu_i) - y_i + \hat\mu_i\big]$.
+
+La binomial y la gamma están en la [teoría formal](teoria.qmd#prp-devianzas). Con la Normal,
+la devianza **es** la SCR de las semanas 2 y 3.
+
+## La contribución de una observación a la devianza
+
+```{python}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 3.1
+y0 = 4.0
+mu_d = np.linspace(0.5, 12, 300)
+fig, ax = plt.subplots(figsize=(10, 3.1))
+ax.plot(mu_d, (y0 - mu_d) ** 2, color="#2f855a", label="Normal")
+ax.plot(mu_d, 2 * (y0 * np.log(y0 / mu_d) - (y0 - mu_d)), color="#1f4e79", label="Poisson")
+ax.plot(mu_d, 2 * (-np.log(y0 / mu_d) + (y0 - mu_d) / mu_d), color="#c0392b", label="gamma")
+ax.axvline(y0, color="0.6", ls=":")
+ax.set_ylim(0, 8)
+ax.set_xlabel("Media ajustada μ"); ax.set_ylabel("d(4; μ)")
+ax.legend(frameon=False)
+plt.tight_layout(); plt.show()
+d_p = lambda m: 2 * (y0 * np.log(y0 / m) - (y0 - m))
+d_g = lambda m: 2 * (-np.log(y0 / m) + (y0 - m) / m)
+assert d_p(2) > d_p(6) and d_g(2) > d_g(6)
+```
+
+**Lectura.** La contribución de una observación con $y = 4$ vale cero en $\mu = 4$ en las
+tres familias. La Normal es la parábola de la SCR, simétrica. A dos unidades de distancia,
+la Poisson asigna `{python} es(d_p(2), 2)` a $\mu = 2$ y `{python} es(d_p(6), 2)` a
+$\mu = 6$, y la gamma `{python} es(d_g(2), 2)` y `{python} es(d_g(6), 2)`. La asimetría viene
+de $V(\mu)$: donde la media es más pequeña la varianza también lo es, y el mismo error
+absoluto es más improbable.
 
 ## La devianza de los seis lotes
 
-:::: {.columns}
-::: {.column width="40%"}
 ```{python}
 y_l, m_l = lotes["defect"], lotes["piezas"]
 mu_l = m_l * glm_l.fittedvalues
@@ -470,14 +869,18 @@ print(f"statsmodels: {glm_l.deviance:.4f}")
 assert abs(d_l.sum() - glm_l.deviance) < 1e-8
 ```
 
+:::: {.columns}
+::: {.column width="42%"}
 **Lectura.** El saturado pasa por cada punto; el modelo ajusta una proporción por proveedor.
 Cada lote aporta su contribución $d_i$ (rótulos), que crece con la distancia entre su
 proporción y la ajustada; la devianza es la suma de las seis.
 :::
-::: {.column width="60%"}
+::: {.column width="58%"}
 ```{python}
 #| echo: false
-fig, ax = plt.subplots(figsize=(6.6, 4.6))
+#| fig-width: 6.6
+#| fig-height: 3.1
+fig, ax = plt.subplots(figsize=(6.6, 3.1))
 for prov, x0, color in [(0, 0, "#1f4e79"), (1, 3, "#c0392b")]:
     idx = lotes.index[lotes["b"] == prov]
     p_aj = glm_l.fittedvalues[idx].iloc[0]
@@ -486,25 +889,83 @@ for prov, x0, color in [(0, 0, "#1f4e79"), (1, 3, "#c0392b")]:
         xi = x0 + j
         ax.plot([xi, xi], [p_aj, lotes.loc[i, "prop"]], color="0.5", lw=1)
         ax.plot(xi, lotes.loc[i, "prop"], "o", color=color, ms=8)
-        et = "d = " + f"{d_l[i]:.2f}".replace(".", ",")
-        ax.text(xi + 0.1, lotes.loc[i, "prop"] + 0.004, et, fontsize=11, va="bottom")
+        et = "d = " + f"{abs(d_l[i]):.2f}".replace(".", ",")
+        ax.text(xi + 0.1, lotes.loc[i, "prop"] + 0.003, et, fontsize=10, va="bottom")
 ax.set_xticks(range(6))
 ax.set_xticklabels(["A1", "A2", "A3", "B1", "B2", "B3"])
 ax.set_ylabel("Proporción defectuosa")
+ax.set_ylim(0.02, 0.125)
 plt.tight_layout(); plt.show()
 ```
 :::
 ::::
 
-## Devianza y modelos anidados en el centro de datos
+## Modelos anidados
 
 ::: {.teorema}
-**Proposición.** Si $M_1 \subset M_2$: $D_2 \leq D_1$, y
-$(D_1 - D_2)/\phi = 2(\ell_2 - \ell_1)$ es la razón de verosimilitudes, aproximadamente
-$\chi^2_{p_2 - p_1}$ si $M_1$ es correcto. Con $\phi$ desconocida,
-$F = \frac{(D_1 - D_2)/(p_2 - p_1)}{\hat\phi_2}$; con la Normal es **exactamente** la $F$
-de modelos anidados de la semana 3.
+**Proposición.** Sean $M_1$ y $M_2$ de la misma familia y el mismo enlace, con $p_1 < p_2$
+columnas y el espacio columna de $\mathbf{X}_1$ contenido en el de $\mathbf{X}_2$. Entonces
+
+1. $D_2 \leq D_1$: agregar columnas nunca aumenta la devianza;
+2. $D_1 - D_2 = 2\,\phi\,\big(\ell(\hat\beta_2) - \ell(\hat\beta_1)\big)$, de modo que
+   $(D_1 - D_2)/\phi$ es el estadístico de razón de verosimilitudes de la semana 10.
 :::
+
+*Demostración.* Todo predictor $\mathbf{X}_1\beta_1$ se escribe como $\mathbf{X}_2\beta_2$
+para algún $\beta_2$. El máximo de $\ell$ en $M_2$ se toma sobre un conjunto de medias que
+contiene al de $M_1$, así que $\ell(\hat\beta_2) \geq \ell(\hat\beta_1)$. Como
+$D_k = 2\phi\,(\ell_s - \ell(\hat\beta_k))$ con la misma $\ell_s$, al restar $\ell_s$ se
+cancela. $\blacksquare$
+
+**Lectura.** El modelo grande reproduce al pequeño con los coeficientes nuevos en cero. Por
+la misma razón la SCR no sube al agregar una columna (semana 2).
+
+## La distribución de la diferencia de devianzas
+
+::: {.teorema}
+**Teorema.** Si $M_1$ es correcto, $\phi$ es conocida y $n$ es grande, $(D_1 - D_2)/\phi$
+tiene distribución aproximadamente $\chi^2_{p_2 - p_1}$. Si $\phi$ es desconocida, se usa
+$$
+F = \frac{(D_1 - D_2)/(p_2 - p_1)}{\hat\phi_2},
+$$
+con $\hat\phi_2$ la dispersión estimada en $M_2$, y se compara con una
+$F_{p_2 - p_1,\,n - p_2}$.
+:::
+
+- La primera parte es el teorema de Wilks y la segunda una aproximación. Las dos se enuncian
+  sin demostración y no se evalúan [@dunn2018, capítulo 7].
+- En la Poisson y la binomial $\phi = 1$ y se usa la $\chi^2$; en la Normal y la gamma $\phi$
+  se estima y se usa la $F$.
+- Con la Normal, $D$ es la SCR y $\hat\phi_2 = \text{SCR}_2/(n - p_2)$: es **exactamente** la
+  $F$ de modelos anidados de la semana 3, con su distribución exacta.
+
+## La prueba del proveedor en los seis lotes
+
+```{python}
+g0 = smf.glm("defect + buenas ~ 1", data=lotes,
+             family=sm.families.Binomial()).fit()
+lr = g0.deviance - glm_l.deviance
+print(f"D sin proveedor: {g0.deviance:.2f}   D con proveedor: "
+      f"{glm_l.deviance:.2f}")
+print(f"diferencia: {lr:.2f}, 1 gl, p = {stats.chi2.sf(lr, 1):.4f}")
+print(f"z de Wald al cuadrado: {glm_l.tvalues['b'] ** 2:.2f}")
+```
+
+```{python}
+#| echo: false
+p_lr = stats.chi2.sf(lr, 1)
+p_ajuste = stats.chi2.sf(glm_l.deviance, glm_l.df_resid)
+assert p_lr < 0.01 and p_ajuste > 0.1
+```
+
+**Lectura.** Sin el proveedor la devianza es `{python} es(g0.deviance, 2)`; con él,
+`{python} es(glm_l.deviance, 2)`. La diferencia, `{python} es(lr, 2)` con un grado de
+libertad, tiene un valor $p$ de `{python} es(p_lr, 4)`: el proveedor se queda en el modelo.
+El cuadrado del $z$ de Wald de la salida del martes es
+`{python} es(glm_l.tvalues['b'] ** 2, 2)`. Las dos pruebas responden lo mismo por caminos
+distintos: una compara dos ajustes y la otra usa el error estándar del coeficiente.
+
+## Devianza y modelos anidados en el centro de datos
 
 ```{python}
 for chico, grande in [("A", "B"), ("B", "C")]:
@@ -519,43 +980,124 @@ assert stats.chi2.sf(mA.deviance - mB.deviance, 1) < 0.001
 assert stats.chi2.sf(mB.deviance - mC.deviance, 1) < 0.001
 ```
 
-**AIC** $= -2\ell(\hat\beta) + 2p$, con $p$ columnas [@akaike1974]; con la Normal es, salvo
-una constante, el de la semana 7. **Lectura.** Las dos pruebas rechazan: la carga y la
-temperatura traen información sobre las fallas, y por eso C tiene la menor devianza. Una
-columna nueva **nunca** sube la devianza; la prueba no dice qué coeficiente responde la
-decisión.
+**Lectura.** Cada modelo agrega una columna al anterior, y las dos diferencias se comparan
+con una $\chi^2_1$. Las dos pruebas rechazan: la carga y la temperatura traen información
+sobre las fallas, y por eso C tiene la menor devianza.
 
-## Cuándo vale la $\chi^2$
+La caída de `{python} es(mB.deviance, 1)` a `{python} es(mC.deviance, 1)` responde la
+primera mitad de la pregunta de hoy: mide cuánta información sobre las fallas agrega la
+temperatura. La prueba no dice qué coeficiente responde la decisión.
+
+## Pregunta: la devianza como prueba de ajuste
+
+El modelo de los seis lotes tiene una devianza de `{python} es(glm_l.deviance, 2)` con
+`{python} es(glm_l.df_resid, 0)` grados de libertad residuales. Las mismas 1.200 piezas se
+pueden escribir una por fila, con respuesta 1 si la pieza es defectuosa y 0 si no, y ajustar
+una logística Bernoulli con el proveedor.
+
+**Preguntas para el curso.**
+
+1. ¿Dan los dos ajustes los mismos coeficientes? ¿Y la misma devianza?
+2. ¿Cuál de las dos devianzas se puede comparar con una $\chi^2$ para juzgar si el modelo
+   ajusta?
+
+Un minuto con el vecino antes de pasar a la salida.
+
+## Los lotes y las piezas: los mismos coeficientes y otra devianza
+
+```{python}
+filas_p = []
+for b_i, k in zip(lotes["b"], lotes["defect"]):    # una fila por pieza
+    filas_p.append(pd.DataFrame({"b": b_i,
+                                 "y": [1] * k + [0] * (200 - k)}))
+piezas = pd.concat(filas_p, ignore_index=True)
+bern = smf.glm("y ~ b", data=piezas,
+               family=sm.families.Binomial()).fit()
+print("lotes: ", glm_l.params.round(4).values,
+      f" D = {glm_l.deviance:.2f}, gl = {glm_l.df_resid:.0f}")
+print("piezas:", bern.params.round(4).values,
+      f" D = {bern.deviance:.2f}, gl = {bern.df_resid:.0f}")
+```
+
+```{python}
+#| echo: false
+assert np.allclose(glm_l.params.values, bern.params.values, atol=1e-6)
+assert bern.deviance > 50 * glm_l.deviance
+```
+
+**Lectura.** Los coeficientes coinciden y la devianza no: el saturado de los lotes ajusta
+seis proporciones, y el de las piezas, 1.200 respuestas de 0 y 1. La de los lotes, con medias
+ajustadas de `{python} es(200 * pA, 0)` y `{python} es(200 * pB, 0)` defectuosas, se compara
+con una $\chi^2_4$: $p$ = `{python} es(p_ajuste, 2)`, y los lotes de un mismo proveedor no varían
+más de lo que permite una binomial.
+
+## La devianza de una logística con datos binarios
+
+::: {.teorema}
+**Proposición.** En el modelo Bernoulli con enlace logit,
+$$
+D = -2\sum_{i=1}^n \big[\hat\mu_i\log\hat\mu_i + (1 - \hat\mu_i)\log(1 - \hat\mu_i)\big].
+$$
+La devianza depende de los datos solo a través de las probabilidades ajustadas.
+:::
+
+*Demostración.* Con $y_i \in \{0, 1\}$, el supremo de $y_i\theta - \log(1 + e^\theta)$ es 0,
+así que $\ell_s = 0$ y $D = -2\sum_i\big[y_i\hat\theta_i - \log(1 + e^{\hat\theta_i})\big]$.
+Por el enlace canónico, $\mathbf{X}'(\mathbf{y} - \hat{\boldsymbol\mu}) = \mathbf{0}$, y
+$\sum_i y_i\hat\theta_i = \hat\beta'\mathbf{X}'\mathbf{y} = \hat\beta'\mathbf{X}'\hat{\boldsymbol\mu}
+= \sum_i \hat\mu_i\hat\theta_i$. Al reemplazar $\hat\theta_i = \log\frac{\hat\mu_i}{1-\hat\mu_i}$
+queda el enunciado. $\blacksquare$
+
+```{python}
+#| echo: false
+mu_b = bern.fittedvalues
+D_formula = -2 * np.sum(mu_b * np.log(mu_b) + (1 - mu_b) * np.log(1 - mu_b))
+assert abs(D_formula - bern.deviance) < 1e-6
+```
+
+**Lectura.** En las piezas, la fórmula da `{python} es(D_formula, 2)`, la devianza de
+`smf.glm`. Dos conjuntos de datos con las mismas probabilidades ajustadas tienen la misma
+devianza, caigan o no los unos donde el modelo los espera: no sirve como prueba de ajuste.
+
+## Simulación: cuándo vale la $\chi^2$
 
 2.000 repeticiones de los seis lotes **sin efecto del proveedor** (proporción común 78/1.200).
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código de la simulación y la figura"
-#| fig-width: 11
-#| fig-height: 2.95
-g0 = smf.glm("defect + buenas ~ 1", data=lotes,
-             family=sm.families.Binomial()).fit()
-lr = g0.deviance - glm_l.deviance          # diferencia observada en los lotes
-rng_d = np.random.default_rng(20261207)
+#| echo: false
 def dev_bin(k, n_, p_):
     """Contribución binomial a la devianza, con 0 log 0 = 0."""
     t1 = np.where(k > 0, k * np.log(np.where(k > 0, k, 1) / (n_ * p_)), 0)
     t2 = np.where(k < n_, (n_ - k) * np.log(np.where(k < n_, n_ - k, 1) / (n_ * (1 - p_))), 0)
-    return 2 * (t1 + t2)
+    return 2 * (t1 + t2).sum()
+```
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la simulación (dev_bin es la devianza binomial)"
+rng_d = np.random.default_rng(20261207)
+p_comun = lotes["defect"].sum() / lotes["piezas"].sum()
 dif_sim, dev_bern = [], []
 for r in range(2000):
-    k = rng_d.binomial(200, 78 / 1200, size=6)
-    pa, pb, p0 = k[:3].sum() / 600, k[3:].sum() / 600, k.sum() / 1200
-    dif_sim.append(dev_bin(k, 200, p0).sum()
-                   - dev_bin(k[:3], 200, pa).sum() - dev_bin(k[3:], 200, pb).sum())
-    ka, kb = k[:3].sum(), k[3:].sum()        # Bernoulli: una fila por pieza
+    k = rng_d.binomial(200, p_comun, size=6)
+    ka, kb = k[:3].sum(), k[3:].sum()
+    pa, pb, p0 = ka / 600, kb / 600, k.sum() / 1200
+    # 1) Lotes: diferencia de devianzas sin y con el proveedor.
+    dif_sim.append(dev_bin(k, 200, p0)
+                   - dev_bin(k[:3], 200, pa) - dev_bin(k[3:], 200, pb))
+    # 2) Piezas: devianza de la logística Bernoulli con el proveedor.
     dev_bern.append(-2 * (ka * np.log(pa) + (600 - ka) * np.log(1 - pa)
                           + kb * np.log(pb) + (600 - kb) * np.log(1 - pb)))
 dif_sim, dev_bern = np.array(dif_sim), np.array(dev_bern)
 rech_dif = np.mean(dif_sim > stats.chi2.ppf(0.95, 1))
 rech_bern = np.mean(dev_bern > stats.chi2.ppf(0.95, 1198))
-fig, axes = plt.subplots(1, 2, figsize=(11, 2.95))
+```
+
+```{python}
+#| echo: false
+#| fig-width: 11
+#| fig-height: 2.5
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.5))
 xs = np.linspace(0.02, 12, 300)
 axes[0].hist(dif_sim, bins=np.linspace(0, 12, 49), density=True, color="0.7")
 axes[0].plot(xs, stats.chi2.pdf(xs, 1), color="k")
@@ -569,21 +1111,20 @@ axes[1].plot(xb, stats.chi2.pdf(xb, 1198), color="k")
 axes[1].set_xlabel("Devianza de la logística Bernoulli")
 axes[1].set_title(f"rechaza contra la χ² de 1.198 gl: {100 * rech_bern:.0f} %", fontsize=11)
 plt.tight_layout(); plt.show()
-```
-
-```{python}
-#| echo: false
-assert 0.035 < rech_dif < 0.065 and rech_bern == 0
+assert 0.035 < rech_dif < 0.065 and rech_bern == 0 and dev_bern.max() < 900
 ```
 
 **Lectura.** La diferencia de devianzas sigue su $\chi^2_1$, y la de los datos (rojo) queda
-muy a la derecha. La devianza Bernoulli sola no se parece a su $\chi^2_{1198}$: depende solo de
-las dos proporciones ajustadas y no sirve como prueba de ajuste.
+muy a la derecha. La devianza Bernoulli se concentra alrededor de
+`{python} es(np.median(dev_bern), 0)`, lejos de los 1.198 grados de libertad de su $\chi^2$:
+la comparación no rechazó en ninguna repetición y no distingue un modelo que ajusta de uno
+que no. La **diferencia** de devianzas sí vale con datos binarios.
 
-## Tiempos de reparación de inversores: gamma con enlace logarítmico
+## Tiempos de reparación de inversores: los datos
 
-160 reparaciones en parques solares: horas hasta reparar, distancia a la base (km) y tipo
-de falla. La dispersión crece con la media: gamma, $V(\mu) = \mu^2$, con enlace logarítmico.
+Un operador de parques solares registra 160 reparaciones de inversores: las horas desde el
+aviso hasta que el inversor vuelve a operar, la distancia de la base al parque (km), el tipo
+de falla y los años de experiencia del técnico.
 
 ```{python}
 #| code-fold: true
@@ -601,36 +1142,128 @@ rep = pd.DataFrame({"horas": rng.gamma(2.0, np.exp(log_mu) / 2.0),
 ```
 
 ```{python}
+print(rep["horas"].describe().round(2).to_frame().T.to_string())
+```
+
+```{python}
+#| echo: false
+assert rep["horas"].min() > 0 and rep["horas"].mean() > rep["horas"].median()
+```
+
+La pregunta es de explicación: cuánto más tarda una falla de potencia que una de
+comunicación, a igual distancia, y cuánto agrega cada kilómetro. Los tiempos son positivos y
+asimétricos: la media, `{python} es(rep['horas'].mean(), 2)` h, supera a la mediana,
+`{python} es(rep['horas'].median(), 2)` h. Se propone la gamma, $V(\mu) = \mu^2$, en la que
+la desviación estándar es proporcional a la media y el coeficiente de variación es
+constante, $\sqrt{\phi}$.
+
+## La gamma con enlace logarítmico
+
+```{python}
 glog = sm.families.Gamma(link=sm.families.links.Log())
 gam = smf.glm("horas ~ dist + falla", data=rep, family=glog).fit()
 mco_r = smf.ols("horas ~ dist + falla", data=rep).fit()
 print(gam.summary().tables[1])
+print(f"Scale (dispersión estimada): {gam.scale:.3f}")
 ```
+
+La falla de comunicación es la categoría de referencia. Con el enlace logarítmico,
+$e^{\hat\beta_j} - 1$ es el cambio relativo de la media por unidad de $x_j$.
+
+**Pregunta para el curso.** Una reparación a 100 km más de distancia, ¿tarda cien veces el
+aumento porcentual de un kilómetro?
+
+## Lectura de la salida de la gamma
 
 ```{python}
 #| echo: false
+ic_g = gam.conf_int()
 pot = np.exp(gam.params["falla[T.potencia]"]) - 1
+pot_ic = np.exp(ic_g.loc["falla[T.potencia]"]) - 1
+ven = np.exp(gam.params["falla[T.ventilador]"]) - 1
+ven_ic = np.exp(ic_g.loc["falla[T.ventilador]"]) - 1
 km = np.exp(gam.params["dist"]) - 1
-assert pot > 0 and km > 0
+km_ic = np.exp(ic_g.loc["dist"]) - 1
+km100 = np.exp(100 * gam.params["dist"]) - 1
+assert pot_ic[0] > 0 and km_ic[0] > 0 and km100 > 100 * km + 0.05
+assert ven_ic[0] < 0 < ven_ic[1]
 ```
 
-**Lectura.** Una falla de potencia tarda **`{python} es(pot, 0, pct=True)`** más que una de
-comunicación a igual distancia, y cada kilómetro agrega `{python} es(km, 2, pct=True)`. En la
-escala del enlace los efectos se suman; en horas se multiplican.
+- **Tipo de falla.** Una de potencia tarda **`{python} es(pot, 0, pct=True)`** más que una de
+  comunicación a igual distancia (IC 95 %: `{python} es(pot_ic[0], 0, pct=True)` a
+  `{python} es(pot_ic[1], 0, pct=True)`). Una de ventilador, `{python} es(ven, 0, pct=True)`
+  más, con un intervalo que incluye el cero (`{python} es(ven_ic[0], 0, pct=True)` a
+  `{python} es(ven_ic[1], 0, pct=True)`).
+- **Distancia.** Cada kilómetro agrega `{python} es(km, 2, pct=True)` al tiempo esperado (IC
+  95 %: `{python} es(km_ic[0], 2, pct=True)` a `{python} es(km_ic[1], 2, pct=True)`). Cien
+  kilómetros más lo aumentan en `{python} es(km100, 0, pct=True)`, no en
+  `{python} es(100 * km, 0, pct=True)`: los efectos se multiplican.
+- **Dispersión.** $\hat\phi$ = `{python} es(gam.scale, 3)`. Como en la gamma $\phi = 1/\nu$,
+  el coeficiente de variación de un tiempo de reparación es cercano a $\sqrt{\hat\phi}$ =
+  `{python} es(np.sqrt(gam.scale), 2)`.
+- **Decisión.** El tipo de falla y la distancia son los dos datos con que el operador le
+  anuncia al cliente cuánto tardará la reparación.
 
-## Residuales, dispersión y AIC de la gamma
+## Las dos escalas del modelo
 
-::: {.chico}
-$r^P_i = (y_i - \hat\mu_i)/\sqrt{V(\hat\mu_i)}$,
-$r^D_i = \operatorname{signo}(y_i - \hat\mu_i)\sqrt{d_i}$ y
-$\hat\phi = \sum_i (r^P_i)^2/(n - p)$.
+```{python}
+#| echo: false
+#| fig-width: 11
+#| fig-height: 3.1
+malla_km = np.linspace(5, 120, 100)
+colores_f = {"comunicacion": "#1f4e79", "ventilador": "#d9822b", "potencia": "#c0392b"}
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.1))
+curvas = {}
+for tipo, color in colores_f.items():
+    mu_f = gam.predict(pd.DataFrame({"dist": malla_km, "falla": tipo}))
+    curvas[tipo] = mu_f.to_numpy()
+    axes[0].plot(malla_km, np.log(mu_f), color=color,
+                 label=tipo.replace("comunicacion", "comunicación"))
+    axes[1].plot(malla_km, mu_f, color=color)
+    sub = rep[rep["falla"] == tipo]
+    axes[1].scatter(sub["dist"], sub["horas"], s=8, color=color, alpha=0.5)
+axes[0].set_xlabel("Distancia (km)"); axes[0].set_ylabel(r"$\hat\eta = \log\hat\mu$")
+axes[0].legend(frameon=False, fontsize=10)
+axes[1].set_xlabel("Distancia (km)"); axes[1].set_ylabel("Horas")
+axes[1].set_ylim(0, rep["horas"].quantile(0.98))
+plt.tight_layout(); plt.show()
+dif_5 = curvas["potencia"][0] - curvas["comunicacion"][0]
+dif_120 = curvas["potencia"][-1] - curvas["comunicacion"][-1]
+assert dif_120 > 2 * dif_5 > 0
+```
+
+**Lectura.** A la izquierda, el predictor lineal: tres rectas paralelas, separadas por el
+coeficiente de cada tipo de falla, lo mismo a 5 km que a 120 km. A la derecha, la media en
+horas con los datos. La diferencia entre una falla de potencia y una de comunicación crece
+de `{python} es(dif_5, 1)` h a 5 km a `{python} es(dif_120, 1)` h a 120 km, porque las dos
+medias se multiplican por el mismo factor por kilómetro. En la escala del enlace los efectos
+se suman; en horas se multiplican.
+
+## Residuales de Pearson, residuales de devianza y dispersión
+
+::: {.definicion}
+**Definición.** El **residual de Pearson** es
+$r^P_i = \sqrt{w_i}\,(y_i - \hat\mu_i)/\sqrt{V(\hat\mu_i)}$. El **residual de devianza** es
+$r^D_i = \operatorname{signo}(y_i - \hat\mu_i)\sqrt{d_i}$, con $\sum_i (r^D_i)^2 = D$. El
+estimador de la **dispersión** es $\hat\phi = \sum_i (r^P_i)^2/(n - p)$.
 :::
+
+- En el modelo lineal el residual tiene la misma varianza en todas las observaciones, salvo
+  por la palanca (semana 5). Aquí la varianza de la respuesta, $\phi V(\mu_i)/w_i$, cambia con
+  la media, y los dos residuales la llevan a una escala común.
+- Si el modelo es correcto, ninguno muestra patrón contra los valores ajustados.
+- Cada $w_i(Y_i - \mu_i)^2/V(\mu_i)$ tiene esperanza $\phi$; al reemplazar $\mu_i$ por
+  $\hat\mu_i$ se pierden $p$ grados de libertad. Con la Normal, $\hat\phi = s^2$. En las
+  demás familias la corrección es aproximada y se enuncia sin demostración
+  [@dunn2018, capítulo 6].
+
+## Residuales de mínimos cuadrados y de la gamma
 
 ```{python}
 #| echo: false
 #| fig-width: 10
-#| fig-height: 2.4
-fig, ejes = plt.subplots(1, 2, figsize=(10, 2.4))
+#| fig-height: 2.5
+fig, ejes = plt.subplots(1, 2, figsize=(10, 2.5))
 ejes[0].scatter(mco_r.fittedvalues, mco_r.resid, s=10, color="#1f4e79", alpha=.7)
 ejes[0].axhline(0, color="k", lw=.8)
 ejes[0].set_xlabel("Horas ajustadas (MCO)"); ejes[0].set_ylabel("Residual crudo (h)")
@@ -638,22 +1271,87 @@ ejes[1].scatter(gam.fittedvalues, gam.resid_pearson, s=10, color="#c0392b", alph
 ejes[1].axhline(0, color="k", lw=.8)
 ejes[1].set_xlabel("Horas ajustadas (gamma)"); ejes[1].set_ylabel("Residual de Pearson")
 plt.tight_layout(); plt.show()
+tercio = pd.qcut(gam.fittedvalues, 3, labels=["bajo", "medio", "alto"])
+de_mco = pd.Series(mco_r.resid).groupby(tercio, observed=True).std()
+de_pea = pd.Series(gam.resid_pearson).groupby(tercio, observed=True).std()
+phi_check = np.sum(gam.resid_pearson ** 2) / gam.df_resid
+assert de_mco["alto"] > 2.5 * de_mco["bajo"]
+assert de_pea["alto"] < 1.5 * de_pea["bajo"]
+assert abs(phi_check - gam.scale) < 1e-8
+```
+
+**Lectura.** Mínimos cuadrados muestra un abanico. En el tercio de reparaciones con media
+ajustada más baja sus residuales tienen una desviación estándar de
+`{python} es(de_mco['bajo'], 1)` h; en el más alto, de `{python} es(de_mco['alto'], 1)` h,
+`{python} es(de_mco['alto'] / de_mco['bajo'], 1)` veces más. Los de Pearson de la gamma pasan
+de `{python} es(de_pea['bajo'], 2)` a `{python} es(de_pea['alto'], 2)`: la gamma describe
+cómo crece la varianza con la media. La suma de sus cuadrados sobre $n - p$ es el
+$\hat\phi$ = `{python} es(gam.scale, 3)` que `statsmodels` reporta en `Scale`.
+
+## La prueba $F$ con devianzas
+
+La gamma tiene una dispersión desconocida, como la Normal. Los modelos anidados se comparan
+con $F = [(D_1 - D_2)/q]\,/\,\hat\phi_2$, con $q$ el número de columnas que se agregan.
+
+```{python}
+g_sin = smf.glm("horas ~ dist", data=rep, family=glog).fit()
+g_exp = smf.glm("horas ~ dist + falla + exper", data=rep,
+                family=glog).fit()
+for nombre, chico, grande, q in [("tipo de falla", g_sin, gam, 2),
+                                 ("experiencia", gam, g_exp, 1)]:
+    F = (chico.deviance - grande.deviance) / q / grande.scale
+    p = stats.f.sf(F, q, grande.df_resid)
+    print(f"{nombre:14s} D {chico.deviance:.2f} -> {grande.deviance:.2f}"
+          f"   F = {F:.2f}   p = {p:.4f}")
 ```
 
 ```{python}
 #| echo: false
-g_sin = smf.glm("horas ~ dist", data=rep, family=glog).fit()
+from statsmodels.stats.anova import anova_lm
 F_f = (g_sin.deviance - gam.deviance) / 2 / gam.scale
 p_f = stats.f.sf(F_f, 2, gam.df_resid)
-assert p_f < 0.05 and gam.aic < mco_r.aic
+F_e = (gam.deviance - g_exp.deviance) / 1 / g_exp.scale
+p_e = stats.f.sf(F_e, 1, g_exp.df_resid)
+assert p_f < 0.01 and p_e > 0.1 and g_exp.deviance < gam.deviance
+nor_sin = smf.glm("horas ~ dist", data=rep, family=sm.families.Gaussian()).fit()
+nor_con = smf.glm("horas ~ dist + falla", data=rep, family=sm.families.Gaussian()).fit()
+F_dev = (nor_sin.deviance - nor_con.deviance) / 2 / nor_con.scale
+F_s03 = anova_lm(smf.ols("horas ~ dist", data=rep).fit(), mco_r)["F"].iloc[1]
+assert abs(F_dev - F_s03) < 1e-8 and abs(nor_con.deviance - mco_r.ssr) < 1e-6
 ```
 
-MCO muestra un abanico; los residuales de Pearson de la gamma no. La dispersión estimada es
-$\hat\phi$ = `{python} es(gam.scale, 3)` y el coeficiente de variación de una reparación,
-$\sqrt{\hat\phi}$ = `{python} es(np.sqrt(gam.scale), 2)`. Con $\phi$ estimada, la diferencia
-de devianzas sobre $\hat\phi$ se compara con una $F$, aproximada fuera de la Normal: el tipo
-de falla da $F$ = `{python} es(F_f, 1)` ($p$ = `{python} es(p_f, 4)`). El AIC
-(Normal `{python} es(mco_r.aic, 1)`, gamma `{python} es(gam.aic, 1)`) escoge la gamma.
+**Lectura.** El tipo de falla se queda en el modelo ($p$ = `{python} es(p_f, 4)`). La
+experiencia baja la devianza en apenas `{python} es(gam.deviance - g_exp.deviance, 3)` y la
+prueba no rechaza ($p$ = `{python} es(p_e, 2)`): no hay evidencia de que los técnicos con más
+años reparen más rápido, y en el mecanismo no la hay. Con dos modelos Normales, la misma cuenta para el tipo de falla da `{python} es(F_dev, 2)`,
+la $F$ de modelos anidados de la semana 3.
+
+## El AIC y la elección de la familia
+
+::: {.definicion}
+**Definición.** El criterio de información de Akaike de un modelo con $k$ parámetros
+estimados por máxima verosimilitud es $\text{AIC} = -2\,\ell(\hat\beta) + 2k$
+[@akaike1974]. Menor es mejor.
+:::
+
+- Estima qué tan bien predeciría el modelo una muestra nueva de la misma población, medido
+  con la log-verosimilitud; $2k$ corrige que $-2\ell(\hat\beta)$ se evalúa en los datos con
+  que se ajustó. Se enuncia sin demostración y no se evalúa.
+- Compara modelos no anidados, incluso de familias distintas, si modelan la misma respuesta
+  en la misma escala.
+
+```{python}
+print(f"AIC Normal (MCO): {mco_r.aic:.1f}    AIC gamma: {gam.aic:.1f}")
+```
+
+```{python}
+#| echo: false
+assert gam.aic < mco_r.aic - 50
+```
+
+**Lectura.** Con las mismas columnas, la gamma tiene un AIC
+`{python} es(mco_r.aic - gam.aic, 0)` puntos más bajo. Junto con los residuales, indica que
+la gamma describe mejor estos tiempos: el AIC escoge entre descripciones de los mismos datos.
 
 ## Voto: ¿con qué cifra se decide?
 
@@ -699,20 +1397,14 @@ t_ic = np.exp(mC.conf_int().loc["temp"]) - 1
 assert t_ic[0] > 0
 ```
 
-**Predecir.** C tiene el menor error fuera de muestra: la temperatura trae información sobre
-las fallas. **Explicar.** En C, cada grado de temperatura de entrada aumenta las fallas
-esperadas en **`{python} es(t_c, 1, pct=True)`** (IC 95 %: `{python} es(t_ic[0], 1, pct=True)`
-a `{python} es(t_ic[1], 1, pct=True)`), a igual carga y con el sistema fijo. Para estas dos
+**Predecir.** C tiene el menor error fuera de muestra, `{python} es(eam_C, 2)` fallas por
+rack contra `{python} es(eams['A'], 2)` de A: la temperatura trae información sobre las
+fallas. **Explicar.** En C, cada grado de temperatura de entrada aumenta las fallas esperadas
+en **`{python} es(t_c, 1, pct=True)`** (IC 95 %: `{python} es(t_ic[0], 1, pct=True)` a
+`{python} es(t_ic[1], 1, pct=True)`), a igual carga y con el sistema fijo. Para estas dos
 preguntas, C es el modelo.
 
 ## El coeficiente del sistema con y sin el mediador
-
-```{python}
-#| echo: false
-dif_temp = (racks.loc[racks["nuevo"] == 1, "temp"].mean()
-            - racks.loc[racks["nuevo"] == 0, "temp"].mean())
-assert dif_temp < 0
-```
 
 ::: {.teorema}
 **Proposición.** Sean $D$ sorteado, $M = m_0 + \kappa D + \lambda'\mathbf{x} + u$ un mediador
@@ -722,19 +1414,77 @@ $\delta + \gamma\kappa$, el efecto total. La demostración está en la
 [teoría formal](teoria.qmd#prp-mediador).
 :::
 
+```{python}
+#| echo: false
+#| fig-width: 10
+#| fig-height: 2.5
+def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
+    """Dibuja un diagrama causal: nodos {clave: (x, y, texto, tipo)} y flechas."""
+    ax.set_xlim(*xlim); ax.set_ylim(*ylim); ax.axis("off")
+    relleno = {"trat": "#d6e4f0", "res": "#d6e4f0", "otra": "#fdebd0", "control": "#fdebd0"}
+    cajas = {}
+    for clave, (x, y, texto, tipo) in nodos.items():
+        caja = dict(boxstyle="round,pad=0.4", fc=relleno[tipo], ec="0.3", lw=1)
+        if tipo == "control":
+            caja.update(boxstyle="square,pad=0.45", ec="k", lw=2.2)
+        cajas[clave] = ax.text(x, y, texto, ha="center", va="center", fontsize=tam,
+                               bbox=caja, zorder=3)
+    for origen, destino, op in flechas:
+        ax.annotate("", xy=nodos[destino][:2], xytext=nodos[origen][:2], zorder=4,
+                    arrowprops=dict(arrowstyle="-|>", color=op.get("color", "0.25"),
+                                    lw=op.get("lw", 1.4), ls=op.get("ls", "-"),
+                                    mutation_scale=14, shrinkA=2, shrinkB=2,
+                                    patchA=cajas[origen].get_bbox_patch(),
+                                    patchB=cajas[destino].get_bbox_patch()))
+        if "rotulo" in op:
+            ax.text(*op["rotulo_xy"], op["rotulo"], ha="center", va="center",
+                    fontsize=tam - 1, color=op.get("color", "0.25"))
+
+kappa, gamma_t = -3.5, 0.09            # los valores del mecanismo de los racks
+fig, axes = plt.subplots(1, 2, figsize=(10, 2.5))
+for ax, controla in zip(axes, [True, False]):
+    nodos = {"D": (0, 0, "Sistema\nnuevo", "trat"),
+             "M": (1, 0.85, "Temperatura", "control" if controla else "otra"),
+             "Y": (2, 0, "Fallas", "res"),
+             "X": (1, -0.85, "Carga", "otra")}
+    abierto = dict(color="#c0392b", lw=2.4) if not controla else dict(color="0.6", ls="--")
+    flechas = [("D", "M", dict(rotulo="κ = " + es(kappa, 1), rotulo_xy=(0.25, 0.55), **abierto)),
+               ("M", "Y", dict(rotulo="γ = " + es(gamma_t, 2), rotulo_xy=(1.75, 0.55), **abierto)),
+               ("X", "M", dict(rotulo=es(0.04, 2), rotulo_xy=(1.12, 0))),
+               ("X", "Y", dict(rotulo=es(0.012, 3), rotulo_xy=(1.65, -0.55)))]
+    dibujar_grafo(ax, nodos, flechas, (-0.45, 2.45), (-1.25, 1.25), tam=11)
+    titulo = ("Con la temperatura: coeficiente del sistema = δ = 0" if controla else
+              "Sin la temperatura: δ + γκ = " + es(gamma_t * kappa, 3))
+    ax.set_title(titulo, fontsize=11)
+plt.tight_layout(); plt.show()
+```
+
+En los racks no hay flecha directa del sistema a las fallas: $\delta = 0$. Controlar la
+temperatura (recuadro) cierra el único camino entre los dos; sin ella queda abierto (rojo).
+
+## La temperatura con y sin el sistema
+
+```{python}
+#| echo: false
+dif_temp = (racks.loc[racks["nuevo"] == 1, "temp"].mean()
+            - racks.loc[racks["nuevo"] == 0, "temp"].mean())
+assert -4.2 < dif_temp < -2.8
+```
+
 :::: {.columns}
 ::: {.column width="42%"}
-- Aquí $\delta = 0$: todo el efecto pasa por la temperatura, que el sistema baja en promedio
+- Todo el efecto pasa por la temperatura, que el sistema baja en promedio
   `{python} es(-dif_temp, 1)` °C (arriba).
 - A igual temperatura, las curvas de C casi coinciden (abajo): ese es el
   `{python} es(np.exp(mC.params['nuevo']) - 1, 1, signo=True, pct=True)` que reporta C.
+- B compara los dos grupos completos, y con ellos el corrimiento de arriba.
 - La devianza baja al agregar un confusor y también un mediador; qué coeficiente responde
   la decisión lo dice el **diseño**.
 :::
 ::: {.column width="58%"}
 ```{python}
 #| echo: false
-fig, axes = plt.subplots(2, 1, figsize=(6.4, 3.2), sharex=True,
+fig, axes = plt.subplots(2, 1, figsize=(6.4, 3.9), sharex=True,
                          gridspec_kw={"height_ratios": [1, 1.5]})
 bordes_t = np.linspace(racks["temp"].min(), racks["temp"].max(), 26)
 malla_t = np.linspace(racks["temp"].min(), racks["temp"].max(), 100)
@@ -742,6 +1492,7 @@ rng_j = np.random.default_rng(1)
 for valor, color, nombre in [(0, "#1f4e79", "sin sistema"), (1, "#c0392b", "con sistema")]:
     sub = racks[racks["nuevo"] == valor]
     axes[0].hist(sub["temp"], bins=bordes_t, color=color, alpha=0.55, label=nombre)
+    axes[0].axvline(sub["temp"].mean(), color=color, lw=2)
     axes[1].scatter(sub["temp"], sub["fallas"] + rng_j.uniform(-0.15, 0.15, len(sub)),
                     s=6, color=color, alpha=0.45)
     curva = mC.predict(pd.DataFrame({"nuevo": valor, "carga": racks["carga"].mean(),
@@ -773,7 +1524,7 @@ print(pd.DataFrame(tabla, index=["cambio", "IC inf.", "IC sup."]).T.round(3))
 ```{python}
 #| echo: false
 c_B, ic_B = tabla["B"][0], tabla["B"][1:]
-verdad = np.exp(0.09 * -3.5) - 1
+verdad = np.exp(gamma_t * kappa) - 1
 ctrl = mB.fittedvalues[racks["nuevo"] == 0].sum()
 evit = ctrl * (1 - np.exp(mB.params["nuevo"]))
 assert ic_B[0] < verdad < ic_B[1] < 0 and tabla["A"][1] < verdad < tabla["A"][2]
@@ -787,7 +1538,19 @@ intervalos. Con B, el sistema cambia las fallas en
 `{python} es(ic_B[1], 1, pct=True)`); en los 120 racks restantes evitaría unas
 `{python} es(evit, 0)` fallas por trimestre.
 
-## Resolución del voto
+## Resolución del voto: las opciones A y B
+
+- **A. No extender.** Lee como efecto el coeficiente del modelo de mejor ajuste. C compara
+  racks con la misma temperatura, y el sistema actúa bajándola: el
+  `{python} es(np.exp(mC.params['nuevo']) - 1, 1, signo=True, pct=True)` es el efecto a
+  temperatura fija, que en este mecanismo es cero. Es la recomendación del informe, y la
+  apuesta del martes se revisa contra ella.
+- **B. El cambio de B.** ✔ El sorteo hace comparables los dos grupos y la carga es previa a
+  él: `{python} es(c_B, 1, signo=True, pct=True)` es el efecto total, con un intervalo que
+  contiene la verdad, `{python} es(verdad, 1, pct=True)`. Falta compararlo con el costo de
+  la instalación.
+
+## Resolución del voto: las opciones C y D
 
 ```{python}
 #| echo: false
@@ -798,20 +1561,16 @@ pearson_C = mC.pearson_chi2 / mC.df_resid
 assert ic_Cr[0] < 0 < ic_Cr[1] and abs(pearson_C - 1) < 0.1
 ```
 
-- **A. No extender.** Lee como efecto el coeficiente del modelo de mejor ajuste. C compara
-  racks con la misma temperatura, y el sistema actúa bajándola: el
-  `{python} es(np.exp(mC.params['nuevo']) - 1, 1, signo=True, pct=True)` es el efecto a
-  temperatura fija.
-- **B. El cambio de B.** ✔ El sorteo hace comparables los dos grupos y la carga es previa a
-  él: `{python} es(c_B, 1, signo=True, pct=True)` es el efecto total, con un intervalo que
-  contiene la verdad. Falta compararlo con el costo.
-- **C. C con errores robustos.** Los errores robustos corrigen la varianza, no lo que estima el
-  coeficiente. En C el cociente de Pearson es `{python} es(pearson_C, 2)` y el intervalo
+- **C. C con errores robustos.** Los errores robustos corrigen la varianza, no lo que estima
+  el coeficiente. En C el cociente de Pearson es `{python} es(pearson_C, 2)` y el intervalo
   robusto, de `{python} es(ic_Cr[0], 1, pct=True)` a `{python} es(ic_Cr[1], 1, pct=True)`,
   sigue conteniendo el cero.
 - **D. Esperar otro trimestre.** Más datos angostan el intervalo alrededor del efecto a
   temperatura fija, que aquí es cero; esperar no acerca el coeficiente de C al efecto del
   sistema.
+
+Las opciones A, C y D conservan el modelo de menor devianza y cambian la inferencia. La
+decisión pedía cambiar de modelo.
 
 ## Un modelo por pregunta
 

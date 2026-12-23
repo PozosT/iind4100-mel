@@ -952,8 +952,8 @@ cuarto grado, `{python} es(cv_bici.loc[t4, azar_b], 0)` viajes contra
 `{python} es(cv_bici.loc['simple', azar_b], 0)` del simple: entre días conocidos el polinomio
 interpola bien. Con ventanas que avanzan,
 ese mismo modelo falla por `{python} es(cv_bici.loc[t4, vent_b], 0)` viajes, más del doble que
-el simple (`{python} es(cv_bici.loc['simple', vent_b], 0)`), porque hacia adelante el
-polinomio se dispara. Quien validara al azar escogería un modelo que las ventanas descartan,
+el simple (`{python} es(cv_bici.loc['simple', vent_b], 0)`), porque fuera de los días con que se ajustó, el
+polinomio se aleja rápido de los datos. Quien validara al azar escogería un modelo que las ventanas descartan,
 y el pronóstico es hacia adelante: solo las ventanas miden lo que le pasaría al operador.
 
 Las dos filas intermedias separan las dos causas del fracaso del modelo grande. Con la
@@ -1121,7 +1121,7 @@ plt.tight_layout()
 plt.show()
 ```
 
-Las réplicas por días se apilan sobre la normal del error HC1; las réplicas por semanas se
+Las réplicas por días siguen de cerca la normal del error HC1; las réplicas por semanas se
 reparten en un rango más ancho. En esta muestra las tres franjas contienen el 55, de modo que
 una sola muestra no dice cuál intervalo es el correcto. La diferencia está en la cobertura:
 con qué frecuencia contiene cada intervalo el 55 cuando el mecanismo se repite.

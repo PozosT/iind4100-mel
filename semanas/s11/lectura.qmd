@@ -212,8 +212,9 @@ plt.show()
 
 Al pasar de 50 a 400 horas, la distribución se corre a la derecha y se ensancha: la media pasa
 de 1,5 a 12 alarmas y la desviación estándar de $\sqrt{1{,}5} \approx 1{,}2$ a
-$\sqrt{12} \approx 3{,}5$. Con una ventana corta el cero es el valor más frecuente; con una
-larga casi nunca aparece.
+$\sqrt{12} \approx 3{,}5$. Con la ventana corta, cerca de una de cada cinco
+ventanas no tiene ninguna alarma ($e^{-1{,}5} \approx 0{,}22$); con la larga, el cero casi nunca
+aparece.
 
 La **regresión de Poisson** supone que el conteo de la unidad $i$ es de Poisson con una media
 que combina la exposición $t_i$ y las variables explicativas,
@@ -402,7 +403,7 @@ assert exp_tasa > exp_conteo and comunes < 6
 
 Las dos listas comparten `{python} es(comunes, 0)` servidores. La lista por conteo tiene
 `{python} es(exp_conteo, 0)` servidores expuestos; la lista por tasa, `{python} es(exp_tasa, 0)`.
-Ordenar por conteo premia a los servidores que llevan más horas en línea: un servidor interno
+Ordenar por conteo pone primero a los servidores que llevan más horas en línea: un servidor interno
 encendido todo el año acumula incidentes por el solo paso del tiempo. La lista por conteo manda
 a revisar servidores que tienen muchos incidentes porque han estado mucho tiempo expuestos al
 riesgo, y deja fuera servidores recientes con una tasa varias veces mayor.

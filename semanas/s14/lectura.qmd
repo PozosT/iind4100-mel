@@ -631,7 +631,7 @@ plt.show()
 típico, que mide unos `{python} es(1.96 * ee_tipico[0], 2)` minutos hacia cada lado. Después de
 la adopción, la tendencia sigue y se suma al efecto. A la derecha, los paneles que pasan la
 prueba previa se centran en `{python} es(est_pasan, 2)` minutos, y el
-`{python} es(bajo_verdad, 0, pct=True)` de ellos exagera la reducción: pasar la prueba no
+`{python} es(bajo_verdad, 1, pct=True)` de ellos exagera la reducción: pasar la prueba no
 quita el sesgo.
 
 La interactiva repite la simulación con siete tendencias propias, de −0,3 a +0,3 minutos por
@@ -716,8 +716,8 @@ htl.html`<div style="display:flex; gap:12px; flex-wrap:wrap">${it_eventos}${it_c
 md`Con una tendencia propia de ${it_fmt(it_t, 1)} minutos por trimestre, la estimación de dos vías se aleja en promedio ${it_fmt(it_sel.sesgo)} minutos del efecto (${it_fmt(100 * it_sel.sesgo / it_efecto, 0)} % de su tamaño), y la prueba previa rechaza en el ${it_fmt(100 * it_sel.rechaza, 0)} % de los paneles.`
 ```
 
-**Lectura.** El sesgo es cuatro veces la tendencia, porque el efecto se mide con cuatro
-trimestres después de la adopción, y crece en línea recta. La tasa de rechazo, en cambio,
+**Lectura.** El sesgo es cuatro veces la tendencia, porque entre el centro de los cuatro
+trimestres previos y el de los cuatro posteriores hay cuatro trimestres, y crece en línea recta. La tasa de rechazo, en cambio,
 apenas se mueve con las tendencias pequeñas: con −0,1 minutos por trimestre el sesgo ya es de
 `{python} es(s01, 2)` minutos y la prueba rechaza el `{python} es(r01, 0, pct=True)` de las
 veces. Solo con ±0,3 la prueba rechaza en la mayoría de los paneles
@@ -831,7 +831,7 @@ assert p_perm > 10 * m_en.pvalues["D"] and p_perm < 0.05
 **Lectura.** La diferencia en diferencias de los cambios por municipio coincide con el
 coeficiente de dos vías, `{python} es(observado, 2)` kWh. Por permutación, el valor $p$ es
 `{python} es(p_perm, 3)`: de los `{python} len(estadisticos)` tríos, `{python} int(round(p_perm * len(estadisticos)))` dan una
-diferencia al menos tan grande en valor absoluto. Es más de diez veces el valor $p$ agrupado y
+diferencia al menos tan grande en valor absoluto. Es unas `{python} int(round(p_perm / m_en.pvalues["D"], -2))` veces el valor $p$ agrupado y
 aun así queda por debajo del 5 %, de modo que la reducción del consumo en la franja cara se
 sostiene. Con tres tratados entre dieciséis, el menor valor $p$ posible es
 1/`{python} len(estadisticos)` = `{python} es(1 / len(estadisticos), 4)`: la permutación declara cuánta información hay de verdad.

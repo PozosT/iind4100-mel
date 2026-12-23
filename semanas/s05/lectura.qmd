@@ -615,7 +615,7 @@ assert np.isclose(min(1, n * p_sin_ajuste), modelos["atípico en y"].outlier_tes
 
 Las siete construcciones coinciden con `statsmodels` en todos los decimales.
 
-### Qué prueba se enciende en cada situación
+### Qué prueba rechaza en cada situación
 
 La tabla siguiente aplica las seis pruebas y la distancia de Cook máxima a las ocho
 situaciones de la galería. Cada celda es un valor $p$, salvo el Durbin–Watson y la distancia
@@ -640,7 +640,7 @@ tabla = pd.DataFrame({sit: pruebas(modelos[sit]) for sit in situaciones}).T
 print(tabla.round(3).to_string())
 ```
 
-En esta muestra cada situación enciende su prueba y la referencia no enciende ninguna. No
+En esta muestra, en cada situación rechaza la prueba que le corresponde, y en la referencia no rechaza ninguna. No
 fue suerte: la semilla base se escogió para que la galería mostrara cada patrón con
 claridad. El criterio fue que la referencia no rechazara nada al 10 %, que la palanca
 consistente no rechazara nada al 5 %, y que cada una de las demás rechazara su propia prueba sin rechazar las que no le
@@ -681,7 +681,7 @@ assert limpias[0] == base
 
 De `{python} str(len(candidatas))` semillas consecutivas, solo
 `{python} str(len(limpias))` producen una galería así de limpia, y la primera es la que se
-usó. Lo normal es que una muestra encienda una prueba que no le corresponde o deje apagada
+usó. Lo normal es que en una muestra rechace una prueba que no le corresponde o no rechace
 la suya. Por eso la tabla útil es la de las **tasas de rechazo**: se repite cada situación
 300 veces y se cuenta en qué fracción de las muestras cada prueba rechaza al 5 %.
 
@@ -739,11 +739,11 @@ assert tz.loc["palanca inconsistente", ["RESET", "BP", "White"]].min() > 0.9
 nivel. Cada prueba detecta su situación: RESET la curvatura en el
 `{python} es(tz.loc['curvatura', 'RESET'], 0, pct=True)` de las muestras y Breusch–Godfrey la
 dependencia serial en el `{python} es(tz.loc['serial', 'BG'], 0, pct=True)`. Pero las pruebas
-**no son específicas**. Las colas pesadas encienden Bonferroni en el
+**no son específicas**. Con colas pesadas, Bonferroni rechaza en el
 `{python} es(tz.loc['colas pesadas', 'Bonf'], 0, pct=True)` de las muestras, porque una $t$ con
-tres grados de libertad produce atípicos legítimos. El abanico enciende Jarque–Bera en el
+tres grados de libertad produce atípicos legítimos. Con el abanico, Jarque–Bera rechaza en el
 `{python} es(tz.loc['abanico', 'JB'], 0, pct=True)`, porque mezclar errores de varianzas
-distintas produce colas pesadas. Y un solo pedido inconsistente de palanca alta enciende
+distintas produce colas pesadas. Y con un solo pedido inconsistente de palanca alta rechazan
 RESET, Breusch–Pagan y White casi siempre. La consecuencia práctica es que una prueba que
 rechaza dice que algo falla, y el gráfico dice qué.
 
@@ -1156,8 +1156,8 @@ negativo, para mostrar a qué decisión lleva leer el coeficiente sin diagnostic
 La inferencia, en cambio, sigue siendo correcta. El intervalo del 95 % contiene el 6 en el
 `{python} es(cubre_rep.mean(), 1, pct=True)` de las muestras, como debe, y lo contiene también en
 el `{python} es(cubre_rep[pend_rep < 0].mean(), 0, pct=True)` de las que salen con el signo al
-revés, entre ellas la del analista. Con colinealidad el intervalo es ancho y dice la verdad
-sobre lo poco que los datos saben del coeficiente; el error del analista fue decidir con la
+revés, entre ellas la del analista. Con colinealidad el intervalo es ancho y mantiene su cobertura:
+refleja la poca información que los datos traen sobre el coeficiente; el error del analista fue decidir con la
 estimación puntual.
 
 ```{python}

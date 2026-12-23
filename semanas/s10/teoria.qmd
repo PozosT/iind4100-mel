@@ -135,7 +135,7 @@ logística** si, condicionalmente en $\mathbf{X}$, las $Y_i$ son independientes 
 
 1. **Distribución.** $Y_i \mid \mathbf{x}_i \sim \text{Bernoulli}(p_i)$;
 2. **Predictor lineal.** $\eta_i = \mathbf{x}_i'\beta$;
-3. **Enlace logit.** $\operatorname{logit}(p_i) = \eta_i$, es decir, $p_i = \Lambda(\mathbf{x}_i'\beta)$.
+3. **Recta en el logit.** $\operatorname{logit}(p_i) = \eta_i$, es decir, $p_i = \Lambda(\mathbf{x}_i'\beta)$.
 :::
 
 Las tres piezas, una distribución, un predictor lineal y una función que une la media con el

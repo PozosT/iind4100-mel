@@ -1053,7 +1053,8 @@ plt.show()
 
 En ridge, uno de los turbidímetros parte de un valor negativo y cruza a positivo antes de
 encogerse con los demás: es el mismo fenómeno del segundo termopar. En el LASSO, un solo
-turbidímetro entra primero y los otros dos entran mucho después.
+turbidímetro entra primero y lleva el mayor coeficiente de los tres a lo largo de todo el
+camino.
 
 ## Escoger λ: validación cruzada y la regla de un error estándar {#sec-escoger}
 

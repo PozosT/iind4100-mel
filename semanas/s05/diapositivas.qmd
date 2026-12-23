@@ -33,7 +33,9 @@ def es(x, d=1, signo=False, pct=False):
     s = s.replace("-", "−").replace(".", ",")
     return s + (" %" if pct else "")
 import statsmodels.formula.api as smf
-from statsmodels.stats.diagnostic import linear_reset, het_breuschpagan, acorr_breusch_godfrey
+import statsmodels.api as sm
+from statsmodels.stats.diagnostic import (linear_reset, het_breuschpagan, het_white,
+                                          acorr_breusch_godfrey)
 from statsmodels.stats.stattools import jarque_bera
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 import matplotlib.pyplot as plt
@@ -115,20 +117,25 @@ for k, sit in enumerate(situaciones):
 **Martes**
 
 1. Un compresor y una recomendación que no cuadra
-2. Palanca, errores y residuales
-3. Residuales escalados e influencia
-4. Una galería con la verdad a la vista: gráficos y pruebas
-5. Medidas remediales para la varianza
-6. El diagnóstico de los errores del compresor
+2. Errores, residuales y palanca
+3. Residuales escalados, eliminación e influencia
+4. Una galería con la verdad a la vista: los cuatro gráficos
+5. Cinco pruebas construidas a mano
+6. La prueba y el gráfico cuando no coinciden
+7. Medidas remediales para la varianza
+8. El diagnóstico de los errores del compresor
 :::
 ::: {.column width="50%"}
 **Jueves**
 
 1. Voto sobre la recomendación del analista
 2. La varianza de un coeficiente y el VIF
-3. Número de condición y valores singulares
-4. Qué hace y qué no hace la colinealidad
-5. Resolución del voto y prueba sorteada
+3. Qué hace y qué no hace la colinealidad
+4. Resolución del voto
+5. Número de condición y direcciones mal estimadas
+6. La prueba con la consigna sorteada
+7. Otras medidas cuando no se puede experimentar
+8. Lo que el diagnóstico no resuelve
 :::
 ::::
 
@@ -137,17 +144,33 @@ for k, sit in enumerate(situaciones):
 Belsley, Kuh y Welsch (1980), caps. 2 y 3.
 :::
 
-## Un compresor y la recomendación del analista
+## Un compresor y el control de condensación flotante
 
-Una bodega refrigerada evalúa el **control de condensación flotante**, que baja la consigna de
-presión de descarga cuando el ambiente lo permite, a igual succión. Comprimir hasta una
-presión menor exige menos trabajo, así que se espera que la potencia baje. Un analista toma
-72 horas de registros.
+Una bodega de alimentos refrigerados tiene un compresor de amoníaco. La jefa de mantenimiento
+evalúa el **control de condensación flotante**, que baja la consigna de presión de descarga
+cuando el ambiente lo permite, a igual presión de succión. El proveedor afirma que cada bar
+menos de descarga reduce la potencia del compresor.
+
+Un analista toma 72 horas de registros: potencia (kW), presiones de descarga y de succión (bar)
+y carga de producto que entra a los cuartos (toneladas por hora).
 
 ```{python}
-m_comp = smf.ols("potencia ~ p_desc + p_succ + carga", data=comp).fit()
+cols = ["potencia", "p_desc", "p_succ", "carga"]
+resumen = comp[cols].describe().loc[["mean", "std", "min", "max"]]
+print(resumen.round(2))
+```
+
+**Pregunta para el curso.** En una regresión de la potencia sobre las dos presiones y la carga,
+¿qué signo esperan para el coeficiente de la presión de descarga?
+
+## La regresión del analista
+
+```{python}
+formula = "potencia ~ p_desc + p_succ + carga"
+m_comp = smf.ols(formula, data=comp).fit()
 print(m_comp.summary().tables[1])
-print(f"R² = {m_comp.rsquared:.3f}   p de la F global = {m_comp.f_pvalue:.1e}")
+r2, p_f = m_comp.rsquared, m_comp.f_pvalue
+print(f"R² = {r2:.3f}   p de la F = {p_f:.1e}")
 ```
 
 ```{python}
@@ -161,51 +184,35 @@ assert m_comp.pvalues["p_desc"] > 0.05 and m_comp.pvalues["p_succ"] > 0.05
 ```
 
 - A igual succión y carga, un bar más de descarga **baja** la potencia en
-  `{python} es(-b_desc, 2)` kW; bajar la consigna 2 bar la cambiaría en
-  **`{python} es(cambio_2bar, 1, signo=True)` kW**.
-- $R^2$ de `{python} es(m_comp.rsquared, 2)` y $F$ global con valor $p$ minúsculo. El analista
-  recomienda **no comprar** el controlador.
+  `{python} es(-b_desc, 2)` kW, el signo contrario al que afirma el proveedor. Bajar la
+  consigna 2 bar cambiaría la potencia en **`{python} es(cambio_2bar, 1, signo=True)` kW**.
+- El $R^2$ es `{python} es(m_comp.rsquared, 2)` y la $F$ global tiene un valor $p$ minúsculo.
+  El analista recomienda **no comprar** el controlador.
 
 ## Qué puede fallar en los errores y qué se daña
 
-Esta semana la pregunta es **explicar**: leer un coeficiente en unidades del problema, con su
-error estándar. El diagnóstico revisa si esa lectura se sostiene. Lo primero que se revisa son
-los supuestos sobre los errores.
+Esta semana la pregunta es **explicar**, que es leer un coeficiente en unidades del problema
+con su error estándar. El diagnóstico revisa si esa lectura se sostiene. Primero se revisan los
+supuestos sobre los errores.
 
 | Lo que falla | Lo que se daña | Herramienta |
 |---|---|---|
 | Forma funcional | El coeficiente mismo | Residuales contra ajustados, RESET |
 | Varianza no constante | Errores estándar y bandas de predicción | Escala-ubicación, Breusch–Pagan |
-| Colas pesadas, atípicos | Intervalos de predicción con cualquier $n$; una fila manda | Q-Q, Jarque–Bera, Bonferroni |
+| Colas pesadas, atípicos | Intervalos de predicción con cualquier $n$; una sola fila determina el ajuste | Q-Q, Jarque–Bera, Bonferroni |
 | Dependencia serial | Errores estándar, si el regresor también depende del orden | Residuales en orden, Breusch–Godfrey |
 | Observaciones influyentes | El coeficiente depende de una fila | Palanca, distancia de Cook |
 
-## La palanca
-
-::: {.definicion}
-**Definición.** La **palanca** (*leverage*) de la fila $i$ es
-$h_{ii} = \mathbf{x}_i'(\mathbf{X}'\mathbf{X})^{-1}\mathbf{x}_i$, el elemento $i$ de la
-diagonal de $\mathbf{P}$; $h_{ij}$ es el elemento $(i, j)$ de $\mathbf{P}$.
-:::
-
-::: {.resultado}
-**Proposición.** (1) $\partial \hat y_i/\partial y_i = h_{ii}$. (2) $0 \le h_{ii} \le 1$.
-(3) $\sum_i h_{ii} = p$. (4) Con intercepto,
-$h_{ii} = \frac{1}{n} + \frac{D_i^2}{n-1}$, con $D_i$ la distancia de Mahalanobis de la fila
-al centro de los regresores; con un regresor, $h_{ii} = \frac1n + \frac{(x_i - \bar x)^2}{S_{xx}}$.
-:::
-
-*Demostración de (1) a (3).* (1) sale de $\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$. $h_{ii} = (\mathbf{P}^2)_{ii} = \sum_j h_{ij}^2 \ge h_{ii}^2$, de
-donde $0 \le h_{ii} \le 1$. Y
-$\sum_i h_{ii} = \operatorname{tr}\big((\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}\big) = \operatorname{tr}(\mathbf{I}_p) = p$. $\blacksquare$
-
-La palanca promedio es $p/n$. La (4) se demuestra en la teoría formal.
-
 ## Errores y residuales
+
+Los **errores** $\varepsilon_i$ son la distancia de cada observación a la recta verdadera y no
+se observan. Los **residuales** $e_i = y_i - \hat y_i$ son la distancia a la recta estimada y
+sí se observan. El diagnóstico mira los residuales para juzgar supuestos sobre los errores.
 
 ::: {.teorema}
 **Teorema.** Si $\mathbf{y} = \mathbf{X}\beta + \varepsilon$ con $\operatorname{E}[\varepsilon] = \mathbf{0}$
-y $\operatorname{Var}(\varepsilon) = \sigma^2\mathbf{I}$, el residual $\mathbf{e} = \mathbf{M}\mathbf{y}$ cumple
+y $\operatorname{Var}(\varepsilon) = \sigma^2\mathbf{I}$, el residual $\mathbf{e} = \mathbf{M}\mathbf{y}$ cumple,
+con $h_{ij}$ el elemento $(i, j)$ de $\mathbf{P}$,
 $$
 \mathbf{e} = \mathbf{M}\varepsilon, \qquad \operatorname{Var}(\mathbf{e}) = \sigma^2\mathbf{M}, \qquad
 \operatorname{Var}(e_i) = \sigma^2(1 - h_{ii}), \qquad \operatorname{Cov}(e_i, e_j) = -\sigma^2 h_{ij}.
@@ -216,43 +223,62 @@ $$
 Luego $\operatorname{Var}(\mathbf{e}) = \mathbf{M}\,\sigma^2\mathbf{I}\,\mathbf{M}' = \sigma^2\mathbf{M}^2 = \sigma^2\mathbf{M}$,
 porque $\mathbf{M}$ es simétrica e idempotente, y $\mathbf{M} = \mathbf{I} - \mathbf{P}$. $\blacksquare$
 
+**Lectura.** Aunque los errores tengan la misma varianza y no se correlacionen, los residuales
+tienen varianzas distintas y están correlacionados.
 
-:::: {.columns}
-::: {.column width="40%"}
-**Lectura.** Los errores tienen la misma varianza; los residuales **no**. A la derecha, las
-piezas del ejemplo siguiente en 2.000 muestras: errores en gris, residuales en azul y
-$\pm\sigma\sqrt{1 - h_{ii}}$ en rombos.
+## La palanca
+
+::: {.definicion}
+**Definición.** La **palanca** (*leverage*) de la fila $i$ es
+$h_{ii} = \mathbf{x}_i'(\mathbf{X}'\mathbf{X})^{-1}\mathbf{x}_i$, el elemento $i$ de la
+diagonal de $\mathbf{P}$.
 :::
-::: {.column width="60%"}
-```{python}
-#| echo: false
-masa_5 = np.array([1, 2, 3, 4, 10])
-X_5 = np.column_stack([np.ones(5), masa_5])
-M_5 = np.eye(5) - X_5 @ np.linalg.inv(X_5.T @ X_5) @ X_5.T
-h_5 = 1 - np.diag(M_5)
-err_5 = np.random.default_rng(20260513).normal(0, 3, size=(2000, 5))
-res_5 = err_5 @ M_5.T
-fig, ax = plt.subplots(figsize=(7.2, 2.7))
-pos = np.arange(5)
-ax.boxplot(err_5, positions=pos - 0.18, widths=0.3, showfliers=False, patch_artist=True,
-           boxprops={"facecolor": "0.85"}, medianprops={"color": "k"})
-ax.boxplot(res_5, positions=pos + 0.18, widths=0.3, showfliers=False, patch_artist=True,
-           boxprops={"facecolor": "#9db7d1"}, medianprops={"color": "k"})
-ax.plot(pos + 0.18, 3 * np.sqrt(1 - h_5), "D", color="#1f4e79", ms=4)
-ax.plot(pos + 0.18, -3 * np.sqrt(1 - h_5), "D", color="#1f4e79", ms=4)
-ax.set_xticks(pos, [f"{p}  h = {v:.2f}".replace(".", ",") for p, v in zip("ABCDE", h_5)], fontsize=9)
-ax.set_ylabel("Minutos")
-plt.show()
-assert np.all(np.abs(res_5.std(axis=0) / (3 * np.sqrt(1 - h_5)) - 1) < 0.05)
-```
+
+Mide cuánto pesa $y_i$ en su propio ajustado, porque $\hat y_i = \sum_j h_{ij}\, y_j$.
+
+::: {.resultado}
+**Proposición.** (1) $\partial \hat y_i/\partial y_i = h_{ii}$. (2) $0 \le h_{ii} \le 1$.
+(3) $\sum_i h_{ii} = p$.
 :::
-::::
+
+*Demostración.* (1) Es la fila $i$ de $\hat{\mathbf{y}} = \mathbf{P}\mathbf{y}$. (2) Como
+$\mathbf{P}$ es simétrica e idempotente,
+$h_{ii} = (\mathbf{P}^2)_{ii} = \sum_j h_{ij}^2 = h_{ii}^2 + \sum_{j \ne i} h_{ij}^2 \ge h_{ii}^2$,
+de donde $h_{ii}(1 - h_{ii}) \ge 0$. (3) Por la propiedad cíclica de la traza,
+$\sum_i h_{ii} = \operatorname{tr}\big((\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{X}\big) = \operatorname{tr}(\mathbf{I}_p) = p$. $\blacksquare$
+
+La palanca promedio es $p/n$. Una fila con dos o tres veces ese promedio está lejos de las
+demás en los regresores.
+
+## La palanca como distancia al centro de los regresores
+
+::: {.resultado}
+**Proposición.** Si $\mathbf{X} = [\mathbf{1}, \mathbf{Z}]$, con $\bar{\mathbf{z}}$ el vector de
+medias y $\mathbf{S}$ la matriz de covarianzas muestrales de los regresores,
+$$
+h_{ii} = \frac{1}{n} + \frac{(\mathbf{z}_i - \bar{\mathbf{z}})'\mathbf{S}^{-1}(\mathbf{z}_i - \bar{\mathbf{z}})}{n - 1},
+\qquad \text{y con un solo regresor} \quad h_{ii} = \frac{1}{n} + \frac{(x_i - \bar x)^2}{S_{xx}} .
+$$
+:::
+
+*Demostración.*
+
+1. Centrar no cambia $\mathbf{P}$: $[\mathbf{1}, \mathbf{Z}_c]$, con
+   $\mathbf{Z}_c = \mathbf{Z} - \mathbf{1}\bar{\mathbf{z}}'$, genera el mismo espacio columna
+   (reparametrización, semana 4).
+2. Como $\mathbf{1}'\mathbf{Z}_c = \mathbf{0}$, la matriz
+   $[\mathbf{1}, \mathbf{Z}_c]'[\mathbf{1}, \mathbf{Z}_c]$ es diagonal por bloques, y
+   $\mathbf{P} = \frac{1}{n}\mathbf{1}\mathbf{1}' + \mathbf{Z}_c(\mathbf{Z}_c'\mathbf{Z}_c)^{-1}\mathbf{Z}_c'$.
+3. $\mathbf{Z}_c'\mathbf{Z}_c = (n - 1)\mathbf{S}$, y el elemento $(i, i)$ es el enunciado. $\blacksquare$
+
+**Lectura.** El segundo término es una distancia de Mahalanobis al centro. Una fila con cada
+regresor dentro de su rango habitual tiene palanca alta si la combinación es rara.
 
 ## Cinco piezas de una impresora 3D
 
 ```{python}
 piezas = pd.DataFrame({"pieza": list("ABCDE"),
-                       "masa": [1, 2, 3, 4, 10],      # decenas de gramos
+                       "masa": [1, 2, 3, 4, 10],   # decenas de gramos
                        "minutos": [14, 20, 28, 38, 85]})
 m_imp = smf.ols("minutos ~ masa", data=piezas).fit()
 X_imp = m_imp.model.exog
@@ -265,21 +291,88 @@ print(piezas.round(3).to_string(index=False))
 ```{python}
 #| echo: false
 h_E, h_D = piezas["h"].iloc[4], piezas["h"].iloc[3]
+xbar = piezas["masa"].mean()
+sxx = ((piezas["masa"] - xbar) ** 2).sum()
 assert np.isclose(piezas["h"].sum(), 2) and abs(piezas["e"].iloc[4]) < 1e-9
+assert np.isclose(h_E, 0.2 + (10 - xbar) ** 2 / sxx) and np.isclose(h_D, 0.2)
+assert np.allclose(m_imp.params, [5, 8])
 ```
 
-**Lectura.** La recta es $5 + 8x$. E sostiene sola el extremo derecho: palanca `{python} es(h_E, 2)`, y la
-desviación de su residual es `{python} es(np.sqrt(1 - h_E), 2)` $\sigma$, contra
-`{python} es(np.sqrt(1 - h_D), 2)` $\sigma$ en D.
+**Lectura.** La recta es $5 + 8x$: cada 10 g agregan 8 minutos. La masa media es
+`{python} es(xbar, 0)` y $S_{xx}$ vale `{python} es(sxx, 0)`, así que la palanca de E es
+0,2 + `{python} es((10 - xbar) ** 2, 0)`/`{python} es(sxx, 0)` = `{python} es(h_E, 2)`, y la
+de D, que está en la media, `{python} es(h_D, 1)`. Las cinco suman 2, el número de columnas.
+La desviación del residual de E es `{python} es(np.sqrt(1 - h_E), 2)` $\sigma$, contra
+`{python} es(np.sqrt(1 - h_D), 2)` $\sigma$ en D: la recta pasa casi encima de E porque es
+la única pieza en el extremo derecho.
+
+## Errores y residuales de las piezas en 2.000 muestras
+
+Con las cinco masas fijas se generan 2.000 vectores de errores normales con $\sigma = 3$
+minutos (semilla 20260513) y se ajusta la recta en cada uno.
+
+```{python}
+#| echo: false
+masa_5 = np.array([1, 2, 3, 4, 10])
+X_5 = np.column_stack([np.ones(5), masa_5])
+P_5 = X_5 @ np.linalg.inv(X_5.T @ X_5) @ X_5.T
+M_5 = np.eye(5) - P_5
+h_5 = np.diag(P_5)
+err_5 = np.random.default_rng(20260513).normal(0, 3, size=(2000, 5))
+res_5 = err_5 @ M_5.T
+teo_5 = 3 * np.sqrt(1 - h_5)
+fig, ax = plt.subplots(figsize=(10.5, 2.9))
+pos = np.arange(5)
+ax.boxplot(err_5, positions=pos - 0.18, widths=0.3, showfliers=False, patch_artist=True,
+           boxprops={"facecolor": "0.85"}, medianprops={"color": "k"})
+ax.boxplot(res_5, positions=pos + 0.18, widths=0.3, showfliers=False, patch_artist=True,
+           boxprops={"facecolor": "#9db7d1"}, medianprops={"color": "k"})
+ax.plot(pos + 0.18, teo_5, "D", color="#1f4e79", ms=4)
+ax.plot(pos + 0.18, -teo_5, "D", color="#1f4e79", ms=4)
+ax.set_xticks(pos, [f"{p}   h = {v:.2f}".replace(".", ",") for p, v in zip("ABCDE", h_5)])
+ax.set_ylabel("Minutos")
+ax.plot([], [], "s", color="0.85", ms=9, label=r"error $\varepsilon_i$")
+ax.plot([], [], "s", color="#9db7d1", ms=9, label=r"residual $e_i$")
+ax.legend(frameon=False, fontsize=10, loc="upper right", ncol=2)
+plt.show()
+desv_5 = res_5.std(axis=0)
+assert np.all(np.abs(desv_5 / teo_5 - 1) < 0.05)
+corr_DE = np.corrcoef(res_5[:, 3], res_5[:, 4])[0, 1]
+corr_DE_teo = -P_5[3, 4] / np.sqrt((1 - h_5[3]) * (1 - h_5[4]))
+assert abs(corr_DE - corr_DE_teo) < 0.05 and corr_DE < -0.5
+```
+
+**Lectura.** Los errores tienen la misma dispersión en las cinco piezas. El residual de E casi
+no se mueve: su desviación simulada es `{python} es(desv_5[4], 2)` minutos, contra
+`{python} es(teo_5[4], 2)` del teorema (rombos); en D, `{python} es(desv_5[3], 2)` contra
+`{python} es(teo_5[3], 2)`. Los residuales tampoco son independientes: la correlación simulada
+entre los de D y E es `{python} es(corr_DE, 2)`, y la que da el teorema,
+$-h_{DE}/\sqrt{(1 - h_{DD})(1 - h_{EE})}$, es `{python} es(corr_DE_teo, 2)`.
 
 ## Un dato mal registrado
 
-E se anota con 65 minutos en lugar de 85 ($\Delta = -20$). Como $\mathbf{e} = \mathbf{M}\mathbf{y}$,
-el residual de E cambia en $(1 - h_{EE})\Delta$ y el de otra pieza $j$ en $-h_{jE}\Delta$.
+El tiempo de E se anota como 65 minutos en lugar de 85, un error de $\Delta = -20$. Como
+$\mathbf{e} = \mathbf{M}\mathbf{y}$ y $\mathbf{M} = \mathbf{I} - \mathbf{P}$, el error cambia
+los residuales en
+$$
+e_E^{\text{nuevo}} - e_E = (1 - h_{EE})\,\Delta, \qquad
+e_j^{\text{nuevo}} - e_j = -h_{jE}\,\Delta \quad (j \ne E).
+$$
+
+La columna de $\mathbf{P}$ que corresponde a E trae los cinco $h_{jE}$:
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código de la figura"
+col_E = pd.DataFrame({"h_jE": P_imp[:, 4]}, index=piezas["pieza"]).T
+print(col_E.round(2))
+```
+
+**Pregunta para el curso.** Con esa columna y los residuales de las cinco piezas, ¿en qué
+pieza queda el residual más grande después del error?
+
+## El residual que deja el error de registro
+
+```{python}
+#| echo: false
 piezas_mal = piezas[["pieza", "masa", "minutos"]].copy()
 piezas_mal.loc[4, "minutos"] = 65
 m_mal = smf.ols("minutos ~ masa", data=piezas_mal).fit()
@@ -304,18 +397,25 @@ axes[1].axhline(0.4, color="k", ls=":", lw=1)
 axes[1].set_ylabel("Palanca $h_{ii}$")
 plt.tight_layout()
 plt.show()
-```
-
-```{python}
-#| echo: false
 e_mal = m_mal.resid
 assert np.argmax(np.abs(e_mal.values)) == 3
+assert np.isclose(e_mal.iloc[4], (1 - h_E) * (-20))
+assert np.isclose(e_mal.iloc[3], piezas["e"].iloc[3] + P_imp[3, 4] * 20)
 ```
 
-**Lectura.** El error de 20 minutos deja en E un residual de `{python} es(e_mal.iloc[4], 1)`;
-el más grande, `{python} es(e_mal.iloc[3], 1)`, cae en D, que se midió bien.
+**Lectura.** El error de 20 minutos deja en E un residual de `{python} es(e_mal.iloc[4], 1)`
+minutos, el `{python} es(1 - h_E, 0, pct=True)` del error. El más grande,
+`{python} es(e_mal.iloc[3], 1)`, queda en D, que se midió bien: a su residual de
+`{python} es(piezas['e'].iloc[3], 0)` se le suman
+`{python} es(P_imp[3, 4], 1)` × 20 minutos. La pendiente pasa de
+`{python} es(m_imp.params['masa'], 0)` a `{python} es(m_mal.params['masa'], 1)` minutos por
+cada 10 g. Mirar el residual más grande habría llevado a revisar la pieza equivocada.
 
 ## Residuales escalados
+
+La varianza de $e_i$ depende de $h_{ii}$, así que los residuales crudos no se comparan entre
+sí. Por el teorema, $e_i/(\sigma\sqrt{1 - h_{ii}})$ tiene varianza uno; los residuales
+escalados reemplazan $\sigma$ por una estimación.
 
 ::: {.definicion}
 **Definición.** Con $s^2 = \text{SCR}/(n-p)$ y $s_{(i)}^2$ la varianza residual del ajuste
@@ -326,54 +426,117 @@ t_i = \frac{e_i}{s_{(i)}\sqrt{1 - h_{ii}}} \ \text{(estudentizado externo)}.
 $$
 :::
 
+- $r_i$ usa la estimación de todos los datos. $t_i$ usa la de los datos sin la fila $i$, que
+  no queda inflada por un $e_i$ grande.
+- Con errores normales, $t_i \sim t_{n-p-1}$. Se enuncia sin demostración y no se evalúa; la
+  demostración está en @belsley1980, capítulo 2.
+
+## La fórmula de eliminación
+
 ::: {.teorema}
-**Teorema (fórmula de eliminación).** Si $h_{ii} < 1$,
+**Teorema.** Si $h_{ii} < 1$, con $\hat\beta_{(i)}$ el estimador calculado sin la fila $i$,
 $$
 \hat\beta - \hat\beta_{(i)} = \frac{(\mathbf{X}'\mathbf{X})^{-1}\mathbf{x}_i\, e_i}{1 - h_{ii}}, \qquad
-(n-p-1)\,s_{(i)}^2 = (n-p)\,s^2 - \frac{e_i^2}{1 - h_{ii}}, \qquad
-t_i = r_i\sqrt{\frac{n-p-1}{n-p-r_i^2}} .
+y_i - \mathbf{x}_i'\hat\beta_{(i)} = \frac{e_i}{1 - h_{ii}} .
 $$
 :::
 
-Se demuestra en la teoría formal (Sherman–Morrison). Con errores normales,
-$t_i \sim t_{n-p-1}$, enunciado sin demostración y no evaluable. **Lectura.** Todo lo que se
-calcula «sin la fila $i$» sale de **una** regresión.
-
-## La distancia de Cook en las piezas
-
-::: {.definicion}
-**Definición.** La **distancia de Cook** de la fila $i$ mide cuánto se mueven los ajustados al
-quitarla [@cook1977]: $D_i = \lVert \mathbf{X}(\hat\beta - \hat\beta_{(i)}) \rVert^2/(p\, s^2)$,
-que por la fórmula de eliminación vale $\frac{r_i^2}{p}\,\frac{h_{ii}}{1 - h_{ii}}$.
-:::
-
-Crece con el residual escalado **y** con la palanca. $D_i > 1$ es un umbral para escoger qué
-revisar, no una prueba [@belsley1980]. DFFITS y DFBETAS están en la teoría formal.
+La segunda igualdad es el **residual de predicción**: el error al predecir $y_i$ sin la fila $i$.
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código de la tabla"
+m_sinE = smf.ols("minutos ~ masa", data=piezas_mal.iloc[:4]).fit()
+A_inv = np.linalg.inv(X_imp.T @ X_imp)
+cambio = A_inv @ X_imp[4] * e_mal.iloc[4] / (1 - h_E)
+dif = (m_mal.params - m_sinE.params).values
+print("Reajuste sin E:", dif.round(3))
+print("Con la fórmula:", cambio.round(3))
+```
+
+```{python}
+#| echo: false
+assert np.allclose(m_mal.params - m_sinE.params, cambio)
+assert np.allclose(m_sinE.params, [5, 8])
+pred_E = e_mal.iloc[4] / (1 - h_E)
+assert np.isclose(pred_E, -20)
+```
+
+**Lectura.** Lo que se calcula «sin la fila $i$» sale de **una** regresión. Sin E, la recta
+vuelve a $5 + 8x$, y el residual de predicción de E es `{python} es(pred_E, 0)` minutos, el
+error de registro completo.
+
+## Demostración de la fórmula de eliminación
+
+1. **Sherman–Morrison** (se comprueba multiplicando por $\mathbf{A} - \mathbf{u}\mathbf{u}'$).
+   Si $\mathbf{A}$ es invertible y $\mathbf{u}'\mathbf{A}^{-1}\mathbf{u} \ne 1$,
+   $$
+   (\mathbf{A} - \mathbf{u}\mathbf{u}')^{-1} = \mathbf{A}^{-1} +
+   \frac{\mathbf{A}^{-1}\mathbf{u}\mathbf{u}'\mathbf{A}^{-1}}{1 - \mathbf{u}'\mathbf{A}^{-1}\mathbf{u}} .
+   $$
+2. Con $\mathbf{A} = \mathbf{X}'\mathbf{X}$ y $\mathbf{x} = \mathbf{x}_i$:
+   $\mathbf{X}_{(i)}'\mathbf{X}_{(i)} = \mathbf{A} - \mathbf{x}\mathbf{x}'$,
+   $\mathbf{X}_{(i)}'\mathbf{y}_{(i)} = \mathbf{X}'\mathbf{y} - \mathbf{x}\,y_i$ y
+   $\mathbf{x}'\mathbf{A}^{-1}\mathbf{x} = h_{ii}$.
+3. Al multiplicar, con $\mathbf{A}^{-1}\mathbf{X}'\mathbf{y} = \hat\beta$ y $\mathbf{x}'\hat\beta = \hat y_i$,
+   $$
+   \hat\beta_{(i)} = \hat\beta - \mathbf{A}^{-1}\mathbf{x}\,y_i
+   + \frac{\mathbf{A}^{-1}\mathbf{x}\,(\hat y_i - h_{ii}\,y_i)}{1 - h_{ii}}
+   = \hat\beta - \frac{\mathbf{A}^{-1}\mathbf{x}\,e_i}{1 - h_{ii}} .
+   $$
+4. $y_i - \mathbf{x}'\hat\beta_{(i)} = e_i + h_{ii}\,e_i/(1 - h_{ii}) = e_i/(1 - h_{ii})$. $\blacksquare$
+
+::: {.chico}
+De aquí sale $t_i = r_i\sqrt{(n-p-1)/(n-p-r_i^2)}$; la cuenta está en la teoría formal.
+:::
+
+## La distancia de Cook
+
+::: {.definicion}
+**Definición.** La **distancia de Cook** mide cuánto se mueven los $n$ ajustados al quitar la
+fila $i$ [@cook1977]: $D_i = \lVert \mathbf{X}(\hat\beta - \hat\beta_{(i)}) \rVert^2/(p\, s^2)$.
+:::
+
+::: {.resultado}
+**Proposición.** $D_i = \dfrac{r_i^2}{p}\,\dfrac{h_{ii}}{1 - h_{ii}}$.
+:::
+
+*Demostración.* Por la fórmula de eliminación, con $\mathbf{A} = \mathbf{X}'\mathbf{X}$,
+$$
+(\hat\beta - \hat\beta_{(i)})'\mathbf{A}(\hat\beta - \hat\beta_{(i)})
+= \frac{e_i^2\,\mathbf{x}_i'\mathbf{A}^{-1}\mathbf{A}\mathbf{A}^{-1}\mathbf{x}_i}{(1 - h_{ii})^2}
+= \frac{e_i^2\,h_{ii}}{(1 - h_{ii})^2} .
+$$
+Se divide por $p\,s^2$ y se usa $e_i^2 = s^2 r_i^2 (1 - h_{ii})$. $\blacksquare$
+
+**Lectura.** Una fila influyente está lejos del centro de los regresores y lejos de la recta
+que ajustan las demás. $D_i > 1$ y $D_i > 4/n$ son convenciones, no pruebas.
+
+## Influencia en las cinco piezas
+
+$\text{DFFITS}_i = t_i\sqrt{h_{ii}/(1 - h_{ii})}$ mide cuántos errores estándar cambia el
+ajustado de la propia fila al quitarla, y $\text{DFBETAS}_{ij}$, cuántos cambia el coeficiente $j$.
+
+```{python}
 influencia = m_mal.get_influence().summary_frame()
 influencia.index = piezas["pieza"]
-tabla_inf = influencia[["hat_diag", "standard_resid", "student_resid", "cooks_d"]]
-tabla_inf.columns = ["h_ii", "r_i", "t_i", "Cook"]
-print(tabla_inf.round(2).T)
+print(influencia[["hat_diag", "standard_resid", "student_resid",
+                  "cooks_d", "dffits", "dfb_masa"]].round(2))
 ```
 
 ```{python}
 #| echo: false
 cook_E, cook_D = influencia.loc["E", "cooks_d"], influencia.loc["D", "cooks_d"]
+r_E, r_D = influencia.loc["E", "standard_resid"], influencia.loc["D", "standard_resid"]
 assert cook_E > 1 > cook_D and influencia["cooks_d"].idxmax() == "E"
-assert abs(abs(influencia.loc["E", "standard_resid"]) - abs(influencia.loc["D", "standard_resid"])) < 0.3
-cook_comp = m_comp.get_influence().cooks_distance[0].max()
-assert cook_comp < 0.5
+assert abs(abs(r_E) - abs(r_D)) < 0.3
+assert influencia["dfb_masa"].abs().idxmax() == "E"
 ```
 
-**Lectura.** D y E tienen $|r_i|$ parecidos; Cook los separa (`{python} es(cook_E, 1)` contra
-`{python} es(cook_D, 2)`) porque en E $h/(1-h)$ vale `{python} es(h_E / (1 - h_E), 1)`. **Hay
-que revisar el registro de E** antes de cotizar piezas grandes. En el compresor, la mayor
-distancia de Cook de las 72 horas es `{python} es(cook_comp, 2)`: ninguna hora mueve sola los
-coeficientes.
+**Lectura.** Los residuales estandarizados de D y E son casi iguales en valor absoluto
+(`{python} es(r_D, 2)` y `{python} es(r_E, 2)`): la escala sola no distingue la pieza mal
+registrada. La distancia de Cook sí, `{python} es(cook_E, 1)` contra
+`{python} es(cook_D, 2)`, porque en E $h/(1-h)$ vale `{python} es(h_E / (1 - h_E), 1)`. **Hay
+que revisar el registro de E** antes de cotizar piezas grandes con la recta. Con cinco filas,
+$t_i$ tiene dos grados de libertad y sus valores extremos informan poco.
 
 ## Una bodega de alistamiento: ocho situaciones
 
@@ -520,24 +683,158 @@ assert cook70_inc > 1 > cook70_con and abs(pend_sin - 0.9) < abs(pend_inc - 0.9)
   `{python} es(pend_sin, 2)` a `{python} es(pend_inc, 2)` min por línea. **Antes de usar la
   recta, hay que averiguar qué tiene de distinto ese pedido.**
 
-## Cinco pruebas de diagnóstico
+## La prueba RESET, construida a mano
 
-Distribuciones aproximadas para $n$ grande, enunciadas sin demostración y no evaluables
-[@ramsey1969; @breusch1979; @koenker1981; @jarque1987; @breusch1978; @godfrey1978]. La
-construcción a mano de cada prueba está en la lectura.
+**Nula:** la media es lineal en los regresores. Si se cumple, las potencias del ajustado no
+agregan nada. Se agregan $\hat y^2$ y $\hat y^3$ al modelo y se hace la prueba $F$ de modelos
+anidados de la semana 3, que se compara con una $F_{2,\,n-p-2}$ [@ramsey1969].
 
-| Prueba | Hipótesis nula | Estadístico | Bajo la nula |
-|----|-------|---------|----|
-| RESET | la media es lineal en los regresores | $F$ de anidados (semana 3) al agregar $\hat y^2$ y $\hat y^3$ | $F_{2,\,n-p-2}$ |
-| Breusch–Pagan | $\operatorname{Var}(\varepsilon_i)$ no depende de los regresores | $nR^2$ de la regresión de $e_i^2$ sobre los $q$ regresores | $\chi^2_q$ |
-| Jarque–Bera | los errores son normales | $\frac{n}{6}\big(S^2 + (K-3)^2/4\big)$, con $S$ y $K$ la asimetría y la curtosis de los residuales | $\chi^2_2$ |
-| Breusch–Godfrey | los errores de filas consecutivas no se correlacionan | $nR^2$ de la regresión de $e_t$ sobre los regresores y $e_{t-1}$ | $\chi^2_1$ |
-| Bonferroni | ninguna fila es atípica | el mayor $\lvert t_i \rvert$, con su valor $p$ multiplicado por $n$ | nivel conjunto $\le 5\,\%$ |
+```{python}
+d, m = galeria["curvatura"], modelos["curvatura"]
+d_aum = d.assign(aj2=m.fittedvalues**2, aj3=m.fittedvalues**3)
+m_aum = smf.ols("minutos ~ lineas + aj2 + aj3", data=d_aum).fit()
+F_reset, p_reset, gl = m_aum.compare_f_test(m)
+print(f"A mano:      F = {F_reset:.3f}, p = {p_reset:.4f}")
+print("statsmodels:", linear_reset(m, power=3, use_f=True))
+```
 
-Con errores normales, cerca del 5 % de las filas de un modelo correcto tienen $|t_i| > 2$; por
-eso se corrige el máximo y no se borran esas filas.
+```{python}
+#| echo: false
+assert np.isclose(F_reset, linear_reset(m, power=3, use_f=True).fvalue) and p_reset < 0.01
+```
 
-## Qué prueba se enciende en cada situación
+**Lectura.** En la situación de curvatura, $F$ = `{python} es(F_reset, 1)`: se rechaza que la
+media sea una recta. Se daña el coeficiente mismo, y el remedio es un término cuadrático
+(semana 4).
+
+::: {.chico}
+Las distribuciones bajo la nula de las cinco pruebas son aproximaciones para $n$ grande: se
+enuncian sin demostración y no se evalúan. Se evalúa construir cada estadístico y leerlo.
+:::
+
+## Breusch–Pagan y White
+
+**Nula:** $\operatorname{Var}(\varepsilon_i)$ no depende de los regresores. Se regresa $e_i^2$
+sobre los $q$ regresores; el estadístico es $nR^2$ de esa regresión auxiliar, aproximadamente
+$\chi^2_q$ bajo la nula [@breusch1979; @koenker1981]. **White** agrega a la auxiliar los
+cuadrados y los productos cruzados [@white1980].
+
+```{python}
+d, m = galeria["abanico"], modelos["abanico"]
+d_e2 = d.assign(e2=m.resid**2)
+aux_bp = smf.ols("e2 ~ lineas", data=d_e2).fit()
+aux_w = smf.ols("e2 ~ lineas + I(lineas**2)", data=d_e2).fit()
+lm_bp, lm_w = 60 * aux_bp.rsquared, 60 * aux_w.rsquared
+p_bp, p_w = stats.chi2.sf(lm_bp, 1), stats.chi2.sf(lm_w, 2)
+print(f"BP a mano:    LM = {lm_bp:.3f}, p = {p_bp:.4f}")
+print(f"White a mano: LM = {lm_w:.3f}, p = {p_w:.4f}")
+X_ab = m.model.exog
+print(f"statsmodels:  BP = {het_breuschpagan(m.resid, X_ab)[0]:.3f}"
+      f", White = {het_white(m.resid, X_ab)[0]:.3f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(lm_bp, het_breuschpagan(m.resid, m.model.exog)[0])
+assert np.isclose(lm_w, het_white(m.resid, m.model.exog)[0])
+assert p_bp < 0.05 and p_w < 0.05
+```
+
+**Lectura.** En el abanico las dos rechazan la varianza constante (valores $p$ de
+`{python} es(p_bp, 4)` y `{python} es(p_w, 4)`). Lo que se daña son los errores estándar
+clásicos y las bandas de predicción.
+
+## Jarque–Bera
+
+**Nula:** los errores son normales. Una normal tiene asimetría 0 y curtosis 3. Con la
+asimetría $S$ y la curtosis $K$ de los residuales,
+$\text{JB} = \frac{n}{6}\big(S^2 + (K-3)^2/4\big)$, aproximadamente $\chi^2_2$ bajo la nula
+[@jarque1987].
+
+```{python}
+e = modelos["colas pesadas"].resid
+S = stats.skew(e)
+K = stats.kurtosis(e, fisher=False)
+JB = len(e) / 6 * (S**2 + (K - 3) ** 2 / 4)
+print(f"A mano: S = {S:.2f}, K = {K:.2f}, JB = {JB:.2f}, "
+      f"p = {stats.chi2.sf(JB, 2):.2e}")
+print("statsmodels (JB, p, S, K):", np.round(jarque_bera(e), 3))
+```
+
+```{python}
+#| echo: false
+assert np.isclose(JB, jarque_bera(e)[0]) and stats.chi2.sf(JB, 2) < 0.01 and K > 4
+```
+
+**Lectura.** En la situación de colas pesadas la curtosis de los residuales es
+`{python} es(K, 1)`, contra 3 de la normal, y la prueba rechaza. Sin normalidad, las pruebas
+$t$ y $F$ de los coeficientes siguen sirviendo con muestras grandes; las bandas de predicción
+se dañan con cualquier tamaño de muestra.
+
+## Durbin–Watson y Breusch–Godfrey
+
+**Nula:** los errores de filas consecutivas no se correlacionan.
+$d = \sum_{t \ge 2}(e_t - e_{t-1})^2 / \sum_t e_t^2$ [@durbin1950]. Al desarrollar el cuadrado,
+$d = 2(1 - \hat\rho) - (e_1^2 + e_n^2)/\sum_t e_t^2$, con
+$\hat\rho = \sum_{t \ge 2} e_t e_{t-1}/\sum_t e_t^2$: cerca de 2 sin dependencia.
+**Breusch–Godfrey** regresa $e_t$ sobre los regresores y $e_{t-1}$, y compara $nR^2$ con una
+$\chi^2_1$ [@breusch1978; @godfrey1978].
+
+```{python}
+d, m = galeria["serial"], modelos["serial"]
+e = m.resid.values
+dw = np.sum(np.diff(e) ** 2) / np.sum(e**2)
+rho = np.sum(e[1:] * e[:-1]) / np.sum(e**2)
+d_bg = pd.DataFrame({"e": e, "lineas": d["lineas"],
+                     "e_ant": np.r_[0, e[:-1]]})   # cero en la fila 1
+aux_bg = smf.ols("e ~ lineas + e_ant", data=d_bg).fit()
+lm_bg = 60 * aux_bg.rsquared
+print(f"DW = {dw:.3f}  rho = {rho:.3f}  2(1 − rho) = {2 - 2*rho:.3f}")
+print(f"BG: LM = {lm_bg:.2f}, p = {stats.chi2.sf(lm_bg, 1):.1e}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(lm_bg, acorr_breusch_godfrey(m, nlags=1)[0]) and stats.chi2.sf(lm_bg, 1) < 0.001
+assert np.isclose(dw, 2 * (1 - rho) - (e[0] ** 2 + e[-1] ** 2) / np.sum(e**2)) and dw < 1.2
+```
+
+**Lectura.** En la situación serial, $\hat\rho$ = `{python} es(rho, 2)` y $d$ =
+`{python} es(dw, 2)`, lejos de 2; Breusch–Godfrey rechaza. Se dañan los errores estándar.
+
+## Bonferroni para atípicos
+
+**Nula:** ninguna fila es atípica. El mayor de $n$ valores $|t_i|$ es grande por azar con
+frecuencia.
+
+::: {.resultado}
+**Proposición.** $P\big(\bigcup_i A_i\big) \le \sum_i P(A_i)$. Si bajo la nula cada
+$t_i \sim t_{n-p-1}$ y $c$ cumple $P(|T| > c) = \alpha/n$, entonces
+$P(\max_i |t_i| > c) \le \alpha$.
+:::
+
+*Demostración.* Con $A_i = \{|t_i| > c\}$, el evento $\{\max_i |t_i| > c\}$ es la unión de los
+$A_i$, con probabilidad a lo sumo $n \cdot \alpha/n$. No exige independencia. $\blacksquare$
+
+```{python}
+m = modelos["atípico en y"]
+t_ext = m.get_influence().resid_studentized_external
+i_max = np.argmax(np.abs(t_ext))
+p_sin = 2 * stats.t.sf(np.abs(t_ext[i_max]), m.df_resid - 1)
+print(f"t = {t_ext[i_max]:.2f}, p = {p_sin:.2e}, "
+      f"p de Bonferroni = {min(1, 60 * p_sin):.2e}")
+```
+
+```{python}
+#| echo: false
+p_bonf = min(1, 60 * p_sin)
+assert np.isclose(p_bonf, m.outlier_test(method="bonf")["bonf(p)"].min()) and p_bonf < 0.01
+```
+
+**Lectura.** Se reporta $\min(1, n\,p_i)$. El pedido con 20 minutos de más tiene $t$ =
+`{python} es(t_ext[i_max], 1)` y sigue siendo atípico con el valor $p$ multiplicado por 60.
+
+## Qué prueba rechaza en cada situación
 
 :::: {.columns}
 ::: {.column width="55%"}
@@ -549,8 +846,7 @@ columnas = claves + ["Cook > 1"]
 ```
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código de las 300 réplicas y de la figura"
+#| echo: false
 tasas = {}
 for k, sit in enumerate(situaciones):
     rng_r = np.random.default_rng([20260504, k])
@@ -593,15 +889,15 @@ assert tz.loc["palanca consistente", "Cook > 1"] < 0.2
 :::
 ::: {.column width="45%"}
 Rechazos al 5 % en 300 muestras de cada situación y fracción con Cook > 1; el recuadro marca
-la herramienta propia.
+la herramienta propia. El código está en la lectura.
 
 - En la referencia, cerca del 5 %. Cada prueba detecta lo suyo: RESET la curvatura en el
   `{python} es(tz.loc['curvatura', 'RESET'], 0, pct=True)`, BG la serial en el
   `{python} es(tz.loc['serial', 'BG'], 0, pct=True)`.
-- **No son específicas**: las colas pesadas encienden Bonferroni
-  (`{python} es(tz.loc['colas pesadas', 'Bonf'], 0, pct=True)`), el abanico Jarque–Bera
-  (`{python} es(tz.loc['abanico', 'JB'], 0, pct=True)`) y un pedido inconsistente de palanca
-  alta casi todas.
+- **No son específicas**: con colas pesadas rechaza Bonferroni
+  (`{python} es(tz.loc['colas pesadas', 'Bonf'], 0, pct=True)`), con el abanico, Jarque–Bera
+  (`{python} es(tz.loc['abanico', 'JB'], 0, pct=True)`) y con un pedido inconsistente de palanca
+  alta, casi todas.
 
 ::: {.alerta}
 Una prueba que rechaza dice que **algo** falla; el gráfico dice **qué**.
@@ -614,9 +910,7 @@ Una prueba que rechaza dice que **algo** falla; el gráfico dice **qué**.
 :::: {.columns}
 ::: {.column width="58%"}
 ```{python}
-#| code-fold: true
-#| code-summary: "Código de la simulación y de la figura"
-import statsmodels.api as sm
+#| echo: false
 tamanos = [20, 40, 60, 100, 200, 500, 1000, 2000, 5000, 20000]
 curvas = {}
 for j, (a, nombre) in enumerate([(0.12, "marcado"), (0.004, "casi imperceptible")]):
@@ -668,21 +962,27 @@ minutos; el casi imperceptible, de 3 a `{python} es(3 * (1 + 0.004 * 28), 2)`.
 
 ## Medidas remediales para la varianza
 
+Hay tres caminos.
+
 - **Errores estándar robustos** (semana 3): mismos coeficientes, otro error estándar.
 - **Mínimos cuadrados ponderados** (MCP): si $\operatorname{Var}(\varepsilon_i) = \sigma^2/w_i$,
-  se minimiza $\sum_i w_i(y_i - \mathbf{x}_i'\beta)^2$.
-- **Transformar la respuesta**: el logaritmo, si la desviación crece con la media.
+  se minimiza $\sum_i w_i(y_i - \mathbf{x}_i'\beta)^2$, y las filas ruidosas pesan menos.
+- **Transformar la respuesta**: el logaritmo, si la desviación crece con la media (semana 4).
 
 ::: {.resultado}
-**Proposición.** MCP es mínimos cuadrados sobre $\mathbf{W}^{1/2}\mathbf{y}$ y
-$\mathbf{W}^{1/2}\mathbf{X}$, cuyo error tiene varianza $\sigma^2\mathbf{I}$; por
-Gauss–Markov, es el lineal insesgado de menor varianza.
+**Proposición.** Con pesos conocidos, MCP es mínimos cuadrados sobre
+$\mathbf{W}^{1/2}\mathbf{y}$ y $\mathbf{W}^{1/2}\mathbf{X}$, y es el estimador lineal insesgado
+de menor varianza.
 :::
 
-Se demuestra en la teoría formal. La proposición supone pesos **conocidos**; en la práctica los
-pesos se estiman, y por eso MCP se acompaña de errores estándar robustos.
+*Demostración.* Al multiplicar el modelo por $\mathbf{W}^{1/2} = \operatorname{diag}(\sqrt{w_i})$,
+el error tiene varianza $\mathbf{W}^{1/2}\sigma^2\mathbf{W}^{-1}\mathbf{W}^{1/2} = \sigma^2\mathbf{I}$
+y la suma de cuadrados es $\sum_i w_i(y_i - \mathbf{x}_i'\beta)^2$. Al modelo transformado se
+le aplica Gauss–Markov (semana 3). $\blacksquare$
 
-## Error clásico, HC1 y MCP en 1.000 muestras del abanico
+En la práctica los pesos se estiman, y MCP se acompaña de errores estándar robustos.
+
+## Error clásico, HC1 y MCP: la pendiente en 1.000 muestras
 
 ```{python}
 #| echo: false
@@ -704,61 +1004,93 @@ for r in range(1000):
     if r < 40:
         ic_40.append([mco.conf_int().loc["lineas"].to_numpy(), rob.conf_int().loc["lineas"].to_numpy()])
 rm = pd.DataFrame({
-    "media de la pendiente": [np.mean(pend_mco), np.mean(pend_mco), np.mean(pend_mcp)],
+    "media": [np.mean(pend_mco), np.mean(pend_mco), np.mean(pend_mcp)],
     "desv. real": [np.std(pend_mco), np.std(pend_mco), np.std(pend_mcp)],
     "ee promedio": [np.mean(ee_clas), np.mean(ee_hc1), np.mean(ee_mcp)],
     "cobertura IC 95 %": cubre / 1000,
 }, index=["MCO, ee clásico", "MCO, ee HC1", "MCP, pesos 1/líneas²"])
 assert rm.iloc[0, 3] < 0.94 and abs(rm.iloc[1, 3] - rm.iloc[0, 3]) < 0.02 and rm.iloc[2, 1] < rm.iloc[0, 1]
+assert rm.iloc[1, 3] > rm.iloc[0, 3] and abs(rm.iloc[0, 0] - 0.9) < 0.01 and abs(rm.iloc[2, 0] - 0.9) < 0.01
 ```
 
-1.000 muestras (semilla 20260511); verdad, 0,9 min por línea. Izquierda, pendientes por MCO y
-MCP; derecha, intervalos de MCO de las 40 primeras, clásico y HC1 (rojo: no cubren el 0,9).
+El abanico, con desviación del error de $0{,}25 \times$ líneas, en 1.000 muestras (semilla
+20260511). La verdad es 0,9 minutos por línea.
+
+```{python}
+print(rm.round(4).to_string())
+```
 
 ```{python}
 #| echo: false
-fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.7), gridspec_kw={"width_ratios": [1, 1.4]})
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.0), gridspec_kw={"width_ratios": [1, 1.4]})
 bordes = np.linspace(min(pend_mco), max(pend_mco), 45)
 axes[0].hist(pend_mco, bins=bordes, color="0.6", alpha=0.7, label="MCO")
 axes[0].hist(pend_mcp, bins=bordes, color="#1f4e79", alpha=0.6, label="MCP")
 axes[0].axvline(0.9, color="k", ls="--")
-axes[0].set_xlabel("Pendiente estimada"); axes[0].legend(frameon=False, fontsize=10)
+axes[0].set_xlabel("Pendiente estimada (min por línea)"); axes[0].legend(frameon=False, fontsize=10)
 for r in range(40):
     for desplaza, ic in [(-0.18, ic_40[r][0]), (0.18, ic_40[r][1])]:
         axes[1].plot([r + desplaza] * 2, ic, color="0.5" if ic[0] < 0.9 < ic[1] else "#c0392b", lw=1.5)
 axes[1].axhline(0.9, color="k", ls="--", lw=1)
-axes[1].set_xlabel("Muestra (clásico a la izquierda, HC1 a la derecha)")
+axes[1].set_xlabel("IC 95 % de 40 muestras: clásico (izquierda) y HC1 (derecha)")
 plt.tight_layout()
 plt.show()
 ```
 
+**Lectura.** Las dos pendientes se centran en 0,9: la varianza no constante no sesga. El
+intervalo clásico cubre la verdad en el `{python} es(rm.iloc[0, 3], 1, pct=True)` de las
+muestras y el HC1 en el `{python} es(rm.iloc[1, 3], 1, pct=True)`. MCP, con los pesos del
+mecanismo, reduce la dispersión real un
+`{python} es(1 - rm.iloc[2, 1] / rm.iloc[0, 1], 0, pct=True)`.
+
+## La banda de predicción de un pedido nuevo
+
+La banda de predicción de la semana 3 usa una sola desviación. Otras 1.000 muestras del
+abanico (semilla 20260531), con un pedido nuevo de 4 líneas y uno de 28:
+
 ```{python}
 #| echo: false
-# Banda de predicción del 95 % para un pedido nuevo de 28 líneas, en otras 1.000 muestras.
 rng_banda = np.random.default_rng(20260531)
-nuevo28 = pd.DataFrame({"lineas": [28.0]})
-cob_banda = np.zeros(2)
+nuevos = pd.DataFrame({"lineas": [4.0, 28.0]})
+dentro = {"MCO": np.zeros(2), "MCP": np.zeros(2)}
+ancho = {"MCO": np.zeros(2), "MCP": np.zeros(2)}
 for r in range(1000):
     d = generar_pedidos("abanico", rng_banda)
-    y28 = 4 + 0.9 * 28 + rng_banda.normal(0, 0.25 * np.array([4.0, 28.0]))[1]   # como en la lectura
-    b_mco = smf.ols("minutos ~ lineas", data=d).fit().get_prediction(nuevo28).summary_frame()
-    cob_banda[0] += b_mco["obs_ci_lower"].iloc[0] < y28 < b_mco["obs_ci_upper"].iloc[0]
+    y_nuevo = 4 + 0.9 * nuevos["lineas"] + rng_banda.normal(0, 0.25 * nuevos["lineas"])
+    mco = smf.ols("minutos ~ lineas", data=d).fit()
+    banda = mco.get_prediction(nuevos).summary_frame()
+    dentro["MCO"] += (banda["obs_ci_lower"] < y_nuevo) & (y_nuevo < banda["obs_ci_upper"])
+    ancho["MCO"] += banda["obs_ci_upper"] - banda["obs_ci_lower"]
     mcp = smf.wls("minutos ~ lineas", data=d, weights=1 / d["lineas"] ** 2).fit()
-    med = mcp.get_prediction(nuevo28)
-    margen = stats.t.ppf(0.975, mcp.df_resid) * np.sqrt(med.se_mean[0] ** 2 + mcp.scale * 28 ** 2)
-    cob_banda[1] += abs(y28 - med.predicted_mean[0]) < margen
-cob_banda = cob_banda / 1000
-assert cob_banda[0] < 0.85 and abs(cob_banda[1] - 0.95) < 0.025
+    media = mcp.get_prediction(nuevos)
+    desv = np.sqrt(media.se_mean ** 2 + mcp.scale * nuevos["lineas"] ** 2)
+    margen = stats.t.ppf(0.975, mcp.df_resid) * desv
+    dentro["MCP"] += np.abs(y_nuevo - media.predicted_mean) < margen
+    ancho["MCP"] += 2 * margen
+bd = pd.DataFrame({
+    "cobertura, 4 líneas": [dentro["MCO"][0] / 1000, dentro["MCP"][0] / 1000],
+    "ancho (min)": [ancho["MCO"][0] / 1000, ancho["MCP"][0] / 1000],
+    "cobertura, 28 líneas": [dentro["MCO"][1] / 1000, dentro["MCP"][1] / 1000],
+    "ancho  (min)": [ancho["MCO"][1] / 1000, ancho["MCP"][1] / 1000],
+}, index=["MCO", "MCP, pesos 1/líneas²"])
+assert bd.iloc[0, 0] > 0.99 and bd.iloc[0, 2] < 0.85
+assert abs(bd.iloc[1, 0] - 0.95) < 0.025 and abs(bd.iloc[1, 2] - 0.95) < 0.025
+assert abs(bd.iloc[0, 1] / bd.iloc[0, 3] - 1) < 0.1
 ```
 
-**Lectura.** Ninguno tiene sesgo. El clásico cubre la verdad en el
-`{python} es(rm.iloc[0, 3], 1, pct=True)` de las muestras y el HC1 en el
-`{python} es(rm.iloc[1, 3], 1, pct=True)`: con este abanico el error estándar de la pendiente
-casi no se daña. MCP, con los pesos del mecanismo, reduce la dispersión real un
-`{python} es(1 - rm.iloc[2, 1] / rm.iloc[0, 1], 0, pct=True)`. El daño está en la **banda de
-predicción**: la de MCO contiene un pedido nuevo de 28 líneas el
-`{python} es(cob_banda[0], 0, pct=True)` de las veces y la de MCP el
-`{python} es(cob_banda[1], 0, pct=True)`.
+```{python}
+print(bd.round(3).to_string())
+```
+
+**Lectura.** La banda del 95 % de mínimos cuadrados tiene el mismo ancho en los dos pedidos.
+Al de 4 líneas lo contiene el `{python} es(bd.iloc[0, 0], 1, pct=True)` de las veces, con
+`{python} es(bd.iloc[0, 1], 0)` minutos de ancho donde bastan `{python} es(bd.iloc[1, 1], 0)`; al de 28,
+el `{python} es(bd.iloc[0, 2], 0, pct=True)`. La de MCP cubre cerca del 95 % en los dos.
+
+::: {.alerta}
+Los errores robustos corrigen el error estándar de los coeficientes y no la banda. Si el modelo
+da un plazo por pedido, la varianza se modela.
+:::
 
 ## Diagnóstico de los errores del compresor
 
@@ -798,12 +1130,26 @@ assert abs(r_hc1_comp - 1) < 0.2
 ```
 
 Con varianza constante y horas que no comparten choques, el error clásico es válido: el HC1 de
-la descarga es `{python} es(r_hc1_comp, 2)` veces el clásico. Con registros reales se reporta el
-robusto.
+la descarga es `{python} es(r_hc1_comp, 2)` veces el clásico.
 
 **Falta.** Revisar los regresores: saber si las 72 horas traen información para separar el
 efecto de la descarga del de la succión, y decidir qué se hace con la recomendación de no
 comprar el controlador.
+
+## Jueves: ¿qué se hace con la cifra del analista?
+
+El martes quedó decidido que la cifra del analista no se explica por los errores. En las 72
+horas del compresor ningún gráfico muestra patrón, ninguna prueba rechaza y ninguna hora mueve
+sola los coeficientes.
+
+```{python}
+#| echo: false
+print(m_comp.summary().tables[1])
+```
+
+El modelo sigue diciendo que bajar la consigna 2 bar aumentaría la potencia en
+`{python} es(cambio_2bar, 1)` kW, y el analista recomienda no comprar el controlador. Hoy se
+decide qué se hace con esa cifra, y se revisa lo que el martes no se miró: los regresores.
 
 ## Voto: ¿qué hace con la recomendación del analista?
 
@@ -825,129 +1171,181 @@ Voto individual, discusión con el vecino, segundo voto.
 ## La varianza de un coeficiente
 
 ::: {.teorema}
-**Teorema.** Si $\operatorname{Var}(\varepsilon \mid \mathbf{X}) = \sigma^2\mathbf{I}$ y el modelo tiene intercepto, con $S_{jj} = \sum_i (x_{ij} - \bar x_j)^2$ y $R_j^2$
-el $R^2$ de la regresión de $x_j$ sobre los demás regresores,
+**Teorema.** Si $\operatorname{Var}(\varepsilon) = \sigma^2\mathbf{I}$ y el modelo tiene
+intercepto, con $S_{jj} = \sum_i (x_{ij} - \bar x_j)^2$ y $R_j^2$ el $R^2$ de la regresión
+auxiliar de $x_j$ sobre los demás regresores,
 $$
-\operatorname{Var}(\hat\beta_j) = \frac{\sigma^2}{S_{jj}(1 - R_j^2)}, \qquad
-\text{VIF}_j = \frac{1}{1 - R_j^2}.
+\operatorname{Var}(\hat\beta_j) = \frac{\sigma^2}{S_{jj}\,(1 - R_j^2)} .
 $$
 :::
 
-*Demostración.* Con $\mathbf{X} = [\mathbf{x}_j, \mathbf{X}_{-j}]$, el elemento $(1,1)$ de la
-inversa por bloques de $\mathbf{X}'\mathbf{X}$ es
-$\big(\mathbf{x}_j'\mathbf{x}_j - \mathbf{x}_j'\mathbf{X}_{-j}(\mathbf{X}_{-j}'\mathbf{X}_{-j})^{-1}\mathbf{X}_{-j}'\mathbf{x}_j\big)^{-1}
-= (\mathbf{x}_j'\mathbf{M}_{-j}\mathbf{x}_j)^{-1}$. Y $\mathbf{x}_j'\mathbf{M}_{-j}\mathbf{x}_j$ es
-la SCR de la regresión auxiliar, que tiene intercepto: $S_{jj}(1 - R_j^2)$. Se multiplica por
-$\sigma^2$. $\blacksquare$
+**Lectura.** Hay tres fuentes de imprecisión: el ruido $\sigma^2$, la variación total del
+regresor $S_{jj}$, que crece con $n$, y la fracción $1 - R_j^2$ que no se explica con los demás
+regresores. El producto $S_{jj}(1 - R_j^2)$ es la variación **propia** de $x_j$.
 
-**Lectura.** $S_{jj}(1 - R_j^2)$ es la variación **propia** de $x_j$. $\sqrt{\text{VIF}}$ es
-cuánto se ensancha su intervalo.
+::: {.definicion}
+**Definición.** El **factor de inflación de la varianza** es $\text{VIF}_j = 1/(1 - R_j^2)$, el
+cociente entre $\operatorname{Var}(\hat\beta_j)$ y la que tendría sin correlación con los
+demás, $\sigma^2/S_{jj}$. Su raíz es el factor que ensancha el intervalo de $\beta_j$. Con dos
+regresores de correlación $r$, $\text{VIF} = 1/(1 - r^2)$.
+:::
+
+## Demostración: un elemento de la inversa por bloques
+
+1. **Lema.** Si $\mathbf{A} = \begin{pmatrix} a & \mathbf{b}' \\ \mathbf{b} & \mathbf{C} \end{pmatrix}$
+   es simétrica e invertible y $\mathbf{C}$ es invertible,
+   $[\mathbf{A}^{-1}]_{11} = 1/(a - \mathbf{b}'\mathbf{C}^{-1}\mathbf{b})$. La primera columna
+   $(u_1, \mathbf{u}_2')'$ de $\mathbf{A}^{-1}$ resuelve $a u_1 + \mathbf{b}'\mathbf{u}_2 = 1$ y
+   $\mathbf{b}u_1 + \mathbf{C}\mathbf{u}_2 = \mathbf{0}$; de la segunda,
+   $\mathbf{u}_2 = -\mathbf{C}^{-1}\mathbf{b}\,u_1$, y al reemplazar,
+   $u_1(a - \mathbf{b}'\mathbf{C}^{-1}\mathbf{b}) = 1$.
+2. Con $\mathbf{X} = [\mathbf{x}_j, \mathbf{X}_{-j}]$ (reordenar columnas no cambia los
+   coeficientes),
+   $$
+   [(\mathbf{X}'\mathbf{X})^{-1}]_{11}
+   = \frac{1}{\mathbf{x}_j'\mathbf{x}_j - \mathbf{x}_j'\mathbf{X}_{-j}(\mathbf{X}_{-j}'\mathbf{X}_{-j})^{-1}\mathbf{X}_{-j}'\mathbf{x}_j}
+   = \frac{1}{\mathbf{x}_j'\mathbf{M}_{-j}\mathbf{x}_j} .
+   $$
+3. $\mathbf{x}_j'\mathbf{M}_{-j}\mathbf{x}_j = \lVert \mathbf{M}_{-j}\mathbf{x}_j \rVert^2$ es la
+   SCR de la regresión auxiliar. Esa regresión tiene intercepto, así que su SCT es $S_{jj}$ y
+   su SCR es $S_{jj}(1 - R_j^2)$.
+4. $\operatorname{Var}(\hat\beta) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ (semana 3), y el
+   elemento de $x_j$ es $\sigma^2/\big(S_{jj}(1 - R_j^2)\big)$. $\blacksquare$
+
+## La variación propia de la presión de descarga
+
+```{python}
+aux = smf.ols("p_desc ~ p_succ + carga", data=comp).fit()
+S_dd = ((comp["p_desc"] - comp["p_desc"].mean()) ** 2).sum()
+propia = S_dd * (1 - aux.rsquared)
+print(f"S_dd = {S_dd:.2f}   R² auxiliar = {aux.rsquared:.4f}")
+print(f"Variación propia = {propia:.3f}   VIF = {S_dd / propia:.1f}")
+```
+
+```{python}
+#| echo: false
+desv_total, desv_propia = comp["p_desc"].std(), aux.resid.std()
+assert np.isclose(propia, aux.ssr) and desv_propia < desv_total / 5
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.3), gridspec_kw={"width_ratios": [1, 1.3]})
+ax = axes[0]
+ax.scatter(comp["p_succ"], comp["p_desc"], s=12, color="#1f4e79")
+ax.set_xlabel("Presión de succión (bar)"); ax.set_ylabel("Presión de descarga (bar)")
+ax = axes[1]
+bordes = np.linspace(-2.6, 2.6, 53)
+ax.hist(comp["p_desc"] - comp["p_desc"].mean(), bins=bordes, color="0.6",
+        label="descarga menos su media")
+ax.hist(aux.resid, bins=bordes, color="#c0392b", alpha=0.8,
+        label="residual de la auxiliar (variación propia)")
+ax.set_xlabel("bar"); ax.set_ylabel("Horas")
+ax.legend(frameon=False, fontsize=9)
+plt.tight_layout()
+plt.show()
+```
+
+**Lectura.** En las 72 horas la descarga varía con una desviación de
+`{python} es(desv_total, 2)` bar. Después de descontar lo que se explica con la succión y la
+carga, le queda una desviación de `{python} es(desv_propia, 2)` bar. El coeficiente de la
+descarga se estima solo con esa variación propia.
 
 ## El VIF del compresor
 
 ```{python}
 X_comp = m_comp.model.exog
-vif = pd.Series([variance_inflation_factor(X_comp, j) for j in range(1, 4)],
+vif = pd.Series([variance_inflation_factor(X_comp, j)
+                 for j in range(1, 4)],
                 index=["p_desc", "p_succ", "carga"])
-aux = smf.ols("p_desc ~ p_succ + carga", data=comp).fit()
 s2 = m_comp.ssr / m_comp.df_resid
-S_dd = ((comp["p_desc"] - comp["p_desc"].mean()) ** 2).sum()
-ee_formula = np.sqrt(s2 / (S_dd * (1 - aux.rsquared)))
-f_pres = m_comp.f_test("p_desc = 0, p_succ = 0")    # las dos presiones juntas
+ee_formula = np.sqrt(s2 / propia)
 print(vif.round(1).to_string())
-print(f"R² auxiliar de p_desc: {aux.rsquared:.4f}")
-print(f"ee: fórmula {ee_formula:.3f}, salida {m_comp.bse['p_desc']:.3f}")
-print(f"F conjunta de las dos presiones = {f_pres.fvalue:.1f}, p = {f_pres.pvalue:.1e}")
+print(f"ee de p_desc con la fórmula: {ee_formula:.3f}")
+print(f"ee de p_desc en la salida:   {m_comp.bse['p_desc']:.3f}")
 ```
 
 ```{python}
 #| echo: false
 r_pres = np.corrcoef(comp["p_desc"], comp["p_succ"])[0, 1]
 assert np.isclose(1 / (1 - aux.rsquared), vif["p_desc"]) and vif["carga"] < 1.2
-assert np.isclose(ee_formula, m_comp.bse["p_desc"]) and f_pres.pvalue < 1e-10
+assert np.isclose(ee_formula, m_comp.bse["p_desc"]) and vif["p_desc"] > 50
 ```
 
-**Lectura.** Correlación entre presiones: `{python} es(r_pres, 4)`. El error estándar de la
-descarga es `{python} es(np.sqrt(vif['p_desc']), 1)` veces el que tendría si se moviera sola.
-Una por una ninguna presión es significativa; juntas, la $F$ rechaza con holgura. Las dos
-importan, y los datos no dicen cuánto pesa cada una.
+**Lectura.** La correlación entre las dos presiones es `{python} es(r_pres, 4)`. La descarga
+tiene un VIF de `{python} es(vif['p_desc'], 0)`: su error estándar es
+`{python} es(np.sqrt(vif['p_desc']), 1)` veces el que tendría si se moviera sin la succión. La
+carga, que no se relaciona con las presiones, tiene un VIF de `{python} es(vif['carga'], 2)` y
+se estima con precisión. Los datos casi no traen horas en que la descarga se mueva sin que la
+succión la acompañe.
 
-## Número de condición y valores singulares
+## Significancia individual y conjunta de las presiones
 
 :::: {.columns}
-::: {.column width="50%"}
-::: {.resultado}
-**Proposición.** Con $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ (nivelación N5),
-$\operatorname{Var}(\hat\beta) = \sigma^2\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$ y
-$\operatorname{Var}(\mathbf{v}_k'\hat\beta) = \sigma^2/d_k^2$. El **número de condición**
-$\kappa = d_1/d_p$ es el cociente de las desviaciones de la combinación peor y mejor estimadas.
-:::
-
-*Demostración.* $\mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}^2\mathbf{V}'$, con inversa
-$\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$, y $\mathbf{V}'\mathbf{v}_k$ es el vector canónico $k$. $\blacksquare$
-
+::: {.column width="52%"}
 ```{python}
-X_esc = X_comp / np.linalg.norm(X_comp, axis=0)      # columnas de longitud uno
-U, d_sing, Vt = np.linalg.svd(X_esc, full_matrices=False)
-print(f"kappa = {d_sing[0] / d_sing[-1]:.0f}")
-print("v_peor (const, desc, succ, carga):", Vt[-1].round(2))
+f_pres = m_comp.f_test("p_desc = 0, p_succ = 0")
+print(m_comp.pvalues[["p_desc", "p_succ"]].round(3).to_string())
+print(f"F conjunta = {f_pres.fvalue:.1f}")
+print(f"p conjunto = {f_pres.pvalue:.1e}")
 ```
 
 ```{python}
 #| echo: false
-kappa_comp = d_sing[0] / d_sing[-1]
-v_peor = Vt[-1]
-assert kappa_comp > 100 and abs(v_peor[3]) < 0.05 and v_peor[1] * v_peor[2] < 0
+assert f_pres.pvalue < 1e-10 and m_comp.pvalues[["p_desc", "p_succ"]].min() > 0.05
 ```
+
+**Lectura.** Una por una, ninguna presión es significativa; juntas, la $F$ rechaza con
+holgura. Las dos importan, y los datos no dicen cuánto pesa cada una. La región de confianza
+conjunta del 95 % lo muestra: excluye el origen y es larga en una dirección.
 :::
-::: {.column width="50%"}
+::: {.column width="48%"}
 ```{python}
 #| echo: false
-from scipy import stats as st
 def elipse(modelo, nombres, nivel=0.95, puntos=200):
     """Contorno de la región de confianza conjunta de dos coeficientes."""
     centro = modelo.params[nombres].to_numpy()
     V = modelo.cov_params().loc[nombres, nombres].to_numpy()
-    c = 2 * st.f.ppf(nivel, 2, modelo.df_resid)
+    c = 2 * stats.f.ppf(nivel, 2, modelo.df_resid)
     ang = np.linspace(0, 2 * np.pi, puntos)
     return centro[:, None] + np.sqrt(c) * np.linalg.cholesky(V) @ np.vstack([np.cos(ang), np.sin(ang)])
 cont_72 = elipse(m_comp, ["p_desc", "p_succ"])
-fig, ax = plt.subplots(figsize=(5.4, 2.5))
+fig, ax = plt.subplots(figsize=(5.2, 3.2))
 ax.fill(cont_72[0], cont_72[1], color="0.5", alpha=0.4)
 ax.plot(6, -8, "+", color="k", ms=12, mew=2)
 ax.annotate("verdad (6, −8)", (6, -8), textcoords="offset points", xytext=(8, -4), fontsize=10)
-ax.axvline(0, color="0.8", lw=0.8)
+ax.plot(0, 0, "o", color="#c0392b", ms=6)
+ax.annotate("origen", (0, 0), textcoords="offset points", xytext=(8, 4), fontsize=10, color="#c0392b")
+ax.axvline(0, color="0.8", lw=0.8); ax.axhline(0, color="0.8", lw=0.8)
 ax.set_xlabel(r"$\beta_{\mathrm{desc}}$ (kW/bar)"); ax.set_ylabel(r"$\beta_{\mathrm{succ}}$ (kW/bar)")
 ax.set_title("Región de confianza del 95 % con las 72 horas", fontsize=10)
 plt.show()
 ```
-
-**Lectura.** Con las columnas a longitud uno, para no depender de las unidades,
-$\kappa$ = `{python} es(kappa_comp, 0)`, muy por encima de 30 [@belsley1980]. La región es larga
-en la dirección peor estimada: subir una presión y bajar la otra.
 :::
 ::::
 
+**Pregunta para el curso.** Si el registro de 72 horas se repitiera 1.000 veces con el mismo
+mecanismo, ¿alrededor de qué valor quedaría el coeficiente de la descarga?
+
 ## Qué hace la colinealidad: varianza, no sesgo
 
-El registro de 72 horas, repetido 1.000 veces con el mismo mecanismo:
+La colinealidad no sesga: el insesgamiento de la semana 2 solo pide que $\mathbf{X}$ tenga
+rango completo. El registro de 72 horas, repetido 1.000 veces con el mismo mecanismo:
 
 ```{python}
 #| code-fold: true
 #| code-summary: "Código de las 1.000 réplicas"
-pend_rep, cubre_rep = [], []
+pend_rep, li_rep, ls_rep = [], [], []
 for r in range(1000):
     d = generar_compresor(np.random.default_rng([20260506, r]))
     m = smf.ols("potencia ~ p_desc + p_succ + carga", data=d).fit()
     li_r, ls_r = m.conf_int().loc["p_desc"]
     pend_rep.append(m.params["p_desc"])
-    cubre_rep.append(li_r < 6 < ls_r)
-pend_rep, cubre_rep = np.array(pend_rep), np.array(cubre_rep)
+    li_rep.append(li_r); ls_rep.append(ls_r)
+pend_rep = np.array(pend_rep)
+li_rep, ls_rep = np.array(li_rep), np.array(ls_rep)
+cubre_rep = (li_rep < 6) & (6 < ls_rep)
 ```
 
 ```{python}
 #| echo: false
-fig, ax = plt.subplots(figsize=(9, 2.6))
+fig, ax = plt.subplots(figsize=(10, 2.3))
 ax.axvspan(pend_rep.min() - 1, 0, color="#f6dcd8")
 ax.hist(pend_rep, bins=50, color="0.55")
 ax.axvline(6, color="k", ls="--", lw=1.2)
@@ -957,26 +1355,54 @@ ax.text(m_comp.params["p_desc"] + 0.3, ax.get_ylim()[1] * 0.85, "el analista", f
 ax.set_xlim(pend_rep.min() - 1, pend_rep.max() + 1)
 ax.set_xlabel("Coeficiente de la descarga en 1.000 registros de 72 horas (kW por bar)")
 plt.show()
+assert abs(pend_rep.mean() - 6) < 0.5 and 0.05 < np.mean(pend_rep < 0) < 0.3
 ```
 
-**Lectura.** El coeficiente se centra en `{python} es(pend_rep.mean(), 1)` kW/bar, cerca del 6
-verdadero, pero varía tanto que en el
-`{python} es(np.mean(pend_rep < 0), 1, pct=True)` de las muestras sale con el signo al revés.
-La muestra del analista es una de esas; se escogió para mostrar a qué decisión lleva leerla
-sin diagnóstico. El intervalo del 95 % sí contiene el 6 en el
-`{python} es(cubre_rep.mean(), 0, pct=True)` de las muestras, también en la del analista: es ancho,
-no equivocado.
+**Lectura.** El coeficiente se centra en `{python} es(pend_rep.mean(), 1)` kW por bar, cerca
+del 6 verdadero. En el 90 % de las muestras cae entre
+`{python} es(np.percentile(pend_rep, 5), 1)` y `{python} es(np.percentile(pend_rep, 95), 1)`, y
+en el `{python} es(np.mean(pend_rep < 0), 1, pct=True)` sale con el signo al revés. La muestra
+del analista es una de esas: se escogió para mostrar a qué decisión lleva leerla sin
+diagnóstico.
+
+## El intervalo con colinealidad: ancho y con la cobertura nominal
+
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(10.5, 2.9))
+for r in range(60):
+    ax.plot([r, r], [li_rep[r], ls_rep[r]], lw=1.6,
+            color="0.5" if cubre_rep[r] else "#c0392b")
+    ax.plot(r, pend_rep[r], "o", ms=3, color="k")
+ax.axhline(6, color="k", ls="--", lw=1)
+ax.axhline(0, color="0.7", lw=0.8)
+ax.set_xlabel("Primeros 60 registros de 72 horas (en rojo, los intervalos que no contienen el 6)")
+ax.set_ylabel("IC 95 % (kW por bar)")
+plt.show()
+cob_neg = cubre_rep[pend_rep < 0].mean()
+con_cero = np.mean((li_rep < 0) & (0 < ls_rep))
+ic_desc = m_comp.conf_int().loc["p_desc"].to_numpy()
+assert abs(cubre_rep.mean() - 0.95) < 0.02 and cob_neg > 0.5 and con_cero > 0.5
+assert ic_desc[0] < -5 and ic_desc[1] > 5 and ic_desc[0] < 6 < ic_desc[1]
+```
+
+**Lectura.** El intervalo del 95 % contiene el 6 en el
+`{python} es(cubre_rep.mean(), 1, pct=True)` de las 1.000 muestras, como debe, y también en el
+`{python} es(cob_neg, 0, pct=True)` de las que salen con el signo al revés, entre ellas la del
+analista (de `{python} es(ic_desc[0], 1)` a `{python} es(ic_desc[1], 1)` kW por bar). En el
+`{python} es(con_cero, 0, pct=True)` de las muestras contiene además el cero. Con colinealidad
+el intervalo es ancho, y ese ancho describe lo poco que los datos informan sobre el
+coeficiente. El error del analista fue decidir con la estimación puntual.
 
 ## Qué no hace la colinealidad: dañar la predicción típica
 
 ::: {.resultado}
-**Proposición.** $\operatorname{Var}(\mathbf{x}_0'\hat\beta) = \sigma^2\sum_k (\mathbf{v}_k'\mathbf{x}_0)^2/d_k^2$,
-y el promedio de $\operatorname{Var}(\hat y_i)$ sobre las filas observadas es $\sigma^2 p/n$,
-con o sin colinealidad.
+**Proposición.** $\operatorname{Var}(\hat{\mathbf{y}}) = \sigma^2\mathbf{P}$, y el promedio de
+$\operatorname{Var}(\hat y_i)$ sobre las filas observadas es $\sigma^2 p/n$, con o sin
+colinealidad.
 :::
 
-*Demostración.* La primera es $\sigma^2\mathbf{x}_0'\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'\mathbf{x}_0$
-por la proposición anterior; para la segunda, $\operatorname{Var}(\hat{\mathbf{y}}) = \sigma^2\mathbf{P}$
+*Demostración.* $\operatorname{Var}(\mathbf{P}\mathbf{y}) = \sigma^2\mathbf{P}\mathbf{P}' = \sigma^2\mathbf{P}$
 y $\operatorname{tr}\mathbf{P} = p$. $\blacksquare$
 
 ```{python}
@@ -985,7 +1411,8 @@ nuevas = pd.DataFrame({"p_desc": [10.0, 8.0], "p_succ": [2.6, 2.6],
                       index=["hora típica", "consigna 2 bar abajo"])
 pred = m_comp.get_prediction(nuevas).summary_frame()
 pred.index = nuevas.index
-print(pred[["mean", "mean_se", "mean_ci_lower", "mean_ci_upper"]].round(2))
+print(pred[["mean", "mean_se", "mean_ci_lower", "mean_ci_upper"]]
+      .round(2))
 ```
 
 ```{python}
@@ -995,7 +1422,9 @@ assert pred["mean_se"].iloc[1] > 10 * pred["mean_se"].iloc[0]
 
 **Lectura.** La hora típica se predice con un error estándar de
 `{python} es(pred['mean_se'].iloc[0], 2)` kW; la del control flotante, con
-`{python} es(pred['mean_se'].iloc[1], 1)` kW, porque esa combinación no está en los datos.
+`{python} es(pred['mean_se'].iloc[1], 1)` kW, porque esa combinación de presiones no está en
+los datos. El modelo sirve para pronosticar la planta tal como opera y no para el escenario que
+se quiere evaluar.
 
 ## La combinación que los datos sí informan
 
@@ -1020,55 +1449,219 @@ assert comb_ee < m_comp.bse["p_desc"] / 5
 **Lectura.** La combinación vale `{python} es(comb_val, 2)` kW con error estándar
 `{python} es(comb_ee, 2)`, contra `{python} es(m_comp.bse['p_desc'], 2)` del coeficiente de
 la descarga sola; en el mecanismo vale `{python} es(6 - 8 * b_mov, 2)`. Los datos informan
-bien sobre las direcciones que recorren.
+bien sobre las direcciones en que varían y mal sobre las que casi no recorren.
 
-## Resolución del voto
+## Resolución del voto: opciones A y B
 
 ```{python}
 #| echo: false
 m_sin_succ = smf.ols("potencia ~ p_desc + carga", data=comp).fit()
 b_sin = m_sin_succ.params["p_desc"]
 assert b_sin > 0 and abs(b_sin - comb_val) < 1 and b_sin < 6
-ic_desc = m_comp.conf_int().loc["p_desc"].to_numpy()
-assert ic_desc[0] < -5 and ic_desc[1] > 5
+assert m_sin_succ.pvalues["p_desc"] < 0.001
 ```
 
-- **A. No comprar.** Lee como efecto un coeficiente cuyo signo cambia de una muestra a otra:
-  sale negativo en el `{python} es(np.mean(pend_rep < 0), 1, pct=True)` de los registros de 72
-  horas, y su intervalo, de `{python} es(ic_desc[0], 1)` a `{python} es(ic_desc[1], 1)` kW por
-  bar, admite efectos grandes en las dos direcciones.
-- **B. Sortear la consigna.** ✔ Con VIF de `{python} es(vif['p_desc'], 0)` y $\kappa$ de
-  `{python} es(kappa_comp, 0)`, la información sobre la descarga sola no está en las 72 horas.
-  Se consigue haciendo variar la descarga sin la succión, que es lo que hace el sorteo de la
-  lámina siguiente.
-- **C. Quitar la succión.** El coeficiente pasa a `{python} es(b_sin, 2)` kW por bar, pero mide
-  mover **las dos presiones juntas**, cerca de la combinación de `{python} es(comb_val, 2)`.
-  Subestima lo que hace el controlador, que mueve solo la descarga.
-- **D. Descartar el modelo.** Las dos presiones juntas tienen $F$ = `{python} es(f_pres.fvalue, 0)`,
-  y la hora típica se predice con error estándar de `{python} es(pred['mean_se'].iloc[0], 2)` kW.
-  El modelo sirve para pronosticar la operación de hoy, aunque no separe las presiones.
+- **A. No comprar el controlador.** Lee como efecto un coeficiente cuyo signo cambia de una
+  muestra a otra: sale negativo en el `{python} es(np.mean(pend_rep < 0), 1, pct=True)` de los
+  registros de 72 horas, y su intervalo, de `{python} es(ic_desc[0], 1)` a
+  `{python} es(ic_desc[1], 1)` kW por bar, admite efectos grandes en las dos direcciones. El
+  $R^2$ y la $F$ global no dicen que cada coeficiente esté bien estimado.
+- **B. Sortear la consigna.** ✔ Con un VIF de `{python} es(vif['p_desc'], 0)`, la información
+  sobre la descarga sola no está en las 72 horas: de una desviación de
+  `{python} es(desv_total, 2)` bar, solo `{python} es(desv_propia, 2)` son variación propia.
+  Se consigue haciendo variar la descarga sin la succión, y eso hace un sorteo de la consigna.
 
-## Recolectar la variación que falta
+## Resolución del voto: opciones C y D
 
-48 horas con la consigna de descarga sorteada cada hora: 1,5 bar abajo, igual o 1 bar arriba.
+- **C. Quitar la succión.** El coeficiente de la descarga pasa a `{python} es(b_sin, 2)` kW
+  por bar y queda significativo, pero mide mover **las dos presiones juntas**: está cerca de la
+  combinación de `{python} es(comb_val, 2)` y lejos del 6 del mecanismo. Subestima lo que hace
+  el controlador, que mueve solo la descarga.
+- **D. Descartar el modelo.** Las dos presiones juntas tienen $F$ =
+  `{python} es(f_pres.fvalue, 0)`, y la hora típica se predice con un error estándar de
+  `{python} es(pred['mean_se'].iloc[0], 2)` kW. El modelo sirve para pronosticar la operación
+  de hoy, aunque no separe las presiones. No sirve para una hora con la descarga 2 bar abajo,
+  que predice con un error estándar de `{python} es(pred['mean_se'].iloc[1], 1)` kW.
+
+## Número de condición y valores singulares
+
+El VIF mira un regresor a la vez. El número de condición mira la matriz completa.
+
+::: {.resultado}
+**Proposición.** Con $\mathbf{X} = \mathbf{U}\mathbf{D}\mathbf{V}'$ (nivelación N5) y
+$d_1 \ge \dots \ge d_p > 0$,
+$$
+\operatorname{Var}(\hat\beta) = \sigma^2\mathbf{V}\mathbf{D}^{-2}\mathbf{V}', \qquad
+\operatorname{Var}(\mathbf{v}_k'\hat\beta) = \frac{\sigma^2}{d_k^2}, \qquad
+\frac{\sigma^2}{d_1^2} \le \operatorname{Var}(\mathbf{c}'\hat\beta) \le \frac{\sigma^2}{d_p^2}
+\ \text{ si } \lVert\mathbf{c}\rVert = 1 .
+$$
+:::
+
+*Demostración.* $\mathbf{X}'\mathbf{X} = \mathbf{V}\mathbf{D}\mathbf{U}'\mathbf{U}\mathbf{D}\mathbf{V}' = \mathbf{V}\mathbf{D}^2\mathbf{V}'$,
+con inversa $\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'$ porque $\mathbf{V}$ es ortogonal, y
+$\mathbf{V}'\mathbf{v}_k$ es el vector canónico $k$. Un vector unitario
+$\mathbf{c} = \sum_k a_k\mathbf{v}_k$ tiene $\sum_k a_k^2 = 1$ y
+$\operatorname{Var}(\mathbf{c}'\hat\beta) = \sigma^2\sum_k a_k^2/d_k^2$, un promedio ponderado. $\blacksquare$
+
+::: {.definicion}
+**Definición.** El **número de condición** es $\kappa = d_1/d_p$, el cociente entre las
+desviaciones estándar de la combinación de coeficientes peor estimada y la mejor estimada.
+:::
+
+## El número de condición del compresor
+
+```{python}
+X_esc = X_comp / np.linalg.norm(X_comp, axis=0)   # longitud uno
+U, d_sing, Vt = np.linalg.svd(X_esc, full_matrices=False)
+print("Valores singulares:", d_sing.round(4))
+print(f"Número de condición: {d_sing[0] / d_sing[-1]:.0f}")
+print("v_p (constante, p_desc, p_succ, carga):", Vt[-1].round(3))
+```
+
+```{python}
+#| echo: false
+kappa_comp = d_sing[0] / d_sing[-1]
+v_peor = Vt[-1]
+assert kappa_comp > 100 and abs(v_peor[3]) < 0.05 and v_peor[1] * v_peor[2] < 0
+assert min(abs(v_peor[1]), abs(v_peor[2])) > 0.5
+```
+
+**Lectura.** Las columnas se escalan a longitud uno, incluida la constante, para que $\kappa$
+no dependa de las unidades; por encima de 30 la colinealidad es fuerte [@belsley1980]. Aquí
+$\kappa$ = `{python} es(kappa_comp, 0)`. La dirección peor informada pone casi todo su peso en
+las dos presiones, con signos opuestos, y nada en la carga: la descarga sube mientras la
+succión baja o se queda quieta, que es lo que pide el control flotante.
+
+El VIF señala qué coeficiente pierde precisión; $\mathbf{v}_p$ dice qué combinación de columnas está casi
+repetida.
+
+## Las estimaciones a lo largo de las dos direcciones
+
+Las dos presiones del registro, centradas y fijas; 1.000 vectores de errores con desviación de
+2,5 kW (semilla 20260514) y la estimación de los dos coeficientes en cada uno.
+
+```{python}
+#| echo: false
+Xc = np.column_stack([comp["p_desc"] - comp["p_desc"].mean(),
+                      comp["p_succ"] - comp["p_succ"].mean()])
+U2, d2, Vt2 = np.linalg.svd(Xc, full_matrices=False)
+V2 = Vt2.T
+eps = np.random.default_rng(20260514).normal(0, 2.5, size=(1000, 72))
+estim = np.array([6.0, -8.0]) + eps @ Xc @ np.linalg.inv(Xc.T @ Xc)
+proy = (estim - [6, -8]) @ V2
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.9))
+ax = axes[0]
+ax.scatter(estim[:, 0], estim[:, 1], s=4, color="0.6", alpha=0.6)
+for k, color, largo in [(0, "#c0392b", 6), (1, "#1f4e79", 45)]:
+    ax.plot([6 - largo * V2[0, k], 6 + largo * V2[0, k]], [-8 - largo * V2[1, k], -8 + largo * V2[1, k]],
+            color=color, lw=1.5, label=f"dirección de $\\mathbf{{v}}_{k + 1}$")
+ax.plot(6, -8, "+", color="k", ms=12, mew=2)
+ax.set_xlabel(r"$\hat\beta_{\mathrm{desc}}$ (kW/bar)"); ax.set_ylabel(r"$\hat\beta_{\mathrm{succ}}$ (kW/bar)")
+ax.legend(frameon=False, fontsize=9)
+ax = axes[1]
+bordes = np.linspace(-70, 70, 141)
+ax.hist(proy[:, 1], bins=bordes, color="#1f4e79", alpha=0.7, label="a lo largo de $\\mathbf{v}_2$")
+ax.hist(proy[:, 0], bins=bordes, color="#c0392b", alpha=0.8, label="a lo largo de $\\mathbf{v}_1$")
+ax.set_xlabel("Desviación respecto a la verdad (kW/bar)"); ax.set_ylabel("Estimaciones")
+ax.legend(frameon=False, fontsize=9)
+plt.tight_layout()
+plt.show()
+desv_v = proy.std(axis=0)
+assert np.all(np.abs(desv_v / (2.5 / d2) - 1) < 0.06) and d2[0] / d2[1] > 15
+assert V2[0, 0] * V2[1, 0] > 0 and V2[0, 1] * V2[1, 1] < 0
+```
+
+**Lectura.** A lo largo de $\mathbf{v}_1$ la desviación de las estimaciones es
+`{python} es(desv_v[0], 2)` kW/bar, y a lo largo de $\mathbf{v}_2$,
+`{python} es(desv_v[1], 1)`; la proposición da $\sigma/d_1$ = `{python} es(2.5 / d2[0], 2)` y
+$\sigma/d_2$ = `{python} es(2.5 / d2[1], 1)`. El cociente $d_1/d_2$ es
+`{python} es(d2[0] / d2[1], 0)`. La dirección en que las dos presiones se mueven juntas está
+bien informada; la dirección en que se separan, casi nada.
+
+## La varianza de una predicción según la dirección
+
+::: {.resultado}
+**Proposición.** $\operatorname{Var}(\mathbf{x}_0'\hat\beta) = \sigma^2\sum_k (\mathbf{v}_k'\mathbf{x}_0)^2/d_k^2$.
+:::
+
+*Demostración.* Es $\sigma^2\mathbf{x}_0'\mathbf{V}\mathbf{D}^{-2}\mathbf{V}'\mathbf{x}_0$, por
+la proposición de los valores singulares. $\blacksquare$
+
+```{python}
+U3, d3, Vt3 = np.linalg.svd(X_comp, full_matrices=False)
+x0 = np.column_stack([np.ones(2), nuevas.to_numpy()])  # con constante
+sumandos = (x0 @ Vt3.T) ** 2 / d3**2       # uno por dirección
+tabla_dir = pd.DataFrame(s2 * sumandos, index=nuevas.index,
+                         columns=["v1", "v2", "v3", "v4"])
+tabla_dir["ee"] = np.sqrt(tabla_dir.sum(axis=1))
+print(tabla_dir.round(3))
+```
+
+```{python}
+#| echo: false
+assert np.allclose(tabla_dir["ee"], pred["mean_se"])
+parte_v4 = tabla_dir["v4"].iloc[1] / tabla_dir[["v1", "v2", "v3", "v4"]].iloc[1].sum()
+assert parte_v4 > 0.95 and tabla_dir["v4"].iloc[0] < 0.2 * tabla_dir["v4"].iloc[1]
+```
+
+**Lectura.** Cada columna es el aporte de una dirección a la varianza estimada de la
+predicción, en kW². En la hora del control flotante, el
+`{python} es(parte_v4, 0, pct=True)` viene de la dirección del valor singular más pequeño. Las
+predicciones dentro de la nube de datos son precisas; las que piden mover un regresor sin los
+demás, no.
+
+## La medida remedial: recolectar la variación que falta
+
+Si el problema es la falta de variación, el remedio es conseguirla [@belsley1980]. La jefa de
+mantenimiento programa 48 horas con la consigna de descarga sorteada cada hora: 1,5 bar por
+debajo, igual o 1 bar por encima de la que daría el control actual.
 
 ```{python}
 #| code-fold: true
-#| code-summary: "Código de la prueba sorteada y del modelo con las 120 horas"
+#| code-summary: "Código de la prueba sorteada"
 rng_p = np.random.default_rng(20260505)
 hora = np.arange(48)
-t_amb = 24 + 5 * np.sin(2 * np.pi * (hora - 9) / 24) + rng_p.normal(0, 1.2, 48)
+ciclo = 5 * np.sin(2 * np.pi * (hora - 9) / 24)
+t_amb = 24 + ciclo + rng_p.normal(0, 1.2, 48)
 carga = rng_p.uniform(2, 8, 48)
-consigna = rng_p.choice([-1.5, 0.0, 1.0], 48)                 # el sorteo
-p_desc = 10 + 0.30 * (t_amb - 24) + consigna + rng_p.normal(0, 0.05, 48)
+consigna = rng_p.choice([-1.5, 0.0, 1.0], 48)        # el sorteo
+p_desc = (10 + 0.30 * (t_amb - 24) + consigna
+          + rng_p.normal(0, 0.05, 48))
 p_succ = 2.6 + 0.075 * (t_amb - 24) + rng_p.normal(0, 0.012, 48)
 potencia = (40 + 6.0 * p_desc - 8.0 * p_succ + 1.5 * carga
             + rng_p.normal(0, 2.5, 48))
 prueba = pd.DataFrame({"carga": carga, "p_desc": p_desc,
                        "p_succ": p_succ, "potencia": potencia})
+```
+
+```{python}
+#| echo: false
+fig, ax = plt.subplots(figsize=(10, 2.3))
+ax.scatter(comp["p_desc"], comp["p_succ"], s=12, color="0.5", label="72 horas de operación")
+ax.scatter(prueba["p_desc"], prueba["p_succ"], s=12, color="#1f4e79", label="48 horas sorteadas")
+ax.plot(10, 2.6, "D", color="k", ms=7)
+ax.plot(8, 2.6, "D", color="#c0392b", ms=7)
+ax.annotate("hora típica", (10, 2.6), textcoords="offset points", xytext=(8, -12), fontsize=9)
+ax.annotate("control flotante", (8, 2.6), textcoords="offset points", xytext=(-30, 10), fontsize=9,
+            color="#c0392b")
+ax.set_xlabel("Presión de descarga (bar)"); ax.set_ylabel("Presión de succión (bar)")
+ax.legend(frameon=False, fontsize=9, loc="lower right")
+plt.show()
+```
+
+**Lectura.** Las 72 horas forman una franja angosta, y la hora del control flotante queda
+lejos de ella. En las 48 horas sorteadas la descarga varía sin que la succión la siga.
+
+## El modelo con las 120 horas
+
+```{python}
 todo = pd.concat([comp[prueba.columns], prueba], ignore_index=True)
-m_todo = smf.ols("potencia ~ p_desc + p_succ + carga", data=todo).fit()
-vif_todo = [variance_inflation_factor(m_todo.model.exog, j) for j in range(1, 4)]
+m_todo = smf.ols(formula, data=todo).fit()
+print(m_todo.summary().tables[1])
+vif_todo = [variance_inflation_factor(m_todo.model.exog, j)
+            for j in range(1, 4)]
+print("VIF:", np.round(vif_todo, 1))
 ```
 
 ```{python}
@@ -1077,47 +1670,215 @@ b_todo = m_todo.params["p_desc"]
 li_todo, ls_todo = m_todo.conf_int().loc["p_desc"]
 ahorro, ahorro_li, ahorro_ls = 2 * b_todo, 2 * li_todo, 2 * ls_todo
 assert li_todo < 6 < ls_todo and li_todo > 0 and vif_todo[0] < 10
-cont_120 = elipse(m_todo, ["p_desc", "p_succ"])
+ic_succ_todo = m_todo.conf_int().loc["p_succ"]
+assert ic_succ_todo[0] < -8 < ic_succ_todo[1]
 ```
 
-:::: {.columns}
-::: {.column width="55%"}
+**Lectura.** Con las `{python} str(len(todo))` horas, el VIF de la descarga baja de
+`{python} es(vif['p_desc'], 0)` a `{python} es(vif_todo[0], 1)`. A igual succión y carga, cada
+bar de descarga **sube** la potencia en `{python} es(b_todo, 2)` kW, con un intervalo del 95 %
+de `{python} es(li_todo, 2)` a `{python} es(ls_todo, 2)` que contiene el 6 verdadero y excluye
+el cero.
+
+## El ahorro de bajar la consigna 2 bar
+
 ```{python}
 #| echo: false
-fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.1))
+cont_120 = elipse(m_todo, ["p_desc", "p_succ"])
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.9))
 ax = axes[0]
-ax.scatter(comp["p_desc"], comp["p_succ"], s=10, color="0.5", label="72 horas")
-ax.scatter(prueba["p_desc"], prueba["p_succ"], s=10, color="#1f4e79", label="48 sorteadas")
-ax.plot(8, 2.6, "D", color="#c0392b", ms=7)
-ax.annotate("control\nflotante", (8, 2.6), textcoords="offset points", xytext=(-8, 10), fontsize=9,
-            color="#c0392b")
-ax.set_xlabel("Descarga (bar)"); ax.set_ylabel("Succión (bar)")
-ax.legend(frameon=False, fontsize=8, loc="lower right")
+ax.fill(cont_72[0], cont_72[1], color="0.5", alpha=0.35, label="72 horas")
+ax.fill(cont_120[0], cont_120[1], color="#1f4e79", alpha=0.8, label="120 horas")
+ax.plot(6, -8, "+", color="k", ms=12, mew=2)
+ax.axvline(0, color="0.8", lw=0.8); ax.axhline(0, color="0.8", lw=0.8)
+ax.set_xlabel(r"$\beta_{\mathrm{desc}}$ (kW/bar)"); ax.set_ylabel(r"$\beta_{\mathrm{succ}}$ (kW/bar)")
+ax.set_title("Regiones de confianza del 95 %", fontsize=10)
+ax.legend(frameon=False, fontsize=9, loc="upper right")
 ax = axes[1]
-ax.fill(cont_72[0], cont_72[1], color="0.5", alpha=0.3, label="72 horas")
-ax.fill(cont_120[0], cont_120[1], color="#1f4e79", alpha=0.6, label="120 horas")
-ax.plot(6, -8, "+", color="k", ms=10, mew=2)
-ax.set_xlim(cont_120[0].min() - 2, cont_120[0].max() + 2)
-ax.set_ylim(cont_120[1].min() - 6, cont_120[1].max() + 6)
-ax.set_xlabel(r"$\beta_{\mathrm{desc}}$"); ax.set_ylabel(r"$\beta_{\mathrm{succ}}$")
-ax.legend(frameon=False, fontsize=8)
+ax.fill(cont_72[0], cont_72[1], color="0.5", alpha=0.35)
+ax.fill(cont_120[0], cont_120[1], color="#1f4e79", alpha=0.5)
+ax.plot(6, -8, "+", color="k", ms=12, mew=2)
+ax.annotate("verdad (6, −8)", (6, -8), textcoords="offset points", xytext=(8, 8), fontsize=9)
+ax.set_xlim(cont_120[0].min() - 1, cont_120[0].max() + 1)
+ax.set_ylim(cont_120[1].min() - 3, cont_120[1].max() + 3)
+ax.set_xlabel(r"$\beta_{\mathrm{desc}}$ (kW/bar)")
+ax.set_title("Acercamiento a la región de las 120 horas", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+- Bajar la consigna 2 bar **reduce** la potencia en `{python} es(ahorro, 1)` kW (entre
+  `{python} es(ahorro_li, 1)` y `{python} es(ahorro_ls, 1)`). La cifra inicial decía que la
+  aumentaba en `{python} es(cambio_2bar, 1)`.
+- Con las 72 horas la región de confianza conjunta es larga y delgada, y contiene la verdad.
+  Con las 48 horas sorteadas se encoge alrededor de ella.
+- **Decisión.** El controlador se justifica si su costo se recupera con ese ahorro durante las
+  horas en que el ambiente permite bajar la consigna.
+
+## Error clásico, HC1 y HC3 con las 120 horas
+
+```{python}
+ee_120 = pd.DataFrame({"clásico": m_todo.bse, "HC1": m_todo.HC1_se,
+                       "HC3": m_todo.HC3_se})
+print(ee_120.loc[["p_desc", "p_succ", "carga"]].round(3))
+li_hc3 = b_todo - 1.96 * m_todo.HC3_se["p_desc"]
+ls_hc3 = b_todo + 1.96 * m_todo.HC3_se["p_desc"]
+print(f"IC 95 % de p_desc con HC3: {li_hc3:.2f} a {ls_hc3:.2f}")
+```
+
+```{python}
+#| echo: false
+r_hc3_desc = m_todo.HC3_se["p_desc"] / m_todo.bse["p_desc"]
+assert abs(r_hc3_desc - 1) < 0.2 and li_hc3 > 0
+```
+
+**Lectura.** El error estándar de la descarga con HC3 es `{python} es(r_hc3_desc, 2)` veces el
+clásico, y el intervalo robusto, de `{python} es(li_hc3, 2)` a `{python} es(ls_hc3, 2)` kW por
+bar, también excluye el cero: la decisión no cambia.
+
+En el mecanismo el error tiene la misma desviación en todas las horas y el de una hora no
+depende del de otra. Con esas dos condiciones el error clásico es válido. Con registros reales
+de la planta no hay mecanismo que lo garantice, y se reporta el robusto.
+
+## Cuántas horas sorteadas hacen falta
+
+```{python}
+filas = []
+for k in [0, 6, 12, 24, 48]:
+    d_k = pd.concat([comp[prueba.columns], prueba.iloc[:k]])
+    m_k = smf.ols(formula, data=d_k).fit()
+    aux_k = smf.ols("p_desc ~ p_succ + carga", data=d_k).fit()
+    filas.append({"horas sorteadas": k,
+                  "VIF": 1 / (1 - aux_k.rsquared),
+                  "coef. de p_desc": m_k.params["p_desc"],
+                  "ee": m_k.bse["p_desc"]})
+sorteo = pd.DataFrame(filas)
+print(sorteo.round(2).to_string(index=False))
+```
+
+```{python}
+#| echo: false
+assert np.isclose(sorteo["VIF"].iloc[0], vif["p_desc"]) and np.isclose(sorteo["ee"].iloc[4], m_todo.bse["p_desc"])
+assert sorteo["VIF"].is_monotonic_decreasing and sorteo["VIF"].iloc[2] < 10
+```
+
+**Lectura.** Con 12 horas sorteadas el VIF de la descarga baja de
+`{python} es(sorteo['VIF'].iloc[0], 0)` a `{python} es(sorteo['VIF'].iloc[2], 1)` y su error
+estándar de `{python} es(sorteo['ee'].iloc[0], 2)` a `{python} es(sorteo['ee'].iloc[2], 2)` kW
+por bar. Es la fórmula $\operatorname{Var}(\hat\beta_j) = \sigma^2/[S_{jj}(1 - R_j^2)]$ con la
+variación propia creciendo. La lectura trae una versión interactiva, que cambia también cuánto
+se mueve la descarga por su cuenta.
+
+## Otras medidas cuando no se puede experimentar
+
+- **Combinar variables** que miden lo mismo cambia la pregunta por una que los datos sí
+  responden, como la combinación $\beta_{\text{desc}} + b\,\beta_{\text{succ}}$ del compresor.
+- **Quitar uno de los regresores** cambia el coeficiente del otro, que pasa a medir el efecto
+  de mover los dos juntos: en el compresor, `{python} es(b_sin, 2)` kW por bar. La semana 6
+  estudia cuándo eso es lo que se quiere.
+- La **regularización** de la semana 9 acepta un poco de sesgo a cambio de mucha menos
+  varianza. Sirve para predecir y no resuelve la pregunta de explicar.
+
+::: {.alerta}
+Sin sorteo, ninguna de las tres recupera el efecto de mover la descarga sola.
+:::
+
+## Combinar regresores en el compresor
+
+La succión se cambia por lo que le queda al descontar $b$ veces la descarga: una
+reparametrización (semana 4), con matriz $\mathbf{X}\mathbf{A}$ y $\mathbf{A}$ invertible.
+
+```{python}
+resto = comp["p_succ"] - b_mov * comp["p_desc"]
+comp_r = comp.assign(succ_resto=resto)
+m_rep = smf.ols("potencia ~ p_desc + succ_resto + carga",
+                data=comp_r).fit()
+print(m_rep.summary().tables[1])
+```
+
+```{python}
+#| echo: false
+assert np.isclose(m_rep.params["p_desc"], comb_val) and np.isclose(m_rep.bse["p_desc"], comb_ee)
+assert np.isclose(m_rep.bse["succ_resto"], m_comp.bse["p_succ"]) and np.isclose(m_rep.rsquared, m_comp.rsquared)
+assert m_rep.pvalues["p_desc"] < 0.001 and m_rep.pvalues["succ_resto"] > 0.05
+```
+
+**Lectura.** Los ajustados y el $R^2$ (`{python} es(m_rep.rsquared, 3)`) no cambian. El
+coeficiente de `p_desc` es ahora la
+combinación $\beta_{\text{desc}} + b\,\beta_{\text{succ}}$, `{python} es(comb_val, 2)` kW con
+error estándar `{python} es(comb_ee, 2)`. Reparametrizar cambia qué combinaciones se
+reportan y no la información que traen los datos.
+
+## La colinealidad y los cuatro gráficos de residuales
+
+```{python}
+#| echo: false
+#| fig-width: 12
+#| fig-height: 2.9
+cuatro_graficos(m_comp, unidad="kW")
+```
+
+Los cuatro gráficos del compresor no muestran ningún patrón, y el modelo tiene un VIF de
+`{python} es(vif['p_desc'], 0)`.
+
+**Preguntas para el curso.** ¿Por qué la colinealidad entre dos regresores no se ve en ninguno
+de los cuatro gráficos de residuales? ¿En qué gráfico de los datos la buscaría? Un minuto con
+el vecino antes de pasar a la lámina siguiente.
+
+## Dónde se ve la colinealidad
+
+:::: {.columns}
+::: {.column width="48%"}
+- Los residuales son $\mathbf{e} = \mathbf{M}\varepsilon$: dependen de los errores y del
+  espacio columna de $\mathbf{X}$. La colinealidad no cambia ninguno de los dos mientras
+  $\mathbf{X}$ tenga rango completo.
+- La reparametrización de la lámina anterior lo confirma: el modelo con `succ_resto` tiene los
+  mismos residuales.
+- Los gráficos de residuales revisan supuestos sobre los errores. La colinealidad es una
+  propiedad de $\mathbf{X}$ y se busca en $\mathbf{X}$: el gráfico de un regresor contra otro,
+  el VIF y el número de condición.
+:::
+::: {.column width="52%"}
+```{python}
+#| echo: false
+assert np.allclose(m_rep.resid, m_comp.resid)
+fig, axes = plt.subplots(1, 2, figsize=(5.8, 3.0), sharey=True)
+axes[0].scatter(comp["p_succ"], comp["p_desc"], s=10, color="#1f4e79")
+axes[0].set_xlabel("Succión (bar)"); axes[0].set_ylabel("Descarga (bar)")
+axes[1].scatter(comp["carga"], comp["p_desc"], s=10, color="0.5")
+axes[1].set_xlabel("Carga (t/h)")
 plt.tight_layout()
 plt.show()
 ```
 :::
-::: {.column width="45%"}
-- Con `{python} str(len(todo))` horas, el VIF de la descarga baja a
-  `{python} es(vif_todo[0], 1)` y la región se encoge alrededor de la verdad.
-- Un bar de descarga sube la potencia `{python} es(b_todo, 2)` kW
-  (IC 95 %: `{python} es(li_todo, 2)` a `{python} es(ls_todo, 2)`).
-- Bajar la consigna 2 bar **reduce** la potencia en `{python} es(ahorro, 1)` kW (entre
-  `{python} es(ahorro_li, 1)` y `{python} es(ahorro_ls, 1)`), contra el aumento de
-  `{python} es(cambio_2bar, 1)` de la cifra inicial.
-:::
 ::::
 
-Sin sorteo, quitar la succión mide mover las dos presiones juntas y combinar informa solo la
-combinación; ninguna de las dos recupera el efecto de mover la descarga sola.
+## El diagnóstico completo del compresor
+
+| Lo que se revisa | Herramienta | En las 72 horas |
+|---|---|---|
+| Forma funcional | RESET | $p$ = `{python} es(diag_comp['RESET'], 2)` |
+| Varianza constante | Breusch–Pagan | $p$ = `{python} es(diag_comp['BP'], 2)` |
+| Normalidad y atípicos | Jarque–Bera, Bonferroni | $p$ = `{python} es(diag_comp['JB'], 2)` y `{python} es(diag_comp['Bonf'], 2)` |
+| Dependencia entre horas | Breusch–Godfrey | $p$ = `{python} es(diag_comp['BG'], 2)` |
+| Influencia | Distancia de Cook | la mayor es `{python} es(diag_comp['Cook máx'], 2)` |
+| Variación propia de los regresores | VIF, número de condición | `{python} es(vif['p_desc'], 0)` y `{python} es(kappa_comp, 0)` |
+
+Las cinco primeras filas miran los errores y la última mira solo a $\mathbf{X}$. El orden de
+trabajo es ese: los cuatro gráficos, las pruebas, la influencia y, al final, la matriz de
+diseño. En el compresor solo falla la última fila, y se corrige con las 48 horas sorteadas.
+
+## Lo que el diagnóstico no resuelve
+
+- **Una variable que falta.** Si el modelo omite algo que mueve a la vez la respuesta y un
+  regresor, el coeficiente está sesgado y los residuales pueden verse perfectos (semana 6).
+- **El sentido causal.** Un modelo que pasa todas las pruebas sigue describiendo los datos
+  observados. En el compresor, el sorteo de la consigna permite leer el coeficiente como
+  efecto de moverla.
+- **Qué hacer con una fila influyente.** El diagnóstico la encuentra; corregirla, modelarla
+  aparte o conservarla se decide con el conocimiento del proceso.
+- **El nivel de las pruebas en serie.** Correr seis pruebas y reaccionar a la que rechace
+  aumenta la probabilidad de un falso rechazo.
 
 ## Para quien decide
 

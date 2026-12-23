@@ -710,10 +710,11 @@ ee_vertice = np.sqrt(grad @ V @ grad)
 
 **Lectura.** La producción es máxima con una inclinación de `{python} es(vertice, 1)`°, cerca
 de la latitud de la planta. A 20°, un grado más de inclinación cambia la producción en
-`{python} es(mg20, 2, pct=True)` (en logaritmo, `{python} es(mg20, 4)` por grado), así que a esa
-altura hay que bajar las mesas. Pasar de 20° a 12° sube la producción en cerca de
-`{python} es(cambio, 1, pct=True)`, con un intervalo de `{python} es(li_c, 1, pct=True)` a
-`{python} es(ls_c, 1, pct=True)`: la sección nueva se construye a 12°. El vértice es un cociente
+`{python} es(np.exp(mg20) - 1, 2, pct=True)` (en logaritmo, `{python} es(mg20, 4)` por grado), así que a esa
+altura hay que bajar las mesas. Pasar de 20° a 12° suma `{python} es(cambio, 4)` al logaritmo
+de la producción, un aumento exacto de `{python} es(np.exp(cambio) - 1, 1, pct=True)`, con un
+intervalo de `{python} es(np.exp(li_c) - 1, 1, pct=True)` a
+`{python} es(np.exp(ls_c) - 1, 1, pct=True)`: la sección nueva se construye a 12°. El vértice es un cociente
 de coeficientes, no una combinación lineal, y su error estándar se aproxima con el **método
 delta**, que se enuncia en la [teoría formal](teoria.qmd#thm-delta) sin demostración: da
 `{python} es(ee_vertice, 2)` grados.

@@ -38,7 +38,7 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 
 def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
     """Dibuja un diagrama causal: nodos {clave: (x, y, texto, tipo)} y flechas
-    [(origen, destino, opciones)], con opciones color, lw, rotulo y rotulo_xy."""
+    [(origen, destino, opciones)], con opciones color, lw, ls, rotulo y rotulo_xy."""
     ax.set_xlim(*xlim); ax.set_ylim(*ylim); ax.axis("off")
     relleno = {"trat": "#d6e4f0", "res": "#d6e4f0", "otra": "#fdebd0"}
     cajas = {}
@@ -49,7 +49,8 @@ def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
     for origen, destino, op in flechas:
         ax.annotate("", xy=nodos[destino][:2], xytext=nodos[origen][:2], zorder=4,
                     arrowprops=dict(arrowstyle="-|>", color=op.get("color", "0.25"),
-                                    lw=op.get("lw", 1.4), mutation_scale=14,
+                                    lw=op.get("lw", 1.4), ls=op.get("ls", "-"),
+                                    mutation_scale=14,
                                     patchA=cajas[origen].get_bbox_patch(),
                                     patchB=cajas[destino].get_bbox_patch()))
         if "rotulo" in op:
@@ -63,21 +64,24 @@ def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
 ::: {.column width="50%"}
 **Martes**
 
-1. Un memorando, su cifra y el voto
-2. Datos de panel: variación dentro y entre
-3. El modelo con efecto propio y el sesgo de la regresión agrupada
+1. El memorando, su cifra y el voto
+2. Variación dentro y variación entre
+3. El modelo con efecto propio
 4. Tres buses a mano
-5. El estimador dentro y las indicadoras, por FWL
-6. La flota con efectos fijos y la resolución del voto
+5. El estimador dentro y el voto
+6. Supuesto, sesgo, varianza e indicadoras
+7. La agrupada como promedio
 :::
 ::: {.column width="50%"}
 **Jueves**
 
 1. ¿Se sostiene la cifra del martes?
-2. Primeras diferencias y variables constantes
-3. Errores estándar agrupados por bus
-4. Efectos de dos vías: la temporada de lluvias
-5. Retroalimentación y confusores que cambian
+2. Primeras diferencias
+3. Variables constantes en el tiempo
+4. Errores agrupados y factor de Moulton
+5. Dos vías: la temporada de lluvias
+6. Cobertura de los intervalos
+7. Retroalimentación y confusores
 :::
 ::::
 
@@ -86,11 +90,11 @@ def dibujar_grafo(ax, nodos, flechas, xlim, ylim, tam=10):
 Angrist y Pischke (2009), cap. 5 y sec. 8.2.
 :::
 
-## Un memorando sobre el preventivo
+## El registro de una flota de buses
 
-Un operador de transporte registra, por bus y por mes, las **horas de preventivo** y las
-**horas de varada** (fuera de servicio por fallas en ruta). Cada bus tiene un desgaste propio
-que nadie registra, y el taller le da más preventivo a los buses más desgastados.
+Esta semana responde la pregunta de **decidir**. Un operador de transporte registra, por bus y
+por mes, las **horas de preventivo** y las **horas de varada** (fuera de servicio por fallas en
+ruta). La gerencia quiere recortar el presupuesto de mantenimiento y pide una cifra.
 
 ```{python}
 #| code-fold: true
@@ -112,14 +116,36 @@ flota = pd.DataFrame(filas, columns=["bus", "mes", "articulado",
 ```
 
 ```{python}
+print(flota.head(4).round(2).to_string(index=False))
+```
+
+Los datos son simulados, con un mecanismo conocido. Cada bus tiene un desgaste propio que nadie
+registra y que no cambia en los dos años, y el taller le da más preventivo a los buses más
+desgastados.
+
+**Pregunta.** Antes de ver la salida: ¿qué signo esperan para la pendiente de la varada sobre
+el preventivo?
+
+## La regresión del memorando
+
+El analista apila las `{python} f"{len(flota):,}".replace(",", ".")` filas, una por bus y mes,
+y ajusta la varada sobre el preventivo.
+
+```{python}
 agrupado = smf.ols("varada ~ preventivo", data=flota).fit()
 print(agrupado.summary().tables[1])
 ```
 
-Cada hora de preventivo se asocia con
+```{python}
+#| echo: false
+assert agrupado.params["preventivo"] > 0 and agrupado.pvalues["preventivo"] < 0.001
+```
+
+El signo es positivo. Cada hora de preventivo se asocia con
 **`{python} es(agrupado.params['preventivo'], 2)` horas más de varada** al mes, con $t$ =
-`{python} es(agrupado.tvalues['preventivo'], 1)` (error clásico, las `{python} f"{len(flota):,}".replace(",", ".")` filas apiladas). El
-memorando: «el preventivo no reduce las fallas; se puede recortar».
+`{python} es(agrupado.tvalues['preventivo'], 1)` (error estándar clásico).
+
+El analista escribe en el memorando: «el preventivo no reduce las fallas; se puede recortar».
 
 ## Voto: ¿qué hace con esta cifra?
 
@@ -138,25 +164,44 @@ preventivo.
 
 Voto individual, discusión con el vecino, segundo voto.
 
-## Datos de panel y descomposición de la variación
+## Datos de panel: unidad, periodo y balance
 
 ::: {.definicion}
-**Definición.** Un **panel** observa unidades $i = 1, \dots, N$ en periodos $t = 1, \dots, T_i$;
-cada fila es un par $(i, t)$. Es **balanceado** si $T_i = T$ para toda $i$.
+**Definición.** Un **panel** observa las mismas unidades $i = 1, \dots, N$ en los periodos
+$t = 1, \dots, T_i$. Cada fila es un par $(i, t)$, con $y_{it}$ y $x_{it}$. Es **balanceado**
+si $T_i = T$ para toda $i$, y entonces tiene $n = NT$ filas.
 :::
+
+En la flota, $i$ es el bus y $t$ el mes: $N =$ `{python} n_buses`, $T =$ `{python} n_meses` y
+$n =$ `{python} f"{n_buses * n_meses:,}".replace(",", ".")`. El registro es balanceado.
+
+Cada bus tiene su media, $\bar x_i = \frac{1}{T}\sum_t x_{it}$, y el panel una media global,
+$\bar x$. Toda desviación respecto a la media global se parte en dos piezas:
+
+$$
+x_{it} - \bar x = \underbrace{(x_{it} - \bar x_i)}_{\text{dentro}} + \underbrace{(\bar x_i - \bar x)}_{\text{entre}} .
+$$
+
+La primera mide cuánto se aparta el bus, en el mes $t$, de su propio promedio; la segunda,
+cuánto se aparta ese promedio del de la flota.
+
+## Descomposición de la variación: dentro y entre
 
 ::: {.teorema}
 **Teorema.** $\displaystyle\underbrace{\sum_{i,t}(x_{it} - \bar x)^2}_{T_{xx}}
 = \underbrace{\sum_{i,t}(x_{it} - \bar x_i)^2}_{W_{xx}\ \text{(dentro)}}
-+ \underbrace{\sum_i T_i(\bar x_i - \bar x)^2}_{B_{xx}\ \text{(entre)}}$, y lo mismo con productos cruzados.
++ \underbrace{\sum_i T_i(\bar x_i - \bar x)^2}_{B_{xx}\ \text{(entre)}}$, y con dos variables,
+$T_{xy} = W_{xy} + B_{xy}$.
 :::
 
-*Demostración.* Se suma y resta $\bar x_i$; el término cruzado tiene
-$\sum_t (x_{it} - \bar x_i) = 0$. $\blacksquare$
+*Demostración.* Se eleva al cuadrado la suma de las dos piezas y se suma sobre las filas. El
+primer cuadrado da $W_{xx}$. El segundo no depende de $t$ y da $B_{xx}$. El término cruzado es
+$2\sum_i(\bar x_i - \bar x)\sum_t (x_{it} - \bar x_i) = 0$, porque las desviaciones de cada
+unidad respecto a su media suman cero. $\blacksquare$
 
 **Lectura.** $W_{xx}$ mide cuánto cambia un mismo bus de un mes a otro; $B_{xx}$, cuánto
-difieren los buses en promedio. El desgaste del bus solo entra en la segunda. Una variable
-constante en el tiempo tiene $W_{xx} = 0$.
+difieren los buses en promedio. Una variable constante en el tiempo, como el tipo de bus, tiene
+$W_{xx} = 0$: toda su variación es entre unidades.
 
 ## La variación del preventivo en la flota
 
@@ -189,17 +234,15 @@ cada columna: solo el `{python} es(W / (W + B), 0, pct=True)` del preventivo var
 :::: {.columns}
 ::: {.column width="55%"}
 ::: {.definicion}
-**Modelo.** $y_{it} = \beta\,x_{it} + a_i + \varepsilon_{it}$, con $a_i$ el **efecto
-propio** del bus (no observado, constante en el tiempo) y $\varepsilon_{it}$ el error
-idiosincrático, que cambia de un mes a otro.
+**Modelo.** $y_{it} = \beta\,x_{it} + a_i + \varepsilon_{it}$.
 :::
 
-::: {.definicion}
-**Exogeneidad estricta.** $\operatorname{E}[\varepsilon_{it} \mid x_{i1}, \dots, x_{iT}, a_i] = 0$
-para todo $t$: el error de un mes no se relaciona con el preventivo de **ningún** mes del bus.
-:::
-
-El supuesto no pide nada sobre la relación entre $a_i$ y $x_{it}$, que puede ser cualquiera.
+- $a_i$, el **efecto propio** (*unobserved effect*): lo que distingue al bus y no cambia en
+  los dos años, como el desgaste. Nadie lo mide.
+- $\varepsilon_{it}$, el **error idiosincrático**: lo que cambia de un mes a otro, como un
+  repuesto defectuoso.
+- $\beta$: el cambio en la varada de un bus cuando **ese mismo bus** recibe una hora más de
+  preventivo. Es la cifra que pide la gerencia.
 :::
 ::: {.column width="45%"}
 ```{python}
@@ -211,123 +254,79 @@ nodos = {"x": (0, 0, "Preventivo\n$x_{it}$", "trat"),
          "y": (2.4, 0, "Varada\n$y_{it}$", "res"),
          "a": (1.2, 1.15, "Desgaste del bus\n(en $a_i$, no medido)", "otra")}
 rojo = dict(color="#c0392b", lw=2.4)
-flechas = [("x", "y", dict(color="#1f4e79", lw=2.4, rotulo="β = −0,8", rotulo_xy=(1.2, 0.18))),
+flechas = [("x", "y", dict(color="#1f4e79", lw=2.4, rotulo="β", rotulo_xy=(1.2, 0.18))),
            ("a", "x", dict(rotulo="+2 h", rotulo_xy=(0.4, 0.72), **rojo)),
            ("a", "y", dict(rotulo="+4 h", rotulo_xy=(2.0, 0.72), **rojo))]
 dibujar_grafo(ax, nodos, flechas, xlim=(-0.6, 3.0), ylim=(-0.5, 1.6), tam=11)
 plt.show()
 ```
 
-El desgaste mueve el preventivo y la varada: es el camino trasero de la semana 6.
+El desgaste mueve el preventivo y la varada: es el camino trasero de la semana 6, con una
+variable omitida que no se midió.
 :::
 ::::
 
-## El sesgo de la regresión agrupada
+## Tres buses y tres meses: los datos
 
-El memorando apila las $n$ filas y ajusta $y_{it} = \beta_0 + \beta x_{it} + v_{it}$, con el
-error compuesto $v_{it} = a_i + \varepsilon_{it}$. El desgaste queda en $v_{it}$ y se relaciona
-con el preventivo (demostración en la teoría formal):
-$$
-\operatorname{E}[\hat\beta_{\text{agr}} \mid \mathbf{x}, \mathbf{a}] = \beta + \frac{B_{xa}}{T_{xx}},
-\qquad B_{xa} = T\sum_i (\bar x_i - \bar x)(a_i - \bar a) .
-$$
-
-```{python}
-a_bus = pd.Series(efecto_bus, index=np.arange(1, n_buses + 1))   # conocido: simulación
-x_media_bus = flota.groupby("bus")["preventivo"].mean()
-x_dev = x_media_bus - flota["preventivo"].mean()
-B_xa = n_meses * (x_dev * (a_bus - a_bus.mean())).sum()
-T_xx = ((flota["preventivo"] - flota["preventivo"].mean()) ** 2).sum()
-print(f"Sesgo B_xa / T_xx: {B_xa / T_xx:+.4f}   verdad + sesgo: {beta_verdad + B_xa / T_xx:+.4f}")
-```
-
-```{python}
-#| echo: false
-sesgo_formula = B_xa / T_xx
-resto = agrupado.params["preventivo"] - (beta_verdad + sesgo_formula)
-assert sesgo_formula > 1 and abs(resto) < 0.1
-```
-
-**Lectura.** Las `{python} es(agrupado.params['preventivo'], 2)` horas del memorando son
-`{python} es(beta_verdad, 1)` del preventivo, `{python} es(sesgo_formula, 2, signo=True)` del
-desgaste de los buses que más preventivo reciben y `{python} es(resto, 2, signo=True)` del
-error del mes a mes. El sesgo no se reduce con más meses ni con más buses.
-
-## La regresión agrupada como promedio
-
-Con las piezas de la descomposición, la **pendiente dentro** $\hat\beta_W = W_{xy}/W_{xx}$
-compara cada bus consigo mismo y la **pendiente entre** $\hat\beta_B = B_{xy}/B_{xx}$ compara
-las medias de los buses.
-
-::: {.teorema}
-**Teorema.** La pendiente de la regresión agrupada es
-$$\hat\beta_{\text{agr}} = \frac{W_{xy} + B_{xy}}{W_{xx} + B_{xx}} = w\,\hat\beta_W + (1 - w)\,\hat\beta_B, \qquad w = \frac{W_{xx}}{T_{xx}}.$$
-:::
-
-*Demostración.* Por FWL (semana 6), centrar en la media global equivale a incluir la constante:
-$\hat\beta_{\text{agr}} = T_{xy}/T_{xx}$, y por el teorema anterior $T_{xy} = W_{xy} + B_{xy}$. Se
-reemplaza $W_{xy} = W_{xx}\hat\beta_W$ y $B_{xy} = B_{xx}\hat\beta_B$. $\blacksquare$
-
-**Lectura.** La agrupada mezcla las dos comparaciones con el peso $w$, la fracción de la
-variación que ocurre dentro. El efecto propio es el mismo en todos los meses de un bus: entra en
-$\hat\beta_B$ y no en $\hat\beta_W$.
-
-## Tres buses a mano
-
-$y_{it} = -1 \cdot x_{it} + a_i + \varepsilon_{it}$, con $a_A = 6$, $a_B = 13$, $a_C = 20$: el bus C
-es el más desgastado y el que más preventivo recibe.
+Un panel pequeño, con $y_{it} = -1 \cdot x_{it} + a_i + \varepsilon_{it}$ y efectos propios
+$a_A = 6$, $a_B = 13$ y $a_C = 20$: el bus C es el más desgastado y el que más preventivo recibe.
+Las columnas `_dentro` son las desviaciones de cada mes respecto a la media de su bus.
 
 ```{python}
 jug = pd.DataFrame({"bus": list("AAABBBCCC"),
-                    "x": [1, 2, 3, 4, 5, 6, 7, 8, 9],
-                    "y": [5, 4, 3, 9, 9, 6, 14, 11, 11]})
-xc = jug["x"] - jug.groupby("bus")["x"].transform("mean")
-yc = jug["y"] - jug.groupby("bus")["y"].transform("mean")
-med = jug.groupby("bus")[["x", "y"]].mean()
-print(med.T)
-print(f"W_xx = {(xc**2).sum():.0f}   W_xy = {(xc*yc).sum():.0f}")
+                    "x": [1, 2, 3, 4, 5, 6, 7, 8, 9],     # preventivo
+                    "y": [5, 4, 3, 9, 9, 6, 14, 11, 11]}) # varada
+jug["x_media"] = jug.groupby("bus")["x"].transform("mean")
+jug["y_media"] = jug.groupby("bus")["y"].transform("mean")
+jug["x_dentro"] = jug["x"] - jug["x_media"]
+jug["y_dentro"] = jug["y"] - jug["y_media"]
+print(jug.to_string(index=False))
 ```
 
 ```{python}
 #| echo: false
-W_xx, W_xy = (xc ** 2).sum(), (xc * yc).sum()
-B_xx = 3 * ((med["x"] - 5) ** 2).sum(); B_xy = 3 * ((med["x"] - 5) * (med["y"] - 8)).sum()
+xb_j, yb_j = jug["x"].mean(), jug["y"].mean()
+assert xb_j == 5 and yb_j == 8
+```
+
+## Tres buses: pendiente dentro y pendiente entre
+
+```{python}
+#| echo: false
+W_xx = (jug["x_dentro"] ** 2).sum()
+W_xy = (jug["x_dentro"] * jug["y_dentro"]).sum()
+med = jug.groupby("bus")[["x", "y"]].mean()
+B_xx = 3 * ((med["x"] - xb_j) ** 2).sum()
+B_xy = 3 * ((med["x"] - xb_j) * (med["y"] - yb_j)).sum()
 bw, bb = W_xy / W_xx, B_xy / B_xx
 ba = (W_xy + B_xy) / (W_xx + B_xx)
 w_j = W_xx / (W_xx + B_xx)
+assert W_xx == 6 and W_xy == -8 and B_xx == 54 and B_xy == 72
+assert list(med["x"]) == [2, 5, 8] and list(med["y"]) == [4, 8, 12]
+por_bus_j = (jug["x_dentro"] * jug["y_dentro"]).groupby(jug["bus"]).sum()
+assert list(por_bus_j) == [-2, -3, -3]
 assert np.isclose(ba, smf.ols("y ~ x", data=jug).fit().params["x"])
 assert np.isclose(w_j, 0.1) and np.isclose(ba, 16 / 15)
 ```
 
-Entre: $B_{xx} = 3[(-3)^2 + 0 + 3^2] =$ `{python} es(B_xx, 0)`,
-$B_{xy} = 3[(-3)(-4) + 0 + (3)(4)] =$ `{python} es(B_xy, 0)`. Pendientes: dentro
-`{python} es(bw, 3)`, entre `{python} es(bb, 3)`. Con $w =$ `{python} es(w_j, 1)`,
-$\hat\beta_{\text{agr}} = 0{,}1 \times \left(-\tfrac{4}{3}\right) + 0{,}9 \times \tfrac{4}{3} = \tfrac{16}{15}$:
-el `{python} es(1 - w_j, 0, pct=True)` del peso va a la comparación contaminada.
+La **pendiente dentro**, $\hat\beta_W = W_{xy}/W_{xx}$, compara cada bus consigo mismo. La
+**pendiente entre**, $\hat\beta_B = B_{xy}/B_{xx}$, compara las medias de los buses.
 
-## El estimador dentro (efectos fijos)
+- **Dentro.** $W_{xx} = 2 + 2 + 2 =$ `{python} es(W_xx, 0)` y
+  $W_{xy} = (-2) + (-3) + (-3) =$ `{python} es(W_xy, 0)`. La pendiente es $-8/6 =$
+  `{python} es(bw, 3)`.
+- **Entre.** Con $\bar x_i = (2, 5, 8)$, $\bar y_i = (4, 8, 12)$ y medias globales
+  `{python} es(xb_j, 0)` y `{python} es(yb_j, 0)`,
+  $B_{xx} = 3[(-3)^2 + 0 + 3^2] =$ `{python} es(B_xx, 0)` y
+  $B_{xy} = 3[(-3)(-4) + 0 + (3)(4)] =$ `{python} es(B_xy, 0)`. La pendiente es $72/54 =$
+  `{python} es(bb, 3)`.
+- **Agrupada.** La regresión de las nueve filas apiladas da `{python} es(ba, 3)`.
 
-Al promediar sobre $t$, $\bar y_i = \beta\,\bar x_i + a_i + \bar\varepsilon_i$; al restar,
-$\ddot y_{it} = \beta\,\ddot x_{it} + \ddot\varepsilon_{it}$, con $\ddot x_{it} = x_{it} - \bar x_i$.
-**El efecto propio desaparece.**
+**Lectura.** Dentro de cada bus, una hora más de preventivo acompaña `{python} es(-bw, 2)`
+horas **menos** de varada, cerca del −1 del mecanismo. Entre buses acompaña
+`{python} es(bb, 2)` horas **más**, porque el bus con más preventivo es el más desgastado.
 
-::: {.definicion}
-**Estimador dentro** (*within*, *fixed effects*): mínimos cuadrados sin constante sobre los
-datos centrados por unidad,
-$\hat\beta_W = \dfrac{\sum_{i,t}\ddot x_{it}\ddot y_{it}}{\sum_{i,t}\ddot x_{it}^2} = \dfrac{W_{xy}}{W_{xx}}$.
-:::
-
-::: {.teorema}
-**Teorema.** Bajo exogeneidad estricta, $\operatorname{E}[\hat\beta_W \mid \mathbf{x}, \mathbf{a}] = \beta$
-**cualquiera** que sea la relación entre $\mathbf{a}$ y $\mathbf{x}$. Con varianza constante y sin
-correlación, $\operatorname{Var}(\hat\beta_W) = \sigma^2/W_{xx}$ y
-$\hat\sigma^2 = \text{SCR}_W/(n - N - 1)$.
-:::
-
-*Demostración.* $\hat\beta_W = \beta + \sum_{i,t}\ddot x_{it}\varepsilon_{it}/W_{xx}$, sin rastro de
-$a_i$, y el numerador tiene esperanza cero. La varianza, en la teoría formal. $\blacksquare$
-
-## Tres buses: dentro, entre, agrupada y centrado
+## Tres buses: las pendientes y el centrado
 
 ```{python}
 #| code-fold: true
@@ -340,9 +339,8 @@ for b, d in jug.groupby("bus"):
     xs = np.array([d["x"].min() - .4, d["x"].max() + .4])
     axes[0].plot(xs, d["y"].mean() + bw * (xs - d["x"].mean()), color=col[b])
     axes[0].plot(d["x"], d["y"], "o", color=col[b])
-    xc_b, yc_b = d["x"] - d["x"].mean(), d["y"] - d["y"].mean()
     axes[1].plot(d["x"], d["y"], "o", color=col[b], alpha=0.2)
-    axes[1].plot(xc_b, yc_b, "o", color=col[b])
+    axes[1].plot(d["x_dentro"], d["y_dentro"], "o", color=col[b])
 xs = np.array([.5, 9.5])
 axes[0].plot(med["x"], med["y"], "D", color="k")
 axes[0].plot(xs, 8 + bb * (xs - 5), ls=":", color="k", label="entre")
@@ -351,41 +349,34 @@ axes[0].legend(frameon=False, fontsize=10)
 axes[1].plot([-1.5, 1.5], [-1.5 * bw, 1.5 * bw], color="k")
 axes[0].set_title("rectas dentro, medias y pendientes entre y agrupada", fontsize=11)
 axes[1].set_title("centrado: los tres buses en el origen", fontsize=11)
+for ax in axes:
+    ax.set_xlabel("Preventivo (h)"); ax.set_ylabel("Varada (h)")
 plt.tight_layout(); plt.show()
 ```
 
 **Lectura.** Dentro de cada bus la varada **baja** con el preventivo; entre buses las medias
-(rombos) **suben**, y la agrupada queda en medio. Centrar traslada cada bus al origen y deja una
-sola recta, de pendiente `{python} es(bw, 3)`.
+(rombos) **suben**, y la agrupada queda junto a la pendiente entre. Restar a cada bus su media
+lleva los tres al origen y deja una sola recta, de pendiente `{python} es(bw, 3)`.
 
-## Indicadoras de bus y centrado, por FWL
+## El estimador dentro: eliminar $a_i$ sin medirlo
 
-::: {.teorema}
-**Teorema.** La regresión de $\mathbf{y}$ sobre $\mathbf{x}$ y una indicadora por unidad da
-$\hat\beta = \hat\beta_W$, $\hat a_i = \bar y_i - \hat\beta_W\,\bar x_i$ y los mismos residuales.
+Al promediar el modelo sobre los $T$ meses de un bus, $\bar y_i = \beta\,\bar x_i + a_i + \bar\varepsilon_i$.
+Al restar esta ecuación de la original, $a_i$ desaparece, porque es el mismo en todos los meses:
+
+$$
+\underbrace{y_{it} - \bar y_i}_{\ddot y_{it}} = \beta\,\underbrace{(x_{it} - \bar x_i)}_{\ddot x_{it}}
++ \underbrace{(\varepsilon_{it} - \bar\varepsilon_i)}_{\ddot\varepsilon_{it}} .
+$$
+
+::: {.definicion}
+**Estimador dentro** (*within*), o de **efectos fijos** (*fixed effects*): mínimos cuadrados sin
+constante sobre los datos centrados por unidad,
+$\hat\beta_W = \dfrac{\sum_{i,t}\ddot x_{it}\,\ddot y_{it}}{\sum_{i,t}\ddot x_{it}^2} = \dfrac{W_{xy}}{W_{xx}}$.
 :::
 
-*Demostración.* Por FWL, el coeficiente de $\mathbf{x}$ es el de $\mathbf{y}$ sobre $\mathbf{x}$
-después de quitarles lo que explican las indicadoras, que es la media de cada unidad. $\blacksquare$
-
-```{python}
-g = flota.groupby("bus")
-flota["x_c"] = flota["preventivo"] - g["preventivo"].transform("mean")
-flota["y_c"] = flota["varada"] - g["varada"].transform("mean")
-centrado = smf.ols("y_c ~ x_c - 1", data=flota).fit()
-indic = smf.ols("varada ~ preventivo + C(bus)", data=flota).fit()
-print(f"Centrado:    {centrado.params['x_c']:.6f}  ee {centrado.bse['x_c']:.5f}")
-print(f"Indicadoras: {indic.params['preventivo']:.6f}  ee {indic.bse['preventivo']:.5f}")
-```
-
-```{python}
-#| echo: false
-assert np.isclose(centrado.params["x_c"], indic.params["preventivo"])
-assert centrado.bse["x_c"] < indic.bse["preventivo"]
-```
-
-**Lectura.** El mismo coeficiente. Centrar a mano divide entre $n - 1$ y no entre $n - N - 1$,
-porque no cuenta las `{python} n_buses` medias estimadas: su error clásico sale más pequeño.
+Es la pendiente dentro de los tres buses, $-8/6$. En `statsmodels` se obtiene con una indicadora
+por bus, `C(bus)`, que le da a cada bus su propio intercepto; que los dos caminos dan el mismo
+coeficiente se demuestra después de resolver el voto.
 
 ## La flota con efectos fijos
 
@@ -399,22 +390,356 @@ print(ef.summary2().tables[1].loc[["preventivo"]].round(4))
 #| echo: false
 b_ef = ef.params["preventivo"]
 li_ef, ls_ef = ef.conf_int().loc["preventivo"]
-med_f = flota.groupby("bus")[["preventivo", "varada"]].mean()
-b_entre = smf.ols("varada ~ preventivo", data=med_f).fit().params["preventivo"]
-w_f = W / (W + B)
 assert li_ef < beta_verdad < ls_ef < 0
 ```
 
-El error estándar es el **agrupado por bus**, que admite correlación entre los meses de un
-mismo bus; se define el jueves.
+La salida muestra solo la fila del preventivo; las demás son los interceptos de los buses. El
+error estándar es el **agrupado por bus**, que admite correlación entre los meses de un mismo
+bus y se define el jueves.
 
-**Lectura.** Dentro de un mismo bus, una hora más de preventivo acompaña
+**Lectura.** Dentro de un mismo bus, un mes con una hora más de preventivo tiene
 **`{python} es(-b_ef, 2)` horas menos de varada** (IC 95 %: `{python} es(li_ef, 2)` a
-`{python} es(ls_ef, 2)`; verdad `{python} es(beta_verdad, 1)`).
+`{python} es(ls_ef, 2)`; en el mecanismo, `{python} es(beta_verdad, 1)`). El signo se invirtió
+respecto a la regresión del memorando: recortar una hora de preventivo en un bus le agrega cerca
+de `{python} es(-b_ef, 1)` horas de varada.
 
-La cifra del memorando: `{python} es(w_f, 2)` × (`{python} es(b_ef, 2)`) +
-`{python} es(1 - w_f, 2)` × `{python} es(b_entre, 2)` =
-`{python} es(w_f * b_ef + (1 - w_f) * b_entre, 2)`.
+## Resolución del voto: A y B
+
+```{python}
+#| echo: false
+con_art = smf.ols("varada ~ preventivo + articulado", data=flota).fit()
+b_art = con_art.params["preventivo"]
+assert b_art > 0 and con_art.pvalues["preventivo"] < 0.001
+```
+
+- **A. Recortar el preventivo.** Lee como efecto una cifra que compara buses distintos. Los
+  buses que reciben más preventivo son los más desgastados, y se varan más por el desgaste.
+  Dentro de cada bus, el preventivo **reduce** la varada en `{python} es(-b_ef, 2)` horas por
+  hora.
+- **B. Controlar por articulado.** Un control corrige el sesgo solo si mide la variable omitida.
+  El tipo de bus no es el desgaste, que nadie registra. Con ese control la pendiente queda en
+  `{python} es(b_art, 2, signo=True)`, todavía positiva.
+
+## Resolución del voto: C y D
+
+- **C. Repetir con un año más de registro.** El sesgo viene de la comparación entre buses, y más
+  meses no la corrigen: el desgaste sigue siendo distinto de un bus a otro. La cifra queda más
+  precisa alrededor del número equivocado.
+- **D. Comparar cada bus consigo mismo.** ✔ El desgaste es el mismo en todos los meses de un bus
+  y sale de la comparación. La cifra es `{python} es(b_ef, 2)`, con un intervalo que contiene
+  la verdad del mecanismo.
+
+Quedan dos preguntas para el resto de la sesión: bajo qué supuesto vale la comparación de cada
+bus consigo mismo, y por qué la cifra del memorando salió positiva y con ese tamaño.
+
+## Exogeneidad estricta
+
+::: {.definicion}
+**Exogeneidad estricta.** $\operatorname{E}[\varepsilon_{it} \mid x_{i1}, \dots, x_{iT}, a_i] = 0$
+para todo $t$.
+:::
+
+**Lectura.** El error de un mes no se relaciona con el preventivo de **ningún** mes del mismo
+bus, pasado o futuro. En el taller, el preventivo de cada mes no se decide mirando las fallas
+inesperadas de otros meses.
+
+- Es más fuerte que la exogeneidad del mismo mes,
+  $\operatorname{E}[\varepsilon_{it} \mid x_{it}, a_i] = 0$.
+- Excluye la retroalimentación: un error alto en $t$ que cambie el preventivo de $t + 1$ viola
+  el supuesto, aunque $\varepsilon_{it}$ no se relacione con $x_{it}$.
+- **No** pide nada sobre la relación entre $a_i$ y $x_{it}$, que puede ser cualquiera. El taller
+  puede asignar el preventivo según el desgaste.
+
+## El sesgo de la regresión agrupada
+
+El memorando ajusta $y_{it} = \beta_0 + \beta x_{it} + v_{it}$, con el **error compuesto**
+$v_{it} = a_i + \varepsilon_{it}$.
+
+::: {.resultado}
+**Proposición.** Bajo exogeneidad estricta,
+$\operatorname{E}[\hat\beta_{\text{agr}} \mid \mathbf{x}, \mathbf{a}] = \beta + \dfrac{B_{xa}}{T_{xx}}$,
+con $B_{xa} = \sum_i T_i(\bar x_i - \bar x)(a_i - \bar a)$.
+:::
+
+*Demostración.* $\hat\beta_{\text{agr}} = \sum_{i,t}(x_{it} - \bar x)\,y_{it}/T_{xx}$. Al reemplazar
+el modelo,
+$$
+\hat\beta_{\text{agr}} = \beta + \frac{\sum_i a_i \sum_t (x_{it} - \bar x)}{T_{xx}}
++ \frac{\sum_{i,t}(x_{it} - \bar x)\,\varepsilon_{it}}{T_{xx}} .
+$$
+Como $\sum_t (x_{it} - \bar x) = T_i(\bar x_i - \bar x)$, el segundo término es $B_{xa}/T_{xx}$.
+El tercero tiene esperanza cero. $\blacksquare$
+
+**Lectura.** Es el sesgo por variable omitida de la semana 6, con $a_i$ como variable omitida.
+Actúa solo por la comparación entre buses y no se reduce con más meses ni con más buses.
+
+## El sesgo en la flota
+
+Como los datos son simulados, $a_i$ se conoce y la fórmula se puede comprobar.
+
+```{python}
+a_bus = pd.Series(efecto_bus, index=np.arange(1, n_buses + 1))
+x_media_bus = flota.groupby("bus")["preventivo"].mean()
+x_dev = x_media_bus - flota["preventivo"].mean()
+B_xa = n_meses * (x_dev * (a_bus - a_bus.mean())).sum()
+T_xx = ((flota["preventivo"] - flota["preventivo"].mean()) ** 2).sum()
+print(f"Sesgo, B_xa / T_xx:  {B_xa / T_xx:+.4f}")
+print(f"Verdad más sesgo:    {beta_verdad + B_xa / T_xx:+.4f}")
+print(f"Pendiente agrupada:  {agrupado.params['preventivo']:+.4f}")
+```
+
+```{python}
+#| echo: false
+sesgo_formula = B_xa / T_xx
+resto = agrupado.params["preventivo"] - (beta_verdad + sesgo_formula)
+assert sesgo_formula > 1 and abs(resto) < 0.1
+```
+
+**Lectura.** Las `{python} es(agrupado.params['preventivo'], 2)` horas del memorando son
+`{python} es(beta_verdad, 1)` del preventivo, `{python} es(sesgo_formula, 2, signo=True)` del
+desgaste de los buses que más preventivo reciben y `{python} es(resto, 2, signo=True)` del
+error del mes a mes. La cifra mide, sobre todo, cuánto más desgastados están los buses a los que
+el taller les da más preventivo.
+
+## Insesgamiento del estimador dentro
+
+::: {.teorema}
+**Teorema.** Bajo exogeneidad estricta y con $W_{xx} > 0$,
+$\operatorname{E}[\hat\beta_W \mid \mathbf{x}, \mathbf{a}] = \beta$, **cualquiera** que sea la
+relación entre $\mathbf{a}$ y $\mathbf{x}$.
+:::
+
+*Demostración.* Se reemplaza $\ddot y_{it} = \beta\,\ddot x_{it} + \ddot\varepsilon_{it}$ en el
+estimador:
+$$
+\hat\beta_W = \frac{\sum_{i,t}\ddot x_{it}\,\ddot y_{it}}{W_{xx}}
+= \beta + \frac{\sum_{i,t}\ddot x_{it}\,\ddot\varepsilon_{it}}{W_{xx}}
+= \beta + \frac{\sum_{i,t}\ddot x_{it}\,\varepsilon_{it}}{W_{xx}},
+$$
+porque $\sum_t \ddot x_{it}\,\bar\varepsilon_i = \bar\varepsilon_i \sum_t \ddot x_{it} = 0$. En la
+última expresión no queda $a_i$, y por la exogeneidad estricta cada $\varepsilon_{it}$ tiene
+esperanza cero dados todos los $x_{is}$ del bus. $\blacksquare$
+
+**Lectura.** Comparar cada bus consigo mismo elimina el desgaste sin medirlo. El supuesto tiene
+que cubrir todos los meses porque $\ddot x_{it}$ contiene la media $\bar x_i$, que usa el
+preventivo de todos los meses del bus.
+
+## Varianza y grados de libertad del estimador dentro
+
+::: {.teorema}
+**Teorema.** Si además los errores tienen varianza constante $\sigma^2$ y no están
+correlacionados,
+$$
+\operatorname{Var}(\hat\beta_W \mid \mathbf{x}, \mathbf{a}) = \frac{\sigma^2}{W_{xx}},
+\qquad \hat\sigma^2 = \frac{\text{SCR}_W}{n - N - K} \ \text{es insesgado para}\ \sigma^2,
+$$
+con $K$ regresores (aquí $K = 1$) y $\text{SCR}_W$ la suma de cuadrados de los residuales de la
+regresión centrada.
+:::
+
+*Demostración.* $\operatorname{Var}\big(\sum_{i,t}\ddot x_{it}\,\varepsilon_{it}\big) = \sigma^2 W_{xx}$,
+y se divide por $W_{xx}^2$. El divisor $n - N - K$ es la traza de la matriz que lleva los errores
+a los residuales; ese paso está en la teoría formal. $\blacksquare$
+
+**Lectura.** La varianza solo usa $W_{xx}$. Si el preventivo casi no cambia dentro de los buses,
+la estimación es imprecisa aunque la flota sea grande; en la flota, $W_{xx}$ es el
+`{python} es(W / (W + B), 0, pct=True)` de $T_{xx}$. Y cada media de bus consume un grado de
+libertad.
+
+## Indicadoras de unidad y centrado, por FWL
+
+Una indicadora por bus le da a cada bus su intercepto:
+$y_{it} = \beta\,x_{it} + \sum_{j=1}^{N} a_j D_{j,it} + \varepsilon_{it}$, con $D_{j,it} = 1$ si
+$i = j$ y $0$ en otro caso.
+
+::: {.teorema}
+**Teorema.** Esa regresión da $\hat\beta = \hat\beta_W$, los interceptos
+$\hat a_i = \bar y_i - \hat\beta_W\,\bar x_i$ y los mismos residuales que la regresión centrada.
+:::
+
+*Demostración.* Por el teorema de Frisch–Waugh–Lovell (semana 6), el coeficiente de $x$ es el de
+la regresión de $y$ sobre $x$ después de quitarles a las dos lo que explican las indicadoras, que
+es la media de cada bus. Quitarla es centrar. $\blacksquare$
+
+De ahí el nombre de efectos fijos: cada $a_i$ se trata como un parámetro que se estima.
+
+**Pregunta.** Si se centra a mano y se corre mínimos cuadrados sin constante, ¿el error estándar
+clásico sale igual al de la regresión con indicadoras?
+
+## Centrado e indicadoras en la flota
+
+```{python}
+g = flota.groupby("bus")
+flota["x_c"] = flota["preventivo"] - g["preventivo"].transform("mean")
+flota["y_c"] = flota["varada"] - g["varada"].transform("mean")
+centrado = smf.ols("y_c ~ x_c - 1", data=flota).fit()
+indic = smf.ols("varada ~ preventivo + C(bus)", data=flota).fit()
+print(f"Centrado:    {centrado.params['x_c']:.6f}"
+      f"   ee clásico {centrado.bse['x_c']:.5f}")
+print(f"Indicadoras: {indic.params['preventivo']:.6f}"
+      f"   ee clásico {indic.bse['preventivo']:.5f}")
+```
+
+```{python}
+#| echo: false
+n_f = len(flota)
+factor_gl = np.sqrt((n_f - n_buses - 1) / (n_f - 1))
+assert np.isclose(centrado.params["x_c"], indic.params["preventivo"])
+assert centrado.bse["x_c"] < indic.bse["preventivo"]
+assert np.isclose(centrado.bse["x_c"] / indic.bse["preventivo"], factor_gl)
+assert np.isclose(indic.params["preventivo"], b_ef)
+```
+
+**Lectura.** El coeficiente es el mismo. El error clásico del centrado a mano sale más pequeño:
+el programa divide por $n - K$ y no por $n - N - K$, porque no cuenta las `{python} n_buses`
+medias estimadas. El correcto es el de las indicadoras, que estiman $N + K$ parámetros; el del
+centrado queda multiplicado por $\sqrt{(n - N - K)/(n - K)}$, que aquí vale
+`{python} es(factor_gl, 3)`.
+
+## Los interceptos estimados
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de los interceptos y la figura"
+#| fig-width: 11
+#| fig-height: 2.3
+a_hat = flota.groupby("bus")["varada"].mean() - b_ef * x_media_bus
+r_a = np.corrcoef(a_hat, a_bus)[0, 1]
+r_ax = np.corrcoef(a_hat, x_media_bus)[0, 1]
+fig, axes = plt.subplots(1, 2, figsize=(11, 2.3))
+axes[0].scatter(a_bus, a_hat, s=14, color="#1f4e79")
+axes[0].set_xlabel("Efecto propio del mecanismo, $a_i$ (h)")
+axes[0].set_ylabel("Intercepto estimado (h)")
+axes[1].scatter(x_media_bus, a_hat, s=14, color="#c0392b")
+axes[1].set_xlabel("Preventivo medio del bus (h)")
+axes[1].set_ylabel("Intercepto estimado (h)")
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+#| echo: false
+assert r_a > 0.95 and r_ax > 0.5
+```
+
+**Lectura.** Los interceptos $\hat a_i = \bar y_i - \hat\beta_W\,\bar x_i$ siguen de cerca a los
+efectos propios del mecanismo (correlación de `{python} es(r_a, 3)`) y tienen una correlación de
+`{python} es(r_ax, 2)` con el preventivo medio: los buses con más varada propia son los que más
+preventivo reciben.
+
+**Pregunta.** ¿Qué tendrían que cumplir las medias de los buses para que la regresión agrupada
+y los efectos fijos dieran la misma pendiente?
+
+## La regresión agrupada como promedio de dentro y entre
+
+::: {.teorema}
+**Teorema.** La pendiente de la regresión agrupada es
+$$\hat\beta_{\text{agr}} = \frac{W_{xy} + B_{xy}}{W_{xx} + B_{xx}} = w\,\hat\beta_W + (1 - w)\,\hat\beta_B, \qquad w = \frac{W_{xx}}{T_{xx}}.$$
+:::
+
+*Demostración.* Por FWL (semana 6), centrar en la media global equivale a incluir la constante:
+$\hat\beta_{\text{agr}} = T_{xy}/T_{xx}$, y por la descomposición $T_{xy} = W_{xy} + B_{xy}$. Se
+reemplaza $W_{xy} = W_{xx}\hat\beta_W$ y $B_{xy} = B_{xx}\hat\beta_B$. $\blacksquare$
+
+**Lectura.** La agrupada mezcla las dos comparaciones con el peso $w$, la fracción de la
+variación del regresor que ocurre dentro de las unidades. El efecto propio entra en
+$\hat\beta_B$ y no en $\hat\beta_W$.
+
+**Respuesta.** Coinciden si $\hat\beta_B = \hat\beta_W$, es decir, si las medias de los buses
+caen sobre una recta con la pendiente dentro, o si todos los buses tienen el mismo preventivo
+medio ($B_{xx} = 0$ y $w = 1$).
+
+## Tres buses: el promedio a mano y el peso $w$
+
+Con $w = W_{xx}/(W_{xx} + B_{xx}) = 6/60 =$ `{python} es(w_j, 1)`,
+$\hat\beta_{\text{agr}} = 0{,}1 \times \left(-\tfrac{4}{3}\right) + 0{,}9 \times \tfrac{4}{3} = \tfrac{16}{15}$.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-width: 11
+#| fig-height: 2.7
+malla_w = np.linspace(0, 1, 50)
+w_cero = bb / (bb - bw)          # peso en que la agrupada cambia de signo
+fig, ax = plt.subplots(figsize=(11, 2.7))
+ax.plot(malla_w, malla_w * bw + (1 - malla_w) * bb, color="0.4")
+ax.plot(0, bb, "o", color="#c0392b", ms=9)
+ax.text(0.015, bb - 0.05, "entre", color="#c0392b", va="top")
+ax.plot(1, bw, "o", color="#1f4e79", ms=9)
+ax.text(0.985, bw + 0.12, "dentro", color="#1f4e79", ha="right")
+ax.plot(w_j, ba, "D", color="k", ms=8)
+ax.text(w_j + 0.015, ba + 0.05, "agrupada de los datos")
+ax.axhline(-1, color="0.5", ls=":"); ax.axhline(0, color="0.85", lw=0.8)
+ax.set_xlabel("Peso de la variación dentro, w")
+ax.set_ylabel("Pendiente agrupada")
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.isclose(w_cero, 0.5)
+```
+
+**Lectura.** El `{python} es(1 - w_j, 0, pct=True)` del peso va a la comparación entre buses,
+que tiene el signo contrario al efecto (la línea punteada es el −1 del mecanismo). La agrupada
+cambia de signo en $w =$ `{python} es(w_cero, 1)`: haría falta que la mitad de la variación del
+preventivo ocurriera dentro de los buses para que dejara de ser positiva.
+
+## La cifra del memorando, descompuesta
+
+```{python}
+# 1) Pendiente entre: regresión de las medias de los buses.
+med_f = flota.groupby("bus")[["preventivo", "varada"]].mean()
+entre_f = smf.ols("varada ~ preventivo", data=med_f).fit()
+b_entre = entre_f.params["preventivo"]
+# 2) Peso de la variación dentro en el preventivo.
+w_f = W / (W + B)
+print(f"Dentro {b_ef:+.4f}   Entre {b_entre:+.4f}   Peso w {w_f:.4f}")
+print(f"w × dentro + (1 − w) × entre = "
+      f"{w_f * b_ef + (1 - w_f) * b_entre:+.4f}")
+print(f"Regresión agrupada           = "
+      f"{agrupado.params['preventivo']:+.4f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(w_f * b_ef + (1 - w_f) * b_entre, agrupado.params["preventivo"])
+assert b_entre > 0.5
+```
+
+**Lectura.** Entre buses, un bus con una hora más de preventivo promedio tiene
+`{python} es(b_entre, 2)` horas más de varada promedio, porque es un bus más desgastado. La
+agrupada le da a esa comparación un peso de `{python} es(1 - w_f, 0, pct=True)` y a la de dentro
+el `{python} es(w_f, 0, pct=True)` restante. El resultado,
+`{python} es(agrupado.params['preventivo'], 2)`, es una mezcla cuyos pesos dependen de cómo el
+taller repartió las horas.
+
+## Las dos comparaciones en la flota
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-width: 11
+#| fig-height: 3.1
+fig, axes = plt.subplots(1, 2, figsize=(11, 3.1))
+axes[0].scatter(med_f["preventivo"], med_f["varada"], s=14, color="#c0392b")
+xs = np.array([med_f["preventivo"].min(), med_f["preventivo"].max()])
+axes[0].plot(xs, entre_f.params["Intercept"] + b_entre * xs, color="k")
+axes[0].set_xlabel("Preventivo medio del bus (h)")
+axes[0].set_ylabel("Varada media del bus (h)")
+axes[0].set_title("entre buses: una media por bus", fontsize=11)
+axes[1].scatter(flota["x_c"], flota["y_c"], s=5, alpha=0.4, color="#1f4e79")
+xs = np.array([flota["x_c"].min(), flota["x_c"].max()])
+axes[1].plot(xs, b_ef * xs, color="k")
+axes[1].set_xlabel("Preventivo respecto a la media del bus (h)")
+axes[1].set_ylabel("Varada respecto a la media (h)")
+axes[1].set_title("dentro de los buses: cada bus-mes, centrado", fontsize=11)
+plt.tight_layout(); plt.show()
+```
+
+**Lectura.** A la izquierda, los buses con más preventivo medio se varan más: pendiente
+`{python} es(b_entre, 2, signo=True)`. A la derecha, los meses en que un bus recibe más
+preventivo que su propio promedio tienen menos varada que su promedio: pendiente
+`{python} es(b_ef, 2)`. La regresión del memorando mezcla las dos nubes.
 
 ## La cifra del memorando en la recta de pendientes
 
@@ -443,26 +768,56 @@ plt.tight_layout(); plt.show()
 ```
 
 **Lectura.** La agrupada (rombo) es un punto del segmento entre la dentro y la entre, a una
-fracción $w$ del camino desde la entre. La verdad (punteada) está junto a la dentro. Que el
-rombo caiga en un lugar u otro lo decide cómo el taller repartió el preventivo, no el efecto.
+fracción $w$ del camino desde la entre. La verdad (punteada) está junto a la dentro. El lugar
+donde cae el rombo lo decide la manera como el taller repartió el preventivo, y no el efecto.
 
-## Resolución del voto
+## La regla de reparto del taller y el peso $w$
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que regenera la flota con tres reglas de reparto"
+reglas = [(2.0, 1.5), (0.0, 1.5), (3.0, 0.5)]   # (horas extra, desviación dentro)
+filas_rep = []
+for extra, desv in reglas:
+    rng_i = np.random.default_rng(20261302)      # la semilla de la flota
+    des_i = rng_i.normal(0, 1, n_buses)
+    art_i = (rng_i.uniform(size=n_buses) < 0.4).astype(int)
+    efe_i = 10 + 4 * des_i + 2 * art_i
+    X_i = np.empty((n_buses, n_meses)); Y_i = np.empty((n_buses, n_meses))
+    for i in range(n_buses):
+        X_i[i] = 8 + extra * des_i[i] + desv * rng_i.standard_normal(n_meses)
+        Y_i[i] = efe_i[i] + beta_verdad * X_i[i] + rng_i.normal(0, 1.5, n_meses)
+    xc_i = X_i - X_i.mean(1, keepdims=True); yc_i = Y_i - Y_i.mean(1, keepdims=True)
+    xm_i = X_i.mean(1) - X_i.mean(); ym_i = Y_i.mean(1) - Y_i.mean()
+    Wxx_i, Wxy_i = (xc_i ** 2).sum(), (xc_i * yc_i).sum()
+    Bxx_i, Bxy_i = n_meses * (xm_i ** 2).sum(), n_meses * (xm_i * ym_i).sum()
+    filas_rep.append([extra, desv, Wxy_i / Wxx_i, Bxy_i / Bxx_i,
+                      Wxx_i / (Wxx_i + Bxx_i), (Wxy_i + Bxy_i) / (Wxx_i + Bxx_i)])
+reparto = pd.DataFrame(filas_rep, columns=["horas extra", "desv. dentro", "dentro",
+                                           "entre", "w", "agrupada"])
+print(reparto.round(2).to_string(index=False))
+```
 
 ```{python}
 #| echo: false
-con_art = smf.ols("varada ~ preventivo + articulado", data=flota).fit()
-b_art = con_art.params["preventivo"]
-assert b_art > 0 and con_art.pvalues["preventivo"] < 0.001
+f_or, f_00, f_35 = reparto.iloc[0], reparto.iloc[1], reparto.iloc[2]
+assert abs(f_or["agrupada"] - agrupado.params["preventivo"]) < 1e-10
+assert abs(f_or["dentro"] - b_ef) < 1e-10
+assert f_00["w"] > 0.95 and abs(f_00["agrupada"] - f_00["dentro"]) < 0.1
+assert f_35["w"] < 0.05 and abs(f_35["agrupada"] - f_35["entre"]) < 0.05
+assert (reparto["dentro"] - beta_verdad).abs().max() < 0.1
 ```
 
-- **A. Recortar.** Lee como efecto una cifra que compara buses distintos. Dentro de cada bus, el
-  preventivo **reduce** la varada en `{python} es(-b_ef, 2)` horas por hora.
-- **B. Controlar por articulado.** El tipo de bus no es el desgaste, que nadie mide. Con ese
-  control la pendiente queda en `{python} es(b_art, 2, signo=True)`, todavía positiva.
-- **C. Repetir con un año más.** El sesgo viene de la comparación entre buses, cuyo peso no cambia
-  con más meses: la cifra se hace más precisa alrededor del número equivocado.
-- **D. Comparar cada bus consigo mismo.** ✔ El desgaste es el mismo en todos los meses de un bus
-  y sale de la comparación: `{python} es(b_ef, 2)`, con un intervalo que contiene la verdad.
+La flota se regenera con la misma semilla y tres reglas del taller: las horas extra de
+preventivo por desviación estándar de desgaste y la desviación del preventivo dentro de un bus.
+La primera fila es la flota original.
+
+**Lectura.** Si el taller reparte sin mirar el desgaste, el `{python} es(f_00['w'], 0, pct=True)`
+de la variación queda dentro de los buses y la agrupada, `{python} es(f_00['agrupada'], 2)`,
+queda cerca de la dentro. Con `{python} es(f_35['horas extra'], 0)` horas extra y poca variación dentro, $w$ baja a
+`{python} es(f_35['w'], 2)` y la agrupada, `{python} es(f_35['agrupada'], 2)`, es casi la
+comparación entre buses. La pendiente dentro queda cerca de `{python} es(beta_verdad, 1)` con
+las tres reglas.
 
 ## Cierre del martes: lo decidido y lo que falta
 
@@ -470,15 +825,15 @@ assert b_art > 0 and con_art.pvalues["preventivo"] < 0.001
 mezcla buses distintos. Dentro de cada bus, recortar una hora de preventivo agrega cerca de
 `{python} es(-b_ef, 2)` horas de varada al mes.
 
-**Para decidir el recorte** falta un dato que la base no trae: el recorte es rentable solo si una
-hora de taller cuesta más que `{python} es(-b_ef, 2)` horas de bus fuera de servicio.
+**Falta** un dato que la base no trae: el recorte es rentable solo si una hora de taller cuesta
+más que `{python} es(-b_ef, 2)` horas de bus fuera de servicio.
 
 **Lo que revisa el jueves.**
 
-- Si el error estándar es correcto, cuando los `{python} n_meses` meses de un bus no son independientes.
-- Qué pasa con lo que no cambia en el tiempo, como ser articulado, y con lo que cambia para toda
-  la flota el mismo mes, como la temporada de lluvias.
-- Qué pasa si el taller reprograma el preventivo según las fallas, o si un bus cambia de ruta.
+- El error estándar, cuando los meses de un bus no son independientes.
+- Lo que no cambia en el tiempo, como ser articulado, y lo que cambia para toda la flota el mismo
+  mes, como la lluvia.
+- El caso en que el taller reprograma el preventivo según las fallas, o un bus cambia de ruta.
 
 ## Jueves: ¿se sostiene la cifra del martes?
 
@@ -497,23 +852,97 @@ El martes, dentro de cada bus, una hora más de preventivo acompaña
 
 ## Primeras diferencias
 
+Otra manera de eliminar $a_i$ es restar a cada mes el mes anterior del mismo bus.
+
 ::: {.definicion}
-**Primeras diferencias.** $\Delta y_{it} = \beta\,\Delta x_{it} + \Delta\varepsilon_{it}$,
-$t \geq 2$: el efecto propio se cancela al restar el mes anterior de la misma unidad.
+**Primeras diferencias.** $\Delta y_{it} = \beta\,\Delta x_{it} + \Delta\varepsilon_{it}$, con
+$\Delta y_{it} = y_{it} - y_{i,t-1}$ y $t = 2, \dots, T$. El estimador $\hat\beta_{PD}$ es mínimos
+cuadrados sin constante sobre esas $n - N$ filas.
 :::
 
+- El efecto propio se cancela porque es el mismo en los dos meses.
+- Bajo exogeneidad estricta, $\operatorname{E}[\Delta\varepsilon_{it} \mid \mathbf{x}, \mathbf{a}] = 0$
+  y el estimador es insesgado, con el mismo argumento del estimador dentro.
+- Cada bus pierde su primer mes: quedan $T - 1$ diferencias por bus.
+
+En la flota son `{python} f"{n_buses * (n_meses - 1):,}".replace(",", ".")` filas,
+`{python} n_meses - 1` por bus.
+
+## Tres maneras de quitar $a_i$ en los tres buses
+
+```{python}
+centrado_j = smf.ols("y_dentro ~ x_dentro - 1", data=jug).fit()
+indic_j = smf.ols("y ~ x + C(bus)", data=jug).fit()
+jug["dx"] = jug.groupby("bus")["x"].diff()   # mes menos el anterior
+jug["dy"] = jug.groupby("bus")["y"].diff()
+primeras_j = smf.ols("dy ~ dx - 1", data=jug.dropna()).fit()
+print(f"Centrado por bus:     {centrado_j.params['x_dentro']:.4f}")
+print(f"Indicadoras de bus:   {indic_j.params['x']:.4f}")
+print(f"Primeras diferencias: {primeras_j.params['dx']:.4f}")
+```
+
+```{python}
+#| echo: false
+assert list(jug["dx"].dropna()) == [1] * 6
+assert list(jug["dy"].dropna()) == [-1, -1, 0, -3, -3, 0]
+assert np.isclose(primeras_j.params["dx"], bw) and np.isclose(indic_j.params["x"], bw)
+```
+
+A mano: $\Delta x = 1$ en las seis diferencias y
+$\sum \Delta x\,\Delta y = (-1) + (-1) + 0 + (-3) + (-3) + 0 = -8$, de modo que
+$\hat\beta_{PD} = -8/6$.
+
+**Lectura.** Las indicadoras dan exactamente la pendiente del centrado, como dice el teorema del
+martes. Las primeras diferencias coinciden aquí porque el preventivo sube una hora por mes en
+los tres buses. Con cambios desiguales o más meses dan, en general, otro número.
+
+## Con dos periodos, primeras diferencias y efectos fijos coinciden
+
 ::: {.resultado}
-**Proposición.** Con $T = 2$, $\hat\beta_{PD} = \hat\beta_W$. Si los $\varepsilon_{it}$ no están
-correlacionados en el tiempo, $\operatorname{Corr}(\Delta\varepsilon_{it}, \Delta\varepsilon_{i,t-1}) = -\tfrac12$.
-Las demostraciones están en la teoría formal.
+**Proposición.** Si $T = 2$, entonces $\hat\beta_{PD} = \hat\beta_W$.
 :::
+
+*Demostración.* Con dos periodos, $\bar x_i = (x_{i1} + x_{i2})/2$, así que
+$\ddot x_{i1} = -\Delta x_{i2}/2$ y $\ddot x_{i2} = \Delta x_{i2}/2$, y lo mismo con $y$. Entonces
+$$
+\sum_{t=1}^{2}\ddot x_{it}^2 = \tfrac{1}{2}(\Delta x_{i2})^2,
+\qquad
+\sum_{t=1}^{2}\ddot x_{it}\,\ddot y_{it} = \tfrac{1}{2}\,\Delta x_{i2}\,\Delta y_{i2},
+$$
+y el factor $\tfrac{1}{2}$ se cancela en el cociente. $\blacksquare$
+
+```{python}
+dos = flota[flota["mes"] <= 2]          # solo los dos primeros meses
+ef_2 = smf.ols("varada ~ preventivo + C(bus)", data=dos).fit()
+dif_2 = dos.groupby("bus")[["preventivo", "varada"]].diff().dropna()
+pd_2 = smf.ols("varada ~ preventivo - 1", data=dif_2).fit()
+print(f"Efectos fijos {ef_2.params['preventivo']:.6f}   "
+      f"Primeras diferencias {pd_2.params['preventivo']:.6f}")
+```
+
+```{python}
+#| echo: false
+assert np.isclose(ef_2.params["preventivo"], pd_2.params["preventivo"])
+```
+
+## Primeras diferencias o efectos fijos con más de dos periodos
+
+::: {.resultado}
+**Proposición.** Si los $\varepsilon_{it}$ no están correlacionados en el tiempo y tienen
+varianza $\sigma^2$, $\operatorname{Corr}(\Delta\varepsilon_{it}, \Delta\varepsilon_{i,t-1}) = -\tfrac12$.
+:::
+
+*Demostración.* $\operatorname{Var}(\Delta\varepsilon_{it}) = 2\sigma^2$ y
+$\operatorname{Cov}(\varepsilon_{it} - \varepsilon_{i,t-1},\ \varepsilon_{i,t-1} - \varepsilon_{i,t-2}) = -\sigma^2$,
+porque $\varepsilon_{i,t-1}$ es el único término común. $\blacksquare$
 
 ```{python}
 flota["dx"] = g["preventivo"].diff()
 flota["dy"] = g["varada"].diff()
-pdif = smf.ols("dy ~ dx - 1", data=flota.dropna(subset=["dx"])).fit()
-print(f"Primeras diferencias {pdif.params['dx']:.4f}   "
-      f"Efectos fijos {b_ef:.4f}")
+difs = flota.dropna(subset=["dx"])
+pdif = smf.ols("dy ~ dx - 1", data=difs).fit()
+print(f"Primeras diferencias {pdif.params['dx']:.4f}")
+print(f"Efectos fijos        {b_ef:.4f}")
 ```
 
 ```{python}
@@ -521,50 +950,167 @@ print(f"Primeras diferencias {pdif.params['dx']:.4f}   "
 assert abs(pdif.params["dx"] - b_ef) < 0.05
 ```
 
-**Lectura.** Con $T > 2$ difieren: con errores sin persistencia, efectos fijos es más preciso;
-con errores que se acumulan como una caminata aleatoria, primeras diferencias. En la flota, las
-dos maneras de quitar $a_i$ dan casi la misma cifra.
+**Lectura.** Los dos son insesgados bajo exogeneidad estricta. Con errores que no persisten,
+efectos fijos es más preciso; con errores que se acumulan como una caminata aleatoria, lo son
+las primeras diferencias [@wooldridge2010, sec. 10.7]. En la flota dan casi la misma cifra.
 
 ## Variables constantes en el tiempo: no identificadas
 
-`articulado` es igual en los `{python} n_meses` meses de cada bus: su $W_{xx}$ es cero y la columna es una suma
-de indicadoras de bus. La matriz de diseño no tiene rango completo.
+Una columna constante en el tiempo, $z_{it} = z_i$, es una combinación de las indicadoras,
+$z_{it} = \sum_j z_j D_{j,it}$, y su versión centrada es cero.
+
+::: {.resultado}
+**Proposición.** En la regresión de $y$ sobre $x$, $z$ y las indicadoras de unidad:
+
+1. la matriz de diseño no tiene rango completo y hay infinitas soluciones;
+2. si $(\hat\beta, \hat\gamma, \hat a_1, \dots, \hat a_N)$ es una solución, también lo es
+   $(\hat\beta, \hat\gamma + c, \hat a_1 - c\,z_1, \dots, \hat a_N - c\,z_N)$ para cualquier $c$;
+3. todas las soluciones tienen el mismo $\hat\beta = \hat\beta_W$.
+:::
+
+*Demostración de 2.* Los ajustados cambian en $c\,(z_{it} - z_i) = 0$: las dos soluciones dejan
+los mismos residuales. Los puntos 1 y 3 están en la teoría formal. $\blacksquare$
+
+**Pregunta.** En el mecanismo, los buses articulados se varan 2 horas más. ¿Qué coeficiente
+esperan para `articulado` en la regresión con indicadoras de bus?
+
+## El coeficiente de articulado con indicadoras de bus
 
 ```{python}
-con_a = smf.ols("varada ~ preventivo + articulado + C(bus)", data=flota).fit()
-print(con_a.summary2().tables[1].loc[["preventivo", "articulado"]].round(4))
-flota["articulado_mas5"] = flota["articulado"] + 5   # la misma columna, desplazada
-desp = smf.ols("varada ~ preventivo + articulado_mas5 + C(bus)", data=flota).fit()
-print(desp.summary2().tables[1].loc[["preventivo", "articulado_mas5"]].round(4))
+f_a = "varada ~ preventivo + articulado + C(bus)"
+con_a = smf.ols(f_a, data=flota).fit()
+filas_a = ["preventivo", "articulado"]
+print(con_a.summary2().tables[1].loc[filas_a].round(4))
+# La misma columna, desplazada en cinco unidades.
+flota["articulado_mas5"] = flota["articulado"] + 5
+f_d = "varada ~ preventivo + articulado_mas5 + C(bus)"
+desp = smf.ols(f_d, data=flota).fit()
+filas_d = ["preventivo", "articulado_mas5"]
+print(desp.summary2().tables[1].loc[filas_d].round(4))
 ```
 
 ```{python}
 #| echo: false
 g_art, g_art5 = con_a.params["articulado"], desp.params["articulado_mas5"]
+t_art = con_a.tvalues["articulado"]
 assert np.isclose(con_a.params["preventivo"], b_ef) and np.isclose(desp.params["preventivo"], b_ef)
-assert g_art < 0 and np.sign(g_art5) != np.sign(g_art)
+assert g_art < 0 and abs(t_art) > 3 and np.sign(g_art5) != np.sign(g_art)
 ```
 
-**Lectura.** `statsmodels` no da error: resuelve con la seudoinversa. Ser articulado «reduce» la
-varada en `{python} es(-g_art, 2)` horas, y al sumar 5 a la columna pasa a
-`{python} es(g_art5, 2)`; en el mecanismo, los articulados se varan 2 horas **más**. Ninguno de
-los dos números significa algo. El coeficiente del preventivo no cambia.
+**Lectura.** `statsmodels` no da error: resuelve con la seudoinversa. La primera salida dice que
+ser articulado **reduce** la varada en `{python} es(-g_art, 2)` horas, con $t$ =
+`{python} es(t_art, 1)`. Al sumar 5 a la columna, que no cambia nada de los datos, el coeficiente
+pasa a `{python} es(g_art5, 2)`. Ninguno de los dos números significa algo. El coeficiente del
+preventivo es el mismo en las dos salidas.
 
-## Errores estándar agrupados por bus
+## El coeficiente al desplazar la columna
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código de la figura"
+#| fig-width: 11
+#| fig-height: 2.9
+desplazamientos = np.arange(0, 10.5, 1.0)
+coef_art, coef_prev = [], []
+for c in desplazamientos:
+    m_c = smf.ols("varada ~ preventivo + art_c + C(bus)",
+                  data=flota.assign(art_c=flota["articulado"] + c)).fit()
+    coef_art.append(m_c.params["art_c"])
+    coef_prev.append(m_c.params["preventivo"])
+fig, ax = plt.subplots(figsize=(11, 2.9))
+ax.plot(desplazamientos, coef_art, "o-", color="#c0392b",
+        label="coeficiente de articulado + c")
+ax.plot(desplazamientos, coef_prev, "o-", color="#1f4e79",
+        label="coeficiente del preventivo")
+ax.axhline(0, color="0.7", lw=0.8)
+ax.set_xlabel("Desplazamiento c"); ax.set_ylabel("Coeficiente (h)")
+ax.legend(frameon=False)
+plt.tight_layout(); plt.show()
+```
+
+```{python}
+#| echo: false
+assert np.ptp(coef_prev) < 1e-8 and np.ptp(coef_art) > 0.5
+assert abs(con_a.eigenvals[-1]) < 1e-8
+```
+
+**Lectura.** El coeficiente de la columna se mueve con $c$ y el del preventivo queda fijo, como
+dice la proposición. La única señal de alarma está al pie del `summary()`, que reporta un valor
+propio de la matriz de diseño cercano a cero. Si la pregunta es sobre una característica fija
+del bus, los efectos fijos no la responden.
+
+## La correlación del error compuesto
+
+En la regresión agrupada el error es $v_{it} = a_i + \varepsilon_{it}$: los meses de un mismo bus
+comparten $a_i$.
+
+::: {.resultado}
+**Proposición.** Con $\operatorname{Var}(a_i) = \sigma_a^2$,
+$\operatorname{Var}(\varepsilon_{it}) = \sigma_\varepsilon^2$, $a_i$ no correlacionado con los
+$\varepsilon_{it}$ y estos no correlacionados en el tiempo, para $t \neq s$,
+$$
+\operatorname{Corr}(v_{it}, v_{is}) = \frac{\sigma_a^2}{\sigma_a^2 + \sigma_\varepsilon^2} .
+$$
+:::
+
+*Demostración.* $\operatorname{Var}(v_{it}) = \sigma_a^2 + \sigma_\varepsilon^2$ y
+$\operatorname{Cov}(a_i + \varepsilon_{it},\ a_i + \varepsilon_{is}) = \operatorname{Var}(a_i) = \sigma_a^2$,
+porque las demás covarianzas son cero. $\blacksquare$
+
+**Lectura.** Los `{python} n_meses` meses de un bus no son `{python} n_meses` observaciones
+independientes. El error estándar clásico las trata como independientes y sale demasiado
+pequeño. Con efectos fijos $a_i$ sale del error, pero $\varepsilon_{it}$ puede seguir
+correlacionado en el tiempo.
+
+## La varianza de mínimos cuadrados con errores agrupados
+
+::: {.resultado}
+**Proposición.** Sea $\hat\beta = (\mathbf{X}'\mathbf{X})^{-1}\mathbf{X}'\mathbf{y}$ en
+$\mathbf{y} = \mathbf{X}\beta + \mathbf{u}$, con las filas de cada unidad en $\mathbf{X}_i$ y
+$\mathbf{u}_i$. Si $\operatorname{E}[\mathbf{u}_i \mid \mathbf{X}] = \mathbf{0}$, las unidades son
+independientes y $\boldsymbol{\Omega}_i = \operatorname{E}[\mathbf{u}_i\mathbf{u}_i' \mid \mathbf{X}]$,
+$$
+\operatorname{Var}(\hat\beta \mid \mathbf{X}) = (\mathbf{X}'\mathbf{X})^{-1}
+\Big(\sum_{i=1}^{N}\mathbf{X}_i'\boldsymbol{\Omega}_i\mathbf{X}_i\Big)(\mathbf{X}'\mathbf{X})^{-1} .
+$$
+:::
+
+*Demostración.* $\hat\beta - \beta = (\mathbf{X}'\mathbf{X})^{-1}\sum_i \mathbf{X}_i'\mathbf{u}_i$. La
+varianza de la suma es la suma de las varianzas, porque las covarianzas entre unidades distintas
+son cero: $\operatorname{Var}\big(\sum_i \mathbf{X}_i'\mathbf{u}_i \mid \mathbf{X}\big) = \sum_i \mathbf{X}_i'\boldsymbol{\Omega}_i\mathbf{X}_i$. $\blacksquare$
+
+**Lectura.** Es el sándwich de la semana 3, con bloques por bus en lugar de filas.
+$\boldsymbol{\Omega}_i$ puede tener cualquier forma: varianzas distintas por mes y cualquier
+correlación entre los meses de un bus.
+
+## El error estándar agrupado por unidad
 
 ::: {.definicion}
-**Error estándar agrupado** (*cluster-robust*):
-$\widehat{\operatorname{Var}}(\hat\beta) = c\,(\mathbf{X}'\mathbf{X})^{-1}\big(\sum_i \mathbf{X}_i'\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'\mathbf{X}_i\big)(\mathbf{X}'\mathbf{X})^{-1}$,
-con $\mathbf{X}_i$ y $\hat{\mathbf{u}}_i$ las filas y los residuales del bus $i$ y $c$ una corrección
-de muestra pequeña. Admite cualquier correlación entre los meses de un bus y supone buses
-independientes; su consistencia con $N \to \infty$ se enuncia sin demostración y no se evalúa.
+**Error estándar agrupado** (*cluster-robust*). Reemplaza cada $\boldsymbol{\Omega}_i$ por
+$\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'$, el producto de los residuales de la unidad:
+$$
+\widehat{\operatorname{Var}}_{\text{agr}}(\hat\beta) = c\,(\mathbf{X}'\mathbf{X})^{-1}
+\Big(\sum_{i=1}^{N}\mathbf{X}_i'\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'\mathbf{X}_i\Big)(\mathbf{X}'\mathbf{X})^{-1},
+$$
+con $c$ una corrección de muestra pequeña.
 :::
+
+- Admite cualquier correlación entre los meses de un bus y supone buses independientes.
+- Un solo $\hat{\mathbf{u}}_i\hat{\mathbf{u}}_i'$ no estima bien $\boldsymbol{\Omega}_i$; el promedio
+  de los $N$ bloques sí estima el promedio que hace falta cuando $N$ crece. La consistencia con
+  $N \to \infty$ y $T$ fijo se enuncia sin demostración y no se evalúa
+  [@arellano1987; @cameron2015].
+- El error robusto de la semana 3 trata cada fila como independiente y no corrige la
+  correlación entre los meses de una unidad.
+
+## Los dos errores estándar en la flota
 
 ```{python}
 cl = {"cov_type": "cluster", "cov_kwds": {"groups": flota["bus"]}}
 agr_cl = smf.ols("varada ~ preventivo", data=flota).fit(**cl)
-tabla_ee = pd.DataFrame({"clásico": [agrupado.bse["preventivo"], indic.bse["preventivo"]],
-                         "agrupado": [agr_cl.bse["preventivo"], ef.bse["preventivo"]]},
+clasico = [agrupado.bse["preventivo"], indic.bse["preventivo"]]
+por_bus = [agr_cl.bse["preventivo"], ef.bse["preventivo"]]
+tabla_ee = pd.DataFrame({"clásico": clasico, "agrupado": por_bus},
                         index=["regresión agrupada", "efectos fijos"])
 tabla_ee["razón"] = tabla_ee["agrupado"] / tabla_ee["clásico"]
 print(tabla_ee.round(4))
@@ -577,15 +1123,107 @@ razon_ef = tabla_ee.loc["efectos fijos", "razón"]
 assert razon_agr > 2 and razon_ef < 1.2
 ```
 
-**Lectura.** El $t$ del memorando baja de `{python} es(agrupado.tvalues['preventivo'], 1)` a
-`{python} es(agr_cl.tvalues['preventivo'], 1)`: el efecto propio dejaba en el error una
-correlación entre los meses de cada bus (el factor de Moulton de la lectura lo explica). Con
-efectos fijos la razón es `{python} es(razon_ef, 2)` y el intervalo del martes casi no cambia.
+**Lectura.** En la regresión del memorando el error agrupado es `{python} es(razon_agr, 1)`
+veces el clásico, porque el efecto propio de cada bus quedó en el error: el $t$ baja de
+`{python} es(agrupado.tvalues['preventivo'], 1)` a `{python} es(agr_cl.tvalues['preventivo'], 1)`.
+Con efectos fijos ese efecto sale del error y la razón es `{python} es(razon_ef, 2)`: en este
+mecanismo los errores de un mes no dependen de los del anterior, y el intervalo del martes casi
+no cambia.
 
-## Efectos de dos vías: la temporada de lluvias
+## El factor de Moulton
 
-El mismo operador amplía el análisis a una segunda flota, de 80 buses y 36 meses. En abril, mayo,
+::: {.teorema}
+**Teorema.** En $y_{it} = \beta_0 + \beta_1 x_{it} + v_{it}$, con panel balanceado, errores de
+varianza constante y correlación $\rho_v$ entre dos periodos cualesquiera de una misma unidad, y
+con $\rho_x$ la correlación correspondiente del regresor,
+$$
+\frac{\operatorname{Var}(\hat\beta_1)}{\operatorname{Var}_{\text{clásica}}(\hat\beta_1)}
+\approx 1 + (T - 1)\,\rho_x\,\rho_v .
+$$
+Se enuncia sin demostración y no se evalúa [@moulton1990; @angrist2009, sec. 8.2].
+:::
+
+**Lectura.**
+
+- El factor crece con el número de periodos por unidad y con el producto de las dos
+  correlaciones.
+- Si el regresor no tiene correlación dentro de la unidad ($\rho_x = 0$), como un tratamiento
+  sorteado en cada fila, el error clásico es correcto aunque los errores estén correlacionados.
+- La fórmula supone que el error no está relacionado con el regresor.
+
+## El factor de Moulton en la flota
+
+```{python}
+# 1) Preventivo centrado y residuales agrupados, una fila por bus.
+x_g = (flota["preventivo"] - flota["preventivo"].mean()).to_numpy()
+x_g = x_g.reshape(n_buses, n_meses)
+v_g = agrupado.resid.to_numpy().reshape(n_buses, n_meses)
+# 2) Correlación entre dos meses distintos del mismo bus.
+sc_x, sc_v = (x_g ** 2).sum(), (v_g ** 2).sum()
+rho_x = ((x_g.sum(axis=1) ** 2).sum() - sc_x) / ((n_meses - 1) * sc_x)
+rho_v = ((v_g.sum(axis=1) ** 2).sum() - sc_v) / ((n_meses - 1) * sc_v)
+# 3) Factor para la varianza; su raíz, para el error estándar.
+factor = 1 + (n_meses - 1) * rho_x * rho_v
+print(f"ρ_x = {rho_x:.3f}  ρ_v = {rho_v:.3f}  factor = {factor:.2f}")
+print(f"Predicha {factor ** 0.5:.2f}  observada {razon_agr:.2f}")
+```
+
+```{python}
+#| echo: false
+assert 0 < razon_agr - np.sqrt(factor) < 0.6     # la fórmula predice de menos
+```
+
+**Lectura.** Con correlaciones de `{python} es(rho_x, 2)` en el preventivo y
+`{python} es(rho_v, 2)` en los residuales, repetidas en `{python} n_meses` meses, la fórmula predice un error
+estándar `{python} es(np.sqrt(factor), 1)` veces el clásico; el agrupado da
+`{python} es(razon_agr, 1)`. La predicción queda por debajo porque en la flota el error sí se
+relaciona con el preventivo, por el desgaste.
+
+## Efectos fijos de dos vías: el modelo
+
+Lo que le pasa a toda la flota en un mes, como una temporada de lluvias, cambia en el tiempo y
+sigue dentro de la comparación de cada bus consigo mismo.
+
+::: {.definicion}
+**Modelo de dos vías** (*two-way fixed effects*).
+$y_{it} = \beta\,x_{it} + a_i + \lambda_t + \varepsilon_{it}$, con $\lambda_t$ un **efecto de
+periodo** común a todas las unidades. Se estima con una indicadora por unidad y una por periodo,
+menos una para que la matriz tenga rango completo.
+:::
+
+**Lectura.** $\beta$ se estima con los meses en que un bus recibió más preventivo que su propio
+promedio y, a la vez, más que el resto de la flota ese mes. Las indicadoras de mes absorben el
+efecto de la lluvia sin necesidad de medirla.
+
+## El doble centrado
+
+::: {.resultado}
+**Proposición.** En un panel balanceado,
+$\tilde y_{it} = y_{it} - \bar y_{i\cdot} - \bar y_{\cdot t} + \bar y_{\cdot\cdot}$ elimina $a_i$ y
+$\lambda_t$: $\tilde y_{it} = \beta\,\tilde x_{it} + \tilde\varepsilon_{it}$.
+:::
+
+*Demostración.* Se promedia el modelo sobre $t$, sobre $i$ y sobre ambos:
+$$
+\begin{aligned}
+\bar y_{i\cdot} &= \beta\,\bar x_{i\cdot} + a_i + \bar\lambda + \bar\varepsilon_{i\cdot},\\
+\bar y_{\cdot t} &= \beta\,\bar x_{\cdot t} + \bar a + \lambda_t + \bar\varepsilon_{\cdot t},\\
+\bar y_{\cdot\cdot} &= \beta\,\bar x_{\cdot\cdot} + \bar a + \bar\lambda + \bar\varepsilon_{\cdot\cdot}.
+\end{aligned}
+$$
+En $\tilde y_{it}$ los efectos propios suman $a_i - a_i - \bar a + \bar a = 0$ y los de periodo,
+$\lambda_t - \bar\lambda - \lambda_t + \bar\lambda = 0$. $\blacksquare$
+
+- Que la regresión con las dos familias de indicadoras dé la pendiente del doble centrado se
+  enuncia sin demostración y no se evalúa [@baltagi2021, cap. 3].
+- Una variable que sube lo mismo cada mes para todos, como la antigüedad en meses, tiene
+  $\tilde x_{it} = 0$ y tampoco se estima.
+
+## La segunda flota: lluvias y campañas de preventivo
+
+El operador amplía el análisis a una segunda flota, de 80 buses y 36 meses. En abril, mayo,
 octubre y noviembre la lluvia sube las fallas de todos y el taller hace campañas de preventivo.
+Además, los errores de un bus persisten de un mes al siguiente.
 
 ```{python}
 #| code-fold: true
@@ -609,81 +1247,111 @@ flota2 = pd.DataFrame({"bus": np.repeat(np.arange(1, n_b + 1), n_m),
 ```
 
 ```{python}
-#| code-fold: true
-#| code-summary: "Código de los tres modelos y la figura"
+#| echo: false
 #| fig-width: 11
-#| fig-height: 2.3
-cl2 = {"cov_type": "cluster", "cov_kwds": {"groups": flota2["bus"]}}
-coef_ll = {}
-for nom, f in [("agrupada", ""), ("bus", " + C(bus)"), ("bus y mes", " + C(bus) + C(mes)")]:
-    m = smf.ols("varada ~ preventivo" + f, data=flota2).fit(**cl2)
-    coef_ll[nom] = (m.params["preventivo"], *m.conf_int().loc["preventivo"])
+#| fig-height: 2.5
 por_mes = flota2.groupby("mes")[["preventivo", "varada"]].mean()
-fig, axes = plt.subplots(1, 2, figsize=(11, 2.3), gridspec_kw={"width_ratios": [1.6, 1]})
+fig, ax = plt.subplots(figsize=(11, 2.5))
 for t in range(n_m):
     if lluvia[t]:
-        axes[0].axvspan(t + 0.5, t + 1.5, color="#d6e4f0")
-axes[0].plot(por_mes.index, por_mes["preventivo"], "o-", ms=3, color="#1f4e79", label="preventivo")
-axes[0].plot(por_mes.index, por_mes["varada"], "o-", ms=3, color="#c0392b", label="varada")
-axes[0].set_xlabel("Mes (lluvia sombreada)"); axes[0].set_ylabel("Media de la flota (h)")
-axes[0].legend(frameon=False, ncol=2, loc="lower left", bbox_to_anchor=(0, 1.0))
-for k, (nom, (b, li, ls)) in enumerate(coef_ll.items()):
-    axes[1].plot([li, ls], [k, k], color="k", lw=2); axes[1].plot(b, k, "o", color="k")
-axes[1].axvline(beta_verdad, color="0.4", ls=":")
-axes[1].set_yticks(range(3)); axes[1].set_yticklabels(list(coef_ll)); axes[1].invert_yaxis()
-axes[1].set_xlabel("Coeficiente del preventivo")
+        ax.axvspan(t + 0.5, t + 1.5, color="#d6e4f0")
+ax.plot(por_mes.index, por_mes["preventivo"], "o-", ms=3, color="#1f4e79", label="preventivo")
+ax.plot(por_mes.index, por_mes["varada"], "o-", ms=3, color="#c0392b", label="varada")
+ax.set_xlabel("Mes (meses de lluvia sombreados)"); ax.set_ylabel("Media de la flota (h)")
+ax.legend(frameon=False, ncol=2, loc="lower left", bbox_to_anchor=(0, 1.0))
 plt.tight_layout(); plt.show()
+```
+
+**Pregunta.** Con efectos fijos de bus y sin indicadoras de mes, ¿el coeficiente del preventivo
+quedará más cerca de cero o más lejos de cero que el `{python} es(beta_verdad, 1)` del mecanismo?
+
+## Tres modelos en la segunda flota
+
+```{python}
+cl2 = {"cov_type": "cluster", "cov_kwds": {"groups": flota2["bus"]}}
+formulas = {"agrupada": "varada ~ preventivo",
+            "efectos de bus": "varada ~ preventivo + C(bus)",
+            "bus y mes": "varada ~ preventivo + C(bus) + C(mes)"}
+filas_ll = []
+for nombre, f in formulas.items():
+    m = smf.ols(f, data=flota2).fit(**cl2)
+    fila = [nombre, m.params["preventivo"], m.bse["preventivo"]]
+    filas_ll.append(fila + list(m.conf_int().loc["preventivo"]))
+cols = ["modelo", "coef", "ee agrupado", "IC inf", "IC sup"]
+comparacion = pd.DataFrame(filas_ll, columns=cols)
+print(comparacion.round(4).to_string(index=False))
 ```
 
 ```{python}
 #| echo: false
-b_una, li_una, ls_una = coef_ll["bus"]
-b_dos, li_dos, ls_dos = coef_ll["bus y mes"]
-assert b_una > -0.5 and not (li_una < beta_verdad < ls_una) and li_dos < beta_verdad < ls_dos
+c2 = comparacion.set_index("modelo")
+b_una, li_una, ls_una = c2.loc["efectos de bus", ["coef", "IC inf", "IC sup"]]
+b_dos, li_dos, ls_dos = c2.loc["bus y mes", ["coef", "IC inf", "IC sup"]]
+assert c2.loc["agrupada", "coef"] > 0
+assert -0.8 < b_una < 0 and not (li_una < beta_verdad < ls_una)
+assert li_dos < beta_verdad < ls_dos
+assert es(-b_ef, 1) == es(-b_dos, 1)
 ```
 
-**Lectura.** Con efectos de bus, `{python} es(b_una, 2)`: la lluvia sube a la vez preventivo y
-varada. Con indicadoras de mes, `{python} es(b_dos, 2)`, con un intervalo que contiene la verdad.
+**Lectura.** La agrupada vuelve a dar un signo positivo. Los efectos de bus lo invierten, pero
+quedan en `{python} es(b_una, 2)`, con un intervalo que excluye el `{python} es(beta_verdad, 1)`:
+la lluvia sube a la vez preventivo y varada, y esa coincidencia de calendario sigue dentro de la
+comparación de cada bus consigo mismo. Con indicadoras de mes, `{python} es(b_dos, 2)` (IC 95 %:
+`{python} es(li_dos, 2)` a `{python} es(ls_dos, 2)`), que contiene la verdad.
 
-## El doble centrado
+## Errores persistentes con efectos de dos vías
 
-**Modelo de dos vías.** $y_{it} = \beta\,x_{it} + a_i + \lambda_t + \varepsilon_{it}$, con
-$\lambda_t$ un efecto de periodo común a toda la flota, como la lluvia.
+```{python}
+dos_vias = "varada ~ preventivo + C(bus) + C(mes)"
+m_clasico = smf.ols(dos_vias, data=flota2).fit()
+m_agrupado = smf.ols(dos_vias, data=flota2).fit(**cl2)
+ee_clasico = m_clasico.bse["preventivo"]
+ee_agrupado = m_agrupado.bse["preventivo"]
+print(f"Error estándar clásico:  {ee_clasico:.4f}")
+print(f"Error estándar agrupado: {ee_agrupado:.4f}"
+      f"   razón {ee_agrupado / ee_clasico:.2f}")
+```
 
-::: {.resultado}
-**Proposición.** En un panel balanceado,
-$\tilde y_{it} = y_{it} - \bar y_{i\cdot} - \bar y_{\cdot t} + \bar y_{\cdot\cdot}$ elimina $a_i$ y
-$\lambda_t$ (demostración en la teoría formal). Que la regresión con indicadoras de unidad y de
-periodo dé la pendiente del doble centrado se enuncia sin demostración y no se evalúa
-[@baltagi2021, cap. 3].
+```{python}
+#| echo: false
+razon_dos = ee_agrupado / ee_clasico
+assert razon_dos > 1.3 and razon_ef < 1.2
+```
+
+**Lectura.** Los errores persistentes cambian la inferencia y no el coeficiente. En la segunda
+flota el error agrupado es `{python} es(razon_dos, 2)` veces el clásico aun con efectos fijos;
+en la primera, `{python} es(razon_ef, 2)`. Los efectos fijos no eliminan la correlación entre
+los meses de un bus cuando el error mismo persiste; la corrige el agrupado.
+
+Descontado el mes, recortar una hora de preventivo agrega entre `{python} es(-ls_dos, 2)` y
+`{python} es(-li_dos, 2)` horas de varada: la cifra del martes, `{python} es(-b_ef, 1)`, se
+repite en la segunda flota.
+
+## Cobertura de un intervalo: la simulación
+
+::: {.definicion}
+**Cobertura.** La fracción de las muestras en que el intervalo contiene el parámetro. Un error
+estándar es correcto si su intervalo del 95 % cubre el parámetro en el 95 % de las muestras.
 :::
 
 ```{python}
 #| echo: false
-dos_cl = smf.ols("varada ~ preventivo + C(bus) + C(mes)", data=flota2).fit()
-dos = smf.ols("varada ~ preventivo + C(bus) + C(mes)", data=flota2).fit(**cl2)
-razon_dos = dos.bse["preventivo"] / dos_cl.bse["preventivo"]
-assert razon_dos > 1.3 and razon_ef < 1.2
-assert es(-b_ef, 1) == es(-b_dos, 1)
+n_c, t_c, rep = 50, 12, 500
 ```
 
-- Una variable que sube igual para todos cada mes (la antigüedad en meses) tampoco se estima.
-- En la segunda flota los errores persisten de un mes a otro, y con dos vías el error agrupado es
-  `{python} es(razon_dos, 2)` veces el clásico; en la primera, `{python} es(razon_ef, 2)`.
-
-**Lectura.** En la segunda flota, descontado el mes, la cifra es `{python} es(b_dos, 2)`: la
-misma del martes al primer decimal.
-
-## Cobertura de los intervalos
+Se generan `{python} rep` paneles de `{python} n_c` buses y `{python} t_c` meses, con
+preventivo y error persistentes (coeficiente 0,7). En cada uno se estiman los efectos fijos y se
+revisa si el intervalo del 95 % contiene el `{python} es(beta_verdad, 1)`. El código está en la
+lectura.
 
 ```{python}
 #| echo: false
 rng_cob = np.random.default_rng(20261304)
-n_c, t_c, rep = 50, 12, 500
 bus_c = np.repeat(np.arange(n_c), t_c)
 cc, ca = 0, 0
-guardados = []
+guardados = []          # estimación y los dos errores estándar de cada panel
 for r in range(rep):
+    # 1) Un panel nuevo con persistencia 0,7 en el preventivo y en el error.
     d = rng_cob.normal(0, 1, n_c)
     u = np.empty((n_c, t_c)); e = np.empty((n_c, t_c))
     u[:, 0] = rng_cob.normal(0, 1.4, n_c); e[:, 0] = rng_cob.normal(0, 1.4, n_c)
@@ -692,52 +1360,136 @@ for r in range(rep):
         e[:, t] = 0.7 * e[:, t - 1] + rng_cob.normal(0, 1, n_c)
     x = 8 + 2 * d[:, None] + u
     y = 10 + 4 * d[:, None] + beta_verdad * x + e
+    # 2) Efectos fijos por centrado: restar la media de cada bus.
     sim = pd.DataFrame({"x": (x - x.mean(1, keepdims=True)).ravel(),
                         "y": (y - y.mean(1, keepdims=True)).ravel(), "bus": bus_c})
     clas = smf.ols("y ~ x - 1", data=sim).fit()
-    agr = smf.ols("y ~ x - 1", data=sim).fit(cov_type="cluster", cov_kwds={"groups": sim["bus"]})
+    agr = smf.ols("y ~ x - 1", data=sim).fit(cov_type="cluster",
+                                             cov_kwds={"groups": sim["bus"]})
+    # 3) Error clásico con los grados de libertad correctos, n − N − 1.
     ee_c = clas.bse["x"] * np.sqrt((n_c * t_c - 1) / (n_c * t_c - n_c - 1))
-    b = clas.params["x"]
-    cc += abs(b - beta_verdad) <= 1.96 * ee_c
-    ca += abs(b - beta_verdad) <= 1.96 * agr.bse["x"]
-    guardados.append([b, ee_c, agr.bse["x"]])
+    b_sim = clas.params["x"]
+    cc += abs(b_sim - beta_verdad) <= 1.96 * ee_c
+    ca += abs(b_sim - beta_verdad) <= 1.96 * agr.bse["x"]
+    guardados.append([b_sim, ee_c, agr.bse["x"]])
 cob_c, cob_a = cc / rep, ca / rep
-assert cob_c < 0.9 and cob_a > 0.92
+print(f"Cobertura del intervalo clásico:  {cob_c:.1%}")
+print(f"Cobertura del intervalo agrupado: {cob_a:.1%}")
 ```
 
 ```{python}
 #| echo: false
+assert cob_c < 0.9 and cob_a > 0.92
+residual = (sim["y"] - b_sim * sim["x"]).to_numpy().reshape(n_c, t_c)
+rezagos = range(1, 7)
+correl = [np.corrcoef(residual[:, :-k].ravel(), residual[:, k:].ravel())[0, 1]
+          for k in rezagos]
+assert correl[0] > 0.3 and correl[1] > 0 and correl[5] < 0
+```
+
+**Lectura.** El intervalo clásico, que se anuncia del 95 %, cubre el efecto verdadero en el
+`{python} es(cob_c, 1, pct=True)` de los paneles; el agrupado, en el
+`{python} es(cob_a, 1, pct=True)`.
+
+## Cien intervalos con cada error estándar
+
+```{python}
+#| echo: false
 #| fig-width: 11
-#| fig-height: 2.6
+#| fig-height: 3
 gg = np.array(guardados[:100]); ordg = np.argsort(gg[:, 0])
-fig, axes = plt.subplots(1, 2, figsize=(11, 2.6))
+fig, axes = plt.subplots(1, 2, figsize=(11, 3))
 for ax, col_g, tit, cob in [(axes[0], 1, "clásico", cob_c), (axes[1], 2, "agrupado por bus", cob_a)]:
     for k, j in enumerate(ordg):
         li_k, ls_k = gg[j, 0] - 1.96 * gg[j, col_g], gg[j, 0] + 1.96 * gg[j, col_g]
         ax.plot([li_k, ls_k], [k, k], lw=1.1,
                 color="0.75" if li_k <= beta_verdad <= ls_k else "#c0392b")
     ax.axvline(beta_verdad, color="k", lw=1); ax.set_yticks([])
+    ax.set_xlabel("Coeficiente del preventivo")
     ax.set_title(f"{tit}: cobertura en 500 paneles {es(cob, 1, pct=True)}", fontsize=11)
 plt.tight_layout(); plt.show()
 ```
 
-`{python} rep` paneles de `{python} n_c` buses y `{python} t_c` meses, con preventivo y error
-persistentes (0,7) y efectos fijos; se muestran los primeros 100 intervalos del 95 %, en rojo los
-que no cubren −0,8. El clásico usa $n - N - 1$ grados de libertad.
+Los primeros 100 intervalos del 95 % de la simulación, ordenados por la estimación; en rojo, los
+que no contienen el `{python} es(beta_verdad, 1)`.
 
-**Lectura.** Con errores persistentes, solo el agrupado tiene la cobertura nominal. En la flota
-del memorando los errores no persisten, y por eso los dos errores de efectos fijos casi
-coinciden. Con pocos grupos (unas decenas o menos) el agrupado también se queda corto.
+**Lectura.** Con el error clásico, quien decide creería que conoce el efecto del preventivo con
+más precisión de la que tiene. En la flota del memorando los errores no persisten, y por eso
+allí los dos errores de efectos fijos casi coinciden. Con pocos grupos, del orden de una o dos
+decenas, el agrupado también se queda corto [@cameron2015].
 
-## Retroalimentación
-
-Después de un mes malo, el taller sube el preventivo del mes siguiente:
-$x_{it} = c_i + \gamma\,\varepsilon_{i,t-1} + u_{it}$. Falla la exogeneidad estricta.
+## La correlación de los residuales dentro de un bus
 
 ```{python}
 #| echo: false
+#| fig-width: 11
+#| fig-height: 2.7
+fig, ax = plt.subplots(figsize=(11, 2.7))
+ax.bar(list(rezagos), correl, color="#1f4e79", width=0.6)
+ax.axhline(0, color="k", lw=0.8)
+ax.set_xlabel("Meses de separación entre dos residuales del mismo bus")
+ax.set_ylabel("Correlación")
+plt.tight_layout(); plt.show()
+```
+
+Residuales de efectos fijos del último panel de la simulación.
+
+**Lectura.** Los residuales de un mismo bus están correlacionados: `{python} es(correl[0], 2)` a
+un mes y `{python} es(correl[1], 2)` a dos. A más distancia la correlación se vuelve negativa,
+porque al restar la media del bus los residuales de cada bus suman cero. El error clásico supone
+que todas esas correlaciones valen cero, y por eso sus intervalos son demasiado angostos.
+
+## Por qué la exogeneidad estricta mira todos los meses
+
+El estimador dentro cumple
+$$
+\hat\beta_W - \beta = \frac{\sum_{i,t}\ddot x_{it}\,\varepsilon_{it}}{W_{xx}},
+\qquad
+\ddot x_{it}\,\varepsilon_{it} = x_{it}\,\varepsilon_{it} - \frac{1}{T}\sum_{s=1}^{T} x_{is}\,\varepsilon_{it} .
+$$
+
+**Lectura.** El centrado mete en cada fila el preventivo de **todos** los meses del bus. Basta
+que el error de un mes se relacione con el preventivo de otro para que el numerador deje de
+tener esperanza cero.
+
+Dos situaciones lo provocan:
+
+- **Retroalimentación.** El taller responde a las fallas del mes anterior.
+- **Un confusor que cambia en el tiempo.** Algo que no se registra mueve el preventivo y la
+  varada dentro de un mismo bus.
+
+Con $N$ grande y $T$ fijo, el sesgo es el cociente de las esperanzas del numerador y del
+denominador.
+
+## Retroalimentación: el mecanismo y el sesgo
+
+Después de un mes con muchas fallas, el taller sube el preventivo del mes siguiente:
+$x_{it} = c_i + \gamma\,\varepsilon_{i,t-1} + u_{it}$ para $t \geq 2$.
+
+::: {.resultado}
+**Proposición.** Con errores independientes de varianza $\sigma^2$,
+$$
+\sum_{t=1}^{T}\operatorname{E}[\ddot x_{it}\,\varepsilon_{it}] = -\gamma\sigma^2\,\frac{T - 1}{T},
+\qquad
+\operatorname{E}[\Delta x_{it}\,\Delta\varepsilon_{it}] = -\gamma\sigma^2 .
+$$
+:::
+
+*Demostración.* $x_{is}$ depende del error solo por $\varepsilon_{i,s-1}$:
+$\operatorname{E}[x_{is}\,\varepsilon_{it}] = \gamma\sigma^2$ si $s = t + 1$ y cero en otro caso. En
+particular $\operatorname{E}[x_{it}\,\varepsilon_{it}] = 0$. En el centrado quedan los $T - 1$ pares
+con $s = t + 1$, divididos por $T$. En las diferencias, de los cuatro productos solo
+$-\operatorname{E}[x_{it}\,\varepsilon_{i,t-1}] = -\gamma\sigma^2$ es distinto de cero. $\blacksquare$
+
+**Lectura.** El preventivo de un mes no se relaciona con el error de ese mes, pero sí con el
+error del mes anterior. Falla la exogeneidad estricta.
+
+## Retroalimentación: el sesgo según la longitud del registro
+
+```{python}
+#| include: false
 rng_rf = np.random.default_rng(20261305)
-gamma = 0.5
+gamma = 0.5                  # horas de preventivo extra por hora de error del mes anterior
 filas_rf = []
 for n_t in [4, 8, 12, 24, 36]:
     est_ef, est_pd = [], []
@@ -755,38 +1507,55 @@ for n_t in [4, 8, 12, 24, 36]:
         est_pd.append((dx_ * dy_).sum() / (dx_ ** 2).sum())
     filas_rf.append([n_t, np.mean(est_ef), np.mean(est_pd)])
 retro = pd.DataFrame(filas_rf, columns=["meses", "efectos fijos", "primeras dif."])
-assert (retro["efectos fijos"] < beta_verdad).all() and (retro["primeras dif."] < beta_verdad).all()
+# Lo que predice la proposición: cociente de las esperanzas (σ = σ_u = 1,5).
+var_x = gamma ** 2 * 1.5 ** 2 + 1.5 ** 2
+malla_T = np.arange(4, 37)
+teo_ef = -gamma * 1.5 ** 2 / (1.5 ** 2 + (malla_T - 1) * var_x)
+teo_pd = -gamma * 1.5 ** 2 * (malla_T - 1) / ((1.5 ** 2 + var_x) + (malla_T - 2) * 2 * var_x)
+rt = retro.set_index("meses")
+sesgo_ef4 = rt.loc[4, "efectos fijos"] - beta_verdad
+sesgo_ef36 = rt.loc[36, "efectos fijos"] - beta_verdad
+sesgo_pd = rt["primeras dif."].mean() - beta_verdad
+assert sesgo_ef4 < sesgo_ef36 < 0 and abs(sesgo_ef36) < abs(sesgo_ef4) / 4
+assert sesgo_pd < -0.15
+for n_t in rt.index:
+    assert abs(rt.loc[n_t, "efectos fijos"] - beta_verdad - teo_ef[malla_T == n_t][0]) < 0.02
+    assert abs(rt.loc[n_t, "primeras dif."] - beta_verdad - teo_pd[malla_T == n_t][0]) < 0.02
 ```
 
 ```{python}
 #| echo: false
 #| fig-width: 11
-#| fig-height: 2.3
-fig, ax = plt.subplots(figsize=(11, 2.3))
-ax.plot(retro["meses"], retro["efectos fijos"] - beta_verdad, "o-", color="#1f4e79",
+#| fig-height: 2.4
+fig, ax = plt.subplots(figsize=(11, 2.4))
+ax.plot(malla_T, teo_ef, color="#1f4e79", lw=1)
+ax.plot(malla_T, teo_pd, color="#c0392b", lw=1)
+ax.plot(retro["meses"], retro["efectos fijos"] - beta_verdad, "o", color="#1f4e79",
         label="efectos fijos")
-ax.plot(retro["meses"], retro["primeras dif."] - beta_verdad, "s-", color="#c0392b",
+ax.plot(retro["meses"], retro["primeras dif."] - beta_verdad, "s", color="#c0392b",
         label="primeras diferencias")
 ax.axhline(0, color="k", lw=0.8)
 ax.set_xlabel("Meses de registro (T)"); ax.set_ylabel("Sesgo promedio (h)")
-ax.set_title(f"300 réplicas por longitud, γ = 0,5, verdad {es(beta_verdad, 1)}", fontsize=11)
-ax.legend(frameon=False)
+ax.legend(frameon=False, loc="center right")
 plt.tight_layout(); plt.show()
 ```
 
-::: {.resultado}
-**Proposición.** Con $\ddot x_{it} = x_{it} - \bar x_i$,
-$\sum_t \operatorname{E}[\ddot x_{it}\varepsilon_{it}] = -\gamma\sigma^2\frac{T-1}{T}$ y
-$\operatorname{E}[\Delta x_{it}\Delta\varepsilon_{it}] = -\gamma\sigma^2$ (demostración en la teoría formal).
-:::
+Puntos: promedio de 300 paneles simulados de 60 buses, con $\gamma$ = `{python} es(gamma, 1)`. Líneas: lo que
+predice la proposición, sin simular.
 
-**Lectura.** El sesgo de efectos fijos es de orden $1/T$ y se achica con el registro; el de
-primeras diferencias no. Los dos **exageran** el beneficio del preventivo.
+**Lectura.** Los dos estimadores **exageran** el beneficio del preventivo. Efectos fijos se
+desvía `{python} es(sesgo_ef4, 2)` horas con 4 meses y `{python} es(sesgo_ef36, 3)` con 36: su
+sesgo es de orden $1/T$. Primeras diferencias se desvía cerca de `{python} es(sesgo_pd, 2)` con
+cualquier longitud, porque la retroalimentación actúa justo entre meses vecinos.
+
+**Pregunta.** Si hay retroalimentación, ¿el preventivo del mes siguiente ayuda a explicar la
+varada de este mes? ¿Con qué signo?
 
 ## Prueba de exogeneidad estricta con el regresor adelantado
 
-Con exogeneidad estricta, el preventivo del **mes siguiente** no explica la varada de este mes.
-Se prueba en un panel simulado con retroalimentación (60 buses, 12 meses) y en la flota del memorando.
+Bajo exogeneidad estricta, el preventivo del **mes siguiente** no explica la varada de este mes,
+dado el de este mes. Se prueba en un panel con retroalimentación (60 buses, 12 meses) y en la
+flota.
 
 ```{python}
 #| echo: false
@@ -803,34 +1572,81 @@ retro_df = pd.DataFrame({"bus": np.repeat(np.arange(60), 12),
 
 ```{python}
 pruebas = {}
-for nombre, df in [("con retroalimentación", retro_df), ("flota del memorando", flota)]:
+f_p = "varada ~ preventivo + prev_sig + C(bus)"
+paneles = [("con retroalimentación", retro_df),
+           ("flota del memorando", flota)]
+for nombre, df in paneles:
     df = df.assign(prev_sig=df.groupby("bus")["preventivo"].shift(-1))
     df = df.dropna(subset=["prev_sig"])
-    m = smf.ols("varada ~ preventivo + prev_sig + C(bus)", data=df).fit(
+    m = smf.ols(f_p, data=df).fit(
         cov_type="cluster", cov_kwds={"groups": df["bus"]})
     pruebas[nombre] = m
-    print(f"{nombre:22s} prev_sig {m.params['prev_sig']:+.3f}   p = {m.pvalues['prev_sig']:.3f}")
+    print(f"{nombre:22s} prev_sig {m.params['prev_sig']:+.3f}"
+          f"   p = {m.pvalues['prev_sig']:.3f}")
 ```
 
 ```{python}
 #| echo: false
 p_sim = pruebas["con retroalimentación"]
 p_flota = pruebas["flota del memorando"]
-assert p_sim.pvalues["prev_sig"] < 0.001 and p_flota.pvalues["prev_sig"] > 0.2
+assert p_sim.pvalues["prev_sig"] < 0.001 and p_sim.params["prev_sig"] > 0
+assert p_flota.pvalues["prev_sig"] > 0.2
 ```
 
-**Lectura.** En el panel simulado, la varada de hoy anticipa el preventivo de mañana. En la flota,
-`prev_sig` = `{python} es(p_flota.params['prev_sig'], 3)` con valor $p$ de
-`{python} es(p_flota.pvalues['prev_sig'], 2)`: no hay señal de retroalimentación. Un coeficiente
-que no se distingue de cero **no** demuestra el supuesto: la prueba solo mira un mes hacia adelante.
+**Lectura.** En el panel simulado el coeficiente es
+`{python} es(p_sim.params['prev_sig'], 3, signo=True)`: la varada de este mes anticipa el
+preventivo del siguiente. En la flota, `{python} es(p_flota.params['prev_sig'], 3)` con valor
+$p$ de `{python} es(p_flota.pvalues['prev_sig'], 2)`: no hay señal de retroalimentación. Un
+coeficiente que no se distingue de cero **no** demuestra el supuesto: la prueba solo mira un mes
+hacia adelante.
 
 ## Un confusor que cambia en el tiempo
 
-Un 30 % de los buses pasa a una ruta de ladera a mitad del registro: más preventivo y más varada
-desde ese mes.
+:::: {.columns}
+::: {.column width="56%"}
+A mitad del registro, un 30 % de los buses pasa a una ruta de ladera: más preventivo y más
+varada desde ese mes. Con $z_{it} = 1$ si el bus opera en ladera,
+$y_{it} = \beta\,x_{it} + \delta\,z_{it} + a_i + \varepsilon_{it}$.
 
+::: {.resultado}
+**Proposición.** Si se omite $z_{it}$,
+$\operatorname{E}[\hat\beta_W \mid \mathbf{x}, \mathbf{z}, \mathbf{a}] = \beta + \delta\,\dfrac{\sum\ddot x_{it}\,\ddot z_{it}}{\sum\ddot x_{it}^2}$.
+:::
+
+*Demostración.* El centrado da
+$\ddot y_{it} = \beta\,\ddot x_{it} + \delta\,\ddot z_{it} + \ddot\varepsilon_{it}$; se reemplaza en
+$\hat\beta_W$. $\blacksquare$
+:::
+::: {.column width="44%"}
 ```{python}
 #| echo: false
+#| fig-width: 5.3
+#| fig-height: 3.3
+fig, ax = plt.subplots(figsize=(5.3, 3.3))
+nodos = {"x": (0, 0, "Preventivo\n$x_{it}$", "trat"),
+         "y": (2, 0, "Varada\n$y_{it}$", "res"),
+         "a": (1, 1.0, "Desgaste $a_i$\n(constante)", "otra"),
+         "z": (1, -1.0, "Ruta de ladera\n$z_{it}$ (cambia)", "otra")}
+gris = dict(color="0.65", ls="--")
+rojo = dict(color="#c0392b", lw=2.4)
+flechas = [("x", "y", dict(rotulo="β = −0,8", rotulo_xy=(1, 0.14))),
+           ("a", "x", dict(**gris)), ("a", "y", dict(**gris)),
+           ("z", "x", dict(rotulo="1,5", rotulo_xy=(0.36, -0.62), **rojo)),
+           ("z", "y", dict(rotulo="3", rotulo_xy=(1.64, -0.62), **rojo))]
+dibujar_grafo(ax, nodos, flechas, (-0.5, 2.5), (-1.45, 1.45), tam=11)
+plt.show()
+```
+:::
+::::
+
+**Lectura.** Es el sesgo por variable omitida de la semana 6 sobre los datos centrados. El
+centrado cierra el camino del desgaste (gris), que es constante; el de la ruta, que cambia en el
+tiempo, queda abierto (rojo).
+
+## La ruta de ladera: efectos fijos con y sin la ruta
+
+```{python}
+#| include: false
 rng_lad = np.random.default_rng(20261306)
 sin_r, con_r = [], []
 for rr in range(300):
@@ -847,30 +1663,28 @@ for rr in range(300):
                         "y": y.ravel(), "ladera": ladera.ravel()})
     sin_r.append(smf.ols("y ~ x + C(bus)", data=lad).fit().params["x"])
     con_r.append(smf.ols("y ~ x + ladera + C(bus)", data=lad).fit().params["x"])
-assert np.mean(sin_r) - beta_verdad > 0.08
+assert np.mean(sin_r) - beta_verdad > 0.08 and abs(np.mean(con_r) - beta_verdad) < 0.02
 ```
-
-::: {.resultado}
-**Proposición.** Si se omite $z_{it}$ que cambia en el tiempo,
-$\operatorname{E}[\hat\beta_W] = \beta + \delta\,\dfrac{\sum\ddot x_{it}\ddot z_{it}}{\sum\ddot x_{it}^2}$:
-el sesgo por variable omitida de la semana 6 sobre los datos centrados.
-:::
 
 ```{python}
 #| echo: false
 #| fig-width: 11
-#| fig-height: 2.1
-fig, ax = plt.subplots(figsize=(11, 2.1))
+#| fig-height: 2.6
+fig, ax = plt.subplots(figsize=(11, 2.6))
 bordes = np.linspace(min(sin_r + con_r), max(sin_r + con_r), 40)
-ax.hist(sin_r, bins=bordes, color="#c0392b", alpha=0.6,
-        label=f"sin la ruta: media {es(np.mean(sin_r), 3)}")
-ax.hist(con_r, bins=bordes, color="#1f4e79", alpha=0.6,
-        label=f"con la ruta: media {es(np.mean(con_r), 3)}")
+ax.hist(sin_r, bins=bordes, color="#c0392b", alpha=0.6, label="sin la ruta")
+ax.hist(con_r, bins=bordes, color="#1f4e79", alpha=0.6, label="con la ruta")
 ax.axvline(beta_verdad, color="k", ls=":")
-ax.set_xlabel("Estimación de efectos fijos en 300 réplicas (verdad −0,8, punteada)")
+ax.set_xlabel("Estimación de efectos fijos en 300 paneles simulados (verdad punteada)")
+ax.set_ylabel("Paneles")
 ax.legend(frameon=False)
 plt.tight_layout(); plt.show()
 ```
+
+**Lectura.** Sin la ruta, los efectos fijos se centran en `{python} es(np.mean(sin_r), 2)` y
+subestiman el beneficio del preventivo, porque los meses de más preventivo de los buses
+trasladados son también meses de más exigencia. Con la ruta como regresor, la estimación vuelve
+a `{python} es(np.mean(con_r), 2)`. Lo que cambia en el tiempo hay que medirlo e incluirlo.
 
 La base del memorando no registra la ruta: su cifra supone que ningún bus cambió de ruta en los
 `{python} n_meses` meses.
@@ -878,20 +1692,28 @@ La base del memorando no registra la ruta: su cifra supone que ningún bus cambi
 ## Lo que la herramienta no resuelve
 
 ::: {.alerta}
-- **Características fijas.** El efecto de ser articulado o del fabricante queda en $a_i$.
+- **Características fijas.** El efecto de ser articulado o del fabricante queda dentro de $a_i$.
 - **Solo informan las unidades que cambian.** Un bus con el mismo preventivo todos los meses no
-  aporta a la pendiente.
-- **Error de medición.** El centrado quita la parte persistente del regresor y deja la que más
-  pesa el ruido: la atenuación crece [@griliches1986].
-- **Retroalimentación y confusores que cambian**, como se acaba de ver.
+  aporta a la pendiente. Si los buses que más varían son distintos del resto, el efecto estimado
+  es el de esos buses.
+- **Error de medición.** El centrado quita la parte persistente del regresor y deja la parte en
+  que más pesa el ruido: la atenuación es mayor que en la regresión agrupada [@griliches1986].
+- **Retroalimentación y confusores que cambian.** El estimador queda sesgado si el regresor
+  responde al resultado pasado o si algo que cambia mueve las dos variables.
 :::
 
-**Efectos aleatorios** (*random effects*) usarían también la variación entre unidades si $a_i$ no
-se relacionara con el regresor; aquí ese supuesto falla y el curso no los desarrolla
-[@wooldridge2019, cap. 14].
+## Efectos aleatorios y lo que sigue
 
-**Lo que viene.** La semana 14 usa la misma comparación de cada unidad consigo misma para evaluar
-una intervención que llega a unas unidades y no a otras: diferencias en diferencias.
+Si el efecto propio no se relacionara con el regresor, la regresión agrupada no tendría sesgo.
+El estimador de **efectos aleatorios** (*random effects*) usa ese supuesto: aplica mínimos
+cuadrados generalizados con la correlación del error compuesto y combina las dos variaciones.
+
+- Si el supuesto falla, hereda el sesgo de la comparación entre unidades. En la flota falla por
+  construcción, porque el taller asigna el preventivo según el desgaste.
+- El curso no lo desarrolla; está en @wooldridge2019, capítulo 14.
+
+**Lo que sigue.** La semana 14 usa la misma comparación de cada unidad consigo misma para evaluar
+una intervención que llega a unas unidades y no a otras en un momento dado.
 
 ## Para quien decide
 

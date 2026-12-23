@@ -1182,7 +1182,7 @@ escoger el umbral de 0,5.
 
 La interactiva mueve el umbral y los dos costos sobre las mismas 10.000 transacciones. La curva
 ROC y el AUC no cambian con los costos, porque solo dependen del orden de las probabilidades;
-lo que cambia es dónde está el mínimo del costo, que es el umbral que conviene a ese banco.
+lo que cambia es dónde está el mínimo del costo, y ese es el umbral que debe usar ese banco.
 
 ```{python}
 #| echo: false
