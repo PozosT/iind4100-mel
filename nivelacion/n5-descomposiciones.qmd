@@ -36,6 +36,8 @@ espacio columna, la ortogonalidad, las proyecciones y las matrices definidas pos
 módulo N3. Las referencias son @strang2016, capítulos 6 y 7, para la teoría, y
 @golub2013, capítulos 2, 5 y 8, para el cálculo.
 
+{{< include _ayudas.qmd >}}
+
 ## Valores y vectores propios
 
 ::: {#def-valor-propio}
@@ -80,6 +82,48 @@ ax.set_ylabel("segunda coordenada")
 plt.show()
 ```
 
+::: {.explora}
+**Para explorar: busque las direcciones que la matriz no gira.** Arrastre $\mathbf{x}$ alrededor de
+la circunferencia. La flecha azul es $\mathbf{A}\mathbf{x}$, y las dos se ponen verdes cuando
+quedan sobre la misma recta.
+
+```{ojs}
+//| echo: false
+viewof vp_a = Inputs.range([-3, 3], {label: "a₁₁", step: 0.1, value: 2})
+viewof vp_d = Inputs.range([-3, 3], {label: "a₂₂", step: 0.1, value: 1})
+viewof vp_b = Inputs.range([-2, 2], {label: "a₁₂ = a₂₁", step: 0.1, value: 1})
+```
+
+```{ojs}
+//| echo: false
+viewof vp = nv.plano({
+  dominio: [-4, 4, -3.4, 3.4], ancho: 500, puntos: [[1, 0]], nombres: ["la dirección x"], colores: ["#555"], ejes: ["primera coordenada", "segunda coordenada"], parametros: {a: 2, b: 1, d: 1},
+  limita: p => { const L = Math.hypot(...p) || 1; return [p[0] / L, p[1] / L]; },
+  dibuja: (h, [x], {a, b, d}) => {
+    const y = [a * x[0] + b * x[1], b * x[0] + d * x[1]], cruz = Math.abs(x[0] * y[1] - x[1] * y[0]) / Math.max(Math.hypot(...y), 1e-9), igual = cruz < 0.035;
+    h.camino(nv.elipse([0, 0], 1, 0, 1), {color: "#aaa"});
+    h.camino(nv.elipse([0, 0], a * a + b * b, b * (a + d), b * b + d * d), {color: "#9db8d2", grosor: 2});
+    if (igual) h.camino([[-9 * x[0], -9 * x[1]], [9 * x[0], 9 * x[1]]], {color: "#bfe0cb", grosor: 5});
+    h.flecha([0, 0], y, {color: igual ? nv.verde : nv.azul, grosor: 3}); h.flecha([0, 0], x, {color: igual ? nv.verde : "#555"});
+    h.texto(y, "A x", {color: igual ? nv.verde : nv.azul});
+  }
+})
+```
+
+```{ojs}
+//| echo: false
+{
+  viewof vp.actualiza({a: vp_a, b: vp_b, d: vp_d});
+  const [x] = vp, y = [vp_a * x[0] + vp_b * x[1], vp_b * x[0] + vp_d * x[1]], L = Math.hypot(...y), e = nv.propios(vp_a, vp_b, vp_d);
+  const igual = Math.abs(x[0] * y[1] - x[1] * y[0]) / Math.max(L, 1e-9) < 0.035, s = x[0] * y[0] + x[1] * y[1];
+  return md`${igual ? `**x es un vector propio**: A x mide ${nv.f(L)} y ${s < 0 ? "apunta en sentido contrario" : "apunta en el mismo sentido"}, así que λ ≈ ${nv.f(s)}.` : `A x mide ${nv.f(L)} y forma un ángulo de ${nv.f(Math.acos(Math.max(-1, Math.min(1, s / Math.max(L, 1e-9)))) * 180 / Math.PI, 0)}° con x.`} Los valores propios de esta matriz son ${nv.f(e.l1)} y ${nv.f(e.l2)}.`;
+}
+```
+
+Las dos direcciones que se ponen verdes son perpendiculares, porque la matriz es simétrica. En la
+elipse son los ejes, el más largo y el más corto.
+:::
+
 ## El teorema espectral
 
 Las matrices que aparecen en el curso, $\mathbf{X}'\mathbf{X}$, una matriz de covarianzas o
@@ -105,6 +149,33 @@ sección 6.4, la presenta completa. En palabras, toda matriz simétrica actúa c
 a una base ortonormal de vectores propios, un estiramiento distinto a lo largo de cada eje y
 la rotación de vuelta. Las consecuencias que siguen sí se demuestran, porque se usan en el
 resto del curso.
+
+```{python}
+#| label: fig-tres-pasos
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "La matriz A de la sección anterior en tres pasos. Q' gira los vectores propios (azul y rojo) hasta los ejes, Λ estira cada eje por su valor propio y Q gira de vuelta. El resultado es el mismo que multiplicar por A."
+orden_v = [1, 0]                                      # primero el valor propio mayor
+Q_fig = vectores[:, orden_v] * np.sign(vectores[0, orden_v])
+if np.linalg.det(Q_fig) < 0:                          # que Q sea un giro y no un reflejo
+    Q_fig[:, 1] = -Q_fig[:, 1]
+L_fig = np.diag(valores[orden_v])
+etapas = [("circunferencia unitaria", np.eye(2)), ("1. girar: Q'x", Q_fig.T),
+          ("2. estirar: ΛQ'x", L_fig @ Q_fig.T), ("3. girar de vuelta: QΛQ'x", Q_fig @ L_fig @ Q_fig.T)]
+assert np.allclose(etapas[-1][1], A)
+fig, ejes = plt.subplots(1, 4, figsize=(11, 3.1), sharex=True, sharey=True)
+for ax, (titulo, T_fig) in zip(ejes, etapas):
+    curva = T_fig @ circulo
+    ax.plot(curva[0], curva[1], color="0.6")
+    for j, color in enumerate(["#1f4e79", "#b2182b"]):
+        ax.annotate("", xy=T_fig @ Q_fig[:, j], xytext=(0, 0), arrowprops=dict(arrowstyle="->", color=color, lw=2))
+    ax.set_title(titulo, fontsize=10)
+    ax.set_aspect("equal")
+ejes[0].set_xlim(-4.3, 4.3)
+ejes[0].set_ylim(-4.3, 4.3)
+plt.tight_layout()
+plt.show()
+```
 
 ::: {#prp-consecuencias-espectral}
 ## Consecuencias del teorema espectral
@@ -202,6 +273,62 @@ anterior: $\mathbf{X}$ lleva la esfera unitaria de $\mathbb{R}^p$ (el espacio de
 coeficientes) a un elipsoide dentro del espacio columna, con semiejes $d_j\mathbf{u}_j$.
 Un valor singular pequeño significa que existe una dirección $\mathbf{v}_p$ de coeficientes
 que casi no cambia las predicciones: $\|\mathbf{X}\mathbf{v}_p\| = d_p$.
+
+::: {.explora}
+**Para explorar: una tabla de datos escrita con pocas piezas.** Un sensor registra cada hora la
+temperatura de una sala de servidores durante 28 días, una tabla de $28 \times 24$. La
+descomposición en valores singulares la escribe como una suma de piezas
+$d_j\,\mathbf{u}_j\mathbf{v}_j'$. Escoja cuántas se suman.
+
+```{python}
+#| echo: false
+rng = np.random.default_rng(51)
+h24 = np.arange(24)
+ciclo = 2.5 * np.exp(-(h24 - 15) ** 2 / 18)                      # calor de la tarde
+nocturno = 1.8 * np.exp(-(h24 - 2) ** 2 / 5)                     # respaldos de la madrugada
+habil = np.array([1.0 if d % 7 < 5 else 0.25 for d in range(28)])
+respaldo = np.array([1.0 if d % 7 in (2, 6) else 0.0 for d in range(28)])
+sala = 22 + np.outer(habil, ciclo) + np.outer(respaldo, nocturno) + rng.normal(0, 0.35, (28, 24))
+media_sala = sala.mean()
+Us, ds, Vs = np.linalg.svd(sala - media_sala, full_matrices=False)
+assert np.allclose(media_sala + Us @ np.diag(ds) @ Vs, sala)
+ojs_define(sala_datos={"m": float(media_sala), "u": Us.tolist(), "d": ds.tolist(), "v": Vs.tolist()})
+```
+
+```{ojs}
+//| echo: false
+viewof sd_k = Inputs.range([0, 24], {label: "Piezas que se suman", step: 1, value: 1})
+```
+
+```{ojs}
+//| echo: false
+sd_mapa = (k, titulo) => {
+  const celdas = [];
+  for (let i = 0; i < 28; i++) for (let j = 0; j < 24; j++) {
+    let t = sala_datos.m;
+    for (let r = 0; r < k; r++) t += sala_datos.d[r] * sala_datos.u[i][r] * sala_datos.v[r][j];
+    celdas.push({dia: i + 1, hora: j, t});
+  }
+  const g = Plot.plot({
+    width: 330, height: 300, marginLeft: 40, marginBottom: 40, padding: 0,
+    color: {type: "linear", scheme: "YlOrRd", domain: [21.5, 25.5], clamp: true, legend: true, label: "temperatura (°C)", width: 220},
+    x: nv.ejeX("hora del día", [0, 24]), y: {...nv.ejeY("día", [29, 1]), ticks: [1, 8, 15, 22]},
+    marks: [Plot.rect(celdas, {x1: "hora", x2: d => d.hora + 1, y1: "dia", y2: d => d.dia + 1, fill: "t", shapeRendering: "crispEdges"})]
+  });
+  return htl.html`<div><strong>${titulo}</strong>${g}</div>`;
+}
+nv.fila(sd_mapa(sd_k, sd_k === 1 ? "Suma de 1 pieza" : `Suma de ${sd_k} piezas`), sd_mapa(24, "Tabla completa"))
+```
+
+```{ojs}
+//| echo: false
+md`Con ${sd_k} ${sd_k === 1 ? "pieza" : "piezas"} se recoge el **${nv.pct(d3.sum(sala_datos.d.slice(0, sd_k), v => v * v) / d3.sum(sala_datos.d, v => v * v))}** de la variación alrededor de la temperatura media. Valores singulares: ${sala_datos.d.slice(0, 5).map(v => nv.f(v, 1)).join("; ")}; …`
+```
+
+Con tres piezas ya se ven las tardes calientes de los días hábiles y los respaldos que corren dos
+madrugadas por semana. Desde la cuarta, los valores singulares son pequeños y bajan despacio: esas
+piezas recogen el ruido del sensor.
+:::
 
 ::: {#prp-svd-mco}
 ## Mínimos cuadrados con la descomposición en valores singulares
@@ -304,6 +431,54 @@ for nombre, F in flechas.items():
         coef = np.linalg.solve(F, d)
         print(f"   destino {etiqueta:10s} -> coeficientes {coef.round(2)}")
 ```
+
+::: {.explora}
+**Para explorar: flechas casi paralelas.** Se escribe el destino como $c_1\mathbf{a} + c_2\mathbf{b}$.
+Cierre el ángulo entre las flechas y compare los coeficientes del destino original, $(3, 2)$, con
+los del destino movido.
+
+```{ojs}
+//| echo: false
+viewof nc_t = Inputs.range([3, 90], {label: "Ángulo entre a y b (grados)", step: 1, value: 60})
+viewof nc_e = Inputs.range([0, 0.5], {label: "Movimiento del destino", step: 0.05, value: 0.1})
+```
+
+```{ojs}
+//| echo: false
+nc = {
+  const t = nc_t * Math.PI / 180, b = [Math.cos(t), Math.sin(t)], coef = d => { const c2 = d[1] / b[1]; return [d[0] - c2 * b[0], c2]; };
+  return {b, o: coef([3, 2]), m: coef([3, 2 + nc_e]), k: Math.sqrt((1 + b[0]) / (1 - b[0]))};
+}
+nv.fila(
+  Plot.plot({
+    width: 370, height: 270, marginLeft: 40, marginBottom: 40, clip: true,
+    x: nv.ejeX("coordenada 1", [-3, 6]), y: nv.ejeY("coordenada 2", [-1, 4]),
+    marks: [
+      Plot.ruleX([0], {stroke: "#ddd"}), Plot.ruleY([0], {stroke: "#ddd"}),
+      Plot.link([[nc.o, "#8a94a0"], [nc.m, nv.rojo]], {x1: d => d[0][0], y1: 0, x2: d => d[0][0] + d[0][1] * nc.b[0], y2: d => d[0][1] * nc.b[1], stroke: d => d[1], strokeWidth: 1.5, strokeDasharray: "5,4"}),
+      Plot.arrow([[[1, 0], "#333"], [nc.b, nv.azul]], {x1: 0, y1: 0, x2: d => d[0][0], y2: d => d[0][1], stroke: d => d[1], strokeWidth: 3}),
+      Plot.dot([[3, 2, "#555"], [3, 2 + nc_e, nv.rojo]], {x: "0", y: "1", r: 5, fill: "2"})
+    ]
+  }),
+  Plot.plot({
+    width: 310, height: 270, marginLeft: 45, marginBottom: 40,
+    color: {domain: ["original", "movido"], range: ["#8a94a0", nv.rojo], legend: true},
+    fx: {label: null}, x: {axis: null, domain: ["original", "movido"]}, y: {...nv.ejeY("coeficiente"), nice: true},
+    marks: [
+      Plot.barY([{c: "c₁", d: "original", v: nc.o[0]}, {c: "c₁", d: "movido", v: nc.m[0]}, {c: "c₂", d: "original", v: nc.o[1]}, {c: "c₂", d: "movido", v: nc.m[1]}], {fx: "c", x: "d", y: "v", fill: "d"}), Plot.ruleY([0])
+    ]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`Número de condición κ = **${nv.f(nc.k, 1)}**. Mover el destino ${nv.f(nc_e)} cambia c₁ de ${nv.f(nc.o[0])} a ${nv.f(nc.m[0])} y c₂ de ${nv.f(nc.o[1])} a ${nv.f(nc.m[1])}.`
+```
+
+Con flechas perpendiculares, el coeficiente cambia lo mismo que el destino. Con un ángulo de pocos
+grados, el mismo movimiento cambia los coeficientes muchas veces más, y uno de ellos es negativo.
+:::
 
 ## Multicolinealidad: valores singulares pequeños y varianza
 
@@ -451,6 +626,53 @@ print("Cociente de varianzas (entrada, salida):", (var_real / var_referencia).ro
 las temperaturas. Con la misma variación de los datos, haría falta esa cantidad de veces más
 horas para alcanzar la misma precisión.
 
+::: {.explora}
+**Para explorar: qué pasa cuando dos regresores se parecen.** La primera figura muestra los
+datos de los dos regresores; la segunda, las pendientes estimadas en 500 repeticiones, con la
+verdad marcada por la cruz.
+
+```{ojs}
+//| echo: false
+viewof ml_r = Inputs.range([0, 0.99], {label: "Correlación, r", step: 0.01, value: 0.5})
+viewof ml_n = Inputs.range([20, 500], {label: "Observaciones, n", step: 10, value: 60, transform: Math.log})
+```
+
+```{ojs}
+//| echo: false
+ml_z = { const z = nv.normal(81); return d3.range(500).map(() => [z(), z()]); }
+ml = {
+  // Desviación de cada regresor: 2 °C; del error: 2 kW. Var(pendientes) = σ²/(n·s²·(1 − r²)) · [[1, −r], [−r, 1]].
+  const n = Math.round(ml_n), v = 4 / (n * 4 * (1 - ml_r ** 2)), q = Math.sqrt(1 - ml_r ** 2);
+  return {n, v, vif: 1 / (1 - ml_r ** 2), x: ml_z.slice(0, n).map(([a, b]) => [2 * a, 2 * (ml_r * a + q * b)]), b: ml_z.map(([a, b]) => [2 + Math.sqrt(v) * a, 1.5 + Math.sqrt(v) * (-ml_r * a + q * b)])};
+}
+nv.fila(
+  Plot.plot({
+    width: 300, height: 300, marginLeft: 40, marginBottom: 40, clip: true,
+    x: nv.ejeX("temperatura de entrada, centrada (°C)", [-7, 7]), y: nv.ejeY("temperatura de salida, centrada (°C)", [-7, 7]),
+    marks: [Plot.dot(ml.x, {x: "0", y: "1", r: 2.4, fill: "#666", fillOpacity: 0.6})]
+  }),
+  Plot.plot({
+    width: 340, height: 300, marginLeft: 40, marginBottom: 40, clip: true,
+    x: nv.ejeX("pendiente de la entrada (kW/°C)", [-1, 5]), y: nv.ejeY("pendiente de la salida (kW/°C)", [-1.5, 4.5]),
+    marks: [
+      Plot.ruleX([0], {stroke: "#ccc"}), Plot.ruleY([0], {stroke: "#ccc"}), Plot.dot(ml.b, {x: "0", y: "1", r: 2, fill: "#777", fillOpacity: 0.5}),
+      Plot.line(nv.elipse([2, 1.5], ml.v, -ml_r * ml.v, ml.v, Math.sqrt(5.991)), {x: "0", y: "1", stroke: nv.azul, strokeWidth: 2}),
+      Plot.dot([[2, 1.5]], {x: "0", y: "1", symbol: "times", r: 6, stroke: nv.rojo, strokeWidth: 3})
+    ]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`Error estándar de cada pendiente: **${nv.f(Math.sqrt(ml.v))} kW/°C**, con la varianza multiplicada por **${nv.f(ml.vif, 1)}** frente a regresores sin correlación. Error estándar de la suma de las dos pendientes: ${nv.f(Math.sqrt(2 * ml.v * (1 - ml_r)))} kW/°C.`
+```
+
+Al subir $r$, la nube de pendientes se alarga: una sube cuando la otra baja. La suma de las dos se
+sigue estimando bien. Con $r = 0{,}9$, busque cuántas observaciones hacen falta para volver al
+error estándar que se tenía con $r = 0{,}5$ y 60 datos.
+:::
+
 Un remedio cambia la matriz que se invierte. Si en lugar de $\mathbf{X}'\mathbf{X}$ se invierte
 $\mathbf{X}'\mathbf{X} + \lambda\mathbf{I}$ con $\lambda > 0$, los valores propios pasan de
 $d_j^2$ a $d_j^2 + \lambda$, y el menor deja de estar cerca de cero. Es la regresión ridge
@@ -553,6 +775,36 @@ ecuaciones normales devuelven coeficientes que se equivocan en hasta
 en menos de `{python} cota_qr`.
 La diferencia no viene de los datos sino del camino de cálculo.
 
+```{python}
+#| label: fig-qr
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Izquierda: con dos columnas, QR conserva la dirección de la primera y le quita a la segunda su proyección sobre ella. Derecha: mayor error de los coeficientes por los dos caminos de cálculo, en escala logarítmica."
+x_1, x_2 = np.array([2.0, 0.6]), np.array([1.5, 1.9])
+q_1 = x_1 / np.linalg.norm(x_1)
+proyeccion = (q_1 @ x_2) * q_1                       # parte de x₂ que ya está en la dirección de x₁
+q_2 = (x_2 - proyeccion) / np.linalg.norm(x_2 - proyeccion)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.5, 3.6))
+for v, color, nombre, grosor in [(x_1, "0.6", "x₁", 1.5), (x_2, "0.6", "x₂", 1.5),
+                                 (q_1, "#1f4e79", "q₁", 2.6), (q_2, "#b2182b", "q₂", 2.6)]:
+    ax1.annotate("", xy=v, xytext=(0, 0), arrowprops=dict(arrowstyle="->", color=color, lw=grosor))
+    ax1.text(v[0] + 0.05, v[1] + 0.07, nombre, color=color, fontsize=11)
+ax1.plot([x_2[0], proyeccion[0]], [x_2[1], proyeccion[1]], color="#2f855a", ls="--")
+ax1.set_xlim(-0.8, 2.5)
+ax1.set_ylim(-0.2, 2.3)
+ax1.set_aspect("equal")
+ax1.set_xlabel("coordenada 1")
+ax1.set_ylabel("coordenada 2")
+ax2.semilogy(comparacion.index, comparacion["error ecuaciones normales"], "o-", color="#b2182b", label="ecuaciones normales")
+ax2.semilogy(comparacion.index, comparacion["error QR"], "o-", color="#1f4e79", label="QR")
+ax2.set_xlabel("grado del polinomio")
+ax2.set_ylabel("mayor error en un coeficiente")
+ax2.legend(frameon=False)
+plt.tight_layout()
+plt.show()
+```
+
 ## Factorización de Cholesky
 
 ::: {#thm-cholesky}
@@ -576,6 +828,27 @@ $\mathbf{X}'\mathbf{X}$ está bien condicionada, con la mitad de las operaciones
 factorización general. Simula vectores normales con una covarianza dada, como se hizo con los
 termopares del módulo N4. Y sirve de prueba: la factorización existe si y solo si la matriz es
 definida positiva, así que su fracaso delata una matriz que no lo es.
+
+```{python}
+#| label: fig-cholesky
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Simulación con Cholesky. Los puntos de la izquierda son normales estándar independientes; multiplicados por L (derecha) tienen la covarianza de los termopares 1 y 2 del módulo N4. Cada color sigue a los mismos puntos."
+rng = np.random.default_rng(56)
+Sigma_12 = np.array([[5.0, 4.0], [4.0, 5.0]])
+L_12 = np.linalg.cholesky(Sigma_12)
+z_12 = rng.normal(size=(800, 2))
+y_12 = z_12 @ L_12.T
+fig, ejes = plt.subplots(1, 2, figsize=(8.5, 3.7))
+for ax, puntos, titulo in [(ejes[0], z_12, "z, covarianza I"), (ejes[1], y_12, "L z, covarianza L L'")]:
+    ax.scatter(puntos[:, 0], puntos[:, 1], s=7, c=np.arctan2(z_12[:, 1], z_12[:, 0]), cmap="twilight")
+    ax.set_title(titulo, fontsize=10)
+    ax.set_aspect("equal")
+    ax.set_xlabel("primera componente")
+    ax.set_ylabel("segunda componente")
+plt.tight_layout()
+plt.show()
+```
 
 ```{python}
 # 1) Cholesky de X'X (con la columna de unos) del intercambiador y solución de las ecuaciones normales.
@@ -670,6 +943,55 @@ huella de la desalineación. En lugar de vigilar seis señales correlacionadas, 
 dos componentes no correlacionados entre sí. Que la estructura de los datos coincida con el
 mecanismo es una lectura que aquí se puede comprobar porque los datos son simulados; en datos
 reales, nombrar un componente es una hipótesis [@jolliffe2002, capítulo 4].
+
+::: {.explora}
+**Para explorar: encuentre el primer componente principal.** Dos sensores se mueven juntos.
+Arrastre la dirección $\mathbf{a}$: los puntos rojos son las lecturas proyectadas sobre ella. La
+segunda figura muestra cuánto varían en cada dirección.
+
+```{ojs}
+//| echo: false
+pc_z = {
+  // Nube centrada con covarianza muestral [[3; 1,5]; [1,5; 1,6]], obtenida con Cholesky.
+  const z = nv.normal(91); let P = d3.range(220).map(() => [z(), z()]);
+  const m = [0, 1].map(j => d3.mean(P, p => p[j])); P = P.map(p => [p[0] - m[0], p[1] - m[1]]);
+  const s0 = Math.sqrt(d3.mean(P, p => p[0] ** 2)); P = P.map(p => [p[0] / s0, p[1]]);
+  const b = d3.mean(P, p => p[0] * p[1]); P = P.map(p => [p[0], p[1] - b * p[0]]);
+  const s1 = Math.sqrt(d3.mean(P, p => p[1] ** 2));
+  return P.map(p => [Math.sqrt(3) * p[0], 1.5 / Math.sqrt(3) * p[0] + Math.sqrt(1.6 - 0.75) * p[1] / s1]);
+}
+pc_var = g => { const c = Math.cos(g * Math.PI / 180), s = Math.sin(g * Math.PI / 180); return 3 * c * c + 3 * c * s + 1.6 * s * s; }
+viewof pc = nv.plano({
+  dominio: [-5.5, 5.5, -5, 5], ancho: 390, puntos: [[0.5, 3]], nombres: ["la dirección a"], colores: [nv.rojo], ejes: ["sensor 1, centrado (mm/s)", "sensor 2, centrado (mm/s)"],
+  limita: p => { const L = Math.hypot(...p) || 1; return [3.2 * p[0] / L, 3.2 * p[1] / L]; },
+  dibuja: (h, [a]) => {
+    const u = [a[0] / Math.hypot(...a), a[1] / Math.hypot(...a)];
+    h.camino([[-9 * u[0], -9 * u[1]], [9 * u[0], 9 * u[1]]], {color: "#e2b5b9"});
+    for (const p of pc_z) { const t = p[0] * u[0] + p[1] * u[1]; h.punto(p, {r: 2.2, color: "#777", opacidad: 0.55}); h.punto([t * u[0], t * u[1]], {r: 2.2, color: nv.rojo, opacidad: 0.5}); }
+    h.flecha([0, 0], [3.2 * u[0], 3.2 * u[1]], {color: nv.rojo});
+  }
+})
+pc_g = { const g = Math.atan2(pc[0][1], pc[0][0]) * 180 / Math.PI; return ((g + 90) % 180 + 180) % 180 - 90; }
+pc_e = nv.propios(3, 1.5, 1.6)
+nv.fila(viewof pc, Plot.plot({
+  width: 290, height: 350, marginLeft: 40, marginBottom: 40,
+  x: {...nv.ejeX("ángulo de la dirección a (grados)", [-90, 90]), ticks: [-90, -45, 0, 45, 90]}, y: nv.ejeY("varianza de la proyección", [0, 4.5]),
+  marks: [
+    Plot.ruleY([pc_e.l1, pc_e.l2], {stroke: nv.verde, strokeDasharray: "4,3"}),
+    Plot.line(d3.range(-90, 91, 2).map(g => ({g, v: pc_var(g)})), {x: "g", y: "v", stroke: "#555", strokeWidth: 2}),
+    Plot.dot([0], {x: pc_g, y: pc_var(pc_g), r: 6, fill: nv.rojo}), Plot.ruleY([0])
+  ]
+}))
+```
+
+```{ojs}
+//| echo: false
+md`En la dirección de ${nv.f(pc_g, 0)}°, la varianza es **${nv.f(pc_var(pc_g))}**, el ${nv.pct(pc_var(pc_g) / 4.6, 0)} de la variación total. La mayor posible es λ₁ = ${nv.f(pc_e.l1)}, el ${nv.pct(pc_e.l1 / 4.6, 0)}; la menor, λ₂ = ${nv.f(pc_e.l2)}.`
+```
+
+El máximo está en la dirección en que la nube es más larga, y el mínimo, en la perpendicular. Son
+los dos vectores propios de la matriz de covarianzas.
+:::
 
 Aplicada a los regresores centrados de una regresión, la misma descomposición es la de
 valores singulares de $\mathbf{X}_c$: los vectores $\mathbf{v}_j$ son las direcciones

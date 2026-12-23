@@ -11,3 +11,8 @@ $code-block-bg: #1d232a;
 .tarjeta { border-color: #323b45; }
 h2 { border-bottom-color: #323b45; }
 .navbar { border-bottom-color: #323b45; }
+// Las salidas impresas del código toman el color del texto; sin esta regla quedan casi negras.
+.cell-output pre, .cell-output pre code, .cell-output-stdout pre code { color: #e4e7eb !important; }
+.explora pre, .explora pre code { color: #1f2933 !important; }
+:not(pre) > code { color: #d3b8f0 !important; }
+.explora :not(pre) > code { color: #7d12ba !important; }

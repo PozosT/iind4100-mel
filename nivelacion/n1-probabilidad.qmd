@@ -265,8 +265,8 @@ variable aleatoria, porque depende de $X$.
 
 ::: {.explora}
 **Para explorar: una esperanza condicional se construye franja por franja.** Los puntos son
-mediciones del consumo de un servidor con distintas cargas de CPU. Mueva la carga $x$: la figura
-derecha muestra solo los consumos de la franja escogida, y el punto rojo es su media.
+mediciones del consumo de un servidor con distintas cargas de CPU. Mueva la carga $x$: la segunda
+figura muestra solo los consumos de la franja escogida, y el punto rojo es su media.
 
 ```{ojs}
 //| echo: false

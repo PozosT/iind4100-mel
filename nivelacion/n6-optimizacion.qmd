@@ -24,6 +24,8 @@ def es(x, d=1, signo=False, pct=False):
     return s + (" %" if pct else "")
 ```
 
+{{< include _ayudas.qmd >}}
+
 Casi todos los estimadores del curso son la solución de un problema de optimización.
 Mínimos cuadrados minimiza la suma de cuadrados residual; ridge y LASSO la minimizan con una
 restricción sobre el tamaño de los coeficientes; la regresión logística y la de Poisson
@@ -84,6 +86,30 @@ $f(\mathbf{x}^* + \mathbf{h}) - f(\mathbf{x}^*) > \tfrac{1}{4}\lambda_{\min}\|\m
 para $\mathbf{h} \ne \mathbf{0}$.
 :::
 
+```{python}
+#| label: fig-puntos-estacionarios
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Tres funciones con gradiente cero en el punto rojo. En el mínimo la función sube en todas las direcciones; en el máximo baja en todas; en el punto de silla sube en unas y baja en otras."
+malla_s = np.linspace(-1.5, 1.5, 40)
+xs, ys = np.meshgrid(malla_s, malla_s)
+fig = plt.figure(figsize=(10, 3.4))
+for j, (titulo, zs) in enumerate([("mínimo: x² + y²", xs**2 + ys**2),
+                                  ("máximo: −x² − y²", -xs**2 - ys**2),
+                                  ("punto de silla: x² − y²", xs**2 - ys**2)]):
+    ax = fig.add_subplot(1, 3, j + 1, projection="3d", computed_zorder=False)
+    ax.plot_surface(xs, ys, zs, cmap="Blues", alpha=0.75, lw=0)
+    ax.scatter([0], [0], [0], color="#b2182b", s=35, depthshade=False, zorder=5)
+    ax.set_title(titulo, fontsize=10)
+    ax.set_xlabel("x", labelpad=-10)
+    ax.set_ylabel("y", labelpad=-10)
+    for eje in (ax.xaxis, ax.yaxis, ax.zaxis):
+        eje.set_ticklabels([])
+    ax.view_init(elev=24, azim=-55)
+plt.tight_layout()
+plt.show()
+```
+
 **Ejemplo.** La función $f(x, y) = x^4 - 2x^2 + y^2$ tiene gradiente
 $(4x^3 - 4x,\ 2y)$, que se anula en $(-1, 0)$, $(0, 0)$ y $(1, 0)$. La hessiana es
 $\operatorname{diag}(12x^2 - 4,\ 2)$.
@@ -125,6 +151,46 @@ $\theta \in (0, 1)$. Una función $f$ es **cóncava** si $-f$ es convexa.
 
 Geométricamente, la cuerda entre dos puntos de la gráfica queda por encima de la gráfica. El
 criterio práctico para reconocerla usa la hessiana.
+
+::: {.explora}
+**Para explorar: la cuerda y la gráfica.** Escoja una función y mueva los dos extremos de la
+cuerda. Si encuentra una cuerda con un tramo por debajo de la gráfica, la función no es convexa.
+
+```{ojs}
+//| echo: false
+viewof cv_f = Inputs.select(new Map([["x²", {f: x => x * x, d: [-0.5, 4.5]}], ["|x|", {f: Math.abs, d: [-0.3, 2.3]}], ["exponencial de x", {f: Math.exp, d: [-0.7, 7.5]}], ["x⁴ − 2x²", {f: x => x ** 4 - 2 * x * x, d: [-1.6, 5]}], ["seno de 2x", {f: x => Math.sin(2 * x), d: [-1.4, 1.4]}]]), {label: "Función"})
+viewof cv_a = Inputs.range([-2, 2], {label: "Extremo x", step: 0.05, value: -1.2})
+viewof cv_b = Inputs.range([-2, 2], {label: "Extremo y", step: 0.05, value: 1.6})
+viewof cv_t = Inputs.range([0, 1], {label: "θ", step: 0.05, value: 0.5})
+```
+
+```{ojs}
+//| echo: false
+cv = {
+  const f = cv_f.f, m = cv_t * cv_a + (1 - cv_t) * cv_b, c = cv_t * f(cv_a) + (1 - cv_t) * f(cv_b);
+  const debajo = d3.range(0.01, 1, 0.01).some(t => t * f(cv_a) + (1 - t) * f(cv_b) < f(t * cv_a + (1 - t) * cv_b) - 1e-9);
+  return {f, m, c, g: f(m), debajo};
+}
+Plot.plot({
+  width: 560, height: 310, marginLeft: 45, marginBottom: 40, clip: true,
+  x: nv.ejeX("x", [-2, 2]), y: nv.ejeY("valor de la función", cv_f.d),
+  marks: [
+    Plot.line(d3.range(-2, 2.001, 0.02).map(x => [x, cv.f(x)]), {x: "0", y: "1", stroke: nv.azul, strokeWidth: 2.4}),
+    Plot.line([[cv_a, cv.f(cv_a)], [cv_b, cv.f(cv_b)]], {x: "0", y: "1", stroke: cv.debajo ? nv.rojo : nv.verde, strokeWidth: 2.4}),
+    Plot.link([0], {x1: cv.m, x2: cv.m, y1: cv.g, y2: cv.c, stroke: "#777", strokeDasharray: "4,3"}),
+    Plot.dot([[cv_a, cv.f(cv_a)], [cv_b, cv.f(cv_b)], [cv.m, cv.c], [cv.m, cv.g]], {x: "0", y: "1", r: 4.5, fill: "#333"})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`En el punto intermedio ${nv.f(cv.m)}, la cuerda vale ${nv.f(cv.c)} y la función, ${nv.f(cv.g)}. ${cv.debajo ? "**Un tramo de esta cuerda queda por debajo de la gráfica**: la función no es convexa." : "Esta cuerda no pasa por debajo de la gráfica en ningún punto."}`
+```
+
+Una sola cuerda por debajo descarta la convexidad. Para confirmarla no basta probar cuerdas, y por
+eso se usa la hessiana.
+:::
 
 ::: {#thm-convexidad-hessiana}
 ## Hessiana semidefinida positiva y mínimo global
@@ -210,6 +276,51 @@ normales.
 La parte 3 dice que las curvas de nivel de $S$ son elipses centradas en $\hat\beta$, con la
 forma de $\mathbf{X}'\mathbf{X}$: alargadas en la dirección de su menor valor propio, que es la
 dirección mal determinada de la multicolinealidad del módulo N5.
+
+::: {.explora}
+**Para explorar: busque la recta de mínimos cuadrados.** Son ocho brocas, con las horas de uso y
+el desgaste del filo. Cada punto del plano $(b_0, b_1)$ es una recta. Arrástrelo hasta que el área
+total de los cuadrados sea la menor posible.
+
+```{ojs}
+//| echo: false
+mq_d = [[1, 14], [2, 22], [3, 21], [4, 33], [5, 34], [6, 45], [7, 44], [8, 55]]
+mq = {
+  const n = mq_d.length, mx = d3.mean(mq_d, d => d[0]), my = d3.mean(mq_d, d => d[1]), sxx = d3.sum(mq_d, d => (d[0] - mx) ** 2), b1 = d3.sum(mq_d, d => (d[0] - mx) * (d[1] - my)) / sxx, b0 = my - b1 * mx;
+  // Inversa de X'X, para dibujar las curvas de nivel de S(b).
+  return {b0, b1, a: 1 / n + mx * mx / sxx, b: -mx / sxx, d: 1 / sxx, S: (c0, c1) => d3.sum(mq_d, d => (d[1] - c0 - c1 * d[0]) ** 2)};
+}
+viewof mb = nv.plano({
+  dominio: [-20, 40, 0, 12], razon: 0.95, ancho: 340, puntos: [[25, 2.5]], nombres: ["los coeficientes"], colores: [nv.rojo], ejes: ["b₀ (µm)", "b₁ (µm por hora)"],
+  dibuja: (h, [b]) => {
+    const min = mq.S(mq.b0, mq.b1);
+    for (const c of [100, 400, 1000, 2000, 4000, 8000]) h.camino(nv.elipse([mq.b0, mq.b1], mq.a, mq.b, mq.d, Math.sqrt(c)), {color: "#c9d0d8"});
+    h.camino(nv.elipse([mq.b0, mq.b1], mq.a, mq.b, mq.d, Math.sqrt(Math.max(mq.S(...b) - min, 0))), {color: nv.azul, grosor: 2});
+    h.punto(b, {color: nv.rojo, r: 4});
+  }
+})
+nv.fila(viewof mb, Plot.plot({
+  // Las dos escalas tienen los mismos píxeles por unidad de área en ambos ejes, para que los cuadrados se vean cuadrados.
+  width: 340, height: 330, marginLeft: 40, marginRight: 10, marginTop: 20, marginBottom: 40, clip: true,
+  x: nv.ejeX("horas de uso", [0, 10]), y: nv.ejeY("desgaste (µm)", [0, 65]),
+  marks: [
+    Plot.rect(mq_d.map(([x, y]) => { const a = mb[0][0] + mb[0][1] * x, lado = (y - a) / 65 * 270 / 290 * 10; return {x1: x, x2: x + lado, y1: Math.min(a, y), y2: Math.max(a, y)}; }), {x1: "x1", x2: "x2", y1: "y1", y2: "y2", fill: nv.rojo, fillOpacity: 0.15, stroke: nv.rojo, strokeOpacity: 0.6}),
+    Plot.line([[0, mb[0][0]], [10, mb[0][0] + 10 * mb[0][1]]], {x: "0", y: "1", stroke: nv.azul, strokeWidth: 2.2}), Plot.dot(mq_d, {x: "0", y: "1", r: 4, fill: "#333"})
+  ]
+}))
+```
+
+```{ojs}
+//| echo: false
+{
+  const [b0, b1] = mb[0], e = mq_d.map(([x, y]) => y - b0 - b1 * x);
+  return md`S(b) = **${nv.f(mq.S(b0, b1), 0)} µm²**; el mínimo es ${nv.f(mq.S(mq.b0, mq.b1), 0)}, en b₀ = ${nv.f(mq.b0, 1)} y b₁ = ${nv.f(mq.b1, 1)}. Suma de los residuales: ${nv.f(d3.sum(e), 1)}. Suma de residuales por horas: ${nv.f(d3.sum(e, (v, i) => v * mq_d[i][0]), 1)}.`;
+}
+```
+
+Las dos sumas del final son las ecuaciones normales: las dos valen cero solo en el mínimo. Las
+elipses son alargadas porque subir $b_0$ se compensa, en parte, bajando $b_1$.
+:::
 
 **Ejemplo.** Una instalación solar pequeña registra durante 80 intervalos la potencia
 entregada (kW), la irradiancia (W/m²) y la temperatura del módulo (°C). La potencia crece con
@@ -313,6 +424,46 @@ converge **cuadráticamente** cerca de un mínimo con hessiana definida positiva
 cifras correctas se duplica en cada iteración. El resultado se enuncia sin demostración y no
 se evalúa [@nocedal2006, teorema 3.5]. El costo de cada iteración de Newton es resolver un
 sistema con la hessiana.
+
+::: {.explora}
+**Para explorar: el camino de cada algoritmo.** La función es
+$f(\mathbf{x}) = \tfrac{1}{2}(x_1^2 + \kappa\,x_2^2)$, con mínimo en el origen. Arrastre el punto de
+partida y cambie el número de condición y el paso.
+
+```{ojs}
+//| echo: false
+viewof gd_k = Inputs.range([1, 40], {label: "Número de condición, κ", step: 1, value: 10})
+viewof gd_a = Inputs.range([0.1, 2.2], {label: "Paso, en múltiplos de 1/λ máximo", step: 0.05, value: 1})
+viewof gd_n = Inputs.range([1, 100], {label: "Iteraciones", step: 1, value: 15})
+```
+
+```{ojs}
+//| echo: false
+gd_camino = (p, k, a, n) => { const C = [p]; for (let t = 0; t < n; t++) { const [u, v] = C[C.length - 1]; C.push([u * (1 - a / k), v * (1 - a)]); } return C; }
+viewof gd = nv.plano({
+  dominio: [-4, 4, -2.4, 2.4], ancho: 520, puntos: [[-3.4, 1.4]], nombres: ["el punto de partida"], colores: ["#555"], ejes: ["x₁", "x₂"], parametros: {k: 10, a: 1, n: 15},
+  dibuja: (h, [p], {k, a, n}) => {
+    for (const r of [0.5, 1, 1.75, 2.75, 4, 6, 9]) h.camino(nv.elipse([0, 0], 1, 0, 1 / k, r), {color: "#d4dae1"});
+    const C = gd_camino(p, k, a, n);
+    h.camino(C, {color: nv.rojo, grosor: 2}); for (const q of C) h.punto(q, {color: nv.rojo, r: 3});
+    h.flecha(p, [0, 0], {color: nv.verde, trazo: "6,4"}); h.punto([0, 0], {color: "#333", r: 4});
+  }
+})
+```
+
+```{ojs}
+//| echo: false
+{
+  viewof gd.actualiza({k: gd_k, a: gd_a, n: gd_n});
+  const C = gd_camino(gd[0], gd_k, gd_a, gd_n), fin = C[C.length - 1], d0 = Math.hypot(...C[0]), d1 = Math.hypot(...fin);
+  return md`Descenso por gradiente (rojo): después de ${gd_n} ${gd_n === 1 ? "iteración" : "iteraciones"}, la distancia al mínimo pasa de ${nv.f(d0)} a **${d1 > 1000 ? "más de 1.000" : nv.f(d1, 3)}**. Newton (verde): llega en **una** iteración.${gd_a > 2 ? " Con un paso mayor que 2/λ máximo, el descenso se aleja del mínimo en x₂." : ""}`;
+}
+```
+
+Con $\kappa = 1$ y paso $1/\lambda_{\max}$, los dos algoritmos coinciden. Con $\kappa$ grande, el
+descenso corrige pronto $x_2$ y después avanza despacio en $x_1$. Un paso cercano a
+$2/\lambda_{\max}$ hace que el camino cruce el eje de un lado a otro.
+:::
 
 **Ejemplo.** Se minimiza $f(\mathbf{b}) = S(\mathbf{b})/(2n)$ para los datos solares con
 descenso por gradiente, una vez con las variables en sus unidades originales y otra con las
@@ -460,6 +611,47 @@ varianza de la combinación es `{python} es(var_opt, 3)` °C², frente a
 `{python} es(w_simple @ Sigma_t @ w_simple, 3)` del promedio simple; ninguna combinación baja de
 4 °C², la varianza de la fluctuación común a los tres.
 
+::: {.explora}
+**Para explorar: el óptimo sobre una restricción.** Se combinan solo dos termopares, con pesos que
+suman uno. Arrastre el punto por la recta $w_1 + w_2 = 1$. La elipse azul reúne los pesos que
+tienen la misma varianza que los suyos.
+
+```{ojs}
+//| echo: false
+viewof lg_d = Inputs.range([0.5, 8], {label: "Error propio del termopar 2 (°C²)", step: 0.5, value: 4})
+```
+
+```{ojs}
+//| echo: false
+viewof lg = nv.plano({
+  dominio: [-0.6, 1.6, -0.7, 1.3], ancho: 420, puntos: [[0.1, 0.9]], nombres: ["los pesos"], colores: [nv.azul], ejes: ["peso w₁", "peso w₂"], parametros: {d: 4},
+  limita: p => { const s = Math.max(-0.2, Math.min(1.5, (p[0] - p[1] + 1) / 2)); return [s, 1 - s]; },
+  dibuja: (h, [w], {d}) => {
+    // Curvas w'Σw = v con Σ = [[5, 4], [4, 4 + d]]; elipse() recibe la inversa de Σ.
+    const D = 5 * (4 + d) - 16, curva = (v, o) => h.camino(nv.elipse([0, 0], (4 + d) / D, -4 / D, 5 / D, Math.sqrt(v)), o);
+    const V = ([a, b]) => 5 * a * a + 8 * a * b + (4 + d) * b * b, o = [d / (1 + d), 1 / (1 + d)], g = [10 * w[0] + 8 * w[1], 8 * w[0] + 2 * (4 + d) * w[1]], L = Math.hypot(...g);
+    h.camino([[-1, 2], [2, -1]], {color: "#333", grosor: 2});
+    curva(V(o), {color: nv.verde, trazo: "5,4", grosor: 2}); curva(V(w), {color: nv.azul, grosor: 2});
+    h.punto(o, {color: nv.verde, r: 5});
+    h.flecha(w, [w[0] + 0.45 * g[0] / L, w[1] + 0.45 * g[1] / L], {color: nv.rojo}); h.flecha(w, [w[0] + 0.24, w[1] + 0.24], {color: "#777"});
+  }
+})
+```
+
+```{ojs}
+//| echo: false
+{
+  viewof lg.actualiza({d: lg_d});
+  const [a, b] = lg[0], g = [10 * a + 8 * b, 8 * a + 2 * (4 + lg_d) * b], v = 5 * a * a + 8 * a * b + (4 + lg_d) * b * b, o = lg_d / (1 + lg_d);
+  return md`Con pesos ${nv.f(a)} y ${nv.f(b)}, la varianza es **${nv.f(v)} °C²**; la mínima es ${nv.f(4 + lg_d / (1 + lg_d))}, con pesos ${nv.f(o)} y ${nv.f(1 - o)}. Gradiente: (${nv.f(g[0])}; ${nv.f(g[1])}).`;
+}
+```
+
+Mientras la elipse corta la recta, hay pesos vecinos con menos varianza. En el óptimo solo la toca,
+y el gradiente (rojo) queda paralelo a $(1, 1)$ (gris), que es el gradiente de la restricción: sus
+dos componentes son iguales.
+:::
+
 ### Restricciones de desigualdad y condiciones KKT
 
 Con una restricción de desigualdad $g(\mathbf{x}) \le 0$ el lagrangiano es el mismo,
@@ -603,6 +795,68 @@ coeficiente vale exactamente cero. La función $|b_j|$ no es diferenciable en ce
 condición de estacionariedad se escribe con subgradientes. Es la regresión LASSO
 [@tibshirani1996], que la semana 9 desarrolla.
 
+::: {.explora}
+**Para explorar: ridge y LASSO con los mismos datos.** Son los datos del servicio web. Cambie el
+tamaño de la región permitida y compare las dos formas. En ridge, $r$ es el radio del círculo; en
+LASSO, el límite de $|b_1| + |b_2|$.
+
+```{python}
+#| echo: false
+ojs_define(rl_py={"xx": (Xw.T @ Xw).tolist(), "xy": (Xw.T @ yw).tolist(), "b": b_mco.tolist(), "smin": float(S_min), "ridge": b_ridge.tolist()})
+```
+
+```{ojs}
+//| echo: false
+viewof rl_m = Inputs.radio(["ridge", "LASSO"], {label: "Método", value: "LASSO"})
+viewof rl_r = Inputs.range([0.1, 6], {label: "Tamaño de la región, r", step: 0.1, value: 1.5})
+```
+
+```{ojs}
+//| echo: false
+rl_sol = (metodo, r) => {
+  const [[a, c], [, d]] = rl_py.xx, [u, v] = rl_py.xy, norma = b => metodo === "ridge" ? Math.hypot(...b) : Math.abs(b[0]) + Math.abs(b[1]);
+  if (norma(rl_py.b) <= r) return rl_py.b;
+  const corta = (z, m) => Math.sign(z) * Math.max(Math.abs(z) - m, 0);
+  const b = m => {
+    if (metodo === "ridge") { const D = (a + m) * (d + m) - c * c; return [((d + m) * u - c * v) / D, ((a + m) * v - c * u) / D]; }
+    let p = [0, 0]; for (let k = 0; k < 400; k++) p = (q => [q, corta(v - c * q, m) / d])(corta(u - c * p[1], m) / a); return p;
+  };
+  const m = nv.cuantil(m => r - norma(b(m)), 0, 0, metodo === "ridge" ? 1e5 : 1e3); // multiplicador que deja la norma igual a r
+  return b(m);
+}
+rl_b = rl_sol(rl_m, rl_r)
+rl_S = b => { const p = b[0] - rl_py.b[0], q = b[1] - rl_py.b[1], X = rl_py.xx; return X[0][0] * p * p + 2 * X[0][1] * p * q + X[1][1] * q * q; }
+rl_cam = d3.range(0.1, 6.01, 0.1).flatMap(r => { const b = rl_sol(rl_m, r); return [{r, b: b[0], v: "solicitudes"}, {r, b: b[1], v: "usuarios"}]; })
+nv.fila(
+  Plot.plot({
+    width: 340, height: 350, marginLeft: 40, marginRight: 10, marginTop: 20, marginBottom: 40, clip: true,
+    x: nv.ejeX("coeficiente de las solicitudes", [-2, 5]), y: nv.ejeY("coeficiente de los usuarios", [-2, 5]),
+    marks: [
+      Plot.ruleX([0], {stroke: "#ccc"}), Plot.ruleY([0], {stroke: "#ccc"}),
+      Plot.line(rl_m === "ridge" ? nv.elipse([0, 0], 1, 0, 1, rl_r) : [[rl_r, 0], [0, rl_r], [-rl_r, 0], [0, -rl_r], [rl_r, 0]], {x: "0", y: "1", stroke: nv.azul, fill: nv.azul, fillOpacity: 0.1, strokeWidth: 2}),
+      [0.3, 1, 2, 4].map(k => { const X = rl_py.xx, D = X[0][0] * X[1][1] - X[0][1] ** 2; return Plot.line(nv.elipse(rl_py.b, X[1][1] / D, -X[0][1] / D, X[0][0] / D, Math.sqrt(k * Math.max(rl_S(rl_b), 20))), {x: "0", y: "1", stroke: k === 1 ? "#444" : "#ccc", strokeWidth: k === 1 ? 2 : 1}); }),
+      Plot.dot([rl_py.b], {x: "0", y: "1", r: 4.5, fill: "#333"}), Plot.text([rl_py.b], {x: "0", y: "1", text: () => "MCO", dx: 20, dy: -8}),
+      Plot.dot([rl_b], {x: "0", y: "1", r: 6, fill: nv.rojo})
+    ]
+  }),
+  Plot.plot({
+    width: 340, height: 340, marginLeft: 40, marginBottom: 40, clip: true,
+    color: {domain: ["solicitudes", "usuarios"], range: [nv.azul, nv.verde], legend: true},
+    x: nv.ejeX("tamaño de la región, r", [0, 6]), y: nv.ejeY("coeficiente", [-0.5, 4]),
+    marks: [Plot.ruleY([0]), Plot.ruleX([rl_r], {stroke: "#ccd3db", strokeWidth: 8}), Plot.line(rl_cam, {x: "r", y: "b", stroke: "v", strokeWidth: 2.4})]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`${rl_m}: coeficiente de las solicitudes **${nv.f(rl_b[0])}**, coeficiente de los usuarios **${nv.f(rl_b[1])}**. Suma de cuadrados residual: ${nv.f(rl_py.smin + rl_S(rl_b), 0)}, contra ${nv.f(rl_py.smin, 0)} de mínimos cuadrados.${rl_m === "LASSO" && Math.abs(rl_b[1]) < 1e-6 ? " **El LASSO deja por fuera a los usuarios.**" : ""}`
+```
+
+Con un rombo pequeño, la curva de nivel lo toca en un vértice y uno de los coeficientes vale cero. Con
+el círculo, los dos coeficientes se acercan a cero sin llegar a valer cero.
+:::
+
 ## Máxima verosimilitud como optimización
 
 El estimador de máxima verosimilitud (módulo N2) maximiza la log-verosimilitud
@@ -693,6 +947,26 @@ def cientifico(x):
     exponente = int(np.floor(np.log10(abs(x))))
     mantisa = x / 10 ** exponente
     return es(mantisa, 1) + " × 10" + str(exponente).translate(superindice)
+```
+
+```{python}
+#| label: fig-newton-poisson
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Curvas de nivel de la log-verosimilitud y camino de Newton. El paso 1 se pasa del máximo; los siguientes regresan a él."
+m0, m1 = np.meshgrid(np.linspace(-0.6, 2.6, 160), np.linspace(-0.3, 2.6, 160))
+log_v = np.zeros_like(m0)
+for y_i, x_i in zip(rechazos, x_vel):
+    log_v += y_i * (m0 + m1 * x_i) - np.exp(m0 + m1 * x_i)
+maximo = iteraciones_newton["log-verosimilitud"].iloc[-1]
+fig, ax = plt.subplots(figsize=(6, 4))
+ax.contour(m0, m1, log_v, levels=maximo - np.array([3000, 1500, 700, 300, 100, 30, 5]), colors="0.75", linestyles="solid")
+ax.plot(iteraciones_newton["b0"], iteraciones_newton["b1"], "o-", color="#b2182b")
+for it in range(4):
+    ax.annotate(str(it), iteraciones_newton.loc[it, ["b0", "b1"]].to_numpy(), textcoords="offset points", xytext=(7, 5))
+ax.set_xlabel("β₀")
+ax.set_ylabel("β₁")
+plt.show()
 ```
 
 **Lectura.** Newton llega en `{python} len(iteraciones_newton) - 1` iteraciones a los mismos

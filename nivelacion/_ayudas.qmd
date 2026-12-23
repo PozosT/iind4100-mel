@@ -87,14 +87,15 @@ nv = {
 
   // Gráficas lado a lado, que en el celular quedan una debajo de la otra.
   const fila = (...g) => htl.html`<div class="explora-fila">${g}</div>`;
-  const ejeX = (label, domain) => ({label, domain, labelAnchor: "center", labelArrow: "none"});
-  const ejeY = (label, domain) => ({label, domain, labelArrow: "none"});
+  const marca = v => typeof v !== "number" ? v : Math.abs(v) >= 10000 ? miles(v) : String(+v.toFixed(6)).replace("-", "−").replace(".", ",");
+  const ejeX = (label, domain) => ({label, domain, labelAnchor: "center", labelArrow: "none", tickFormat: marca});
+  const ejeY = (label, domain) => ({label, domain, labelArrow: "none", tickFormat: marca});
 
   // Plano con puntos que se arrastran con el ratón, con el dedo o con las flechas del teclado.
   // dibuja(h, puntos, parametros) pinta todo; h trae las herramientas de dibujo.
-  const plano = ({dominio, ancho = 420, puntos, nombres = [], colores = [], ejes = ["", ""], parametros = {}, dibuja, limita = p => p}) => {
+  const plano = ({dominio, ancho = 420, puntos, nombres = [], colores = [], ejes = ["", ""], parametros = {}, razon, dibuja, limita = p => p}) => {
     const [x0, x1, y0, y1] = dominio, m = {i: 34, d: 10, s: 10, a: 34};
-    const alto = Math.round((ancho - m.i - m.d) * (y1 - y0) / (x1 - x0)) + m.s + m.a;
+    const alto = Math.round((ancho - m.i - m.d) * (razon ?? (y1 - y0) / (x1 - x0))) + m.s + m.a;
     const sx = d3.scaleLinear([x0, x1], [m.i, ancho - m.d]), sy = d3.scaleLinear([y0, y1], [alto - m.a, m.s]);
     const svg = d3.create("svg").attr("viewBox", `0 0 ${ancho} ${alto}`).attr("width", ancho)
       .attr("style", "max-width:100%;height:auto;font:12px sans-serif;user-select:none;-webkit-user-select:none");
@@ -118,7 +119,7 @@ nv = {
         capa.append("path").attr("fill", c).attr("d", `M${b}L${[b[0] - k * Math.cos(t - 0.42), b[1] - k * Math.sin(t - 0.42)]}L${[b[0] - k * Math.cos(t + 0.42), b[1] - k * Math.sin(t + 0.42)]}Z`);
       },
       punto: (p, o = {}) => capa.append("circle").attr("cx", sx(p[0])).attr("cy", sy(p[1])).attr("r", o.r ?? 3).attr("fill", o.color ?? gris).attr("fill-opacity", o.opacidad ?? 1),
-      texto: (p, s, o = {}) => capa.append("text").attr("x", sx(p[0]) + (o.dx ?? 8)).attr("y", sy(p[1]) + (o.dy ?? -8)).attr("fill", o.color ?? "#1f2933").attr("font-weight", 600)
+      texto: (p, s, o = {}) => capa.append("text").attr("x", sx(p[0]) + (o.dx ?? 14)).attr("y", sy(p[1]) + (o.dy ?? -11)).attr("fill", o.color ?? "#1f2933").attr("font-weight", 600)
         .attr("paint-order", "stroke").attr("stroke", "white").attr("stroke-width", 3).text(s)
     };
     const pinta = () => { capa.selectAll("*").remove(); dibuja(h, pts, par); asas.attr("cx", (d, i) => sx(pts[i][0])).attr("cy", (d, i) => sy(pts[i][1])); };
@@ -132,7 +133,7 @@ nv = {
       .style("cursor", "grab").style("touch-action", "none")
       .on("keydown", (ev, d) => {
         const paso = (x1 - x0) / 60, i = asas.nodes().indexOf(ev.currentTarget);
-        const v = {ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, paso], ArrowDown: [0, -paso]}[ev.key];
+        const py = (y1 - y0) / 60, v = {ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, py], ArrowDown: [0, -py]}[ev.key];
         if (v) { ev.preventDefault(); mueve(i, pts[i][0] + v[0], pts[i][1] + v[1]); }
       })
       .call(d3.drag().container(nodo).subject((ev, d) => ({x: ev.x, y: ev.y})).on("drag", function (ev) { mueve(asas.nodes().indexOf(this), sx.invert(ev.x), sy.invert(ev.y)); }));
@@ -142,6 +143,6 @@ nv = {
     return nodo;
   };
 
-  return {azul, rojo, verde, gris, f, pct, miles, uniforme, normal, lgamma, dnorm, pnorm, dt, pt, dchi, pchi, df, pf, cuantil, propios, elipse, fila, ejeX, ejeY, plano};
+  return {azul, rojo, verde, gris, f, pct, miles, uniforme, normal, lgamma, dnorm, pnorm, dt, pt, dchi, pchi, df, pf, cuantil, propios, elipse, fila, marca, ejeX, ejeY, plano};
 }
 ```

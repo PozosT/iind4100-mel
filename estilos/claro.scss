@@ -1,11 +1,11 @@
 /*-- scss:defaults --*/
-$primary: #1f4e79;
-$link-color: #1f4e79;
-$font-family-monospace: "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
-$navbar-bg: #ffffff;
-$navbar-fg: #1f2933;
-$body-color: #1f2933;
-$code-block-bg: #f6f8fa;
+$primary: #1f4e79 !default;
+$link-color: #1f4e79 !default;
+$font-family-monospace: "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace !default;
+$navbar-bg: #ffffff !default;
+$navbar-fg: #1f2933 !default;
+$body-color: #1f2933 !default;
+$code-block-bg: #f6f8fa !default;
 
 /*-- scss:rules --*/
 body { font-family: "Source Sans 3", "Helvetica Neue", Arial, sans-serif; }
@@ -52,3 +52,9 @@ table { font-size: .95rem; }
 .explora table { color: #1f2933; width: auto; }
 .explora table td, .explora table th { color: #1f2933; }
 .explora .code-copy-button { display: none; }
+.explora svg[class*="plot"], .explora svg[class*="plot"] g { font-size: 12px !important; }
+
+// En el celular, una ecuación más ancha que la pantalla se desplaza con el dedo en lugar de quedar cortada.
+@media (max-width: 767px) {
+  mjx-container[display="true"] { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+}

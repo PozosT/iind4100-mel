@@ -32,6 +32,8 @@ la notación del curso, demuestra los resultados que después se invocan y verif
 con `numpy` en un ejemplo concreto. La referencia es @strang2016, capítulos 1 a 4;
 @deisenroth2020, capítulos 2, 3 y 5, trae lo mismo con la orientación de la ciencia de datos.
 
+{{< include _ayudas.qmd >}}
+
 **Notación.** Los vectores son columnas y se escriben en negrilla minúscula,
 $\mathbf{x} = (x_1, \dots, x_n)' \in \mathbb{R}^n$; las matrices, en negrilla mayúscula. La
 prima indica transpuesta. $\mathbf{1}$ es el vector de unos e $\mathbf{I}$ la matriz
@@ -78,6 +80,39 @@ $$
 
 Correlación cero es ortogonalidad de los vectores centrados.
 
+::: {.explora}
+**Para explorar: el producto interno mide cuánto se alinean dos vectores.** Arrastre las puntas
+de $\mathbf{x}$ y de $\mathbf{y}$. La línea verde es la proyección de $\mathbf{y}$ sobre la recta de
+$\mathbf{x}$.
+
+```{ojs}
+//| echo: false
+viewof an = nv.plano({
+  dominio: [-5, 5, -4, 4], ancho: 520, puntos: [[4, 1], [2, 3]], nombres: ["x", "y"], colores: [nv.azul, nv.rojo], ejes: ["coordenada 1", "coordenada 2"],
+  dibuja: (h, [x, y]) => {
+    const k = (x[0] * y[0] + x[1] * y[1]) / Math.max(x[0] ** 2 + x[1] ** 2, 1e-9), p = [k * x[0], k * x[1]];
+    h.camino([[-9 * x[0], -9 * x[1]], [9 * x[0], 9 * x[1]]], {color: "#d4dae1"});
+    h.camino([[0, 0], p], {color: nv.verde, grosor: 6, opacidad: 0.5});
+    h.camino([y, p], {trazo: "4,4", color: "#777"});
+    h.flecha([0, 0], x, {color: nv.azul}); h.flecha([0, 0], y, {color: nv.rojo});
+    h.texto(x, "x", {color: nv.azul}); h.texto(y, "y", {color: nv.rojo});
+  }
+})
+```
+
+```{ojs}
+//| echo: false
+{
+  const [x, y] = an, pi = x[0] * y[0] + x[1] * y[1], nx = Math.hypot(...x), ny = Math.hypot(...y), c = pi / (nx * ny);
+  const g = Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI;
+  return md`**x′y** = (${nv.f(x[0], 1)})(${nv.f(y[0], 1)}) + (${nv.f(x[1], 1)})(${nv.f(y[1], 1)}) ≈ **${nv.f(pi)}**. Ángulo de **${nv.f(g, 0)}°**, coseno **${nv.f(c)}**. ${Math.abs(g - 90) < 1.5 ? "Los vectores son casi ortogonales." : g < 90 ? "El ángulo es agudo y el producto interno, positivo." : "El ángulo es obtuso y el producto interno, negativo."}`;
+}
+```
+
+Alargar un vector cambia el producto interno, pero no el coseno. Por eso la correlación, que es
+un coseno, no depende de las unidades en que se midan las variables.
+:::
+
 **Ejemplo.** Un operador de red tiene el **perfil de carga** horario típico de un hogar y el de
 un local comercial: dos vectores de $\mathbb{R}^{24}$ con la potencia media, en kW, en cada
 hora del día. El hogar tiene un pico en la mañana y otro en la noche; el local consume en
@@ -105,6 +140,28 @@ print(f"Coseno centrado {coseno_c:.4f}   correlación {np.corrcoef(hogar, local)
 ```{python}
 #| echo: false
 assert coseno > 0.5 and coseno_c < 0
+```
+
+```{python}
+#| label: fig-perfiles-centrados
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Los dos perfiles de carga tal como se miden (izquierda) y después de restar a cada uno su media (derecha). Centrados, en varias horas uno está por encima de cero mientras el otro está por debajo."
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3))
+ejes[0].plot(horas, hogar, color="#1f4e79", marker="o", ms=3, label="hogar")
+ejes[0].plot(horas, local, color="#b2182b", marker="o", ms=3, label="local")
+ejes[0].set_title(f"perfiles medidos, coseno {es(coseno, 2)}", fontsize=10)
+ejes[0].set_ylabel("carga (kW)")
+ejes[1].plot(horas, hogar_c, color="#1f4e79", marker="o", ms=3)
+ejes[1].plot(horas, local_c, color="#b2182b", marker="o", ms=3)
+ejes[1].axhline(0, color="0.5", lw=1)
+ejes[1].set_title(f"perfiles centrados, coseno {es(coseno_c, 2)}", fontsize=10)
+ejes[1].set_ylabel("desviación de la media (kW)")
+for ax in ejes:
+    ax.set_xlabel("hora del día")
+ejes[0].legend(frameon=False)
+plt.tight_layout()
+plt.show()
 ```
 
 **Lectura.** Los dos perfiles forman un ángulo de `{python} es(np.degrees(np.arccos(coseno)), 0)`
@@ -139,6 +196,56 @@ se usan sin demostrar: el rango por filas es igual al rango por columnas, de mod
 $\operatorname{rango}(\mathbf{A}) \le \min(n, p)$, y el **teorema de la dimensión**:
 $\operatorname{rango}(\mathbf{A}) + \dim\{\mathbf{c} : \mathbf{A}\mathbf{c} = \mathbf{0}\} = p$
 [@strang2016, cap. 3].
+
+::: {.explora}
+**Para explorar: hasta dónde llegan dos columnas.** Trate de llegar al punto naranja sumando
+$c_1\mathbf{a}_1 + c_2\mathbf{a}_2$ con los dos controles. Después arrastre $\mathbf{a}_2$ hasta
+ponerla sobre la recta de $\mathbf{a}_1$ e inténtelo de nuevo.
+
+```{ojs}
+//| echo: false
+viewof cl_1 = Inputs.range([-3, 3], {label: "c₁", step: 0.1, value: 1})
+viewof cl_2 = Inputs.range([-3, 3], {label: "c₂", step: 0.1, value: 1})
+```
+
+```{ojs}
+//| echo: false
+viewof cl = nv.plano({
+  dominio: [-6, 6, -4.5, 4.5], ancho: 520, puntos: [[2, 1], [-1, 1.5]], nombres: ["a₁", "a₂"], colores: [nv.azul, nv.verde], ejes: ["coordenada 1", "coordenada 2"], parametros: {c1: 1, c2: 1},
+  // Cerca de la recta de a₁, a₂ se ajusta a ella para que la dependencia sea exacta.
+  limita: (p, i) => { if (i !== 1) return p; const a = cl_guia.a, k = (p[0] * a[0] + p[1] * a[1]) / (a[0] ** 2 + a[1] ** 2), q = [k * a[0], k * a[1]]; return Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.22 ? q : p; },
+  dibuja: (h, [a, b], {c1, c2}) => {
+    cl_guia.a = a;
+    const det = a[0] * b[1] - a[1] * b[0], u = [c1 * a[0], c1 * a[1]], s = [u[0] + c2 * b[0], u[1] + c2 * b[1]];
+    if (Math.abs(det) < 1e-6) h.camino([[-20 * a[0], -20 * a[1]], [20 * a[0], 20 * a[1]]], {color: "#e8b04a", grosor: 9, opacidad: 0.5});
+    else for (let k = -9; k <= 9; k++) {
+      h.camino([[k * a[0] - 20 * b[0], k * a[1] - 20 * b[1]], [k * a[0] + 20 * b[0], k * a[1] + 20 * b[1]]], {color: "#e6eaef", grosor: 1});
+      h.camino([[k * b[0] - 20 * a[0], k * b[1] - 20 * a[1]], [k * b[0] + 20 * a[0], k * b[1] + 20 * a[1]]], {color: "#e6eaef", grosor: 1});
+    }
+    h.punto([3, 3], {color: "#d9822b", r: 8});
+    h.flecha([0, 0], u, {color: nv.azul, trazo: "5,3", grosor: 1.6}); h.flecha(u, s, {color: nv.verde, trazo: "5,3", grosor: 1.6});
+    h.flecha([0, 0], a, {color: nv.azul}); h.flecha([0, 0], b, {color: nv.verde}); h.flecha([0, 0], s, {color: nv.rojo, grosor: 3});
+    h.texto(a, "a₁", {color: nv.azul}); h.texto(b, "a₂", {color: nv.verde});
+  }
+})
+cl_guia = ({a: [2, 1]})
+```
+
+```{ojs}
+//| echo: false
+{
+  viewof cl.actualiza({c1: cl_1, c2: cl_2});
+  const [a, b] = cl, det = a[0] * b[1] - a[1] * b[0], s = [cl_1 * a[0] + cl_2 * b[0], cl_1 * a[1] + cl_2 * b[1]], d = Math.hypot(s[0] - 3, s[1] - 3);
+  return md`Combinación: (${nv.f(s[0], 1)}; ${nv.f(s[1], 1)}), a una distancia de **${nv.f(d, 2)}** del punto (3; 3). ${Math.abs(det) < 1e-6
+    ? "**Rango 1**: las dos columnas están sobre la misma recta y solo se alcanzan los puntos de la franja naranja."
+    : `**Rango 2**: las columnas generan todo el plano, y al punto se llega con c₁ = ${nv.f((3 * b[1] - 3 * b[0]) / det)} y c₂ = ${nv.f((3 * a[0] - 3 * a[1]) / det)}.`}`;
+}
+```
+
+Con rango 2, el punto se alcanza con una sola pareja de coeficientes. Si las columnas son casi
+paralelas, los coeficientes que hacen falta se vuelven enormes. Ese es el problema de
+multicolinealidad que trata la semana 5.
+:::
 
 ::: {#prp-rango-xtx}
 ## El rango de $\mathbf{A}'\mathbf{A}$
@@ -216,6 +323,34 @@ columna $k$ de $\mathbf{B}$. Por eso $\mathbf{X}'\mathbf{y}$ reúne los producto
 cada columna de $\mathbf{X}$ con $\mathbf{y}$, y $\mathbf{X}'\mathbf{X}$ los de cada par de
 columnas. El producto no es conmutativo: en general $\mathbf{A}\mathbf{B} \neq \mathbf{B}\mathbf{A}$,
 aun cuando los dos productos existan.
+
+::: {.explora}
+**Para explorar: de dónde sale cada entrada del producto.** Escoja una entrada de
+$\mathbf{X}'\mathbf{X}$. La matriz $\mathbf{X}$ tiene una columna de unos, las horas de uso de
+cinco máquinas y sus fallas.
+
+```{ojs}
+//| echo: false
+viewof pm_i = Inputs.radio([1, 2, 3], {label: "Fila de X′X", value: 2})
+viewof pm_k = Inputs.radio([1, 2, 3], {label: "Columna de X′X", value: 3})
+```
+
+```{ojs}
+//| echo: false
+{
+  const X = [[1, 2, 1], [1, 3, 0], [1, 5, 2], [1, 6, 4], [1, 9, 3]], n = ["unos", "horas", "fallas"];
+  const Xt = d3.range(3).map(j => X.map(f => f[j])), XX = Xt.map(a => Xt.map(b => d3.sum(a, (v, r) => v * b[r])));
+  const tabla = (M, on, col) => `<table style="margin:0;border-left:2px solid #444;border-right:2px solid #444">${M.map((f, i) => `<tr>${f.map((v, j) => `<td style="padding:3px 11px;text-align:right;border:none;${on(i, j) ? `background:${col};font-weight:700` : ""}">${v}</td>`).join("")}</tr>`).join("")}</table>`;
+  const i = pm_i - 1, k = pm_k - 1, caja = (t, s) => `<div style="text-align:center"><div>${t}</div>${s}</div>`, o = document.createElement("div");
+  o.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">${caja("X′", tabla(Xt, a => a === i, "#c9dcef"))}${caja("X", tabla(X, (a, b) => b === k, "#f6cfd0"))}<b>=</b>${caja("X′X", tabla(XX, (a, b) => a === i && b === k, "#cfe8d8"))}</div>
+  <p style="margin-top:12px">Entrada (${pm_i}, ${pm_k}): columna de ${n[i]} por columna de ${n[k]}, ${X.map(f => `${f[i]}·${f[k]}`).join(" + ")} = <b>${XX[i][k]}</b>${i === 0 && k === 0 ? ", el número de máquinas" : i === 0 || k === 0 ? `, la suma de ${n[Math.max(i, k)]}` : i === k ? `, la suma de cuadrados de ${n[i]}` : ""}.</p>`;
+  return o;
+}
+```
+
+La entrada $(2, 3)$ y la $(3, 2)$ son iguales, porque multiplicar horas por fallas o fallas por
+horas da lo mismo. $\mathbf{X}'\mathbf{X}$ siempre es simétrica.
+:::
 
 ::: {#prp-transpuesta-inversa}
 ## Transpuesta e inversa de un producto
@@ -320,6 +455,59 @@ ax.set_ylabel("coordenada 2")
 plt.show()
 ```
 
+::: {.explora}
+**Para explorar: encuentre el punto más cercano.** Mueva $x$ para acercar $\mathbf{a}x$ a
+$\mathbf{b}$. La segunda figura muestra la distancia al cuadrado para cada $x$. También puede arrastrar
+$\mathbf{a}$ y $\mathbf{b}$.
+
+```{ojs}
+//| echo: false
+viewof py_x = Inputs.range([-0.5, 1.6], {label: "x", step: 0.01, value: 0.2})
+```
+
+```{ojs}
+//| echo: false
+viewof py = nv.plano({
+  dominio: [-1, 5, -1, 4], ancho: 400, puntos: [[3, 1], [1.5, 2.5]], nombres: ["a", "b"], colores: ["#555", nv.azul], ejes: ["coordenada 1", "coordenada 2"], parametros: {x: 0.2},
+  dibuja: (h, [a, b], {x}) => {
+    const aa = a[0] ** 2 + a[1] ** 2, p = [x * a[0], x * a[1]], r = [b[0] - p[0], b[1] - p[1]], L = Math.sqrt(aa), nr = Math.hypot(...r);
+    const cos = (a[0] * r[0] + a[1] * r[1]) / (L * nr);
+    h.camino([[-9 * a[0], -9 * a[1]], [9 * a[0], 9 * a[1]]], {color: "#d4dae1"});
+    h.flecha([0, 0], a, {color: "#777", grosor: 1.6}); h.flecha([0, 0], b, {color: nv.azul}); h.flecha([0, 0], p, {color: nv.rojo, grosor: 3});
+    h.camino([p, b], {color: Math.abs(cos) < 0.03 ? nv.verde : "#777", trazo: "5,4", grosor: 2.4});
+    if (Math.abs(cos) < 0.03 && nr > 0.3) {                        // ángulo recto
+      const u = [-0.2 * a[0] / L, -0.2 * a[1] / L], w = [0.2 * r[0] / nr, 0.2 * r[1] / nr];
+      h.camino([[p[0] + u[0], p[1] + u[1]], [p[0] + u[0] + w[0], p[1] + u[1] + w[1]], [p[0] + w[0], p[1] + w[1]]], {color: nv.verde, grosor: 2});
+    }
+    h.texto(a, "a", {color: "#555"}); h.texto(b, "b", {color: nv.azul}); h.texto(p, "a x", {color: nv.rojo, dy: 18, dx: -6});
+  }
+})
+py_d = {
+  const [a, b] = py, aa = a[0] ** 2 + a[1] ** 2, ab = a[0] * b[0] + a[1] * b[1], bb = b[0] ** 2 + b[1] ** 2;
+  return {opt: ab / aa, S: x => bb - 2 * ab * x + aa * x * x, ar: ab - aa * py_x};
+}
+nv.fila(viewof py, Plot.plot({
+  width: 270, height: 290, marginLeft: 45, marginBottom: 40, clip: true,
+  x: nv.ejeX("x", [-0.5, 1.6]), y: nv.ejeY("‖b − a x‖²", [0, 15]),
+  marks: [
+    Plot.line(d3.range(-0.5, 1.61, 0.02).map(x => ({x, y: py_d.S(x)})), {x: "x", y: "y", stroke: "#555", strokeWidth: 2}),
+    Plot.ruleX([py_d.opt], {stroke: nv.verde, strokeDasharray: "4,3"}), Plot.dot([0], {x: py_x, y: py_d.S(py_x), r: 6, fill: nv.rojo}), Plot.ruleY([0])
+  ]
+}))
+```
+
+```{ojs}
+//| echo: false
+{
+  viewof py.actualiza({x: py_x});
+  return md`Distancia al cuadrado: **${nv.f(py_d.S(py_x), 3)}**; la mínima es ${nv.f(py_d.S(py_d.opt), 3)}, con x̂ = ${nv.f(py_d.opt)}. Producto interno del residuo con a: **a′r = ${nv.f(py_d.ar)}**.`;
+}
+```
+
+El mínimo de la curva y el ángulo recto llegan al mismo tiempo. Eso es lo que dicen las
+ecuaciones normales: en el punto más cercano, $\mathbf{a}'\mathbf{r} = 0$.
+:::
+
 **Ejemplo.** El transformador de un barrio alimenta hogares y locales, pero el operador no
 sabe cuántos de cada tipo. Mide la carga horaria del transformador, $\mathbf{b} \in \mathbb{R}^{24}$,
 y busca los pesos $x_1, x_2$ tales que $x_1\cdot\text{hogar} + x_2\cdot\text{local}$ se parezca
@@ -357,6 +545,41 @@ datos. El residuo es ortogonal a los dos perfiles hasta el error de redondeo, y 
 cuadrado de la medición se parte exactamente en la del ajuste más la del residuo. Con esos
 pesos el operador puede anticipar cuánto sube la carga del transformador cuando se
 conecten clientes nuevos de cada tipo.
+
+Con dos columnas, la recta de la figura anterior pasa a ser un plano. La siguiente figura muestra
+el caso más grande que se puede dibujar, tres observaciones y dos columnas.
+
+```{python}
+#| label: fig-proyeccion-plano
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Tres observaciones y dos columnas. El plano gris es el espacio columna de A. El ajuste A x̂ es el punto del plano más cercano a b, y el residuo r es perpendicular al plano."
+A3 = np.array([[1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])          # dos columnas en R³
+b3 = np.array([1.7, 1.2, 1.6])
+ajuste3 = A3 @ np.linalg.solve(A3.T @ A3, A3.T @ b3)
+
+fig = plt.figure(figsize=(6, 4.8))
+ax = fig.add_subplot(projection="3d")
+c1, c2 = np.meshgrid([-0.1, 1.3], [-0.1, 1.3])               # esquinas del plano que se dibuja
+plano3 = [c1 * A3[i, 0] + c2 * A3[i, 1] for i in range(3)]
+ax.plot_surface(*plano3, color="0.75", alpha=0.45)
+for v, color, nombre in [(A3[:, 0], "0.35", "a₁"), (A3[:, 1], "0.35", "a₂"),
+                         (b3, "#1f4e79", "b"), (ajuste3, "#b2182b", "A x̂")]:
+    ax.quiver(0, 0, 0, *v, color=color, arrow_length_ratio=0.1)
+    ax.text(*(v * 1.06), nombre, color=color, fontsize=11)
+ax.plot(*np.column_stack([ajuste3, b3]), color="#2f855a", lw=2.5, ls="--")
+ax.text(*((ajuste3 + b3) / 2 + 0.06), "r", color="#2f855a", fontsize=11)
+ax.set_xlabel("observación 1")
+ax.set_ylabel("observación 2")
+ax.set_zlabel("observación 3")
+ax.set_box_aspect((1, 1, 1), zoom=1.25)                        # misma escala en los tres ejes
+for fija in (ax.set_xlim, ax.set_ylim, ax.set_zlim):
+    fija(-0.2, 2.2)
+for eje in (ax.xaxis, ax.yaxis, ax.zaxis):
+    eje.set_ticklabels([])
+ax.view_init(elev=12, azim=-100)
+plt.show()
+```
 
 ## Matrices de proyección
 
@@ -404,6 +627,26 @@ Cada propiedad tiene una lectura geométrica. Proyectar dos veces es lo mismo qu
 una, porque el vector ya está en el subespacio (idempotencia). Lo que ya está en
 $\mathcal{C}(\mathbf{A})$ no se mueve (parte 2). La proyección y el residuo viven en
 subespacios ortogonales (parte 3).
+
+```{python}
+#| label: fig-matriz-p
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "La matriz P del transformador (izquierda) y su diagonal (derecha). La fila de una hora muestra cuánto pesa cada medición en el ajuste de esa hora. La suma de la diagonal es 2, el número de columnas."
+P_fig = A_perf @ np.linalg.inv(A_perf.T @ A_perf) @ A_perf.T
+assert np.isclose(np.trace(P_fig), 2)
+fig, ejes = plt.subplots(1, 2, figsize=(9, 3.6))
+limite = np.abs(P_fig).max()
+imagen = ejes[0].imshow(P_fig, cmap="RdBu", vmin=-limite, vmax=limite)
+fig.colorbar(imagen, ax=ejes[0], label="peso")
+ejes[0].set_xlabel("hora de la medición")
+ejes[0].set_ylabel("hora del ajuste")
+ejes[1].bar(horas, np.diag(P_fig), color="#1f4e79")
+ejes[1].set_xlabel("hora del día")
+ejes[1].set_ylabel("elemento de la diagonal de P")
+plt.tight_layout()
+plt.show()
+```
 
 ::: {#prp-autovalores-idempotente}
 ## Autovalores de una matriz idempotente
@@ -540,6 +783,52 @@ justifica en la nivelación N5 con la descomposición espectral. Las matrices de
 semidefinidas positivas (nivelación N4), porque la varianza de cualquier combinación lineal,
 $\mathbf{c}'\boldsymbol\Sigma\mathbf{c}$, no puede ser negativa.
 
+::: {.explora}
+**Para explorar: la forma de una forma cuadrática.** Cambie las entradas de una matriz simétrica
+de dos por dos. En azul están los puntos donde $q(\mathbf{x}) = \mathbf{x}'\mathbf{A}\mathbf{x}$
+es positiva; en rojo, donde es negativa.
+
+```{ojs}
+//| echo: false
+viewof fc_a = Inputs.range([-3, 3], {label: "a₁₁", step: 0.1, value: 2})
+viewof fc_d = Inputs.range([-3, 3], {label: "a₂₂", step: 0.1, value: 1})
+viewof fc_b = Inputs.range([-3, 3], {label: "a₁₂ = a₂₁", step: 0.1, value: 0.5})
+```
+
+```{ojs}
+//| echo: false
+fc = nv.propios(fc_a, fc_b, fc_d)
+fc_q = (x, y) => fc_a * x * x + 2 * fc_b * x * y + fc_d * y * y
+nv.fila(
+  Plot.plot({
+    width: 330, height: 330, marginLeft: 40, marginBottom: 40,
+    x: nv.ejeX("x₁", [-2, 2]), y: nv.ejeY("x₂", [-2, 2]), color: {type: "diverging", domain: [-12, 12], range: [nv.rojo, "#ffffff", nv.azul], interpolate: "rgb", clamp: true},
+    marks: [
+      Plot.rect(d3.cross(d3.range(-2, 2, 0.1), d3.range(-2, 2, 0.1)), {x1: d => d[0], x2: d => d[0] + 0.101, y1: d => d[1], y2: d => d[1] + 0.101, fill: d => fc_q(d[0] + 0.05, d[1] + 0.05)}),
+      Plot.link([[fc.v1, nv.verde], [fc.v2, "#d9822b"]], {x1: d => -1.9 * d[0][0], y1: d => -1.9 * d[0][1], x2: d => 1.9 * d[0][0], y2: d => 1.9 * d[0][1], stroke: d => d[1], strokeWidth: 2})
+    ]
+  }),
+  Plot.plot({
+    width: 320, height: 330, marginLeft: 45, marginBottom: 40, clip: true,
+    x: nv.ejeX("distancia al origen a lo largo de cada eje", [-2, 2]), y: nv.ejeY("q(x)", [-12, 12]),
+    marks: [
+      Plot.ruleY([0], {stroke: "#888"}),
+      Plot.line(d3.range(-2, 2.01, 0.05).map(t => ({t, q: fc.l1 * t * t})), {x: "t", y: "q", stroke: nv.verde, strokeWidth: 2.5}),
+      Plot.line(d3.range(-2, 2.01, 0.05).map(t => ({t, q: fc.l2 * t * t})), {x: "t", y: "q", stroke: "#d9822b", strokeWidth: 2.5})
+    ]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`Autovalores **${nv.f(fc.l1)}** (eje verde) y **${nv.f(fc.l2)}** (eje naranja): la matriz ${fc.l2 > 1e-9 ? "es **definida positiva**" : fc.l2 > -1e-9 ? "es **semidefinida positiva**, porque hay una dirección donde q vale cero" : fc.l1 < -1e-9 ? "es **definida negativa**" : fc.l1 < 1e-9 ? "es **semidefinida negativa**" : "**no es definida**: q es positiva en unas direcciones y negativa en otras"}.`
+```
+
+Con las dos entradas de la diagonal positivas la matriz todavía puede no ser definida positiva:
+deje $a_{11} = 2$ y $a_{22} = 1$ y suba $a_{12}$ por encima de $\sqrt{2} \approx 1{,}41$.
+:::
+
 **Ejemplo.** Se agrega a las lecturas del motor una columna nueva, la temperatura del
 devanado, que sigue de cerca a la de la carcasa (sin la columna en °F, que ya se sabe
 redundante). Para que las unidades no dominen la comparación, cada columna se estandariza
@@ -631,6 +920,40 @@ $\mathbf{a} = \mathbf{A}'\mathbf{b}$ y la parte 2 con la matriz simétrica $\mat
 Igualarlo a cero da de nuevo las ecuaciones normales. La segunda derivada, $2\mathbf{A}'\mathbf{A}$,
 es definida positiva por la @prp-ata-definida, y la nivelación N6 muestra que eso garantiza
 que el punto crítico es el mínimo.
+
+::: {.explora}
+**Para explorar: hacia dónde apunta el gradiente.** Las elipses son curvas donde
+$q(\mathbf{x}) = 2x_1^2 + 2x_1x_2 + 3x_2^2$ vale lo mismo. Arrastre el punto.
+
+```{ojs}
+//| echo: false
+viewof gr = nv.plano({
+  dominio: [-3.2, 3.2, -2.6, 2.6], ancho: 520, puntos: [[1.6, 0.8]], nombres: ["el punto x"], colores: [nv.azul], ejes: ["x₁", "x₂"],
+  dibuja: (h, [x]) => {
+    const q = 2 * x[0] ** 2 + 2 * x[0] * x[1] + 3 * x[1] ** 2, g = [4 * x[0] + 2 * x[1], 2 * x[0] + 6 * x[1]];
+    // Inversa de A = [[2, 1], [1, 3]], cuyo determinante es 5.
+    for (const c of [1, 3, 6, 10, 15, 21, 28]) h.camino(nv.elipse([0, 0], 0.6, -0.2, 0.4, Math.sqrt(c)), {color: "#d4dae1"});
+    h.camino(nv.elipse([0, 0], 0.6, -0.2, 0.4, Math.sqrt(q)), {color: nv.azul, grosor: 2.2});
+    const n = Math.max(Math.hypot(...g), 1e-9), t = [-g[1] / n, g[0] / n];
+    h.camino([[x[0] - 1.2 * t[0], x[1] - 1.2 * t[1]], [x[0] + 1.2 * t[0], x[1] + 1.2 * t[1]]], {color: "#777", trazo: "4,4"});
+    h.flecha(x, [x[0] + 0.14 * g[0], x[1] + 0.14 * g[1]], {color: nv.rojo});
+    h.punto([0, 0], {color: nv.verde, r: 4});
+  }
+})
+```
+
+```{ojs}
+//| echo: false
+{
+  const [x] = gr, g = [4 * x[0] + 2 * x[1], 2 * x[0] + 6 * x[1]];
+  return md`En x = (${nv.f(x[0])}; ${nv.f(x[1])}), q vale **${nv.f(2 * x[0] ** 2 + 2 * x[0] * x[1] + 3 * x[1] ** 2)}** y el gradiente 2Ax es **(${nv.f(g[0])}; ${nv.f(g[1])})**, con longitud ${nv.f(Math.hypot(...g))}.`;
+}
+```
+
+La flecha roja (dibujada a escala reducida) es perpendicular a la curva de nivel y apunta hacia
+donde $q$ crece más rápido. Se acorta al acercarse al centro, y en el mínimo es cero: por eso los
+mínimos se buscan igualando el gradiente a cero.
+:::
 
 **Ejemplo.** El gradiente analítico se compara con uno numérico por diferencias centrales, para
 una matriz no simétrica y para la función objetivo del transformador.

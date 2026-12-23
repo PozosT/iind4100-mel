@@ -35,6 +35,8 @@ covarianza del módulo N1, y la traza, el rango y las matrices idempotentes del 
 referencia es @seber2003, capítulos 1 y 2; @casella2002, capítulo 4, trae el caso de dos
 variables con más detalle.
 
+{{< include _ayudas.qmd >}}
+
 ## Vector de medias y matriz de covarianzas
 
 ::: {#def-vector-aleatorio}
@@ -93,6 +95,41 @@ assert np.allclose(np.cov(lecturas, rowvar=False), Sigma, atol=0.1)
 La matriz simulada reproduce la teórica en las dos primeras cifras. La covarianza de 4 °C²
 entre cada par de termopares es la varianza de la fluctuación común: cuando la zona se
 calienta, las tres lecturas suben juntas.
+
+::: {.explora}
+**Para explorar: cómo se ve una matriz de covarianzas.** Son los termopares 1 y 2 del horno. Cada
+punto es un instante, y la elipse contiene el 95 % de las lecturas. Cambie la fluctuación común de
+la zona y el error propio de cada termopar.
+
+```{ojs}
+//| echo: false
+viewof mc_c = Inputs.range([0, 8], {label: "Varianza común (°C²)", step: 0.2, value: 4})
+viewof mc_1 = Inputs.range([0.2, 6], {label: "Error propio 1 (°C²)", step: 0.2, value: 1})
+viewof mc_2 = Inputs.range([0.2, 6], {label: "Error propio 2 (°C²)", step: 0.2, value: 1})
+```
+
+```{ojs}
+//| echo: false
+mc_z = { const z = nv.normal(61); return d3.range(500).map(() => [z(), z(), z()]); }
+mc_p = mc_z.map(([c, a, b]) => [Math.sqrt(mc_c) * c + Math.sqrt(mc_1) * a, Math.sqrt(mc_c) * c + Math.sqrt(mc_2) * b])
+Plot.plot({
+  width: 430, height: 400, marginLeft: 45, marginBottom: 40, clip: true,
+  x: nv.ejeX("termopar 1 menos 850 (°C)", [-9, 9]), y: nv.ejeY("termopar 2 menos 850 (°C)", [-9, 9]),
+  marks: [
+    Plot.ruleX([0], {stroke: "#ccc"}), Plot.ruleY([0], {stroke: "#ccc"}), Plot.dot(mc_p, {x: "0", y: "1", r: 2, fill: "#777", fillOpacity: 0.5}),
+    Plot.line(nv.elipse([0, 0], mc_c + mc_1, mc_c, mc_c + mc_2, Math.sqrt(5.991)), {x: "0", y: "1", stroke: nv.azul, strokeWidth: 2.2})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Varianza del termopar 1: ${nv.f(mc_c, 1)} + ${nv.f(mc_1, 1)} = **${nv.f(mc_c + mc_1, 1)}**. Varianza del termopar 2: ${nv.f(mc_c, 1)} + ${nv.f(mc_2, 1)} = **${nv.f(mc_c + mc_2, 1)}**. Covarianza: **${nv.f(mc_c, 1)}**, con correlación **${nv.f(mc_c / Math.sqrt((mc_c + mc_1) * (mc_c + mc_2)))}**.`
+```
+
+La diagonal de $\boldsymbol\Sigma$ dice cuánto se extiende la nube hacia cada eje, y la
+covarianza, cuánto se inclina. Sin fluctuación común, la nube no se inclina.
+:::
 
 ## Transformaciones lineales
 
@@ -177,6 +214,42 @@ cancela, su varianza es `{python} es(cov_teo[1, 1], 0)` °C² y su media es
 sirve para detectar uno descalibrado, y la de los termopares 1 y 3 tiene media
 `{python} es(media_teo[2], 1, signo=True)` °C, el sesgo del tercero con el signo cambiado.
 
+::: {.explora}
+**Para explorar: la varianza de una combinación.** Los pesos $\mathbf{a} = (a_1, a_2)'$ forman la
+combinación $a_1Y_1 + a_2Y_2$ de los dos primeros termopares, que tienen varianza 5 y covarianza 4.
+Arrastre $\mathbf{a}$ y busque la combinación que varía más y la que varía menos.
+
+```{ojs}
+//| echo: false
+viewof cm = nv.plano({
+  dominio: [-1.3, 1.3, -1.3, 1.3], ancho: 320, puntos: [[0.5, 0.5]], nombres: ["los pesos a"], colores: [nv.rojo], ejes: ["peso a₁", "peso a₂"],
+  dibuja: (h, [a]) => {
+    h.camino([[-2, 0], [2, 0]], {color: "#d4dae1"}); h.camino([[0, -2], [0, 2]], {color: "#d4dae1"});
+    h.punto([0.5, 0.5], {color: nv.azul, r: 4}); h.texto([0.5, 0.5], "promedio", {color: nv.azul, dy: 22, dx: -6});
+    h.punto([1, -1], {color: nv.verde, r: 4}); h.texto([1, -1], "diferencia", {color: nv.verde, dx: -68, dy: 5});
+    h.flecha([0, 0], a, {color: nv.rojo});
+  }
+})
+cm_v = 5 * cm[0][0] ** 2 + 8 * cm[0][0] * cm[0][1] + 5 * cm[0][1] ** 2
+nv.fila(viewof cm, Plot.plot({
+  width: 340, height: 320, marginLeft: 20, marginBottom: 40, clip: true,
+  x: nv.ejeX("combinación, sin la media (°C)", [-10, 10]), y: {axis: null},
+  marks: [
+    Plot.rectY(mc_z, Plot.binX({y: "count"}, {x: ([c, u, v]) => 2 * c * (cm[0][0] + cm[0][1]) + cm[0][0] * u + cm[0][1] * v, thresholds: d3.range(-10, 10.1, 0.5), fill: nv.rojo, fillOpacity: 0.45})),
+    cm_v > 0.02 ? Plot.line(d3.range(-10, 10.01, 0.05).map(x => ({x, y: 250 * nv.dnorm(x, 0, Math.sqrt(cm_v))})), {x: "x", y: "y", stroke: "#444", strokeWidth: 2}) : null, Plot.ruleY([0])
+  ]
+}))
+```
+
+```{ojs}
+//| echo: false
+md`Con a = (${nv.f(cm[0][0])}; ${nv.f(cm[0][1])}), la varianza a′Σa = 5a₁² + 8a₁a₂ + 5a₂² vale **${nv.f(cm_v)} °C²** y la desviación estándar, ${nv.f(Math.sqrt(cm_v))} °C.`
+```
+
+Con pesos del mismo signo, la fluctuación común se suma; con signos contrarios, se cancela. La
+diferencia, con pesos más grandes que los del promedio, varía menos que él.
+:::
+
 ## La matriz de covarianzas es semidefinida positiva
 
 ::: {#thm-covarianza-sdp}
@@ -241,6 +314,22 @@ flotante, y la varianza de $\text{A} + \text{B} - \text{total}$ es cero. Si las 
 entraran como regresores de un modelo, la matriz $\mathbf{X}'\mathbf{X}$ no tendría inversa y
 los coeficientes de A, B y total no estarían determinados.
 
+```{python}
+#| label: fig-relacion-exacta
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Las demandas de las dos referencias se mueven juntas, pero ninguna determina a la otra (izquierda). El total, en cambio, cae siempre sobre la recta A + B (derecha): en esa dirección los datos no tienen variación."
+fig, ejes = plt.subplots(1, 2, figsize=(8.5, 3.3))
+ejes[0].scatter(demanda["A"], demanda["B"], s=8, color="#1f4e79", alpha=0.6)
+ejes[0].set_xlabel("demanda de A (unidades)")
+ejes[0].set_ylabel("demanda de B (unidades)")
+ejes[1].scatter(demanda["A"] + demanda["B"], demanda["total"], s=8, color="#b2182b", alpha=0.6)
+ejes[1].set_xlabel("A + B (unidades)")
+ejes[1].set_ylabel("total (unidades)")
+plt.tight_layout()
+plt.show()
+```
+
 ## La distribución normal multivariada
 
 ::: {#def-normal-multivariada}
@@ -260,6 +349,29 @@ $$
 f(\mathbf{y}) = (2\pi)^{-k/2}\,|\boldsymbol{\Sigma}|^{-1/2}
 \exp\Big(-\tfrac{1}{2}(\mathbf{y} - \boldsymbol{\mu})'\boldsymbol{\Sigma}^{-1}(\mathbf{y} - \boldsymbol{\mu})\Big).
 $$
+
+```{python}
+#| label: fig-normal-bivariada
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Densidad de dos normales estándar con correlación 0 (izquierda) y 0,8 (derecha), con sus curvas de nivel en la base. La correlación estrecha la densidad alrededor de la diagonal."
+malla_n = np.linspace(-3, 3, 80)
+x1, x2 = np.meshgrid(malla_n, malla_n)
+fig = plt.figure(figsize=(9, 3.9))
+for j, rho in enumerate([0.0, 0.8]):
+    densidad = np.exp(-(x1**2 - 2 * rho * x1 * x2 + x2**2) / (2 * (1 - rho**2))) / (2 * np.pi * np.sqrt(1 - rho**2))
+    ax = fig.add_subplot(1, 2, j + 1, projection="3d")
+    ax.plot_surface(x1, x2, densidad, cmap="Blues", vmin=-0.05, lw=0, rstride=2, cstride=2)
+    ax.contour(x1, x2, densidad, zdir="z", offset=-0.18, cmap="Blues", levels=6, vmin=-0.05)
+    ax.set_zlim(-0.18, 0.28)
+    ax.set_zticks([0, 0.1, 0.2])
+    ax.set_xlabel("y₁")
+    ax.set_ylabel("y₂")
+    ax.set_title(f"correlación {es(rho, 1)}", fontsize=10)
+    ax.view_init(elev=22, azim=-60)
+plt.tight_layout()
+plt.show()
+```
 
 Un vector de normales estándar independientes, $\mathbf{Z} \sim N_k(\mathbf{0}, \mathbf{I})$,
 cumple la definición: una combinación lineal de normales independientes es normal (N1).
@@ -371,6 +483,25 @@ print(tabla.round(4))
 assert abs(cov_teo[0, 1]) < 1e-12 and abs(tabla.iloc[0, 1]) < 0.02 and tabla.iloc[2, 1] > 0.999
 ```
 
+```{python}
+#| label: fig-covarianza-cero
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Los tres pares de la tabla. A la izquierda, covarianza cero en un vector normal: independientes. En el centro, normales con covarianza. A la derecha, dos normales con covarianza cero que no son independientes, porque W solo puede valer X o −X."
+fig, ejes = plt.subplots(1, 3, figsize=(9.5, 3.3))
+ver = slice(0, 2500)                                # se dibujan 2.500 instantes
+pares = [("promedio (centrado)", promedio - promedio.mean(), "Y₁ − Y₂", dif_12),
+         ("promedio (centrado)", promedio - promedio.mean(), "Y₁ − Y₃ (centrada)", dif_13 - dif_13.mean()),
+         ("X", x_ce, "W = S X", w_ce)]
+for ax, (nombre_x, u, nombre_y, v) in zip(ejes, pares):
+    ax.scatter(u[ver], v[ver], s=3, color="#1f4e79", alpha=0.35)
+    ax.set_xlabel(nombre_x)
+    ax.set_ylabel(nombre_y)
+    ax.set_title(f"covarianza {es(np.cov(u, v)[0, 1], 1)}", fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
 **Lectura.** El promedio y la diferencia $Y_1 - Y_2$ no tienen covarianza ni asociación entre
 sus magnitudes: son independientes, como dice el @thm-independencia-normal, porque
 $\operatorname{Cov} = \tfrac{1}{3}(\sigma_{11} - \sigma_{22}) = 0$ cuando los dos primeros
@@ -467,6 +598,69 @@ con $\sigma^2(n - p) =$ `{python} es(sigma**2 * (n - p), 0)` ms², como predice 
 `{python} es(scr.mean() / n, 2)` ms² en lugar de `{python} es(sigma**2, 0)`: subestimaría la
 varianza del error en una fracción $p/n$, que con 12 datos y 3 columnas es
 `{python} es(p / n, 0, pct=True)`.
+
+::: {.explora}
+**Para explorar: por qué se divide entre $n - p$.** Doce mediciones del servidor, generadas con
+una curva cuadrática y ruido de varianza 25. Aumente las columnas del polinomio que se ajusta. La
+segunda figura muestra los promedios de 4.000 experimentos.
+
+```{ojs}
+//| echo: false
+viewof gs_p = Inputs.range([1, 11], {label: "Columnas del modelo, p", step: 1, value: 3})
+viewof gs_o = Inputs.button("Repetir el experimento", {value: 0, reduce: v => v + 1})
+```
+
+```{ojs}
+//| echo: false
+gs = {
+  const n = 12, x = d3.range(n).map(i => 0.1 + 0.85 * i / 11), u = x.map(v => (v - 0.525) / 0.425), m = x.map(v => 20 + 15 * v + 60 * v * v);
+  // Base ortonormal de polinomios (Gram-Schmidt), evaluada también en una malla para dibujar la curva.
+  const fina = d3.range(0, 121).map(i => -1 + 2 * i / 120), Q = [], G = [];
+  for (let j = 0; j < 11; j++) {
+    let q = u.map((v, i) => j ? Q[j - 1][i] * v : 1), g = fina.map((v, i) => j ? G[j - 1][i] * v : 1);
+    for (let rep = 0; rep < 2; rep++) for (let k = 0; k < j; k++) { const c = d3.sum(q, (v, i) => v * Q[k][i]); q = q.map((v, i) => v - c * Q[k][i]); g = g.map((v, i) => v - c * G[k][i]); }
+    const L = Math.hypot(...q); Q.push(q.map(v => v / L)); G.push(g.map(v => v / L));
+  }
+  const scr = y => { let s = d3.sum(y, v => v * v); return Q.map(q => s -= d3.sum(q, (v, i) => v * y[i]) ** 2); };
+  const z = nv.normal(71), prom = new Array(11).fill(0);
+  for (let r = 0; r < 4000; r++) scr(m.map(v => v + 5 * z())).forEach((s, j) => prom[j] += s / 4000);
+  return {n, x, u, m, Q, G, fina, scr, prom};
+}
+gs_y = { const z = nv.normal(700 + 13 * gs_o); return gs.m.map(v => v + 5 * z()); }
+gs_c = gs.Q.slice(0, gs_p).map(q => d3.sum(q, (v, i) => v * gs_y[i]))
+gs_aj = gs.fina.map((v, i) => ({x: 0.525 + 0.425 * v, y: d3.sum(gs_c, (c, j) => c * gs.G[j][i])}))
+gs_fi = gs.x.map((x, i) => ({x, y: gs_y[i], a: d3.sum(gs_c, (c, j) => c * gs.Q[j][i])}))
+nv.fila(
+  Plot.plot({
+    width: 370, height: 300, marginLeft: 45, marginBottom: 40, clip: true,
+    x: nv.ejeX("carga del servidor", [0.05, 1]), y: nv.ejeY("tiempo de respuesta (ms)", [0, 105]),
+    marks: [
+      Plot.line(d3.range(0.05, 1.01, 0.02).map(x => ({x, y: 20 + 15 * x + 60 * x * x})), {x: "x", y: "y", stroke: "#8a94a0", strokeDasharray: "5,4", strokeWidth: 2}),
+      Plot.link(gs_fi, {x1: "x", x2: "x", y1: "y", y2: "a", stroke: nv.rojo, strokeWidth: 2}),
+      Plot.line(gs_aj, {x: "x", y: "y", stroke: nv.azul, strokeWidth: 2}), Plot.dot(gs_fi, {x: "x", y: "y", r: 4, fill: "#333"})
+    ]
+  }),
+  Plot.plot({
+    width: 310, height: 300, marginLeft: 45, marginBottom: 40, clip: true,
+    color: {domain: ["SCR / n", "SCR / (n − p)"], range: [nv.rojo, nv.verde], legend: true},
+    x: {...nv.ejeX("columnas del modelo, p", [0.5, 11.5]), ticks: d3.range(1, 12)}, y: nv.ejeY("promedio (ms²)", [0, 60]),
+    marks: [
+      Plot.ruleY([25], {stroke: "#444", strokeDasharray: "4,3"}), Plot.ruleX([gs_p], {stroke: "#ccd3db", strokeWidth: 10}),
+      Plot.line(gs.prom.map((s, j) => ({p: j + 1, v: s / 12, k: "SCR / n"})), {x: "p", y: "v", stroke: "k", marker: "circle"}),
+      Plot.line(gs.prom.map((s, j) => ({p: j + 1, v: s / (11 - j), k: "SCR / (n − p)"})), {x: "p", y: "v", stroke: "k", marker: "circle"})
+    ]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`Con p = ${gs_p}, en este experimento SCR = ${nv.f(gs.scr(gs_y)[gs_p - 1], 1)}. En promedio, SCR/n = **${nv.f(gs.prom[gs_p - 1] / 12, 1)}** y SCR/(n − p) = **${nv.f(gs.prom[gs_p - 1] / (12 - gs_p), 1)}**, contra una varianza verdadera de 25.${gs_p < 3 ? " Con menos de tres columnas el modelo no puede seguir la curva verdadera, y las dos cifras incluyen ese error." : ""}`
+```
+
+Cada columna nueva acerca la curva a los puntos y achica los residuales, aunque la varianza del
+error no cambia. Desde $p = 3$, dividir entre $n - p$ corrige exactamente ese efecto en promedio.
+:::
 
 ## Formas cuadráticas de normales y la ji cuadrado
 
@@ -603,6 +797,38 @@ encima del umbral de `{python} es(umbral, 2)`: lo anómalo es que los termopares
 suelen moverse juntos, se separen `{python} es(nueva[0] - nueva[1], 0)` °C. La distancia de Mahalanobis mide cada desviación con
 la covarianza de las lecturas y detecta lo que las reglas de un sensor a la vez no ven.
 
+::: {.explora}
+**Para explorar: qué lecturas son raras.** Arrastre la lectura nueva de los termopares 1 y 2. El
+rectángulo es la regla de tres desviaciones para cada termopar por separado; la elipse, la de la
+distancia de Mahalanobis, que en operación normal marca el 1 % de las lecturas.
+
+```{ojs}
+//| echo: false
+viewof mh = nv.plano({
+  dominio: [-9, 9, -8, 8], ancho: 480, puntos: [[3, -3]], nombres: ["la lectura nueva"], colores: [nv.rojo], ejes: ["termopar 1 menos su media (°C)", "termopar 2 menos su media (°C)"],
+  dibuja: (h, [y]) => {
+    const t = 3 * Math.sqrt(5);
+    for (const [c, a, b] of mc_z) h.punto([2 * c + a, 2 * c + b], {r: 1.8, opacidad: 0.4, color: "#777"});
+    h.camino([[-t, -t], [t, -t], [t, t], [-t, t], [-t, -t]], {color: "#d9822b", trazo: "6,4", grosor: 2});
+    h.camino(nv.elipse([0, 0], 5, 4, 5, Math.sqrt(9.2103)), {color: nv.azul, grosor: 2.4});
+    h.camino([[0, 0], y], {color: nv.rojo, trazo: "3,3"}); h.punto(y, {color: nv.rojo, r: 5});
+  }
+})
+```
+
+```{ojs}
+//| echo: false
+{
+  // La inversa de [[5, 4], [4, 5]] es [[5, −4], [−4, 5]] / 9.
+  const [a, b] = mh[0], d2 = (5 * a * a - 8 * a * b + 5 * b * b) / 9, z1 = a / Math.sqrt(5), z2 = b / Math.sqrt(5), sep = Math.max(Math.abs(z1), Math.abs(z2)) > 3;
+  return md`Desviaciones: ${nv.f(z1)} y ${nv.f(z2)}. La regla de cada termopar **${sep ? "la marca" : "no la marca"}**. D² = **${nv.f(d2, 1)}** contra el umbral 9,21: la distancia de Mahalanobis **${d2 > 9.2103 ? "la marca" : "no la marca"}**.`;
+}
+```
+
+Con dos termopares el umbral sale de la $\chi^2_2$. Hay lecturas dentro del rectángulo y fuera de
+la elipse: son las que rompen la relación entre los dos termopares sin ser extremas en ninguno.
+:::
+
 ## Independencia de formas lineales y cuadráticas
 
 La $t$ de N1 exige que el numerador normal y la ji cuadrado del denominador sean
@@ -672,6 +898,22 @@ print(f"P(|T| > {corte:.3f}): simulada {np.mean(np.abs(T) > corte):.4f}, nominal
 assert np.abs(B @ M).max() < 1e-10
 assert abs(np.corrcoef(beta_hat[:, 1], scr_norm)[0, 1]) < 0.01
 assert abs(np.mean(np.abs(T) > corte) - 0.05) < 0.003
+```
+
+```{python}
+#| label: fig-beta-scr
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Coeficiente estimado de la carga y SCR/σ² en 3.000 repeticiones con errores normales. Los puntos rojos son la media del coeficiente en cinco grupos de repeticiones, ordenadas por su SCR: conocer la SCR no cambia lo que se espera del coeficiente."
+grupo = pd.qcut(scr_norm, 5, labels=False)
+centro_x = [np.median(cociente[grupo == g]) for g in range(5)]
+centro_y = [beta_hat[grupo == g, 1].mean() for g in range(5)]
+fig, ax = plt.subplots(figsize=(6.5, 3.5))
+ax.scatter(cociente[:3000], beta_hat[:3000, 1], s=4, color="0.65")
+ax.plot(centro_x, centro_y, "o-", color="#b2182b")
+ax.set_xlabel("SCR / σ²")
+ax.set_ylabel("coeficiente estimado de la carga (ms)")
+plt.show()
 ```
 
 **Lectura.** El producto $\mathbf{B}\mathbf{M}$ es cero salvo por el redondeo, el coeficiente

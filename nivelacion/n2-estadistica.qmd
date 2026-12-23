@@ -23,6 +23,8 @@ def es(x, d=1, signo=False, pct=False):
     return s + (" %" if pct else "")
 ```
 
+{{< include _ayudas.qmd >}}
+
 Un coeficiente de regresión es un **estimador**: una función de los datos que cambia de una
 muestra a otra. Todo lo que el curso dice sobre un coeficiente, su error estándar, su
 intervalo, su prueba $t$ o el valor $p$ de la salida de `statsmodels`, describe esa variación
@@ -102,6 +104,59 @@ distancia entre ese centro y la verdad. Un estimador insesgado puede tener un er
 si varía mucho, y un estimador sesgado puede tener un error menor si su varianza es pequeña.
 La semana 7 trata ese intercambio entre sesgo y varianza en la predicción, y la semana 9 lo
 aprovecha a propósito con la regresión ridge.
+
+::: {.explora}
+**Para explorar: sesgo y varianza de dos estimadores.** Se quiere estimar el tiempo medio de
+respuesta de un servidor, la línea roja. Cada histograma reúne 3.000 estimaciones, una por
+muestra. Cambie el tamaño de la muestra y la asimetría de los tiempos.
+
+```{ojs}
+//| echo: false
+viewof sv_n = Inputs.range([5, 200], {label: "Solicitudes por muestra, n", step: 1, value: 40, transform: Math.log})
+viewof sv_s = Inputs.range([0.1, 0.9], {label: "Asimetría de los tiempos", step: 0.1, value: 0.5})
+```
+
+```{ojs}
+//| echo: false
+sv = {
+  const z = nv.normal(41), n = Math.round(sv_n), verdad = 100 * Math.exp(sv_s ** 2 / 2), media = [], mediana = [];
+  for (let r = 0; r < 3000; r++) {
+    const x = new Float64Array(n);
+    for (let i = 0; i < n; i++) x[i] = 100 * Math.exp(sv_s * z());
+    media.push(d3.mean(x)); x.sort();
+    mediana.push(n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2);
+  }
+  const res = (k, v) => { const s = d3.mean(v) - verdad, a = d3.mean(v, t => (t - s - verdad) ** 2); return {k, v, sesgo: s, varianza: a, ecm: a + s * s}; };
+  return {n, verdad, est: [res("media", media), res("mediana", mediana)]};
+}
+nv.fila(
+  Plot.plot({
+    width: 430, height: 300, marginLeft: 62, marginBottom: 40, clip: true,
+    x: nv.ejeX("estimación (ms)", [40, 230]), y: {axis: null}, fy: {label: null, domain: ["media", "mediana"]},
+    marks: [
+      sv.est.map(e => Plot.rectY(e.v, Plot.binX({y: "count"}, {x: d => d, thresholds: d3.range(40, 231, 3), fy: () => e.k, fill: e.k === "media" ? nv.azul : nv.verde, fillOpacity: 0.55}))),
+      Plot.ruleX([sv.verdad], {stroke: nv.rojo, strokeWidth: 2}),
+      Plot.ruleX(sv.est, {x: e => e.sesgo + sv.verdad, fy: "k", stroke: "black", strokeDasharray: "4,3"}), Plot.ruleY([0])
+    ]
+  }),
+  Plot.plot({
+    width: 240, height: 300, marginLeft: 50, marginBottom: 40,
+    x: {label: null, domain: ["media", "mediana"]}, y: nv.ejeY("ECM (ms²)"),
+    color: {domain: ["varianza", "sesgo²"], range: ["#8a94a0", nv.rojo], legend: true},
+    marks: [Plot.barY(sv.est.flatMap(e => [{k: e.k, p: "varianza", v: e.varianza}, {k: e.k, p: "sesgo²", v: e.sesgo ** 2}]), {x: "k", y: "v", fill: "p", order: ["varianza", "sesgo²"]}), Plot.ruleY([0])]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`Con n = ${sv.n}: la media tiene sesgo ${nv.f(sv.est[0].sesgo, 1)} ms y ECM **${nv.f(sv.est[0].ecm, 0)}**; la mediana, sesgo ${nv.f(sv.est[1].sesgo, 1)} ms y ECM **${nv.f(sv.est[1].ecm, 0)}** ms². Las líneas negras punteadas son los centros de cada estimador.`
+```
+
+Al aumentar $n$, los dos histogramas se angostan, pero el de la mediana no se mueve hacia la
+línea roja: la varianza baja y el sesgo queda. Pruebe con $n = 5$ y asimetría 0,9. Con tan pocos
+datos la media varía tanto que la mediana, aun sesgada, tiene el ECM más bajo.
+:::
 
 **Ejemplo.** Se repite 20.000 veces el muestreo de 40 solicitudes del servidor y se calcula
 cada componente del @thm-ecm para los dos estimadores de la media.
@@ -230,6 +285,31 @@ print(f"P((n − 1)S²/σ² > {corte:.3f}) simulada: {np.mean(pivote > corte):.4
 print(f"Correlación entre la media y S² de cada lote: {np.corrcoef(lotes.mean(axis=1), s2)[0, 1]:.4f}")
 ```
 
+```{python}
+#| label: fig-suma-cuadrados-centro
+#| code-fold: true
+#| code-summary: "Ver el código de la figura"
+#| fig-cap: "Las seis resistencias de un lote (arriba) y la suma de cuadrados de sus desviaciones respecto a cada centro posible (abajo). El mínimo está en la media del lote; medida desde la media verdadera, 30 MPa, la suma es mayor."
+# Primer lote cuya media se aleja más de 1 MPa de la verdadera, para que la diferencia se vea.
+indice = np.argmax(np.abs(lotes.mean(axis=1) - mu_c) > 1)
+lote = lotes[indice]
+centros = np.linspace(25, 35, 300)
+suma = np.array([np.sum((lote - c) ** 2) for c in centros])
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(6.5, 4.2), sharex=True, height_ratios=[1, 3])
+ax1.plot(lote, np.zeros(n_prob), "o", color="0.4")
+ax1.set_yticks([])
+ax2.plot(centros, suma, color="0.4")
+for c, color, nombre in [(lote.mean(), "#1f4e79", "media del lote"), (mu_c, "#b2182b", "media verdadera")]:
+    ax1.axvline(c, color=color)
+    ax2.plot(c, np.sum((lote - c) ** 2), "o", color=color, ms=8, label=f"{nombre}: {es(np.sum((lote - c) ** 2))}")
+ax2.legend(frameon=False)
+ax2.set_xlabel("centro (MPa)")
+ax2.set_ylabel("suma de cuadrados")
+plt.tight_layout()
+plt.show()
+```
+
 La correlación casi nula entre $\bar X$ y $S^2$ es compatible con la parte 3 del teorema,
 aunque no la prueba: la correlación cero no implica independencia.
 
@@ -312,6 +392,53 @@ primera observación $X_1$, usada como estimador de $\mu$, es insesgada y no es 
 porque su varianza es $\sigma^2$ sin importar cuántos datos se recojan. En la semana 6 la
 consistencia es la propiedad que pierde el estimador de mínimos cuadrados cuando falta una
 variable: más datos no corrigen ese sesgo.
+
+::: {.explora}
+**Para explorar: qué arreglan más datos.** Tres estimadores del tiempo medio de respuesta, que
+vale 113,3 ms. La franja verde es una tolerancia de 10 ms. Escoja el estimador y aumente $n$.
+
+```{ojs}
+//| echo: false
+viewof cs_e = Inputs.radio(["media", "primera observación", "mediana"], {label: "Estimador", value: "media"})
+viewof cs_n = Inputs.radio([2, 10, 50, 200, 1000, 2000], {label: "Tamaño de muestra, n", value: 10, format: v => nv.miles(v)})
+```
+
+```{ojs}
+//| echo: false
+cs_todo = {
+  // Mil muestras de 2.000 tiempos; para cada n se usan los primeros n tiempos de cada una.
+  const z = nv.normal(43), tam = [2, 10, 50, 200, 1000, 2000], filas = [];
+  for (let r = 0; r < 1000; r++) {
+    const x = Float64Array.from({length: 2000}, () => 100 * Math.exp(0.5 * z()));
+    for (const n of tam) {
+      const y = x.slice(0, n).sort();
+      filas.push({n, "media": d3.mean(y), "primera observación": x[0], "mediana": (y[n / 2 - 1] + y[n / 2]) / 2});
+    }
+  }
+  return filas;
+}
+cs_verdad = 100 * Math.exp(0.125)
+cs_v = cs_todo.filter(d => d.n === cs_n).map(d => d[cs_e])
+Plot.plot({
+  width: 680, height: 260, marginLeft: 50, marginBottom: 40, clip: true,
+  x: nv.ejeX("estimación (ms)", [30, 260]), y: nv.ejeY("muestras (de 1.000)"),
+  marks: [
+    Plot.rect([0], {x1: cs_verdad - 10, x2: cs_verdad + 10, fill: nv.verde, fillOpacity: 0.2}),
+    Plot.rectY(cs_v, Plot.binX({y: "count"}, {x: d => d, thresholds: d3.range(30, 261, 2.5), fill: nv.azul, fillOpacity: 0.65})),
+    Plot.ruleX([cs_verdad], {stroke: nv.rojo, strokeWidth: 2}), Plot.ruleY([0])
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Con n = ${nv.miles(cs_n)}, el **${nv.pct(cs_v.filter(v => Math.abs(v - cs_verdad) > 10).length / 1000)}** de las estimaciones queda a más de 10 ms de la verdad.`
+```
+
+La media se concentra en la verdad, y por eso es consistente. La primera observación no cambia
+con $n$. La mediana se concentra, pero en otro número: con 2.000 datos es muy precisa y está
+lejos de la media.
+:::
 
 ```{python}
 rng = np.random.default_rng(25)
@@ -445,6 +572,52 @@ ax.set_ylabel("lote")
 plt.show()
 print(f"Intervalos que no contienen 30 MPa: {falla.sum()} de 50")
 ```
+
+::: {.explora}
+**Para explorar: qué significa una confianza del 95 %.** Cada línea es el intervalo de una
+muestra distinta, y las rojas no contienen la media verdadera. La cobertura se calcula con 4.000
+muestras.
+
+```{ojs}
+//| echo: false
+viewof ci_d = Inputs.radio(["resistencias (normales)", "tiempos de un servidor (muy asimétricos)"], {label: "Datos", value: "resistencias (normales)"})
+viewof ci_c = Inputs.radio([0.8, 0.9, 0.95, 0.99], {label: "Confianza", value: 0.95, format: v => nv.pct(v, 0)})
+viewof ci_n = Inputs.range([3, 100], {label: "Datos por muestra, n", step: 1, value: 6, transform: Math.log})
+viewof ci_o = Inputs.button("Sortear otras muestras", {value: 0, reduce: v => v + 1})
+```
+
+```{ojs}
+//| echo: false
+ci = {
+  const z = nv.normal(300 + 11 * ci_o), n = Math.round(ci_n), normal = ci_d.startsWith("res");
+  const verdad = normal ? 30 : 100 * Math.exp(0.5), q = nv.cuantil(x => nv.pt(x, n - 1), 1 - (1 - ci_c) / 2, 0, 500), filas = [];
+  for (let r = 0; r < 4000; r++) {
+    const x = Float64Array.from({length: n}, () => normal ? 30 + 2 * z() : 100 * Math.exp(z()));
+    const m = d3.mean(x), e = q * d3.deviation(x) / Math.sqrt(n);
+    filas.push({r, m, a: m - e, b: m + e, si: m - e <= verdad && verdad <= m + e});
+  }
+  return {filas, verdad, q, n, dom: normal ? [22, 38] : [-150, 600], uni: normal ? "resistencia media (MPa)" : "tiempo medio (ms)"};
+}
+Plot.plot({
+  width: 600, height: 380, marginLeft: 15, marginBottom: 40, clip: true,
+  x: nv.ejeX(ci.uni, ci.dom), y: {axis: null},
+  marks: [
+    Plot.link(ci.filas.slice(0, 50), {x1: "a", x2: "b", y1: "r", y2: "r", stroke: d => d.si ? "#8a94a0" : nv.rojo, strokeWidth: d => d.si ? 1.6 : 2.6}),
+    Plot.dot(ci.filas.slice(0, 50), {x: "m", y: "r", r: 2, fill: d => d.si ? "#555" : nv.rojo}),
+    Plot.ruleX([ci.verdad], {stroke: nv.azul, strokeWidth: 2})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`De los 50 intervalos dibujados, ${ci.filas.slice(0, 50).filter(d => !d.si).length} no contienen la verdad. Cobertura en 4.000 muestras: **${nv.pct(d3.mean(ci.filas, d => d.si))}**, con nivel nominal de ${nv.pct(ci_c, 0)}. Cuantil usado: ${nv.f(ci.q)}.`
+```
+
+Más confianza da intervalos más anchos; más datos, intervalos más angostos con la misma
+cobertura. Con los tiempos asimétricos y pocos datos, la cobertura queda por debajo del nivel
+nominal.
+:::
 
 El intervalo $t$ es exacto con datos normales. Con datos asimétricos su cobertura es solo
 aproximada, y el teorema central del límite dice que se acerca al nivel nominal cuando $n$
@@ -623,6 +796,47 @@ del ejemplo anterior. Para detectarla en el
 un experimento A/B se calcula antes de lanzarlo, con la mejora mínima que le interesa al
 negocio.
 
+::: {.explora}
+**Para explorar: los dos errores y la potencia.** La versión A convierte 4 %. La curva gris es
+la distribución de la diferencia estimada si las dos versiones fueran iguales; la azul, si B
+convierte más en la cantidad escogida.
+
+```{ojs}
+//| echo: false
+viewof po_n = Inputs.range([500, 100000], {label: "Visitantes por versión", step: 100, value: 5000, transform: Math.log})
+viewof po_d = Inputs.range([0, 2], {label: "Mejora de B (puntos)", step: 0.1, value: 0.8})
+viewof po_a = Inputs.radio([0.01, 0.05, 0.1], {label: "Nivel α", value: 0.05, format: v => nv.pct(v, 0)})
+```
+
+```{ojs}
+//| echo: false
+po = {
+  const pb = 0.04 + po_d / 100, ee = 100 * Math.sqrt((0.04 * 0.96 + pb * (1 - pb)) / po_n), q = nv.cuantil(nv.pnorm, 1 - po_a / 2, 0, 6);
+  return {ee, corte: q * ee, pot: nv.pnorm(po_d / ee - q) + nv.pnorm(-po_d / ee - q), malla: d3.range(-2, 3.501, 0.01).map(x => ({x, nula: nv.dnorm(x, 0, ee), alt: nv.dnorm(x, po_d, ee)}))};
+}
+Plot.plot({
+  width: 680, height: 290, marginLeft: 20, marginBottom: 40, clip: true,
+  x: nv.ejeX("diferencia estimada, B − A (puntos porcentuales)", [-2, 3.5]), y: {axis: null},
+  marks: [
+    Plot.areaY(po.malla.filter(d => Math.abs(d.x) < po.corte), {x: "x", y: "alt", fill: "#e0a030", fillOpacity: 0.4}),
+    Plot.areaY(po.malla.filter(d => d.x >= po.corte), {x: "x", y: "alt", fill: nv.azul, fillOpacity: 0.45}),
+    Plot.areaY(po.malla.filter(d => d.x >= po.corte), {x: "x", y: "nula", fill: nv.rojo, fillOpacity: 0.7}),
+    Plot.areaY(po.malla.filter(d => d.x <= -po.corte), {x: "x", y: "nula", fill: nv.rojo, fillOpacity: 0.7}),
+    Plot.line(po.malla, {x: "x", y: "nula", stroke: "#6b7580", strokeWidth: 2}), Plot.line(po.malla, {x: "x", y: "alt", stroke: nv.azul, strokeWidth: 2}),
+    Plot.ruleX([-po.corte, po.corte], {strokeDasharray: "4,3"}), Plot.ruleY([0])
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Se rechaza cuando la diferencia pasa de ±${nv.f(po.corte)} puntos. ${po_d === 0 ? `No hay mejora: se rechaza por error el **${nv.pct(po.pot, 0)}** de las veces, que es α.` : `Potencia (azul): **${nv.pct(po.pot, 0)}**. Error tipo II (naranja): **${nv.pct(1 - po.pot, 0)}**. Error tipo I (rojo): ${nv.pct(po_a, 0)}.`}`
+```
+
+Bajar $\alpha$ reduce el área roja y agranda la naranja. Solo más visitantes o una mejora mayor
+separan las dos curvas y suben la potencia sin subir $\alpha$.
+:::
+
 ### El valor $p$
 
 ::: {#def-valor-p}
@@ -652,6 +866,40 @@ $P_{H_0}(p \le \alpha) = \alpha$.
 Para $u \in (0, 1)$, $P(p \le u) = P(F(T) \ge 1 - u) = P\big(T \ge F^{-1}(1 - u)\big)
 = 1 - F\big(F^{-1}(1 - u)\big) = u$, donde la segunda igualdad usa que $F$ es estrictamente
 creciente y la tercera que es continua.
+:::
+
+::: {.explora}
+**Para explorar: el valor $p$ es un área.** Mueva el estadístico observado. El área roja es la
+probabilidad, si $H_0$ es verdadera, de un valor tan alejado del cero como ese o más.
+
+```{ojs}
+//| echo: false
+viewof vp_z = Inputs.range([-4, 4], {label: "Estadístico observado, z", step: 0.05, value: 1.5})
+```
+
+```{ojs}
+//| echo: false
+vp_malla = d3.range(-4.5, 4.501, 0.02).map(x => ({x, y: nv.dnorm(x)}))
+vp_p = 2 * (1 - nv.pnorm(Math.abs(vp_z)))
+Plot.plot({
+  width: 640, height: 240, marginLeft: 20, marginBottom: 40,
+  x: nv.ejeX("estadístico Z si H₀ es verdadera", [-4.5, 4.5]), y: {axis: null, domain: [0, 0.42]},
+  marks: [
+    Plot.areaY(vp_malla.filter(d => d.x >= Math.abs(vp_z)), {x: "x", y: "y", fill: nv.rojo, fillOpacity: 0.6}),
+    Plot.areaY(vp_malla.filter(d => d.x <= -Math.abs(vp_z)), {x: "x", y: "y", fill: nv.rojo, fillOpacity: 0.6}),
+    Plot.line(vp_malla, {x: "x", y: "y", stroke: "#444"}), Plot.ruleX([-1.96, 1.96], {stroke: "#8a94a0", strokeDasharray: "4,3"}),
+    Plot.ruleX([vp_z], {stroke: nv.azul, strokeWidth: 3}), Plot.ruleY([0])
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Con z = ${nv.f(vp_z)}, el valor p es **${vp_p < 0.0001 ? "menor que 0,0001" : nv.f(vp_p, 4)}**. Al 5 % ${vp_p <= 0.05 ? "**se rechaza** H₀" : "**no se rechaza** H₀"}.`
+```
+
+El valor $p$ baja de 0,05 justo cuando $z$ cruza las líneas grises, en $\pm 1{,}96$. Es la misma
+regla escrita de dos maneras.
 :::
 
 Rechazar cuando $p \le \alpha$ es, por lo tanto, una prueba de nivel $\alpha$. La definición
@@ -727,6 +975,50 @@ esté a más de un radio del centro del intervalo.
 El intervalo contiene más información que la prueba: dice cuáles valores del parámetro son
 compatibles con los datos, y no solo si uno de ellos lo es. Por eso el curso reporta
 intervalos siempre que puede.
+
+::: {.explora}
+**Para explorar: la prueba y el intervalo dicen lo mismo.** Son las seis probetas del ejemplo del
+laboratorio. Mueva la media que propone $H_0$ y compare dónde cae respecto al intervalo del 95 %,
+la barra azul.
+
+```{python}
+#| echo: false
+ojs_define(pi_lote={"m": float(media_lote), "ee": float(ee_lote), "gl": n_prob - 1})
+```
+
+```{ojs}
+//| echo: false
+viewof pi_mu = Inputs.range([25, 35], {label: "Media propuesta, μ₀ (MPa)", step: 0.1, value: 28})
+```
+
+```{ojs}
+//| echo: false
+pi_r = {
+  const {m, ee, gl} = pi_lote, q = nv.cuantil(x => nv.pt(x, gl), 0.975, 0, 50), t = (m - pi_mu) / ee;
+  return {m, ee, t, p: 2 * (1 - nv.pt(Math.abs(t), gl)), a: m - q * ee, b: m + q * ee, malla: d3.range(22, 38.01, 0.05).map(x => ({x, y: nv.dt((x - pi_mu) / ee, gl)}))};
+}
+Plot.plot({
+  width: 640, height: 260, marginLeft: 20, marginBottom: 40, clip: true,
+  x: nv.ejeX("resistencia media (MPa)", [23, 37]), y: {axis: null, domain: [-0.1, 0.42]},
+  marks: [
+    Plot.areaY(pi_r.malla.filter(d => d.x >= pi_mu + Math.abs(pi_r.m - pi_mu)), {x: "x", y1: 0, y2: "y", fill: nv.rojo, fillOpacity: 0.55}),
+    Plot.areaY(pi_r.malla.filter(d => d.x <= pi_mu - Math.abs(pi_r.m - pi_mu)), {x: "x", y1: 0, y2: "y", fill: nv.rojo, fillOpacity: 0.55}),
+    Plot.line(pi_r.malla, {x: "x", y: "y", stroke: "#444"}), Plot.ruleY([0]),
+    Plot.link([0], {x1: pi_r.a, x2: pi_r.b, y1: -0.05, y2: -0.05, stroke: nv.azul, strokeWidth: 6}),
+    Plot.dot([0], {x: pi_r.m, y: -0.05, r: 5, fill: "white", stroke: nv.azul, strokeWidth: 2}),
+    Plot.ruleX([pi_mu], {stroke: nv.rojo, strokeWidth: 2, strokeDasharray: "5,3"})
+  ]
+})
+```
+
+```{ojs}
+//| echo: false
+md`Con μ₀ = ${nv.f(pi_mu, 1)}, t = ${nv.f(pi_r.t)} y p = **${nv.f(pi_r.p, 3)}**: ${pi_r.p < 0.05 ? "se rechaza" : "no se rechaza"} al 5 %. El intervalo [${nv.f(pi_r.a)}; ${nv.f(pi_r.b)}] ${pi_mu >= pi_r.a && pi_mu <= pi_r.b ? "contiene" : "no contiene"} a μ₀.`
+```
+
+La curva es la distribución de la media muestral que correspondería a $\mu_0$, con el error
+estándar estimado. El valor $p$ pasa por 0,05 en el momento en que $\mu_0$ sale del intervalo.
+:::
 
 ## Máxima verosimilitud
 
@@ -806,6 +1098,52 @@ El EMV de $\sigma^2$ divide entre $n$ y es el estimador sesgado $S_n^2$ de la se
 varianza muestral: la máxima verosimilitud no garantiza insesgamiento. En la semana 2 la
 misma cuenta, con $\mathbf{X}\boldsymbol\beta$ en lugar de $\mu$, muestra que con errores
 normales el EMV de $\boldsymbol\beta$ es el de mínimos cuadrados.
+
+::: {.explora}
+**Para explorar: ajuste usted la curva.** Los puntos son ocho resistencias. Mueva $\mu$ y
+$\sigma$ hasta que los datos queden donde la densidad es alta. Las líneas verticales son las
+densidades de cada dato, y la verosimilitud es su producto.
+
+```{ojs}
+//| echo: false
+viewof mv_m = Inputs.range([24, 36], {label: "μ (MPa)", step: 0.1, value: 26.5})
+viewof mv_s = Inputs.range([0.8, 5], {label: "σ (MPa)", step: 0.1, value: 1.5})
+```
+
+```{ojs}
+//| echo: false
+mv_x = { const z = nv.normal(47); return d3.range(8).map(() => 30 + 2 * z()); }
+mv_l = (m, s) => d3.sum(mv_x, x => Math.log(nv.dnorm(x, m, s)))
+mv_opt = { const m = d3.mean(mv_x); return {m, s: Math.sqrt(d3.mean(mv_x, x => (x - m) ** 2))}; }
+nv.fila(
+  Plot.plot({
+    width: 390, height: 280, marginLeft: 45, marginBottom: 40, clip: true,
+    x: nv.ejeX("resistencia (MPa)", [22, 38]), y: {...nv.ejeY("densidad", [0, 0.5]), tickFormat: v => nv.f(v, 1)},
+    marks: [
+      Plot.ruleX(mv_x, {x: d => d, y1: 0, y2: d => nv.dnorm(d, mv_m, mv_s), stroke: nv.rojo, strokeWidth: 2}),
+      Plot.line(d3.range(22, 38.01, 0.1).map(x => ({x, y: nv.dnorm(x, mv_m, mv_s)})), {x: "x", y: "y", stroke: nv.azul, strokeWidth: 2}),
+      Plot.dot(mv_x, {x: d => d, y: 0, r: 5, fill: nv.rojo}), Plot.ruleY([0])
+    ]
+  }),
+  Plot.plot({
+    width: 290, height: 280, marginLeft: 45, marginBottom: 40, clip: true,
+    x: nv.ejeX("μ (MPa), con el σ escogido", [24, 36]), y: nv.ejeY("log-verosimilitud ℓ", [-60, -10]),
+    marks: [
+      Plot.line(d3.range(24, 36.01, 0.1).map(m => ({m, l: mv_l(m, mv_s)})), {x: "m", y: "l", stroke: "#555", strokeWidth: 2}),
+      Plot.ruleX([mv_opt.m], {stroke: nv.verde, strokeDasharray: "4,3"}), Plot.dot([0], {x: mv_m, y: mv_l(mv_m, mv_s), r: 6, fill: nv.azul})
+    ]
+  })
+)
+```
+
+```{ojs}
+//| echo: false
+md`ℓ = **${nv.f(mv_l(mv_m, mv_s))}**. El máximo posible es ${nv.f(mv_l(mv_opt.m, mv_opt.s))}, en μ = ${nv.f(mv_opt.m)} (la media de los datos) y σ = ${nv.f(mv_opt.s)}.`
+```
+
+Sea cual sea $\sigma$, la segunda curva tiene su máximo en la media muestral. Un $\sigma$ muy
+pequeño da densidad casi nula a los datos lejanos; uno muy grande reparte la densidad donde no hay datos.
+:::
 
 Dos propiedades se usan en las semanas 10 a 12 y se enuncian sin demostración; no se evalúan
 en este módulo.
