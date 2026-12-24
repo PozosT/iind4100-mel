@@ -465,7 +465,10 @@ $\operatorname{E}[A_2 - A_1 \mid A_1 > c] = -(1 - \rho)\big(\operatorname{E}[A_1
 ::: {.proof}
 El vector $(A_1, A_2)$ es normal bivariado con medias $\mu$, varianzas
 $\sigma_u^2 + \sigma_e^2$ y covarianza $\operatorname{Cov}(A_1, A_2) = \operatorname{Var}(u) = \sigma_u^2$.
-En la normal bivariada la esperanza condicional es lineal (nivelación N4):
+Sea $W = (A_2 - \mu) - \rho\,(A_1 - \mu)$. Entonces $\operatorname{E}[W] = 0$ y
+$\operatorname{Cov}(W, A_1) = \sigma_u^2 - \rho\,(\sigma_u^2 + \sigma_e^2) = 0$. Como $(W, A_1)$ es una
+transformación lineal de un vector normal, también es normal, y en un vector normal la covarianza
+cero implica independencia (nivelación N4). Por eso $\operatorname{E}[W \mid A_1 = a] = 0$, es decir,
 
 $$
 \operatorname{E}[A_2 \mid A_1 = a] = \mu + \frac{\operatorname{Cov}(A_1, A_2)}{\operatorname{Var}(A_1)}(a - \mu) = \mu + \rho\,(a - \mu).
