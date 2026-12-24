@@ -8,8 +8,8 @@ bibliography: [../../referencias.bib, refs.bib]
 
 Esta página reúne las definiciones y los resultados que la [lectura](lectura.qmd) usa, con
 sus demostraciones. Se apoya en la semana 2 (la matriz de proyección $\mathbf{P}$, la matriz
-$\mathbf{M} = \mathbf{I} - \mathbf{P}$ y sus propiedades), en la semana 3 (la varianza del
-estimador y la prueba $F$ de modelos anidados) y en la descomposición en valores singulares de
+$\mathbf{M} = \mathbf{I} - \mathbf{P}$, sus propiedades y la varianza del estimador), en la
+semana 3 (la prueba $F$ de modelos anidados) y en la descomposición en valores singulares de
 la nivelación N5. Las referencias generales son @belsley1980, @kutner2005 (capítulos 10 y 11)
 y @wooldridge2019 (capítulos 3, 8 y 12).
 
@@ -574,7 +574,7 @@ $\mathbf{x}_j'\mathbf{M}_{-j}\mathbf{x}_j = \lVert \mathbf{M}_{-j}\mathbf{x}_j \
 es la suma de cuadrados residual de la regresión auxiliar de $\mathbf{x}_j$ sobre
 $\mathbf{X}_{-j}$. Esa regresión tiene intercepto, así que su suma de cuadrados total es
 $S_{jj}$ y su suma residual es $S_{jj}(1 - R_j^2)$. Finalmente,
-$\operatorname{Var}(\hat\beta) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ (semana 3), cuyo
+$\operatorname{Var}(\hat\beta) = \sigma^2(\mathbf{X}'\mathbf{X})^{-1}$ (semana 2), cuyo
 elemento correspondiente a $\mathbf{x}_j$ es $\sigma^2/\big(S_{jj}(1 - R_j^2)\big)$.
 :::
 
@@ -787,7 +787,7 @@ $\lVert \mathbf{y}^* - \mathbf{X}^*\beta \rVert^2 = \sum_i w_i(y_i - \mathbf{x}_
 su estimador de mínimos cuadrados es
 $(\mathbf{X}^{*\prime}\mathbf{X}^*)^{-1}\mathbf{X}^{*\prime}\mathbf{y}^* = \hat\beta_W$. El
 insesgamiento, la varianza y la eficiencia son los de mínimos cuadrados en el modelo
-transformado (semanas 2 y 3, teorema de Gauss–Markov).
+transformado (semana 2, teorema de Gauss–Markov).
 :::
 
 Cuando los pesos son incorrectos, $\hat\beta_W$ sigue siendo insesgado, porque esa propiedad

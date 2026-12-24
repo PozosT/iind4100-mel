@@ -681,8 +681,8 @@ de `{python} es(p0_medio, 3)`. La probabilidad es `{python} es(p1_medio / p0_med
 mayor, no `{python} es(rm, 2)`, y el cierre explica unos
 `{python} es(retenidos_modelo, 0)` abandonos por cada 100 usuarios, no
 `{python} es(retenidos_por_100, 0)`. El jefe de producto dividió el
-`{python} es(tasa_con_cierre, 0, pct=True)` entre la razón de momios, que es dividir momios
-por momios y llamar probabilidad al resultado.
+`{python} es(tasa_con_cierre, 0, pct=True)` entre la razón de momios. La razón de
+momios compara momios, así que dividir una probabilidad entre ella no da una probabilidad.
 
 ```{python}
 #| code-fold: true
