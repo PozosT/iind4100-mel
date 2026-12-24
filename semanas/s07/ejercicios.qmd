@@ -347,7 +347,7 @@ b. El bootstrap por filas (`{python} es(ee_f, 4)`) y el HC1 (`{python} es(m4.bse
    cada tanque, y las condiciones propias de cada tanque hacen que sus días se parezcan: la
    información sobre el efecto del espesor viene de 40 tanques, no de 600 días. El bootstrap
    por tanques remuestrea la unidad independiente y da `{python} es(ee_a, 4)`,
-   `{python} es(ee_a / ee_f, 1)` veces más. Es el correcto. El error agrupado por tanque de la
+   `{python} es(ee_a / ee_f, 1)` veces el otro. Es el correcto. El error agrupado por tanque de la
    semana 3 toma la misma unidad con una fórmula y da `{python} es(ee_agr4, 4)`, casi lo mismo;
    con 40 tanques hay grupos suficientes para confiar en los dos.
 

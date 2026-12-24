@@ -1006,7 +1006,7 @@ plt.show()
 **Lectura.** En el mes de prueba, el modelo simple falla en promedio por
 `{python} es(rmse_simple, 0)` viajes diarios, del mismo orden que su error de validación. El
 modelo grande, el del $R^2$ de `{python} es(grande.rsquared, 3)`, falla por
-`{python} es(rmse_grande, 0)`, `{python} es(rmse_grande / rmse_simple, 1)` veces más. La cifra
+`{python} es(rmse_grande, 0)`, `{python} es(rmse_grande / rmse_simple, 1)` veces lo que falla el simple. La cifra
 del comienzo medía qué tan bien el modelo grande reproducía los 150 días que ya había visto.
 Los dos candidatos intermedios confirman el reparto de las causas: el grande con tendencia
 lineal falla por `{python} es(rmse_prueba[gl], 0)` viajes y el simple con la tendencia de cuarto
@@ -1094,7 +1094,7 @@ assert li_s < 55 < ls_s
 `{python} es(simple.params['temp'], 0)` viajes diarios. El bootstrap por días da un error
 estándar de `{python} es(ee_dia, 2)`, parecido al robusto HC1, porque los dos tratan cada día
 como independiente. El bootstrap por semanas da `{python} es(ee_sem, 2)`,
-`{python} es(ee_sem / ee_dia, 2)` veces más: los días de una semana comparten un choque y una
+`{python} es(ee_sem / ee_dia, 2)` veces el anterior: los días de una semana comparten un choque y una
 temperatura parecida, y aportan menos información de la que su número sugiere. El error
 agrupado por semana, `{python} es(ee_agr, 2)`, llega a casi lo mismo con una fórmula: el
 bootstrap por semanas y el agrupado toman la semana como la unidad independiente. El intervalo
