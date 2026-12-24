@@ -41,8 +41,9 @@ sabido.
 ## Cómo se trabaja una semana
 
 Las dos clases, martes y jueves, siguen las diapositivas de la semana. El martes abre con
-una cifra sobre la que el curso vota antes de ver la respuesta, y por eso la primera sección
-de la lectura se lee antes de llegar. El resto de la lectura se lee después de la clase que
+el problema que plantea la primera sección de la lectura, y por eso esa sección se lee antes de
+llegar. En clase se repasa lo que se necesita de la nivelación y de la lectura, y cada resultado
+teórico se aplica al problema de la semana. El resto de la lectura se lee después de la clase que
 la cubre, y los ejercicios, que traen la respuesta plegada, se resuelven en el mismo orden.
 La teoría formal de cada semana enuncia y demuestra los resultados que la lectura usa, y es
 de consulta. El taller del momento avanza a lo largo de la semana, y los dos ejercicios del

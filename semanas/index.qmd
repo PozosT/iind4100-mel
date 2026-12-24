@@ -25,9 +25,8 @@ aplicada, la teoría formal, las diapositivas de clase, los ejercicios con respu
 ## Cómo estudiar una semana
 
 La página de cada semana trae su plan, con lo que hay que hacer antes del martes, después del
-martes y después del jueves. El orden importa: el martes abre con una cifra sobre la que el
-curso vota antes de ver la respuesta, y para que el voto tenga sentido la primera sección de la
-lectura se lee antes de llegar.
+martes y después del jueves. El orden importa: el martes trabaja el problema que plantea la
+primera sección de la lectura, y por eso esa sección se lee antes de llegar.
 
 1. **Antes del martes**, la primera sección de la lectura, que plantea el problema y la cifra
    que se va a discutir, y las preguntas para llevar a clase. Unos treinta minutos.

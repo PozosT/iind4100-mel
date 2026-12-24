@@ -27,5 +27,13 @@ $code-block-bg: #f6f8fa;
 .reveal .definicion { border-left-color: #2f855a; background: rgba(47, 133, 90, 0.07); }
 .reveal .alerta { border-left: 5px solid #c0392b; background: rgba(192, 57, 43, 0.06); padding: .4em .8em; font-size: .9em; }
 .reveal .chico { font-size: .75em; }
-.reveal .voto li { margin-bottom: .35em; }
 .reveal .footer { font-size: .5em; color: #7b8794; }
+
+/* Conexiones entre láminas: de dónde viene (enlace), lo que se recuerda de la nivelación o de la
+   lectura (repaso) y el resultado llevado al problema de la clase (caso). */
+.reveal .enlace { font-size: .82em; color: #52606d; margin: -.25em 0 .55em 0; }
+.reveal .enlace p { margin: 0; }
+.reveal .caso, .reveal .repaso { padding: .35em .8em; margin: .5em 0; font-size: .9em; }
+.reveal .caso { border-left: 5px solid #b7791f; background: rgba(183, 121, 31, 0.08); }
+.reveal .repaso { border-left: 5px solid #6b46c1; background: rgba(107, 70, 193, 0.06); }
+.reveal .caso p, .reveal .repaso p { margin: .2em 0; }
