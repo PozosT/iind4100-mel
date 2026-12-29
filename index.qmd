@@ -57,7 +57,7 @@ mano.
 
 | Componente | Peso | Cómo |
 |:--|:--|:----------|
-| Parcial | 30 % | Semana 8, individual y sin computador. Cubre de la semana 1 a la 6. |
+| Parcial | 30 % | Semana 8, individual y sin computador. Cubre de la semana 1 a la 6. Después de la nota se puede [revisar con la profesora](programa.qmd#revision-del-parcial) en el horario de atención, para conversar de los errores. |
 | [Talleres](talleres/index.qmd) | 40 % | Cuatro casos de 10 % cada uno, en grupos de hasta tres personas. La nota sale de una sustentación oral. |
 | [Proyecto](proyecto/index.qmd) | 30 % | En grupos de tres, en el último mes. Entrega 1 en la semana 14 (10 %) y entrega 2, informe y presentación, en la 16 (20 %). |
 

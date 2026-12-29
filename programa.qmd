@@ -42,6 +42,15 @@ Las fechas de cada sesión y de cada entrega están en Bloque Neón.
 | Talleres | 40 % | Cuatro casos de práctica de 10 % cada uno, en grupos de hasta tres personas. No tienen entregables: la nota sale de una sustentación oral. |
 | Proyecto | 30 % | Dos entregas en el último mes del curso, en grupos de tres, sobre una de las bases del catálogo. |
 
+### Parcial {#revision-del-parcial}
+
+::: {.callout-note title="Revisión del parcial con la profesora"}
+Después de recibir la nota, cada estudiante puede revisar su parcial junto a la profesora en el
+horario de atención. La revisión es una conversación sobre los errores: qué se respondió, en qué
+paso se separó de una respuesta correcta y qué tema hay que repasar. Antes de venir, lea
+de nuevo su parcial y anote las preguntas que quiera conversar. El horario de atención está en Bloque Neón.
+:::
+
 ### Talleres
 
 Cada [taller](talleres/index.qmd) es un caso con datos simulados, preguntas y decisiones que el

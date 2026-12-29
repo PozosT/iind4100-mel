@@ -14,7 +14,7 @@ aplicada, la teoría formal, las diapositivas de clase, los ejercicios con respu
 | [S05](s05/index.qmd) | explicar | Diagnóstico: residuales, observaciones influyentes, multicolinealidad |
 | [S06](s06/index.qmd) | decidir | Sesgo por variable omitida, Frisch–Waugh–Lovell, buenos y malos controles |
 | [S07](s07/index.qmd) | predecir | Sesgo y varianza, validación cruzada, bootstrap, selección de variables |
-| S08 | — | Parcial |
+| S08 | — | Parcial y su [revisión con la profesora](../programa.qmd#revision-del-parcial) en el horario de atención |
 | [S09](s09/index.qmd) | predecir | Ridge, LASSO y Elastic Net |
 | [S10](s10/index.qmd) | explicar | Regresión logística |
 | [S11](s11/index.qmd) | explicar | Conteos: Poisson y binomial negativa |
