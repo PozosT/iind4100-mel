@@ -15,7 +15,7 @@ resultado en las unidades del problema, con su incertidumbre.
 | Semana | Pregunta | Tema | Lecturas |
 |---|---|---|---|
 | S00 | — | [Nivelación](nivelacion/index.qmd): probabilidad, estadística, álgebra lineal, vectores aleatorios, descomposiciones, optimización | @wasserman2004; @deisenroth2020 |
-| S01 | decidir | [Introducción, contrafactuales y modelo causal de Rubin](semanas/s01/index.qmd) | @imbens2015, caps. 1 y 2; @cunningham2021, caps. 1 y 4.1; @gertler2016, cap. 3 |
+| S01 | las tres | [El modelo estadístico y las tres preguntas; exploración de datos, resultados potenciales y sorteo](semanas/s01/index.qmd) | @freedman2009; @shmueli2010; @imbens2015, caps. 1 y 2; @gertler2016, cap. 3 |
 | S02 | explicar | Modelo lineal múltiple en forma matricial y geometría de la proyección | @wooldridge2019, caps. 2 y 3 |
 | S03 | explicar | Inferencia, heterocedasticidad, errores robustos y prueba $F$ conjunta | @wooldridge2019, caps. 4 y 8 |
 | S04 | explicar | Forma funcional: indicadoras, interacciones, logaritmos y polinomios | @wooldridge2019, caps. 6 y 7 |

@@ -21,7 +21,7 @@ sabido.
 
 | Semana | Tema | Pregunta | Talleres, parcial y proyecto |
 |:--|:--------|:--|:-------|
-| [S01](semanas/s01/index.qmd) | Contrafactuales y el modelo causal de Rubin | decidir | — |
+| [S01](semanas/s01/index.qmd) | El modelo estadístico y las tres preguntas | las tres | — |
 | [S02](semanas/s02/index.qmd) | El modelo lineal múltiple y la geometría de la proyección | explicar | [Taller 1](talleres/t1.qmd): el problema y los datos |
 | [S03](semanas/s03/index.qmd) | Inferencia, errores robustos y prueba $F$ | explicar | — |
 | [S04](semanas/s04/index.qmd) | Forma funcional: indicadoras, interacciones, logaritmos y polinomios | explicar | Taller 1: P1 a P4 |

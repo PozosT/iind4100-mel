@@ -41,7 +41,7 @@ sustentaciones: la tarea es nombrar el error con precisión y escribir la frase 
 | [Modelos lineales generalizados, panel y DiD](glm-panel-did.qmd) | S10 a S14 | Regresión logística con razones de momios y efectos marginales; matriz de confusión y corte por costos; Poisson con exposición y razón de tasas; sobredispersión y binomial negativa; devianza y razón de verosimilitudes; efectos fijos frente a la regresión agrupada; errores agrupados; diferencias en diferencias 2×2 y en regresión; estudio de eventos; primera etapa y mínimos cuadrados en dos etapas. |
 
 Los ejercicios de cada página siguen el orden del calendario, de modo que se pueden resolver
-a medida que avanza el semestre. Los ejercicios de la semana 1, sobre resultados potenciales
-y el modelo de Rubin, están en [S01 · Ejercicios](../semanas/s01/ejercicios.qmd). Las
+a medida que avanza el semestre. Los ejercicios de la semana 1, sobre el modelo estadístico, la
+exploración de datos y los resultados potenciales, están en [S01 · Ejercicios](../semanas/s01/ejercicios.qmd). Las
 páginas de ejercicios de cada semana siguen de cerca su lectura; este banco mezcla los temas
 y cambia de contexto en cada ejercicio, como ocurre en el parcial y en el proyecto.

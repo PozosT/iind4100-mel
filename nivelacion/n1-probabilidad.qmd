@@ -339,8 +339,9 @@ $$
 En el caso continuo, la misma cuenta se hace con integrales y densidades.
 :::
 
-En palabras, la media general es el promedio ponderado de las medias por grupo. Es la
-herramienta que en la semana 1 escribe $\text{ATE} = \pi\,\text{ATT} + (1 - \pi)\,\text{ATU}$.
+En palabras, la media general es el promedio ponderado de las medias por grupo. La
+semana 1 la usa, en una sección de consulta, para escribir
+$\text{ATE} = \pi\,\text{ATT} + (1 - \pi)\,\text{ATU}$.
 
 ::: {#thm-varianza-total}
 ## Ley de la varianza total

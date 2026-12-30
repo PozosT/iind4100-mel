@@ -1,5 +1,5 @@
 ---
-title: "Contrafactuales y el modelo causal de Rubin"
+title: "El modelo estadístico y las tres preguntas"
 subtitle: "IIND-4100 Modelos Estadísticos Lineales · Semana 1"
 author: "Alejandra Tabares Pozos"
 format:
@@ -12,8 +12,9 @@ format:
     transition: none
     code-overflow: wrap
     include-in-header: ../../estilos/fuentes.html
-    footer: "IIND-4100 · S01 · Contrafactuales y el modelo de Rubin"
+    footer: "IIND-4100 · S01 · El modelo estadístico y las tres preguntas"
 jupyter: python3
+bibliography: [../../referencias.bib, refs.bib]
 execute:
   echo: true
 ---
@@ -31,7 +32,6 @@ def es(x, d=1, signo=False, pct=False):
     s = s.replace("-", "−").replace(".", ",")
     return s + (" %" if pct else "")
 import itertools
-import statsmodels.formula.api as smf
 import matplotlib.pyplot as plt
 plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False,
                      "font.size": 12})
@@ -39,58 +39,1115 @@ plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.r
 
 ## Plan de la sesión
 
-Un solo problema recorre las dos clases: **si una secretaría de movilidad debe mantener sus cámaras
-de velocidad y extenderlas a más intersecciones**.
+Un problema recorre las dos clases: **qué puede afirmar una secretaría de movilidad con los datos de
+sus 300 intersecciones, y qué no**.
 
 :::: {.columns}
 ::: {.column width="50%"}
-**Martes: qué mide la comparación de ocho intersecciones**
+**Martes: qué significa usar un modelo estadístico**
 
-1. Resultados potenciales y contrafactual
-2. Efectos promedio y la decisión que informa cada uno
-3. Descomposición de la diferencia de medias
-4. Asignación aleatoria
-5. Los 70 sorteos posibles y el teorema de Neyman
+1. Relación determinista y relación estadística
+2. Los datos como una realización de un proceso
+3. Media condicional, error y varianza
+4. La recta como aproximación de la media condicional
+5. Lo que se supone y lo que se estima
+6. Tres preguntas: predecir, explicar y decidir
 :::
 ::: {.column width="50%"}
-**Jueves: cómo medir el efecto en toda la ciudad**
+**Jueves: exploración de datos y la pregunta de decidir**
 
-1. Un sorteo con miles de unidades: la prueba A/B
-2. La diferencia de medias como regresión
-3. Antes y después en 300 intersecciones
-4. Regresión a la media
-5. Sorteo entre candidatas y supuesto de estabilidad
-6. El diseño del piloto
+1. Exploración de datos en seis pasos
+2. Resultados potenciales y efectos promedio
+3. Diferencia de medias y sesgo de selección
+4. Asignación aleatoria
+5. Antes y después: la regresión a la media
+6. Supuesto de estabilidad y diseño del piloto
 :::
 ::::
 
 ::: {.chico}
-**Repaso previo:** nivelación N1 (esperanza condicional y esperanza iterada) y N2 (sesgo y varianza de
-un estimador). **Lecturas:** Imbens y Rubin (2015), caps. 1 y 2 · Cunningham (2021), caps. 1 y 4.1 ·
-Gertler et al. (2016), cap. 3.
+**Repaso previo:** nivelación N1 (esperanza condicional, varianza total) y N2 (estimador y estimación).
+**Lecturas:** Shmueli (2010) · Breiman (2001) · Imbens y Rubin (2015), caps. 1 y 2 · Gertler et al. (2016), cap. 3.
 :::
 
-## La pregunta de la semana: decidir
-
-| Pregunta | Ejemplo | Qué importa | Qué no importa |
-|---|---|---|---|
-| Predecir | ¿Cuántos pedidos llegan mañana al centro de distribución? | Error en datos nuevos | Que cada coeficiente tenga una lectura |
-| Explicar | ¿Cuántos vatios más consume un servidor por grado de temperatura, a igual carga? | Coeficientes en unidades, con su error estándar | El $R^2$ |
-| **Decidir** | ¿Se instalan más cámaras de velocidad? | **Qué habría pasado sin actuar** | **El ajuste dentro de la muestra** |
-
-Un modelo que predice bien los accidentes de una intersección no dice cuántos evitaría una
-cámara. Decidir exige comparar lo que ocurre si se actúa con lo que ocurre si no se actúa, y solo
-uno de los dos se observa. La herramienta de la semana es el lenguaje de los **resultados
-potenciales**, que permite escribir esa comparación.
-
-## El problema: mantener y extender las cámaras de velocidad
+## El problema: 300 intersecciones y el proceso que genera sus datos
 
 ::: {.enlace}
-La pregunta de decidir se trabaja con un caso en el que se pueden revisar todas las unidades.
+Los datos de la semana son simulados. El proceso que los produce está escrito, y cada afirmación sobre los datos se puede comparar con él.
 :::
 
-Una secretaría instala cámaras de velocidad en las **cuatro intersecciones con más accidentes** el
-año anterior, de un grupo de ocho. Un año después cuenta los accidentes de las ocho.
+```{python}
+rng = np.random.default_rng(20260102)
+k = 300
+# Lo que se mide: flujo (miles de vehículos por día), carriles y velocidad (km/h)
+flujo = rng.uniform(5, 45, k)
+carriles = 2 + rng.binomial(2, 0.1 + 0.02 * (flujo - 5))
+velocidad = rng.uniform(25, 65, k)
+# Lo que no se mide: el diseño vial, un factor con media 1
+diseno = rng.gamma(shape=12, scale=1 / 12, size=k)
+# Tasa propia de cada intersección y accidentes del año 1
+exceso = np.maximum(velocidad - 45, 0)
+tasa = (1 + 0.18 * flujo + 2.5 * (carriles - 2) + 0.03 * exceso ** 2) * diseno
+anio1 = rng.poisson(tasa)
+# Cámaras en las 30 con más accidentes del año 1; quitan el 15 %. Año 2
+camara = np.zeros(k, dtype=int)
+camara[np.argsort(-anio1)[:30]] = 1
+anio2 = rng.poisson(tasa * np.where(camara == 1, 0.85, 1.0))
+```
+
+```{python}
+#| echo: false
+efecto_relativo = 0.85
+recta = np.polyfit(flujo, anio1, 1)
+pendiente, intercepto = recta[0], recta[1]
+en_30 = intercepto + pendiente * 30
+dif_camara = anio2[camara == 1].mean() - anio2[camara == 0].mean()
+assert round(en_30) == 12 and round(pendiente, 2) == 0.29 and round(10 * pendiente, 1) == 2.9
+assert round(dif_camara, 1) == 8.5
+b0_proceso, b1_proceso = 3.0, 0.28      # media condicional del proceso dado el flujo
+```
+
+## Informe del analista: tres afirmaciones con los mismos datos
+
+::: {.enlace}
+Con esos datos, un analista de la secretaría entrega un informe. Sus tres frases son el material de las dos clases.
+:::
+
+1. «Una intersección por la que pasan 30 mil vehículos al día tiene `{python} es(en_30, 0)`
+   accidentes al año.»
+2. «Cada mil vehículos adicionales producen `{python} es(pendiente, 2)` accidentes más al año. Si se
+   desvían 10 mil vehículos diarios de una intersección, se evitan `{python} es(10 * pendiente, 1)`
+   accidentes.»
+3. «Las intersecciones con cámara tuvieron `{python} es(dif_camara, 1)` accidentes más que las demás.
+   Las cámaras no sirven.»
+
+::: {.caso}
+Las tres cifras están bien calculadas. Lo que hay que revisar es lo que cada frase afirma con su cifra:
+la primera y la segunda en esta clase, la tercera el jueves.
+:::
+
+## Las dos cuentas del informe: una recta y una diferencia de promedios
+
+::: {.enlace}
+Antes de revisar las frases, de dónde salen sus cifras.
+:::
+
+```{python}
+# Recta de los accidentes del año 1 sobre el flujo (mínimos cuadrados)
+recta = np.polyfit(flujo, anio1, 1)
+pendiente, intercepto = recta[0], recta[1]
+# Diferencia de promedios del año 2 entre intersecciones con cámara y sin ella
+dif_camara = anio2[camara == 1].mean() - anio2[camara == 0].mean()
+
+print(f"Recta: accidentes = {intercepto:.2f} + {pendiente:.3f} x flujo")
+print(f"Con 30 mil vehículos por día:   {intercepto + pendiente * 30:.1f} accidentes")
+print(f"Por 10 mil vehículos menos:     {-10 * pendiente:+.1f} accidentes")
+print(f"Con cámara menos sin cámara:    {dif_camara:+.1f} accidentes")
+```
+
+`np.polyfit` calcula la recta que mejor se ajusta a la nube de puntos. La semana 2 construye ese
+cálculo y la semana 3 mide su incertidumbre; hoy la recta solo se dibuja y se lee.
+
+## Relación determinista y relación estadística
+
+::: {.enlace}
+La primera frase dice «30 mil vehículos, `{python} es(en_30, 0)` accidentes», como si el flujo fijara el número de accidentes.
+:::
+
+```{python}
+#| echo: false
+#| fig-align: center
+mu_fr, g_fr = 0.7, 9.81
+frenado_50 = (50 / 3.6) ** 2 / (2 * mu_fr * g_fr)
+v_fr = np.linspace(20, 80, 100)
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 2.9))
+axes[0].plot(v_fr, (v_fr / 3.6) ** 2 / (2 * mu_fr * g_fr), color="#1f4e79", lw=2)
+axes[0].plot(50, frenado_50, "o", color="#c0392b")
+axes[0].set_xlabel("Velocidad (km/h)")
+axes[0].set_ylabel("Distancia de frenado (m)")
+axes[1].axvspan(28, 32, color="#f6dcd8")
+axes[1].scatter(flujo, anio1, s=10, color="0.45", alpha=0.7)
+axes[1].set_xlabel("Flujo (miles de vehículos por día)")
+axes[1].set_ylabel("Accidentes en el año 1")
+plt.tight_layout()
+plt.show()
+```
+
+- **Determinista:** a cada $x$ le corresponde un valor de $y$. La distancia de frenado es
+  $d = v^2/(2\mu g)$: a 50 km/h sobre pavimento seco, `{python} es(frenado_50, 1)` metros, siempre.
+- **Estadística:** a cada $x$ le corresponden muchos valores posibles de $y$. La franja marca las
+  intersecciones con 28 a 32 mil vehículos.
+
+## Accidentes de las intersecciones con un mismo flujo
+
+::: {.enlace}
+La franja de la figura, en números: qué tan distintos son los accidentes de intersecciones con casi el mismo flujo.
+:::
+
+```{python}
+cerca_30 = (flujo >= 28) & (flujo <= 32)
+print(f"Intersecciones con flujo entre 28 y 32 mil: {cerca_30.sum()}")
+print(f"Accidentes del año 1: de {anio1[cerca_30].min()} a {anio1[cerca_30].max()}, "
+      f"promedio {anio1[cerca_30].mean():.1f}")
+# La intersección con el flujo más cercano a 30 mil, en otros cinco años sin cámaras
+una = np.argmin(np.abs(flujo - 30))
+otros_anios = np.random.default_rng(20260121).poisson(tasa[una], size=5)
+print(f"Tasa propia: {tasa[una]:.1f}. Año 1: {anio1[una]}. Otros años: {otros_anios}")
+```
+
+```{python}
+#| echo: false
+assert anio1[cerca_30].max() > 3 * max(anio1[cerca_30].min(), 1) and cerca_30.sum() >= 20
+```
+
+::: {.caso}
+Con el mismo flujo, las intersecciones tuvieron entre `{python} int(anio1[cerca_30].min())` y
+`{python} int(anio1[cerca_30].max())` accidentes. Y una misma intersección, sin que nada cambie en
+ella, no repite su número de accidentes de un año a otro.
+:::
+
+## Tres orígenes de la variación de los accidentes
+
+::: {.enlace}
+El generador de los datos permite señalar de dónde sale la variación que la primera frase ignora.
+:::
+
+| Origen | En las intersecciones | ¿Baja si se miden más variables? |
+|:--|:--|:--|
+| Lo que no se midió | El diseño vial. En la frase del informe, también los carriles y la velocidad | Sí |
+| El error de medición | Accidentes sin registrar, flujo medido con un aforo de pocos días. En la simulación no hay | Con mejores instrumentos |
+| El azar propio del fenómeno | Con la tasa fija, el conteo del año cambia (`rng.poisson(tasa)`) | No |
+
+::: {.caso}
+Aunque la secretaría midiera el diseño vial y todo lo demás, los accidentes de un año seguirían sin
+quedar determinados. Un modelo estadístico incluye esa variación en la descripción del fenómeno.
+:::
+
+## Los datos como una realización de un proceso generador
+
+::: {.enlace}
+Si los accidentes de un año habrían podido ser otros, la tabla de la secretaría es uno de muchos resultados posibles.
+:::
+
+::: {.definicion}
+**Proceso generador de los datos.** El mecanismo, con sus componentes de azar, que produce los valores
+que se observan. Los datos son una **realización** del proceso: una de las tablas que habría podido
+producir.
+:::
+
+- En esta clase el proceso es el código de la simulación. Con datos reales nadie lo ha escrito, y se
+  razona igual.
+- Con una muestra tomada de una población, el lenguaje es el de población y muestra. Aquí la secretaría
+  tiene **todas** sus intersecciones, y aun así los accidentes del año son uno de los resultados
+  posibles.
+
+::: {.caso}
+Toda cifra calculada con la tabla, como la pendiente de `{python} es(pendiente, 2)`, habría sido otra
+con otra realización. Falta ver cuánto cambia.
+:::
+
+## Mil tablas del mismo proceso
+
+::: {.enlace}
+Como el proceso está escrito, se puede repetir: mil tablas de 300 intersecciones, y con cada una la pendiente de su recta.
+:::
+
+```{python}
+rng_rep = np.random.default_rng(20260122)
+pendientes_rep, guardadas = np.empty(1000), []
+for r in range(1000):
+    f = rng_rep.uniform(5, 45, k)
+    c = 2 + rng_rep.binomial(2, 0.1 + 0.02 * (f - 5))
+    v = rng_rep.uniform(25, 65, k)
+    d = rng_rep.gamma(shape=12, scale=1 / 12, size=k)
+    y = rng_rep.poisson((1 + 0.18 * f + 2.5 * (c - 2) + 0.03 * np.maximum(v - 45, 0) ** 2) * d)
+    pendientes_rep[r] = np.polyfit(f, y, 1)[0]
+    if r < 3:
+        guardadas.append((f, y))
+print(f"Pendiente en los datos de la secretaría: {pendiente:.3f}")
+print(f"En mil tablas: de {np.percentile(pendientes_rep, 5):.3f} a "
+      f"{np.percentile(pendientes_rep, 95):.3f} (nueve de cada diez)")
+```
+
+```{python}
+#| echo: false
+assert abs(pendientes_rep.mean() - b1_proceso) < 0.004
+assert np.percentile(pendientes_rep, 5) < pendiente < np.percentile(pendientes_rep, 95)
+```
+
+## Cuatro tablas del proceso y la distribución de mil pendientes
+
+::: {.enlace}
+Las mismas mil repeticiones, dibujadas: cuatro de las tablas con su recta, y las mil pendientes.
+:::
+
+```{python}
+#| echo: false
+#| fig-align: center
+fig = plt.figure(figsize=(11, 3.5))
+malla = np.array([5, 45])
+for j in range(4):
+    ax = fig.add_subplot(2, 4, j + 1)
+    f_j, y_j = (flujo, anio1) if j == 0 else guardadas[j - 1]
+    b_j = np.polyfit(f_j, y_j, 1)
+    ax.scatter(f_j, y_j, s=4, color="0.5", alpha=0.6)
+    ax.plot(malla, np.polyval(b_j, malla), color="#c0392b", lw=1.8)
+    ax.set_title(("La de la secretaría" if j == 0 else f"Otra tabla ({j})")
+                 + f": pendiente {es(b_j[0], 3)}", fontsize=10)
+    ax.set_ylim(-1, 42)
+    if j == 0:
+        ax.set_ylabel("Accidentes")
+ax = fig.add_subplot(2, 1, 2)
+ax.hist(pendientes_rep, bins=40, color="0.7")
+ax.axvline(b1_proceso, color="k", lw=1.5)
+ax.axvline(pendiente, color="#c0392b", ls=":", lw=2)
+ax.set_xlabel("Pendiente de la recta (accidentes por cada mil vehículos diarios)")
+ax.set_ylabel("Tablas")
+plt.tight_layout()
+plt.show()
+```
+
+::: {.caso}
+Las mil pendientes se reparten alrededor de `{python} es(b1_proceso, 2)`, la pendiente del proceso
+(línea negra). El `{python} es(pendiente, 2)` del informe (línea punteada) es una de ellas.
+:::
+
+## Repaso: parámetro, estimador y estimación
+
+::: {.enlace}
+La figura anterior tiene tres objetos distintos que el informe trata como uno solo.
+:::
+
+::: {.repaso}
+**De la nivelación N2.** Un **estimador** es una función de los datos; como los datos son aleatorios,
+su valor cambia de una muestra a otra y tiene una distribución, la distribución muestral. Una
+**estimación** es el valor del estimador en los datos que se tienen. El **parámetro** es el número del
+proceso que se quiere conocer.
+:::
+
+| Objeto | En las intersecciones | Valor |
+|:--|:--|:--|
+| Parámetro $\beta_1$: fijo y, con datos reales, desconocido | Pendiente con que crece la media de accidentes al subir el flujo | `{python} es(b1_proceso, 2)` |
+| Estimador $\hat\beta_1$: una regla, con una distribución | Pendiente de la recta de mínimos cuadrados | Las mil pendientes |
+| Estimación: un número | La pendiente con la tabla de la secretaría | `{python} es(pendiente, 2)` |
+
+::: {.caso}
+El informe presenta la estimación como si fuera el parámetro. La distancia entre
+`{python} es(pendiente, 2)` y `{python} es(b1_proceso, 2)` no es un error de cálculo.
+:::
+
+## Repaso: la esperanza condicional
+
+::: {.enlace}
+Si a cada flujo le corresponden muchos números de accidentes, la relación entre las dos variables es una distribución para cada flujo.
+:::
+
+::: {.repaso}
+**De la nivelación N1.** La esperanza condicional $\operatorname{E}[Y \mid X = x]$ es la media de $Y$
+entre las unidades con $X = x$. Como función de $x$ se escribe $m(x)$ y se llama **media
+condicional**. Con datos, se aproxima con el promedio de $Y$ en una franja de valores de $X$.
+:::
+
+```{python}
+franja_30 = (flujo > 25) & (flujo <= 35)
+print(f"Intersecciones con 25 a 35 mil vehículos: {franja_30.sum()}")
+print(f"Media de accidentes en la franja:    {anio1[franja_30].mean():.1f}")
+print(f"Varianza de accidentes en la franja: {anio1[franja_30].var(ddof=1):.1f}")
+```
+
+::: {.caso}
+La relación entre el flujo y los accidentes se describe con la **distribución condicional** de los
+accidentes en cada flujo. Sus dos resúmenes son la media condicional y la varianza condicional.
+:::
+
+## Distribución de los accidentes por franjas de flujo
+
+::: {.enlace}
+La misma cuenta en las cuatro franjas de flujo, para ver cómo cambia la distribución de una a otra.
+:::
+
+```{python}
+ciudad1 = pd.DataFrame({"flujo": flujo, "carriles": carriles,
+                        "velocidad": velocidad, "accidentes": anio1})
+ciudad1["franja"] = pd.cut(ciudad1["flujo"], bins=[5, 15, 25, 35, 45])
+grupos = ciudad1.groupby("franja", observed=True)["accidentes"]
+por_franja = grupos.agg(["count", "mean", "var"])
+por_franja["p10"] = grupos.quantile(0.10)
+por_franja["p90"] = grupos.quantile(0.90)
+print(por_franja.round(1))
+```
+
+```{python}
+#| echo: false
+f3 = por_franja.iloc[2]
+assert (np.diff(por_franja["mean"]) > 0).all() and por_franja["var"].iloc[3] > 1.5 * por_franja["var"].iloc[0]
+```
+
+- La **media** sube con el flujo, de `{python} es(por_franja["mean"].iloc[0], 1)` a
+  `{python} es(por_franja["mean"].iloc[3], 1)` accidentes por año.
+- La **varianza** también sube, de `{python} es(por_franja["var"].iloc[0], 0)` a
+  `{python} es(por_franja["var"].iloc[3], 0)`: las intersecciones con más flujo se parecen menos entre sí.
+
+## Media y dispersión de los accidentes en cada franja
+
+::: {.enlace}
+La tabla anterior sobre la nube de puntos: la media de cada franja y el rango que contiene ocho de cada diez intersecciones.
+:::
+
+```{python}
+#| echo: false
+#| fig-align: center
+centros = np.array([10, 20, 30, 40])
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.5))
+axes[0].scatter(flujo, anio1, s=8, color="0.6", alpha=0.6)
+for borde in [15, 25, 35]:
+    axes[0].axvline(borde, color="0.85", lw=0.8)
+axes[0].errorbar(centros, por_franja["mean"],
+                 yerr=[por_franja["mean"] - por_franja["p10"], por_franja["p90"] - por_franja["mean"]],
+                 fmt="D", color="#c0392b", capsize=4, lw=1.5)
+axes[0].set_xlabel("Flujo (miles de vehículos por día)")
+axes[0].set_ylabel("Accidentes en el año 1")
+cajas = np.arange(-0.5, 40, 2)
+axes[1].hist(ciudad1.loc[ciudad1["flujo"] <= 15, "accidentes"], bins=cajas, alpha=0.6, color="0.5",
+             label="5 a 15 mil vehículos")
+axes[1].hist(ciudad1.loc[ciudad1["flujo"] > 35, "accidentes"], bins=cajas, alpha=0.6, color="#1f4e79",
+             label="35 a 45 mil vehículos")
+axes[1].set_xlabel("Accidentes en el año 1")
+axes[1].set_ylabel("Intersecciones")
+axes[1].legend(frameon=False, fontsize=10)
+plt.tight_layout()
+plt.show()
+```
+
+::: {.caso}
+La primera frase del informe, corregida: una intersección con 30 mil vehículos diarios tiene **en
+promedio** unos `{python} es(en_30, 0)` accidentes al año. Una intersección concreta puede tener
+`{python} es(f3["p10"], 0)` o `{python} es(f3["p90"], 0)` sin que eso contradiga el modelo.
+:::
+
+## Descomposición de la respuesta en media condicional y error
+
+::: {.enlace}
+La media condicional separa cada número de accidentes en dos partes: lo que cambia con el flujo y lo demás.
+:::
+
+::: {.resultado}
+$$
+y = \operatorname{E}[y \mid X] + \varepsilon, \qquad \varepsilon = y - \operatorname{E}[y \mid X], \qquad
+\operatorname{E}[\varepsilon \mid X] = 0 .
+$$
+La tercera igualdad no es un supuesto: sale de la definición de $\varepsilon$ (nivelación N1).
+:::
+
+- El **error** $\varepsilon$ no es una equivocación del analista ni de los datos. Es todo lo que mueve a
+  $y$ y no está en $X$.
+- En el proceso simulado, la media condicional dado el flujo se deduce del generador:
+  $m(x)$ = `{python} es(b0_proceso, 0)` + `{python} es(b1_proceso, 2)` $x$.
+
+::: {.caso}
+Cuando $X$ es solo el flujo, el error de una intersección reúne el efecto de sus carriles y de su
+velocidad, su diseño vial y el azar del año.
+:::
+
+## Error y residual en cinco intersecciones
+
+::: {.enlace}
+Con datos reales la media condicional no se conoce, y el error tampoco. Lo que se calcula es otra cosa.
+:::
+
+```{python}
+cinco = ciudad1.loc[[0, 1, 2, 3, 4], ["flujo", "accidentes"]].copy()
+# Error: distancia a la media condicional del proceso (solo se conoce en una simulación)
+cinco["error"] = cinco["accidentes"] - (3 + 0.28 * cinco["flujo"])
+# Residual: distancia a la recta estimada con los datos
+cinco["residual"] = cinco["accidentes"] - (intercepto + pendiente * cinco["flujo"])
+print(cinco.round(2))
+```
+
+```{python}
+#| echo: false
+dif_er = (cinco["error"] - cinco["residual"]).abs()
+assert dif_er.max() < 1.0 and dif_er.min() > 0
+```
+
+::: {.caso}
+El **error** $\varepsilon_i = y_i - m(x_i)$ es una cantidad del proceso y no se observa. El
+**residual** $e_i = y_i - \hat y_i$ es una cantidad de los datos y se calcula. Aquí difieren en hasta
+`{python} es(dif_er.max(), 2)` accidentes, la distancia entre la recta estimada y la media condicional.
+:::
+
+## Repaso: la ley de la varianza total
+
+::: {.enlace}
+La descomposición en media condicional y error reparte también la varianza de los accidentes.
+:::
+
+::: {.repaso}
+**De la nivelación N1.**
+$\operatorname{Var}(y) = \operatorname{Var}\big(\operatorname{E}[y \mid X]\big) + \operatorname{E}\big[\operatorname{Var}(y \mid X)\big]$:
+la varianza de las medias condicionales, que es lo que explican las $X$, más el promedio de las
+varianzas condicionales, que es la varianza del error.
+:::
+
+```{python}
+y1 = ciudad1["accidentes"]
+media_de_su_franja = grupos.transform("mean")            # media condicional de cada fila
+var_total = y1.var(ddof=0)
+var_explicada = media_de_su_franja.var(ddof=0)
+var_restante = ((y1 - media_de_su_franja) ** 2).mean()
+print(f"Total {var_total:.2f} = explicada por la franja {var_explicada:.2f} "
+      f"+ dentro de las franjas {var_restante:.2f}")
+```
+
+```{python}
+#| echo: false
+assert abs(var_total - var_explicada - var_restante) < 1e-9
+```
+
+::: {.caso}
+El flujo explica `{python} es(var_explicada / var_total, 0, pct=True)` de la varianza de los accidentes.
+El resto queda en el error.
+:::
+
+## Reparto de la varianza de los accidentes en el proceso
+
+::: {.enlace}
+Como el proceso se conoce, lo que queda en el error se puede repartir entre sus orígenes. Con datos reales no se puede.
+:::
+
+```{python}
+rng_g = np.random.default_rng(20260124)
+f = rng_g.uniform(5, 45, 200000)
+c = 2 + rng_g.binomial(2, 0.1 + 0.02 * (f - 5))
+v = rng_g.uniform(25, 65, 200000)
+medida = 1 + 0.18 * f + 2.5 * (c - 2) + 0.03 * np.maximum(v - 45, 0) ** 2
+por_medidas = medida.var()                 # flujo, carriles y velocidad
+por_diseno = (medida ** 2).mean() / 12     # el diseño tiene varianza 1/12
+por_azar = medida.mean()                   # en un conteo de Poisson, varianza = media
+total_g = por_medidas + por_diseno + por_azar
+print(f"Medidas {por_medidas / total_g:.0%}   diseño vial {por_diseno / total_g:.0%}   "
+      f"azar del año {por_azar / total_g:.0%}")
+```
+
+```{python}
+#| echo: false
+p_x, p_d, p_a = por_medidas / total_g, por_diseno / total_g, por_azar / total_g
+assert p_x > 0.45 and p_d > 0.15 and p_a > 0.15
+```
+
+::: {.caso}
+Las tres variables medidas explican `{python} es(p_x, 0, pct=True)` de la varianza. Otro
+`{python} es(p_d, 0, pct=True)` se explicaría si se midiera el diseño vial. El
+`{python} es(p_a, 0, pct=True)` restante es azar del año, y ninguna variable de la intersección lo
+explica.
+:::
+
+## Incertidumbre del proceso e incertidumbre sobre los parámetros
+
+::: {.enlace}
+Las mil pendientes y la varianza del error son dos incertidumbres distintas, y se comportan distinto cuando hay más datos.
+:::
+
+| | Incertidumbre del proceso | Incertidumbre sobre los parámetros |
+|:--|:--|:--|
+| Qué es | La dispersión de $y$ alrededor de su media condicional | La dispersión del estimador entre realizaciones |
+| En las intersecciones | Los accidentes de una intersección alrededor de la recta | Las mil pendientes alrededor de `{python} es(b1_proceso, 2)` |
+| De dónde viene | Del fenómeno | De conocer el proceso por una sola tabla |
+| Con más datos | No baja | Baja |
+| Cómo se reduce | Con otras variables | Con más observaciones |
+| Semana que la mide | 7, con el error de predicción | 3, con el error estándar |
+
+## Pendiente y dispersión con tablas cada vez más grandes
+
+::: {.enlace}
+La fila «con más datos» de la tabla anterior, comprobada con 200 tablas del proceso para cada tamaño (el código está en la lectura).
+:::
+
+```{python}
+#| echo: false
+#| fig-align: center
+rng_n = np.random.default_rng(20260123)
+tamanos = [30, 100, 300, 1000, 3000, 10000, 30000]
+filas = []
+for n in tamanos:
+    pend_n, disp_n = np.empty(200), np.empty(200)
+    for r in range(200):
+        f = rng_n.uniform(5, 45, n)
+        c = 2 + rng_n.binomial(2, 0.1 + 0.02 * (f - 5))
+        v = rng_n.uniform(25, 65, n)
+        d = rng_n.gamma(shape=12, scale=1 / 12, size=n)
+        y = rng_n.poisson((1 + 0.18 * f + 2.5 * (c - 2) + 0.03 * np.maximum(v - 45, 0) ** 2) * d)
+        b = np.polyfit(f, y, 1)
+        pend_n[r] = b[0]
+        disp_n[r] = (y - (b[1] + b[0] * f)).std()
+    filas.append([n, np.percentile(pend_n, 5), np.percentile(pend_n, 95), disp_n.mean()])
+tabla_n = pd.DataFrame(filas, columns=["n", "pendiente_p5", "pendiente_p95", "dispersion"])
+ancho_n = tabla_n["pendiente_p95"] - tabla_n["pendiente_p5"]
+assert (np.diff(ancho_n) < 0).all() and ancho_n.iloc[-1] < 0.12 * ancho_n.iloc[0]
+assert tabla_n["dispersion"].iloc[-1] > 0.95 * tabla_n["dispersion"].iloc[2]
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.0))
+axes[0].fill_between(tabla_n["n"], tabla_n["pendiente_p5"], tabla_n["pendiente_p95"], color="0.8")
+axes[0].axhline(b1_proceso, color="k", lw=1.2)
+axes[0].set_xscale("log")
+axes[0].set_xlabel("Intersecciones en la tabla ($n$)")
+axes[0].set_ylabel("Pendiente estimada")
+axes[1].plot(tabla_n["n"], tabla_n["dispersion"], "o-", color="#1f4e79")
+axes[1].set_xscale("log")
+axes[1].set_ylim(0, 7)
+axes[1].set_xlabel("Intersecciones en la tabla ($n$)")
+axes[1].set_ylabel("Dispersión de residuales")
+plt.tight_layout()
+plt.show()
+```
+
+::: {.caso}
+Con 30 intersecciones, nueve de cada diez pendientes caen entre
+`{python} es(tabla_n["pendiente_p5"].iloc[0], 2)` y `{python} es(tabla_n["pendiente_p95"].iloc[0], 2)`;
+con 30.000, entre `{python} es(tabla_n["pendiente_p5"].iloc[-1], 3)` y
+`{python} es(tabla_n["pendiente_p95"].iloc[-1], 3)`. La dispersión de los accidentes alrededor de la
+recta se queda en `{python} es(tabla_n["dispersion"].iloc[-1], 1)` con cualquier tamaño: para bajarla
+hacen falta otras variables, no más filas.
+:::
+
+## El modelo lineal: dos lecturas de la recta
+
+::: {.enlace}
+La segunda frase del informe usa la pendiente de una recta. Falta decir qué afirma una recta sobre la media condicional.
+:::
+
+$$
+\operatorname{E}[y \mid X = x] \approx \beta_0 + \beta_1 x
+$$
+
+$\beta_1$ dice cuánto cambia la media de $y$ cuando $x$ aumenta una unidad; $\beta_0$ es la media cuando
+$x = 0$.
+
+| | Como supuesto sobre el proceso | Como aproximación |
+|:--|:--|:--|
+| Qué se afirma | La media condicional es exactamente una recta | Nada sobre la forma de $m(x)$ |
+| Qué es la recta | La media condicional | La recta más cercana a $m(x)$ en distancia cuadrática media |
+| El error | $\operatorname{E}[\varepsilon \mid x] = 0$ en cada $x$ | Media cero en total, no en cada $x$ |
+| La pendiente | Describe la relación en todo el rango de $x$ | Resume la relación con un solo número |
+
+::: {.chico}
+La fórmula de la mejor aproximación lineal está enunciada en la teoría formal. La semana 2 construye el
+estimador y la semana 3 su incertidumbre.
+:::
+
+## Recta y media condicional contra el flujo y contra la velocidad
+
+::: {.enlace}
+Las intersecciones traen un caso de cada lectura: una variable con la que la recta aproxima bien y otra con la que no.
+:::
+
+```{python}
+#| echo: false
+#| fig-align: center
+recta_v = np.polyfit(velocidad, anio1, 1)
+ciudad1["franja_v"] = pd.cut(ciudad1["velocidad"], bins=[25, 35, 45, 55, 65])
+medias_v = ciudad1.groupby("franja_v", observed=True)["accidentes"].mean()
+malla_f = np.linspace(5, 45, 100)
+malla_v = np.linspace(25, 65, 100)
+m_malla_v = 8 + 0.03 * np.maximum(malla_v - 45, 0) ** 2
+fig, axes = plt.subplots(1, 2, figsize=(10.5, 3.1), sharey=True)
+axes[0].scatter(flujo, anio1, s=6, color="0.75")
+axes[0].plot(malla_f, intercepto + pendiente * malla_f, color="#c0392b", lw=2, label="recta estimada")
+axes[0].plot(malla_f, 3 + 0.28 * malla_f, color="k", ls="--", lw=1.3, label="media condicional del proceso")
+axes[0].plot(centros, por_franja["mean"], "D", color="#1f4e79", label="media de la franja")
+axes[0].set_xlabel("Flujo (miles de vehículos por día)")
+axes[0].set_ylabel("Accidentes en el año 1")
+axes[0].legend(frameon=False, fontsize=9)
+axes[1].scatter(velocidad, anio1, s=6, color="0.75")
+axes[1].plot(malla_v, recta_v[1] + recta_v[0] * malla_v, color="#c0392b", lw=2)
+axes[1].plot(malla_v, m_malla_v, color="k", ls="--", lw=1.3)
+axes[1].plot([30, 40, 50, 60], medias_v, "D", color="#1f4e79")
+axes[1].set_xlabel("Velocidad media de paso (km/h)")
+plt.tight_layout()
+plt.show()
+dist_f = np.abs(intercepto + pendiente * malla_f - (3 + 0.28 * malla_f)).max()
+r_25, r_45, r_65 = [recta_v[1] + recta_v[0] * x for x in [25, 45, 65]]
+assert dist_f < 1.0 and r_25 < 8 - 2 and r_45 > 8 + 2 and r_65 < 20 - 2
+```
+
+::: {.caso}
+Contra el flujo, la recta queda a menos de `{python} es(dist_f, 1)` accidentes de la media condicional
+en todo el rango. Contra la velocidad, la media no cambia hasta los 45 km/h y después sube cada vez más
+rápido: la recta dice `{python} es(r_25, 1)` a 25 km/h, donde la media es 8;
+`{python} es(r_45, 1)` a 45 km/h, donde también es 8; y `{python} es(r_65, 1)` a 65 km/h, donde es 20.
+:::
+
+## Residuales de la recta por franjas de velocidad
+
+::: {.enlace}
+Con datos reales la media condicional no está dibujada. La mala aproximación se ve en los residuales, que sí se calculan.
+:::
+
+```{python}
+recta_v = np.polyfit(velocidad, anio1, 1)                 # recta sobre la velocidad
+ciudad1["residual_v"] = anio1 - (recta_v[1] + recta_v[0] * velocidad)
+ciudad1["residual_f"] = anio1 - (intercepto + pendiente * flujo)
+print(ciudad1.groupby("franja_v", observed=True)["residual_v"].mean().round(2).to_string())
+print(ciudad1.groupby("franja", observed=True)["residual_f"].mean().round(2).to_string())
+```
+
+```{python}
+#| echo: false
+medias_res_v = ciudad1.groupby("franja_v", observed=True)["residual_v"].mean()
+medias_res_f = ciudad1.groupby("franja", observed=True)["residual_f"].mean()
+assert medias_res_v.iloc[2] < -1 and medias_res_v.iloc[3] > 1 and medias_res_f.abs().max() < 0.7
+```
+
+::: {.caso}
+Los residuales de la recta sobre el flujo promedian cerca de cero en todas las franjas. Los de la recta
+sobre la velocidad promedian `{python} es(medias_res_v.iloc[2], 1)` entre 45 y 55 km/h y
+`{python} es(medias_res_v.iloc[3], 1, signo=True)` entre 55 y 65. La pendiente de
+`{python} es(recta_v[0], 2)` accidentes por km/h sirve para decir que las intersecciones rápidas tienen
+más accidentes; no sirve para decidir desde qué velocidad hay que actuar.
+:::
+
+## Lo que el modelo supone y lo que estima
+
+::: {.enlace}
+La recta sobre la velocidad muestra que un modelo trae supuestos que los datos no pusieron. Esta es la lista completa.
+:::
+
+| Se supone | Qué significa en las intersecciones | Semana que lo revisa |
+|:--|:--|:--|
+| La forma de la media condicional | Los accidentes crecen en línea recta con el flujo | 4 y 5 |
+| Qué variables entran | Basta el flujo, o el flujo, los carriles y la velocidad | 6 |
+| De dónde vienen los datos | Las 300 intersecciones representan a aquellas sobre las que se concluye | 1, el jueves |
+| Cómo se relacionan las observaciones | El azar de una intersección no depende del de otra | 3 y 13 |
+| **Se estima** | Los parámetros $\beta_0$ y $\beta_1$, y la dispersión del error | 2 y 3 |
+
+::: {.caso}
+Un modelo es una descripción simplificada del proceso, y se juzga por si sirve para la pregunta que se
+le hace. Los supuestos los pone quien modela; los datos solo estiman los parámetros.
+:::
+
+## Dos procesos que producen la misma tabla
+
+::: {.enlace}
+La segunda frase supone que el flujo produce los accidentes. Aquí hay otro proceso, en el que no los produce, y que da los mismos datos.
+:::
+
+```{python}
+rng_b = np.random.default_rng(20260102)                # la misma semilla del proceso A
+actividad = rng_b.uniform(5, 45, k)                    # actividad de la zona, que no se mide
+flujo_b = actividad.copy()                             # el flujo es consecuencia de la actividad
+carriles_b = 2 + rng_b.binomial(2, 0.1 + 0.02 * (actividad - 5))
+velocidad_b = rng_b.uniform(25, 65, k)
+diseno_b = rng_b.gamma(shape=12, scale=1 / 12, size=k)
+# En B la tasa depende de la actividad de la zona, no del flujo
+tasa_b = (1 + 0.18 * actividad + 2.5 * (carriles_b - 2)
+          + 0.03 * np.maximum(velocidad_b - 45, 0) ** 2) * diseno_b
+anio1_b = rng_b.poisson(tasa_b)
+print("¿La tabla de B es idéntica a la de A?",
+      np.array_equal(flujo_b, flujo) and np.array_equal(anio1_b, anio1))
+```
+
+- **Proceso A**, el de la clase: más vehículos producen más accidentes.
+- **Proceso B:** la actividad de la zona (comercio, peatones, parqueaderos) produce los accidentes y
+  también el flujo. El flujo no tiene efecto propio.
+
+## Efecto de desviar 10 mil vehículos en cada proceso
+
+::: {.enlace}
+Las dos tablas son iguales y cualquier cálculo da lo mismo en ambas. La diferencia aparece cuando alguien interviene.
+:::
+
+```{python}
+desviadas = np.argsort(-flujo)[:50]        # una variante quita 10 mil vehículos a las 50 con más flujo
+# Proceso A: la tasa se recalcula con 10 mil vehículos menos
+tasa_a_nueva = (1 + 0.18 * (flujo[desviadas] - 10) + 2.5 * (carriles[desviadas] - 2)
+                + 0.03 * exceso[desviadas] ** 2) * diseno[desviadas]
+cambio_a = (tasa_a_nueva - tasa[desviadas]).mean()
+cambio_b = 0.0                             # Proceso B: la actividad no cambió, la tasa tampoco
+print(f"Informe: {-10 * pendiente:+.1f}   proceso A: {cambio_a:+.1f}   proceso B: {cambio_b:+.1f}")
+```
+
+```{python}
+#| echo: false
+assert -10 * pendiente < cambio_a - 0.8 < cambio_b
+```
+
+::: {.caso}
+El informe anuncia `{python} es(10 * pendiente, 1)` accidentes menos por intersección. En el proceso B
+la variante no evita ninguno. En el proceso A evita `{python} es(-cambio_a, 1)`, porque las
+intersecciones con más flujo tienen también más carriles y la recta le atribuye al flujo lo que es de
+los carriles. Una relación observada entre $x$ y $y$ no dice qué pasa con $y$ si alguien cambia $x$.
+:::
+
+## Lecturas incorrectas de las dos primeras frases del informe
+
+::: {.enlace}
+Con lo anterior se pueden revisar las dos primeras frases, una lectura a la vez.
+:::
+
+| Lectura | Por qué es incorrecta |
+|:--|:--|
+| «Con 30 mil vehículos hay `{python} es(en_30, 0)` accidentes» | Es una media condicional. En esa franja, ocho de cada diez intersecciones tuvieron entre `{python} es(f3["p10"], 0)` y `{python} es(f3["p90"], 0)` |
+| «La pendiente es `{python} es(pendiente, 2)`» | Es una estimación. Otra realización habría dado entre `{python} es(np.percentile(pendientes_rep, 5), 2)` y `{python} es(np.percentile(pendientes_rep, 95), 2)` |
+| «Con más datos sabremos cuántos accidentes tendrá cada intersección» | Con más datos la pendiente se estima con menos incertidumbre. La dispersión alrededor de la recta no baja |
+| «Cada mil vehículos **producen** `{python} es(pendiente, 2)` accidentes» | La recta describe cómo cambia la media entre intersecciones distintas. No dice qué pasa si a una se le cambia el flujo |
+
+::: {.caso}
+Lo que los datos sí permiten decir: las intersecciones con mil vehículos diarios más tienen, en promedio,
+unos `{python} es(pendiente, 2)` accidentes más al año.
+:::
+
+## Tres usos de la relación entre las variables y la respuesta
+
+::: {.enlace}
+Las dos frases fallan por usar la misma relación para preguntas distintas. El curso separa tres.
+:::
+
+| Pregunta | Qué usa de la relación | Con qué se juzga el modelo | Semanas |
+|:--|:--|:--|:--|
+| **Predecir** | La distribución de $y$ dadas las $X$, en el mismo proceso | El error en datos que el modelo no usó | 7 y 9 |
+| **Explicar** | Cómo cambia la media condicional con una variable, a igualdad de las otras | El coeficiente en unidades del problema, con su incertidumbre | 2 a 5 y 10 a 12 |
+| **Decidir** | Qué pasaría con $y$ si se interviene, que es otro proceso | Que la comparación muestre lo que habría pasado sin intervenir | 1, 6, 13 y 14 |
+
+::: {.caso}
+En la secretaría: cuántos accidentes tendrá cada intersección el año entrante (predecir), cuántos más
+tiene en promedio una intersección por cada mil vehículos, a igualdad de carriles (explicar), y cuántos
+evita una cámara (decidir).
+:::
+
+## Predecir: error de la recta en una tabla que no se usó para calcularla
+
+::: {.enlace}
+Para repartir las patrullas, a la secretaría le sirve cualquier modelo que acierte. El criterio es el error en datos nuevos.
+:::
+
+```{python}
+f_nueva, y_nueva = guardadas[0]            # otra tabla del mismo proceso
+error_recta = np.abs(y_nueva - (intercepto + pendiente * f_nueva)).mean()
+error_media = np.abs(y_nueva - anio1.mean()).mean()
+print(f"Error absoluto medio con la recta:            {error_recta:.2f} accidentes")
+print(f"Error absoluto medio con el promedio general: {error_media:.2f} accidentes")
+```
+
+```{python}
+#| echo: false
+assert error_recta < 0.93 * error_media
+```
+
+- La recta se equivoca en promedio en `{python} es(error_recta, 1)` accidentes por intersección, contra
+  `{python} es(error_media, 1)` del promedio general.
+- Para predecir no hace falta que el flujo sea la causa de los accidentes: en el proceso B la recta
+  predice igual de bien que en el A.
+
+::: {.caso}
+Ese error es casi todo incertidumbre del proceso. No baja con más datos; baja con otras variables.
+:::
+
+## Explicar: pendiente del flujo a igualdad de carriles
+
+::: {.enlace}
+Un ingeniero de tránsito pregunta cuántos accidentes más tiene, en promedio, una intersección por cada mil vehículos, entre las que tienen los mismos carriles.
+:::
+
+```{python}
+for n_carriles in [2, 3, 4]:
+    grupo = carriles == n_carriles
+    b_grupo = np.polyfit(flujo[grupo], anio1[grupo], 1)[0]
+    print(f"{n_carriles} carriles ({grupo.sum():3d} intersecciones): pendiente {b_grupo:.2f}")
+```
+
+```{python}
+#| echo: false
+pend_carril = [np.polyfit(flujo[carriles == c], anio1[carriles == c], 1)[0] for c in [2, 3, 4]]
+n_carril = [int((carriles == c).sum()) for c in [2, 3, 4]]
+pend_dentro = np.average(pend_carril, weights=n_carril)
+assert max(pend_carril) < pendiente and abs(pend_dentro - 0.18) < 0.05
+```
+
+- Entre intersecciones con los mismos carriles la pendiente es menor que el
+  `{python} es(pendiente, 2)` del informe: `{python} es(pend_dentro, 2)` en promedio, cerca del 0,18
+  del generador.
+- La respuesta a «explicar» es un coeficiente con unidades, y depende de qué otras variables se dejan
+  iguales.
+
+::: {.caso}
+Cada una de las tres pendientes sale de unas cien intersecciones y es imprecisa. La semana 2 calcula la
+pendiente a igualdad de varias variables a la vez, y la semana 3 mide su imprecisión.
+:::
+
+## Decidir: la pregunta por una intervención
+
+::: {.enlace}
+Queda la tercera frase del informe, que responde una pregunta de decidir con una comparación que describe.
+:::
+
+- La secretaría no pregunta cómo son las intersecciones que tienen cámara. Pregunta **qué le pasaría a
+  una intersección si se le instala una**, comparado con lo que le pasaría sin ella.
+- Es una pregunta sobre un proceso en el que alguien interviene, como la de la variante que desvía
+  vehículos. La tabla sola no la responde.
+- «Las intersecciones con cámara tuvieron `{python} es(dif_camara, 1)` accidentes más» describe dos
+  grupos de intersecciones. Para leerla como un efecto hace falta saber cómo se escogieron.
+
+::: {.caso}
+El jueves se explora la tabla completa, con los dos años y las cámaras, y se define con precisión qué es
+el efecto de una cámara y con qué comparación se puede medir.
+:::
+
+## Resumen del martes
+
+- **Relación estadística.** A cada flujo le corresponden muchos números de accidentes, por lo que no se
+  midió, por el error de medición y por el azar propio del fenómeno.
+- **Proceso y realización.** La tabla es una de las que el proceso habría podido producir. Parámetro,
+  estimador y estimación son tres objetos distintos.
+- **Media condicional y error.** $y = \operatorname{E}[y \mid X] + \varepsilon$, con
+  $\operatorname{E}[\varepsilon \mid X] = 0$ por construcción. El error no se observa; el residual se
+  calcula.
+- **Dos incertidumbres.** La del proceso no baja con más datos; la de los parámetros sí.
+- **Modelo lineal.** Una recta aproxima la media condicional: bien con el flujo, mal con la velocidad.
+- **Supuestos.** Los pone quien modela. Los mismos datos son compatibles con procesos distintos, y una
+  relación observada no dice qué pasa al intervenir.
+- **Tres preguntas.** Predecir, explicar y decidir usan la misma relación de maneras distintas y se
+  juzgan con criterios distintos.
+
+## Jueves: exploración de datos y la pregunta de decidir
+
+::: {.repaso}
+**Del martes.** La tabla de la secretaría es una realización de un proceso con azar. La relación entre
+las variables y los accidentes es una distribución condicional, $y = \operatorname{E}[y \mid X] + \varepsilon$,
+y una relación observada no dice qué pasa si alguien interviene. Queda la tercera frase del informe:
+«las intersecciones con cámara tuvieron `{python} es(dif_camara, 1)` accidentes más que las demás; las
+cámaras no sirven».
+:::
+
+La secretaría tiene que decidir si mantiene las 30 cámaras y si las extiende a más intersecciones.
+
+| Lo que se necesita | Resultado que lo da |
+|:--------|:-----------|
+| Conocer la tabla antes de comparar | Exploración de datos en seis pasos |
+| Definir qué es el efecto de una cámara | Resultados potenciales, ATE y ATT |
+| Saber qué mide la diferencia entre los dos grupos | Diferencia de medias = ATT + sesgo de selección |
+| Una comparación que sí mida el efecto | Teorema de la asignación aleatoria |
+| Saber si sirve comparar antes y después | Regresión a la media |
+| Saber cuándo un sorteo no basta | Supuesto de estabilidad |
+
+## Tabla de datos que recibe el analista
+
+::: {.enlace}
+El analista no ve la tasa ni el diseño vial. Recibe una fila por intersección, y en algunas no se midió la velocidad.
+:::
+
+```{python}
+rng_tabla = np.random.default_rng(20260108)
+velocidad_tabla = velocidad.round(0)
+velocidad_tabla[rng_tabla.choice(k, size=24, replace=False)] = np.nan   # sin medición
+codigos = []
+for j in range(k):
+    codigos.append(f"I{j + 1:03d}")
+ciudad = pd.DataFrame({"interseccion": codigos, "flujo": flujo.round(1), "carriles": carriles,
+                       "velocidad": velocidad_tabla, "accidentes_1": anio1,
+                       "camara": camara, "accidentes_2": anio2})
+print(ciudad.head(4).to_string(index=False))
+```
+
+La respuesta es `accidentes_2`, los accidentes del año posterior a las cámaras. La variable de interés
+es `camara`. Las demás columnas se midieron antes de instalar las cámaras.
+
+## Exploración de datos en seis pasos
+
+::: {.enlace}
+Antes de comparar nada hay que conocer la tabla. El procedimiento sirve para cualquier base, y cada paso termina en una decisión sobre el análisis.
+:::
+
+| Paso | Qué se mira | Qué se decide |
+|:--|:--|:--|
+| 1. Tamaño y unidad de observación | Cuántas filas hay y qué representa cada una | Entre qué unidades se compara |
+| 2. Tipos de variable | Identificador, conteo, medida continua o indicadora | Con qué resumen y qué gráfico se describe cada una |
+| 3. Qué falta y quién no está | Valores faltantes y unidades que no entraron a la base | Qué filas se usan y a quién aplican las conclusiones |
+| 4. La respuesta sola | Centro, dispersión y forma | Qué tamaño de efecto se distingue del azar |
+| 5. La respuesta contra la variable de interés | La respuesta en cada grupo | Cuál es la comparación directa y qué diría |
+| 6. Los grupos antes de la intervención | Las variables previas, en cada grupo | Si la comparación del paso 5 se puede leer como un efecto |
+
+::: {.chico}
+Un paso que no cambia ninguna decisión no entra al informe.
+:::
+
+## Pasos 1 y 2: tamaño, unidad de observación y tipos de variable
+
+::: {.enlace}
+Los dos primeros pasos dicen qué representa una fila y qué clase de número hay en cada columna.
+:::
+
+```{python}
+print("Filas y columnas:", ciudad.shape,
+      "  Intersecciones distintas:", ciudad["interseccion"].nunique())
+print(ciudad.dtypes.to_string())
+```
+
+```{python}
+#| echo: false
+assert ciudad.shape == (300, 7) and ciudad["interseccion"].nunique() == 300
+```
+
+- **Paso 1.** Hay `{python} ciudad.shape[0]` filas y ningún código se repite: cada fila es una
+  intersección, con sus accidentes de dos años en dos columnas. *Decisión:* la unidad es la
+  intersección; se puede comparar entre intersecciones o entre los dos años de una misma.
+- **Paso 2.** Flujo y velocidad son medidas continuas; carriles y accidentes, conteos; la cámara, una
+  indicadora (1 o 0). *Decisión:* el análisis es una comparación de promedios de un conteo entre dos
+  grupos.
+
+## Paso 3: valores faltantes y unidades que no están en la base
+
+::: {.enlace}
+Antes de promediar hay que saber con cuántas filas se cuenta y si las que faltan son distintas de las demás.
+:::
+
+```{python}
+faltantes = ciudad.isna().sum()
+print("Valores faltantes por columna:", faltantes[faltantes > 0].to_dict())
+sin_velocidad = ciudad["velocidad"].isna()            # ¿se parecen a las demás?
+print(ciudad.groupby(sin_velocidad)[["accidentes_1", "accidentes_2", "camara"]].mean().round(2))
+```
+
+```{python}
+#| echo: false
+n_falta = int(sin_velocidad.sum())
+medias_falta = ciudad.groupby(sin_velocidad)["accidentes_1"].mean()
+assert n_falta == 24 and abs(medias_falta.loc[True] - medias_falta.loc[False]) < 1.5
+```
+
+- Faltan `{python} n_falta` valores de la velocidad. Esas intersecciones tuvieron
+  `{python} es(medias_falta.loc[True], 1)` accidentes en el año 1 y las demás
+  `{python} es(medias_falta.loc[False], 1)`: no son un grupo aparte.
+- La base solo trae la red vial principal. Las calles residenciales no están.
+
+::: {.caso}
+*Decisión:* las comparaciones de accidentes usan las 300 filas, la velocidad se usa solo donde existe, y
+las conclusiones valen para intersecciones de la red principal.
+:::
+
+## Paso 4: la respuesta sola
+
+::: {.enlace}
+Antes de mirar las cámaras, cuántos accidentes tiene una intersección y cuánto cambian de una a otra.
+:::
+
+:::: {.columns}
+::: {.column width="42%"}
+```{python}
+resp = ciudad["accidentes_2"]
+print(resp.describe().round(2).to_string())
+```
+:::
+::: {.column width="58%"}
+```{python}
+#| echo: false
+valores_2, cuentas_2 = np.unique(resp, return_counts=True)
+fig, ax = plt.subplots(figsize=(6.2, 3.3))
+ax.bar(valores_2, cuentas_2, color="0.55", width=0.8)
+ax.axvline(resp.mean(), color="k", ls="--", lw=1)
+ax.set_xlabel("Accidentes en el año 2")
+ax.set_ylabel("Intersecciones")
+plt.tight_layout()
+plt.show()
+efecto_medio = (1 - efecto_relativo) * resp.mean()
+assert resp.mean() > resp.median() and resp.std() > 3 * efecto_medio
+```
+:::
+::::
+
+::: {.caso}
+Media de `{python} es(resp.mean(), 1)` accidentes, desviación estándar de `{python} es(resp.std(), 1)` y
+una cola hacia la derecha. *Decisión:* el efecto que se busca, un 15 % de los accidentes de una
+intersección promedio, son `{python} es(efecto_medio, 1)` accidentes, menos de un tercio de la
+desviación estándar. Con pocas intersecciones por grupo no se va a distinguir del azar.
+:::
+
+## Paso 5: accidentes del año 2 con cámara y sin cámara
+
+::: {.enlace}
+La comparación directa entre los dos grupos es la cuenta del informe. Aquí se hace, y todavía no se interpreta.
+:::
+
+```{python}
+resumen_5 = ciudad.groupby("camara")["accidentes_2"].agg(["count", "mean", "median"])
+print(resumen_5.round(2))
+print(f"Diferencia de medias: {resumen_5.loc[1, 'mean'] - resumen_5.loc[0, 'mean']:+.2f}")
+```
+
+- Las `{python} int(resumen_5.loc[1, "count"])` intersecciones con cámara tuvieron en promedio
+  `{python} es(resumen_5.loc[1, "mean"], 1)` accidentes y las otras
+  `{python} es(resumen_5.loc[0, "mean"], 1)`.
+- Es la diferencia de `{python} es(dif_camara, 1, signo=True)` de la tercera frase.
+
+::: {.caso}
+*Decisión:* la comparación directa diría que las cámaras aumentan los accidentes. Antes de leerla así
+hay que revisar cómo eran los dos grupos antes de las cámaras.
+:::
+
+## Paso 6: los dos grupos antes de las cámaras
+
+::: {.enlace}
+Si los dos grupos ya eran distintos antes de instalar nada, la diferencia del paso 5 no se puede atribuir a las cámaras.
+:::
+
+```{python}
+previas = ["accidentes_1", "flujo", "carriles", "velocidad"]
+resumen_6 = ciudad.groupby("camara")[previas].mean()
+print(resumen_6.round(2))
+```
+
+```{python}
+#| echo: false
+a1_con, a1_sin = resumen_6.loc[1, "accidentes_1"], resumen_6.loc[0, "accidentes_1"]
+f_con, f_sin = resumen_6.loc[1, "flujo"], resumen_6.loc[0, "flujo"]
+v_con, v_sin = resumen_6.loc[1, "velocidad"], resumen_6.loc[0, "velocidad"]
+min_con = ciudad.loc[ciudad["camara"] == 1, "accidentes_1"].min()
+max_sin = ciudad.loc[ciudad["camara"] == 0, "accidentes_1"].max()
+assert a1_con > 2 * a1_sin and f_con > 1.25 * f_sin and v_con > v_sin + 5 and min_con >= max_sin
+```
+
+- Antes de las cámaras, las intersecciones que las recibieron ya tenían `{python} es(a1_con, 1)`
+  accidentes por año contra `{python} es(a1_sin, 1)` de las demás.
+- También tenían más flujo (`{python} es(f_con, 0)` mil vehículos contra `{python} es(f_sin, 0)` mil),
+  más carriles y más velocidad (`{python} es(v_con, 0)` km/h contra `{python} es(v_sin, 0)`).
+
+::: {.caso}
+*Decisión:* los dos grupos no eran comparables antes de la intervención, y la diferencia del paso 5 no
+se puede leer como el efecto de las cámaras. Se vio sin ajustar ningún modelo.
+:::
+
+## Accidentes de los dos grupos en el año 1 y en el año 2
+
+::: {.enlace}
+El paso 6 en una figura: la diferencia entre los grupos ya estaba en el año 1, y era mayor.
+:::
+
+```{python}
+#| echo: false
+#| fig-align: center
+fig, axes = plt.subplots(1, 2, figsize=(9.5, 3.1), sharey=True)
+for ax, columna, titulo in [(axes[0], "accidentes_1", "Año 1 (antes de las cámaras)"),
+                            (axes[1], "accidentes_2", "Año 2")]:
+    ax.boxplot([ciudad.loc[ciudad["camara"] == 0, columna], ciudad.loc[ciudad["camara"] == 1, columna]],
+               widths=0.5)
+    ax.set_xticks([1, 2], ["sin cámara", "con cámara"])
+    ax.set_title(titulo, fontsize=11)
+axes[0].set_ylabel("Accidentes por año")
+plt.tight_layout()
+plt.show()
+assert a1_con - a1_sin > dif_camara
+```
+
+::: {.caso}
+Todas las intersecciones con cámara tuvieron `{python} int(min_con)` accidentes o más en el año 1, y
+ninguna de las otras pasó de `{python} int(max_sin)`: así se escogieron. La diferencia entre los grupos
+era de `{python} es(a1_con - a1_sin, 1)` accidentes en el año 1 y de `{python} es(dif_camara, 1)` en el
+año 2. Para saber cuánto de ese cambio es de las cámaras hay que definir qué es su efecto.
+:::
+
+## Ocho intersecciones para definir el efecto de una cámara
+
+::: {.enlace}
+La definición del efecto se entiende mejor con pocas unidades. El ejemplo tiene la misma regla de la ciudad: cámaras donde hubo más accidentes.
+:::
 
 ```{python}
 inter = pd.DataFrame({
@@ -99,37 +1156,17 @@ inter = pd.DataFrame({
     "y_obs": [8, 7, 7, 7, 5, 4, 3, 1],     # accidentes del año siguiente
 })
 print(inter.set_index("interseccion").T.to_string())
-```
-
-Hay dos decisiones: **mantener** las cámaras de A, B, C y D o retirarlas, y **extenderlas** o no a E, F, G
-y H. Las dos dependen de lo mismo: cuántos accidentes evita una cámara en la intersección donde se instala.
-
-## Repaso: la esperanza condicional como media de un grupo
-
-::: {.enlace}
-La primera respuesta posible compara el promedio de las intersecciones con cámara con el de las que no la tienen.
-:::
-
-::: {.repaso}
-**De la nivelación N1.** La esperanza condicional $\operatorname{E}[Y \mid D = d]$ es la media de $Y$
-entre las unidades con $D = d$. Si $D$ vale 1 para las unidades con tratamiento y 0 para las demás, la
-**diferencia de medias** es $\operatorname{E}[Y \mid D = 1] - \operatorname{E}[Y \mid D = 0]$.
-:::
-
-```{python}
 con = inter.loc[inter["camara"] == 1, "y_obs"].mean()
 sin = inter.loc[inter["camara"] == 0, "y_obs"].mean()
-print(f"Con cámara: {con:.2f}   Sin cámara: {sin:.2f}   "
-      f"Diferencia: {con - sin:+.2f}")
+print(f"Con cámara: {con:.2f}   Sin cámara: {sin:.2f}   Diferencia: {con - sin:+.2f}")
 ```
 
-- Las intersecciones con cámara tienen **`{python} es(con - sin, 0)` accidentes más por año**.
-- La esperanza condicional describe a cada grupo tal como quedó formado. **Nada en su definición exige
-  que los dos grupos se parezcan en lo demás**, y aquí A–D se escogieron por peligrosas.
+A a D recibieron cámara por ser las de más accidentes el año anterior. Igual que en la ciudad, las que
+tienen cámara tienen más accidentes: `{python} es(con - sin, 0, signo=True)` por año.
 
 ::: {.caso}
-Para saber si `{python} es(con - sin, 0, signo=True)` mide el efecto de la cámara hay que definir primero
-qué es ese efecto.
+Con ocho unidades se pueden hacer todas las cuentas a mano y recorrer todas las asignaciones posibles.
+Después se vuelve a las 300.
 :::
 
 ## Resultados potenciales y efecto causal individual
@@ -139,1637 +1176,528 @@ El efecto de la cámara se define en cada intersección, antes de comparar grupo
 :::
 
 ::: {.definicion}
-**Definición.** Para cada unidad $i$ y cada tratamiento $d \in \{0,1\}$, el **resultado
-potencial** $Y_i(d)$ es lo que se observaría si la unidad recibiera $d$. El **efecto
-causal individual** es
-$$\tau_i = Y_i(1) - Y_i(0).$$
+Cada unidad $i$ tiene dos **resultados potenciales**: $Y_i(1)$, lo que ocurriría con el tratamiento, y
+$Y_i(0)$, lo que ocurriría sin él. El **efecto causal** del tratamiento en la unidad es
+$\tau_i = Y_i(1) - Y_i(0)$.
 :::
 
-- Los dos resultados son atributos de la unidad y existen **antes** de decidir
-  [@neyman1990; @rubin1974].
-- $\tau_i$ compara la misma unidad, en el mismo momento, en los dos estados.
+```{python}
+inter["y0"] = [12, 10, 9, 8, 5, 4, 3, 1]     # accidentes sin cámara
+inter["y1"] = [8, 7, 7, 7, 5, 4, 4, 2]       # accidentes con cámara
+inter["tau"] = inter["y1"] - inter["y0"]
+print(inter.set_index("interseccion")[["y0", "y1", "tau", "camara", "y_obs"]].T.to_string())
+```
 
 ::: {.caso}
-En la intersección A, $Y_A(1)$ son los accidentes del año con cámara y $Y_A(0)$ los que habría tenido
-ese mismo año sin ella. Mantener la cámara de A tiene sentido si $\tau_A$ es negativo.
+En A, la cámara evita 4 accidentes por año; en E y F no cambia nada; en G y H hay uno más. Esta tabla
+completa solo existe en un ejemplo construido: en los datos de la secretaría está únicamente la última
+fila.
 :::
 
-## Resultado observado
+## Resultado observado y problema fundamental de la inferencia causal
 
 ::: {.enlace}
-Cada intersección tiene dos resultados potenciales y la secretaría registró un solo número. Falta decir cuál de los dos registró.
+De los dos resultados potenciales de cada intersección, la asignación de las cámaras decide cuál se observa.
 :::
 
 ::: {.definicion}
-**Definición.** Con $D_i = 1$ si la unidad $i$ recibe el tratamiento y $D_i = 0$ si no lo
-recibe, el **resultado observado** es
-$$Y_i = D_i\,Y_i(1) + (1 - D_i)\,Y_i(0) = Y_i(0) + \tau_i D_i .$$
+Con $D_i = 1$ si la unidad recibe el tratamiento y $D_i = 0$ si no, el **resultado observado** es
+$$
+Y_i = D_i\,Y_i(1) + (1 - D_i)\,Y_i(0).
+$$
+El resultado que no se observa es el **contrafactual**.
 :::
 
-- La asignación $D_i$ decide cuál de los dos resultados potenciales se observa.
-- La segunda forma sale de agrupar los términos con $D_i$:
-  $Y_i(0) + \big[Y_i(1) - Y_i(0)\big] D_i$. Es una recta en $D_i$ con un intercepto y una pendiente
-  propios de cada unidad, y la pendiente es el efecto individual.
+- **Problema fundamental** [@holland1986]: para cada unidad se observa $Y_i(1)$ o $Y_i(0)$, nunca los
+  dos. El efecto individual $\tau_i$ no se observa para ninguna unidad.
+- En A se observa $Y_A(1) = 8$. Su contrafactual, $Y_A(0) = 12$, es lo que habría pasado sin cámara.
+- Es la misma idea del martes: lo que le pasaría a una unidad si alguien interviene no está en la
+  tabla.
 
 ::: {.caso}
-A tiene cámara, $D_A = 1$, y sus `{python} inter["y_obs"][0]` accidentes son $Y_A(1)$. H no la tiene,
-$D_H = 0$, y su único accidente es $Y_H(0)$. La diferencia de medias compara, entonces, valores de
-$Y(1)$ en A–D con valores de $Y(0)$ en E–H.
+Para la secretaría, el contrafactual de las 30 intersecciones con cámara es el número de accidentes que
+habrían tenido en el año 2 sin cámara. Toda comparación es una manera de reemplazar ese número.
 :::
 
-## Los dos resultados potenciales de las ocho intersecciones
+## Efectos promedio: ATE y ATT
 
 ::: {.enlace}
-En este ejemplo construido se conocen los dos resultados de cada intersección. En la práctica nadie los tiene.
-:::
-
-```{python}
-inter["y0"] = [12, 10, 9, 8, 5, 4, 3, 1]   # accidentes sin cámara
-inter["y1"] = [ 8,  7, 7, 7, 5, 4, 4, 2]   # accidentes con cámara
-inter["tau"] = inter["y1"] - inter["y0"]   # efecto de la cámara en cada una
-print(inter.set_index("interseccion")[["y0", "y1", "tau"]].T.to_string())
-```
-
-```{python}
-#| echo: false
-assert (np.where(inter.camara == 1, inter.y1, inter.y0) == inter.y_obs).all()
-assert (inter.tau[:4] < 0).all() and (inter.tau[4:6] == 0).all() and (inter.tau[6:] > 0).all()
-def dibujar_potenciales(ax, completo):
-    for i in range(8):
-        y0_i, y1_i, d_i = inter["y0"][i], inter["y1"][i], inter["camara"][i]
-        if completo:
-            ax.plot([i, i], [y0_i, y1_i], color="0.4", lw=1.5, zorder=1)
-            ax.plot(i - 0.08, y0_i, "o", color="#1f4e79", ms=8)
-            ax.plot(i + 0.08, y1_i, "o", color="#c0392b", ms=8)
-        else:
-            obs, cf = (y1_i, y0_i) if d_i == 1 else (y0_i, y1_i)
-            ax.plot(i, obs, "o", color="#c0392b" if d_i == 1 else "#1f4e79", ms=8)
-            ax.text(i, 12.5, "?", ha="center", va="center", fontsize=16, color="0.45")
-    ax.set_xticks(range(8), inter["interseccion"])
-    ax.set_ylim(0, 13.5)
-    ax.axvline(3.5, color="0.85", lw=0.8)
-    ax.set_ylabel("Accidentes por año")
-
-fig, ax = plt.subplots(figsize=(10, 2.0))
-dibujar_potenciales(ax, True)
-ax.plot([], [], "o", color="#1f4e79", label="$Y_i(0)$, sin cámara")
-ax.plot([], [], "o", color="#c0392b", label="$Y_i(1)$, con cámara")
-ax.legend(frameon=False, fontsize=11)
-plt.show()
-```
-
-En A–D la cámara quita entre `{python} es(-inter.tau[:4].max(), 0)` y
-`{python} es(-inter.tau[:4].min(), 0)` accidentes por año; en E y F no cambia nada; en G y H
-agrega `{python} es(inter.tau[6:].max(), 0)`.
-
-## El problema fundamental de la inferencia causal
-
-::: {.enlace}
-De la tabla anterior, la secretaría solo ve lo que la asignación dejó ver.
-:::
-
-```{python}
-vista = inter[["interseccion", "camara"]].copy()
-vista["y0"] = np.where(inter["camara"] == 0, inter["y0"].astype(str), "?")
-vista["y1"] = np.where(inter["camara"] == 1, inter["y1"].astype(str), "?")
-print(vista.set_index("interseccion").T.to_string())
-```
-
-- De cada unidad se observa **un** resultado potencial. El otro, el que habría ocurrido con la
-  decisión contraria, es el **contrafactual**.
-- El efecto individual $\tau_i$ no se observa, porque exige ver la misma
-  unidad, en el mismo momento, en los dos estados. Es el **problema fundamental de la
-  inferencia causal** [@holland1986].
-
-::: {.caso}
-Para decidir si se mantienen las cámaras faltan los cuatro valores de $Y(0)$ de A–D. Para decidir si se
-extienden faltan los cuatro valores de $Y(1)$ de E–H.
-:::
-
-## El contrafactual que usa la diferencia de medias
-
-::: {.enlace}
-Toda estimación de un efecto reemplaza los signos de interrogación por algo observado. Aquí se ve qué pone en su lugar la diferencia de medias.
-:::
-
-```{python}
-#| echo: false
-fig, ax = plt.subplots(figsize=(10, 2.5))
-dibujar_potenciales(ax, False)
-ax.plot([], [], "o", color="0.3", label="observado")
-ax.plot([], [], ls="none", marker="$?$", color="0.45", ms=10, label="contrafactual, no observado")
-ax.legend(frameon=False, fontsize=11)
-plt.show()
-```
-
-```{python}
-#| echo: false
-y0_con = inter.loc[inter["camara"] == 1, "y0"].mean()   # A–D sin cámara
-y0_sin = inter.loc[inter["camara"] == 0, "y0"].mean()   # E–H sin cámara
-assert y0_con > 2 * y0_sin
-```
-
-- Usa el promedio de E–H, `{python} es(sin, 2)` accidentes, como si fuera el que A–D habrían tenido
-  sin cámara.
-- El reemplazo es correcto solo si los dos grupos eran comparables antes de la decisión.
-
-::: {.caso}
-Según la tabla completa, A–D habrían tenido `{python} es(y0_con, 2)` accidentes sin cámara. El
-contrafactual que usa la comparación es tres veces más pequeño que el verdadero.
-:::
-
-## Efectos promedio: ATE, ATT y ATU
-
-::: {.enlace}
-Como $\tau_i$ no se observa, el análisis busca promedios de $\tau_i$. Hay tres, según las unidades que se promedien.
+Como el efecto individual no se observa, se buscan promedios. Hay dos, y responden decisiones distintas.
 :::
 
 ::: {.definicion}
-**Definición.** Para una unidad tomada al azar de la población, el efecto promedio
-
-- del tratamiento es $\text{ATE} = \operatorname{E}[Y(1) - Y(0)]$;
-- en los tratados es $\text{ATT} = \operatorname{E}[Y(1) - Y(0) \mid D = 1]$;
-- en los no tratados es $\text{ATU} = \operatorname{E}[Y(1) - Y(0) \mid D = 0]$.
-:::
-
-Los tres son **estimandos**, cantidades que se quieren conocer. Un **estimador** es la función
-de los datos con que se aproximan. La diferencia de medias es un estimador.
-
-::: {.caso}
-
-| Decisión de la secretaría | Unidades que cambian | Efecto que la informa |
-|:--|:--|:--|
-| Mantener las cuatro cámaras o retirarlas | A–D, que ya la tienen | ATT |
-| Extenderlas a las otras cuatro | E–H, que no la tienen | ATU |
-| Poner cámara en las ocho o en ninguna | Todas | ATE |
-
-:::
-
-## Los tres efectos en las ocho intersecciones
-
-::: {.enlace}
-Con la tabla completa, los tres efectos son promedios de la fila `tau` y dan la respuesta correcta a cada decisión.
+- **Efecto promedio del tratamiento:** $\text{ATE} = \operatorname{E}[Y(1) - Y(0)]$, en todas las
+  unidades.
+- **Efecto promedio en los tratados:** $\text{ATT} = \operatorname{E}[Y(1) - Y(0) \mid D = 1]$.
 :::
 
 ```{python}
+con_cam = inter["camara"] == 1
 ate = inter["tau"].mean()
-att = inter.loc[inter["camara"] == 1, "tau"].mean()
-atu = inter.loc[inter["camara"] == 0, "tau"].mean()
-pi_cam = inter["camara"].mean()            # fracción de unidades tratadas
-print(f"ATE: {ate:+.2f}   ATT: {att:+.2f}   ATU: {atu:+.2f}   π: {pi_cam:.2f}")
+att = inter.loc[con_cam, "tau"].mean()
+print(f"ATE: {ate:+.2f}   ATT: {att:+.2f}")
 ```
 
-```{python}
-#| echo: false
-assert att < 0 < atu and abs(ate - (pi_cam * att + (1 - pi_cam) * atu)) < 1e-12
-```
+| Efecto | Decisión que informa | En las ocho intersecciones |
+|:--|:--|:--|
+| ATT | Mantener o retirar las cámaras donde están | `{python} es(att, 1)` accidentes por año |
+| ATE | Poner cámaras en todas las intersecciones | `{python} es(ate, 0)` accidente por año |
 
-- **ATT.** Lo que cambió en las que recibieron la cámara. Cada una evita `{python} es(-att, 1)`
-  accidentes por año, así que las cámaras de A–D **se mantienen**.
-- **ATU.** Lo que cambiaría en las que no la recibieron. En E–H las cámaras agregarían
-  `{python} es(atu, 1)` accidentes por año, así que **no se extienden** a esas cuatro.
-- **ATE.** Tratar a todas contra no tratar a ninguna: `{python} es(ate, 0, signo=True)` accidente por
-  año.
-
-::: {.caso}
-La secretaría observa `{python} es(con - sin, 0, signo=True)`, que no coincide con ninguno de los tres.
-Lo que sigue explica de dónde sale la distancia.
-:::
-
-## Repaso: la ley de la esperanza iterada
+## Descomposición de la diferencia de medias: ATT más sesgo de selección
 
 ::: {.enlace}
-La explicación necesita una relación entre los tres efectos, que es un caso de la esperanza iterada.
-:::
-
-::: {.repaso}
-**De la nivelación N1.** La media general es el promedio de las medias por grupo, ponderado por el
-tamaño de cada grupo: $\operatorname{E}[Z] = \operatorname{E}\big[\operatorname{E}[Z \mid D]\big]$. Si
-$D$ vale 0 o 1 y $\pi = P(D = 1)$,
-$$
-\operatorname{E}[Z] = \pi\,\operatorname{E}[Z \mid D{=}1] + (1 - \pi)\,\operatorname{E}[Z \mid D{=}0].
-$$
-:::
-
-Con $Z = \tau$, el efecto individual, las dos medias por grupo son el ATT y el ATU:
-$$
-\text{ATE} = \pi\,\text{ATT} + (1 - \pi)\,\text{ATU} .
-$$
-
-::: {.caso}
-En las ocho intersecciones, cuatro tienen cámara y $\pi$ = `{python} es(pi_cam, 1)`. La cuenta es
-`{python} es(pi_cam, 1)` × (`{python} es(att, 1)`) + `{python} es(1 - pi_cam, 1)` ×
-`{python} es(atu, 1)` = `{python} es(ate, 1)`. El promedio general esconde que la cámara sirve en un
-grupo y no en el otro.
-:::
-
-## Descomposición de la diferencia de medias
-
-::: {.enlace}
-Con los tres efectos definidos se puede escribir qué contiene la diferencia que observó la secretaría.
+La diferencia observada fue `{python} es(con - sin, 0, signo=True)` y el efecto en las tratadas es `{python} es(att, 1)`. Falta saber qué más hay en la diferencia.
 :::
 
 ::: {.teorema}
-**Teorema.** Si $0 < \pi < 1$,
 $$
-\underbrace{\operatorname{E}[Y \mid D{=}1] - \operatorname{E}[Y \mid D{=}0]}_{\text{diferencia observada}}
-= \text{ATE}
+\underbrace{\operatorname{E}[Y \mid D{=}1] - \operatorname{E}[Y \mid D{=}0]}_{\text{diferencia de medias}}
+= \underbrace{\text{ATT}}_{\text{efecto en los tratados}}
 + \underbrace{\operatorname{E}[Y(0) \mid D{=}1] - \operatorname{E}[Y(0) \mid D{=}0]}_{\text{sesgo de selección}}
-+ \underbrace{(1 - \pi)(\text{ATT} - \text{ATU})}_{\text{heterogeneidad}}
 $$
 :::
 
-- **Sesgo de selección.** La diferencia entre los dos grupos en el mundo **sin** tratamiento.
-- **Heterogeneidad.** Aparece cuando el tratamiento tiene un efecto distinto en los dos grupos.
+**Demostración.**
+
+1. En los tratados $Y = Y(1)$ y en los demás $Y = Y(0)$: la diferencia de medias es
+   $\operatorname{E}[Y(1) \mid D{=}1] - \operatorname{E}[Y(0) \mid D{=}0]$.
+2. Se suma y se resta el contrafactual de los tratados, $\operatorname{E}[Y(0) \mid D{=}1]$. Con el
+   primer término forma el ATT y con el último, el sesgo de selección. $\blacksquare$
 
 ::: {.caso}
-En las intersecciones, el sesgo de selección pregunta cuántos accidentes más tendrían A–D que E–H si
-nadie hubiera instalado cámaras. La heterogeneidad pregunta si la cámara sirve más donde se instaló.
-Las dos cosas dependen de cómo se escogieron las cuatro intersecciones.
+El **sesgo de selección** compara los dos grupos en la situación sin tratamiento. La identidad vale
+para cualquier regla de asignación.
 :::
 
-## Descomposición en las ocho intersecciones
+## La descomposición en las ocho intersecciones
 
 ::: {.enlace}
-Los tres términos del teorema se calculan con la tabla completa.
+Los dos términos del teorema, calculados con la tabla completa de las ocho intersecciones.
 :::
 
 ```{python}
-y0_con = inter.loc[inter["camara"] == 1, "y0"].mean()   # A–D sin cámara
-y0_sin = inter.loc[inter["camara"] == 0, "y0"].mean()   # E–H sin cámara
-sesgo = y0_con - y0_sin
-hetero = (1 - pi_cam) * (att - atu)
-print(f"ATE {ate:+.2f}   sesgo de selección {sesgo:+.2f}   "
-      f"heterogeneidad {hetero:+.2f}")
-print(f"Suma {ate + sesgo + hetero:+.2f}   diferencia observada {con - sin:+.2f}")
+y0_con = inter.loc[con_cam, "y0"].mean()       # contrafactual de A-D
+y0_sin = inter.loc[~con_cam, "y0"].mean()
+sesgo_sel = y0_con - y0_sin
+print(f"Sin cámara, A-D tendrían {y0_con:.2f} accidentes y E-H tienen {y0_sin:.2f}")
+print(f"ATT {att:+.2f}  +  sesgo de selección {sesgo_sel:+.2f}  =  {att + sesgo_sel:+.2f}")
+print(f"Diferencia observada: {con - sin:+.2f}")
 ```
 
 ```{python}
 #| echo: false
-assert abs((ate + sesgo + hetero) - (con - sin)) < 1e-12 and sesgo > 0 > hetero
+assert abs((con - sin) - (att + sesgo_sel)) < 1e-12 and att < ate < 0 < con - sin
 ```
 
-- **Sesgo de selección.** Sin cámara, A–D tendrían `{python} es(y0_con, 2)` accidentes por año
-  y E–H `{python} es(y0_sin, 2)`. Se escogieron por peligrosas.
-- **Heterogeneidad.** La cámara sirve más donde se instaló (ATT de `{python} es(att, 1)`) que
-  donde no (ATU de `{python} es(atu, 1, signo=True)`).
+- Donde se instalaron, las cámaras evitan `{python} es(-att, 1)` accidentes por año.
+- Sin ninguna cámara, A a D tendrían `{python} es(sesgo_sel, 1)` accidentes más que E a H.
 
 ::: {.caso}
-La diferencia de `{python} es(con - sin, 0, signo=True)` accidentes es compatible con unas cámaras que
-evitan accidentes: la mayor parte de la cifra viene de la regla con que se escogieron las
-intersecciones.
+La diferencia de medias reemplaza el contrafactual de A a D por el promedio observado de E a H. El sesgo
+de selección es mayor que el efecto y de signo contrario, porque las cámaras se pusieron donde había más
+accidentes.
 :::
 
-## Magnitud y signo de los tres términos
+## La descomposición en las 300 intersecciones
 
 ::: {.enlace}
-La figura muestra cuál de los tres términos determina el signo de la diferencia.
+De vuelta a la ciudad. En la simulación se conoce la tasa de cada intersección, que es su número esperado de accidentes sin cámara.
 :::
 
 ```{python}
-#| echo: false
-piezas = [("ATE", ate), ("sesgo de selección", sesgo), ("heterogeneidad", hetero)]
-fig, ax = plt.subplots(figsize=(10, 3.0))
-base = 0.0
-for j, (nombre, valor) in enumerate(piezas):
-    ax.bar(j, valor, bottom=base, color="#1f4e79" if valor < 0 else "#c0392b", width=0.6)
-    ax.text(j + 0.33, base + valor / 2, es(valor, 1, signo=True), va="center", fontsize=12)
-    ax.plot([j + 0.3, j + 0.7], [base + valor] * 2, color="0.5", lw=0.8)
-    base += valor
-ax.bar(3, base, color="0.4", width=0.6)
-ax.text(3.33, base / 2, es(base, 1, signo=True), va="center", fontsize=12)
-ax.axhline(0, color="k", lw=0.8)
-ax.set_xticks(range(4), [n for n, _ in piezas] + ["diferencia observada"])
-ax.set_ylabel("Accidentes por año")
-ax.set_ylim(-1.5, 6.3)
-plt.show()
-assert abs(sesgo) > abs(ate) and con - sin > 0 > ate
-```
-
-Cada barra empieza donde termina la anterior. El sesgo de selección,
-`{python} es(sesgo, 1, signo=True)`, es mayor que el efecto promedio, `{python} es(ate, 1)`, y tiene el
-signo contrario.
-
-::: {.caso}
-La regla «donde hubo más accidentes» usa algo que también determina los accidentes del año siguiente. En
-ese caso, la comparación de los grupos mide la regla de instalación junto con el efecto de la cámara.
-:::
-
-## Demostración: de la diferencia observada al ATT
-
-::: {.enlace}
-La suma coincidió en el ejemplo. Falta probar que coincide siempre, y se hace en dos partes: primero aparece el ATT y después el ATE.
-:::
-
-Sea $\text{DSM} = \operatorname{E}[Y \mid D{=}1] - \operatorname{E}[Y \mid D{=}0]$ la
-diferencia simple de medias.
-
-1. Por la definición del resultado observado, $Y = Y(1)$ si $D = 1$ y $Y = Y(0)$ si $D = 0$:
-$$\text{DSM} = \operatorname{E}[Y(1) \mid D{=}1] - \operatorname{E}[Y(0) \mid D{=}0].$$
-
-2. Se suma y se resta $\operatorname{E}[Y(0) \mid D{=}1]$, el contrafactual de los tratados:
-$$\text{DSM} = \underbrace{\operatorname{E}[Y(1) - Y(0) \mid D{=}1]}_{\text{ATT}} + \underbrace{\operatorname{E}[Y(0) \mid D{=}1] - \operatorname{E}[Y(0) \mid D{=}0]}_{\text{sesgo de selección}}.$$
-
-El ATT compara a los tratados con su propio contrafactual. El segundo término compara a los
-dos grupos en el mundo sin tratamiento.
-
-## La diferencia de medias y el ATT
-
-::: {.enlace}
-El paso 2 ya es un resultado útil, porque el ATT es el efecto que decide si se mantienen las cámaras.
-:::
-
-::: {.resultado}
-**Corolario.** La diferencia simple de medias es igual al ATT más el sesgo de selección.
-:::
-
-| Paso | Con las ocho intersecciones |
-|:---|:---|
-| 1. Resultado observado de cada grupo | `{python} es(con, 2)` − `{python} es(sin, 2)` = `{python} es(con - sin, 1, signo=True)` |
-| 2. Se suma y se resta $\operatorname{E}[Y(0) \mid D{=}1]$ | (`{python} es(con, 2)` − `{python} es(y0_con, 2)`) + (`{python} es(y0_con, 2)` − `{python} es(y0_sin, 2)`) |
-| ATT + sesgo de selección | `{python} es(att, 1, signo=True)` + `{python} es(sesgo, 1)` = `{python} es(con - sin, 1, signo=True)` |
-
-```{python}
-#| echo: false
-assert abs((con - sin) - (att + sesgo)) < 1e-12
-```
-
-::: {.caso}
-Para decidir si las cámaras se mantienen tampoco sirve la diferencia observada: lleva el mismo sesgo de
-selección de `{python} es(sesgo, 1, signo=True)` accidentes. La heterogeneidad solo aparece al pasar del
-ATT al ATE.
-:::
-
-## Demostración: del ATT al ATE
-
-::: {.enlace}
-Queda escribir el ATT en términos del ATE. Es lo que da la ley de la esperanza iterada del repaso.
-:::
-
-3. Sea $\tau = Y(1) - Y(0)$. Por la ley de la esperanza iterada,
-$$
-\text{ATE} = \operatorname{E}[\tau]
-= \pi \operatorname{E}[\tau \mid D{=}1] + (1 - \pi) \operatorname{E}[\tau \mid D{=}0]
-= \pi\,\text{ATT} + (1 - \pi)\,\text{ATU}.
-$$
-
-4. Se resta del ATT:
-$$\text{ATT} - \text{ATE} = \text{ATT} - \pi\,\text{ATT} - (1 - \pi)\,\text{ATU} = (1 - \pi)(\text{ATT} - \text{ATU}).$$
-
-5. Se reemplaza $\text{ATT} = \text{ATE} + (1 - \pi)(\text{ATT} - \text{ATU})$ en el paso 2 y
-   se obtiene el enunciado. $\blacksquare$
-
-::: {.caso}
-En las intersecciones, el paso 4 dice que `{python} es(att, 1)` − (`{python} es(ate, 1)`) =
-`{python} es(1 - pi_cam, 1)` × (`{python} es(att, 1)` − `{python} es(atu, 1)`) =
-`{python} es(hetero, 1)` accidentes.
-:::
-
-## La descomposición con otras reglas de instalación
-
-::: {.enlace}
-La demostración no usó nada sobre cómo se escogieron las cuatro intersecciones. Vale para cualquier regla, y se puede comparar la de la secretaría con otras.
-:::
-
-```{python}
-#| code-fold: true
-#| code-summary: "Código: los tres términos para tres reglas"
-reglas = {"más accidentes (A, B, C, D)": [0, 1, 2, 3],
-          "menos accidentes (E, F, G, H)": [4, 5, 6, 7],
-          "grupos parecidos (A, D, E, H)": [0, 3, 4, 7]}
-filas = []
-for nombre, grupo in reglas.items():
-    w = inter.index.isin(grupo)                    # las cuatro con cámara
-    sel = inter["y0"][w].mean() - inter["y0"][~w].mean()
-    het = 0.5 * (inter["tau"][w].mean() - inter["tau"][~w].mean())
-    dif = inter["y1"][w].mean() - inter["y0"][~w].mean()
-    filas.append([nombre, dif, ate, sel, het])
-tabla_r = pd.DataFrame(filas, columns=["regla", "diferencia", "ATE", "selección", "heterog."])
-print(tabla_r.to_string(index=False))
+con_c = camara == 1
+att_ciudad = ((efecto_relativo - 1) * tasa[con_c]).mean()      # efecto esperado en las 30
+sesgo_ciudad = tasa[con_c].mean() - tasa[~con_c].mean()        # diferencia sin cámaras
+print(f"ATT {att_ciudad:+.1f}  +  sesgo de selección {sesgo_ciudad:+.1f}  "
+      f"=  {att_ciudad + sesgo_ciudad:+.1f}")
+print(f"Diferencia observada en el año 2: {dif_camara:+.1f}")
 ```
 
 ```{python}
 #| echo: false
-assert np.allclose(tabla_r["diferencia"], tabla_r[["ATE", "selección", "heterog."]].sum(axis=1))
-assert np.allclose(tabla_r.iloc[2, 1:].astype(float), [ate, ate, 0, 0]) and tabla_r["diferencia"][1] < 0
+assert att_ciudad < 0 < sesgo_ciudad and abs(att_ciudad + sesgo_ciudad - dif_camara) < 1.5
 ```
 
-- El ATE no cambia, porque depende solo de las intersecciones. El sesgo de selección y la
-  heterogeneidad dependen de **cuáles** recibieron la cámara.
-- Con cámaras en A, D, E y H los dos grupos tendrían la misma media sin cámara, y la diferencia de
-  medias sería el efecto promedio.
-
 ::: {.caso}
-Para armar ese tercer grupo hubo que mirar la tabla completa, que la secretaría no tiene. Se necesita una
-regla que elimine los dos términos **sin conocer** los resultados potenciales.
+Las cámaras evitan en promedio `{python} es(-att_ciudad, 1)` accidentes por año en las 30 intersecciones
+donde están. Esas intersecciones tendrían `{python} es(sesgo_ciudad, 1)` accidentes más que las otras
+aunque nadie hubiera instalado nada. La frase «las cámaras no sirven» lee como efecto lo que es, casi
+todo, sesgo de selección. La suma difiere de la cifra observada solo por el azar del año 2.
 :::
 
-## Lecturas incorrectas de la diferencia de cuatro accidentes
+## Repaso: independencia, y asignación independiente de los resultados potenciales
 
 ::: {.enlace}
-Antes de buscar esa regla, la descomposición permite revisar las conclusiones que se podrían haber sacado de la primera cifra.
+El sesgo de selección depende de la regla que escoge a los tratados. Hay una regla con la que vale cero.
 :::
 
-| Lectura de la diferencia | Por qué es incorrecta |
-|:------------|:-------------------|
-| «Con cámaras hay más accidentes, así que se retiran» | Lee la diferencia como efecto. Donde se instalaron, las cámaras evitan `{python} es(-att, 1)` accidentes por año, y retirarlas los devolvería |
-| «Se mantienen, pero no se instalan más, porque no reducen nada» | Supone que una diferencia positiva es, como mucho, un efecto nulo. El sesgo de selección puede tener cualquier tamaño y signo, y no da esa cota |
-| «Ocho intersecciones son pocas; con más datos se aclara» | Confunde el ruido con el sesgo de selección. Con ocho mil intersecciones escogidas por la misma regla, la diferencia sería precisa y seguiría equivocada |
-
-::: {.caso}
-**Conclusión provisional.** La diferencia de `{python} es(con - sin, 0, signo=True)` no sirve para
-ninguna de las dos decisiones. Hay que cambiar la manera de escoger las intersecciones, no la cantidad de
-datos.
-:::
-
-## Mecanismo de asignación e independencia
-
-::: {.enlace}
-Los dos términos sobrantes dependen de la regla que escoge a los tratados. Esa regla tiene nombre y una propiedad deseable.
+::: {.repaso}
+**De la nivelación N1.** Dos variables son independientes, $X \perp Y$, si conocer una no cambia la
+distribución de la otra. En ese caso $\operatorname{E}[Y \mid X = x] = \operatorname{E}[Y]$ para todo
+$x$: la media de $Y$ es la misma en todos los grupos que forma $X$.
 :::
 
 ::: {.definicion}
-**Definición.** El **mecanismo de asignación** es la regla que determina qué unidades reciben
-el tratamiento. La asignación es **independiente de los resultados potenciales** si
-$$\big(Y(1), Y(0)\big) \perp D .$$
+La asignación es **independiente de los resultados potenciales** si
+$\big(Y(1), Y(0)\big) \perp D$: saber si una unidad recibió el tratamiento no informa sobre lo que
+habría tenido con él ni sin él.
 :::
 
-La independencia dice que conocer $D$ no informa sobre lo que la unidad habría tenido con el
-tratamiento ni sin él.
+- Un **sorteo** cumple la condición por construcción, porque no mira a las unidades.
+- La regla «donde hubo más accidentes» no la cumple.
 
-| Mecanismo | ¿Cumple la independencia? |
-|:------|:-----------|
-| Cámara donde hubo más accidentes | No. Los accidentes del año anterior dependen de la misma peligrosidad de la intersección que determina $Y(0)$ |
-| Cámara por sorteo entre las ocho | Sí, **por construcción**: el sorteo no mira a las unidades |
-| Una función de una aplicación que cada usuario activa si quiere | No, si quienes la activan ya usaban más la aplicación (se estudia el jueves) |
+```{python}
+print(f"Media de Y(0) en A-D: {y0_con:.2f}   en E-H: {y0_sin:.2f}")
+```
 
 ## Teorema de la asignación aleatoria
 
 ::: {.enlace}
-Si la regla cumple la independencia, los dos términos sobrantes de la descomposición desaparecen.
+Con asignación independiente, el sesgo de selección desaparece y el efecto en los tratados es el de todas las unidades.
 :::
 
 ::: {.teorema}
-**Teorema.** Si $\big(Y(1), Y(0)\big) \perp D$ y $0 < \pi < 1$, el sesgo de selección y el
-término de heterogeneidad valen cero, $\text{ATT} = \text{ATU} = \text{ATE}$ y
-$$\operatorname{E}[Y \mid D{=}1] - \operatorname{E}[Y \mid D{=}0] = \text{ATE}.$$
+Si $\big(Y(1), Y(0)\big) \perp D$, entonces el sesgo de selección vale cero, $\text{ATT} = \text{ATE}$ y
+$$
+\operatorname{E}[Y \mid D{=}1] - \operatorname{E}[Y \mid D{=}0] = \text{ATE}.
+$$
 :::
 
-- Con asignación independiente, los dos grupos tienen en promedio los mismos resultados
-  potenciales. El grupo sin tratamiento muestra lo que habría pasado en el grupo tratado sin el
-  tratamiento.
-- Los tres efectos coinciden: lo que se mide en los tratados vale para los no tratados.
+**Demostración.**
+
+1. Por la independencia, $\operatorname{E}[Y(d) \mid D{=}1] = \operatorname{E}[Y(d) \mid D{=}0] = \operatorname{E}[Y(d)]$
+   para $d = 0, 1$. Con $d = 0$, el sesgo de selección es cero.
+2. $\text{ATT} = \operatorname{E}[Y(1) \mid D{=}1] - \operatorname{E}[Y(0) \mid D{=}1] = \operatorname{E}[Y(1)] - \operatorname{E}[Y(0)] = \text{ATE}$.
+3. Por la descomposición, la diferencia de medias es $\text{ATT} + 0 = \text{ATE}$. $\blacksquare$
 
 ::: {.caso}
-Si las cámaras se sortearan, las intersecciones sin cámara servirían de contrafactual de las que la
-tienen, y la misma resta que hoy da `{python} es(con - sin, 0, signo=True)` mediría en promedio el efecto,
-`{python} es(ate, 0)`.
+Con un sorteo, el grupo sin cámara muestra en promedio lo que habría pasado en el grupo con cámara sin
+ella. El teorema habla de un promedio sobre sorteos, y con ocho intersecciones se puede comprobar.
 :::
-
-## Demostración del teorema de asignación aleatoria
-
-::: {.enlace}
-Se revisa cada término de la descomposición bajo la independencia.
-:::
-
-1. La independencia implica que la distribución de $Y(d)$ condicional en $D$ no depende de
-   $D$. Para $d = 0, 1$,
-$$\operatorname{E}[Y(d) \mid D{=}1] = \operatorname{E}[Y(d) \mid D{=}0] = \operatorname{E}[Y(d)].$$
-
-2. Con $d = 0$, el sesgo de selección es cero.
-
-3. Para los tratados,
-$$\text{ATT} = \operatorname{E}[Y(1) \mid D{=}1] - \operatorname{E}[Y(0) \mid D{=}1] = \operatorname{E}[Y(1)] - \operatorname{E}[Y(0)] = \text{ATE}.$$
-   El mismo argumento con $D = 0$ da $\text{ATU} = \text{ATE}$.
-
-4. Entonces $(1 - \pi)(\text{ATT} - \text{ATU}) = 0$, y la descomposición da
-   $\text{DSM} = \text{ATE}$. $\blacksquare$
 
 ## Las 70 asignaciones posibles de cuatro cámaras
 
 ::: {.enlace}
-El teorema habla de promedios. Con ocho intersecciones se puede revisar qué daría cada sorteo posible.
+La regla de la secretaría es una de las maneras de escoger cuatro intersecciones entre ocho. Con la tabla completa se calcula qué habría dado cada una.
 :::
 
-La regla de la secretaría es una de las $\binom{8}{4} = 70$ maneras de escoger cuatro intersecciones
-entre ocho. Con la tabla completa se calculan los términos de cada una.
-
 ```{python}
-difs, selec, heter = [], [], []
+difs = []
 for grupo in itertools.combinations(range(8), 4):
     w = np.zeros(8, dtype=bool)
-    w[list(grupo)] = True                          # las cuatro con cámara
-    y_w = np.where(w, inter["y1"], inter["y0"])    # lo que se observaría
+    w[list(grupo)] = True                           # las cuatro con cámara
+    y_w = np.where(w, inter["y1"], inter["y0"])     # lo que se observaría
     difs.append(y_w[w].mean() - y_w[~w].mean())
-    selec.append(inter["y0"][w].mean() - inter["y0"][~w].mean())
-    heter.append(0.5 * (inter["tau"][w].mean() - inter["tau"][~w].mean()))
-difs, selec, heter = np.array(difs), np.array(selec), np.array(heter)
+difs = np.array(difs)
+print(f"Asignaciones: {len(difs)}")
+print(f"Promedio de las diferencias: {difs.mean():+.2f}   (ATE: {ate:+.2f})")
+print(f"Asignación A-D: {difs[0]:+.2f}   Desviación estándar: {difs.std():.2f}")
 ```
 
 ```{python}
 #| echo: false
-print(f"Regla de la secretaría: diferencia {difs[0]:+.2f}   "
-      f"selección {selec[0]:+.2f}   heterogeneidad {heter[0]:+.2f}")
-print(f"Promedio de las {len(difs)}:      diferencia {difs.mean():+.2f}   "
-      f"selección {selec.mean():+.2f}   heterogeneidad {heter.mean():+.2f}")
-```
-
-```{python}
-#| echo: false
-assert abs(selec.mean()) < 1e-12 and abs(heter.mean()) < 1e-12 and selec[0] == selec.max()
-assert np.allclose(difs, ate + selec + heter)
+assert abs(difs.mean() - ate) < 1e-12 and difs[0] == difs.max() and difs.std() > abs(ate)
 ```
 
 ::: {.caso}
-En un sorteo las 70 tienen la misma probabilidad. El sesgo de selección y la heterogeneidad valen cero en
-promedio, como dice el teorema, y en un sorteo concreto no tienen por qué ser cero.
+El promedio de las `{python} len(difs)` diferencias es exactamente el efecto promedio,
+`{python} es(ate, 0)`. Es lo que afirma el teorema.
 :::
 
 ## Distribución de las 70 diferencias de medias
 
 ::: {.enlace}
-La figura ubica la regla de la secretaría entre los 70 sorteos posibles.
+Las mismas 70 diferencias, dibujadas: dónde queda la asignación de la secretaría y cuánto se dispersan las demás.
 :::
 
 ```{python}
 #| echo: false
-assert abs(difs.mean() - ate) < 1e-12 and difs[0] == difs.max() and len(difs) == 70
+#| fig-align: center
 valores, cuentas = np.unique(difs, return_counts=True)
-fig, ax = plt.subplots(figsize=(10, 2.8))
+fig, ax = plt.subplots(figsize=(8.5, 2.4))
 ax.bar(valores, cuentas, width=0.2, color=["#c0392b" if v == difs[0] else "0.6" for v in valores])
 ax.axvline(ate, color="k", ls="--", lw=1)
-ax.annotate("A–D", (difs[0], 1), textcoords="offset points", xytext=(0, 6), ha="center", color="#c0392b")
-ax.set_xlabel("Diferencia de medias (accidentes por año)"); ax.set_ylabel("Asignaciones")
-ax.yaxis.set_major_locator(plt.MaxNLocator(integer=True))
-plt.show()
-```
-
-- El promedio de las 70 es exactamente el ATE, `{python} es(ate, 0)` (línea discontinua).
-- «Donde hubo más accidentes» escogió la asignación con la **mayor** diferencia de las 70,
-  `{python} es(difs[0], 0, signo=True)`.
-- Un sorteo concreto puede caer lejos del efecto: la desviación estándar de las 70 es
-  `{python} es(difs.std(), 2)` accidentes.
-
-## El experimento completamente aleatorizado
-
-::: {.enlace}
-Con más unidades no se pueden recorrer todos los sorteos. Se define el experimento en general para calcular con fórmulas.
-:::
-
-::: {.definicion}
-**Definición.** Hay $N$ unidades con resultados potenciales **fijos**. Se sortean $n_1$ para
-el tratamiento, con igual probabilidad para cada grupo posible; las $n_0 = N - n_1$ restantes
-son el control, y $W_i = 1$ si la unidad $i$ sale sorteada. El estimando y el estimador son
-$$\tau = \frac{1}{N}\sum_{i=1}^N \big(Y_i(1) - Y_i(0)\big), \qquad \hat\tau = \bar Y_1^{\text{obs}} - \bar Y_0^{\text{obs}}.$$
-:::
-
-- $\tau$ es el efecto promedio en las $N$ unidades; $\hat\tau$, la diferencia de medias
-  observadas.
-- El único azar es el sorteo [@neyman1990].
-
-::: {.caso}
-En las intersecciones, $N = 8$, $n_1 = n_0 = 4$ y $\tau$ = `{python} es(ate, 0)` accidente por año. Las 70
-diferencias de la figura son toda la distribución de $\hat\tau$.
-:::
-
-## El teorema de Neyman
-
-::: {.enlace}
-El centro y la dispersión de los sorteos se obtienen sin recorrerlos.
-:::
-
-::: {.teorema}
-**Teorema.** En el experimento completamente aleatorizado,
-$$
-\operatorname{E}[\hat\tau] = \tau, \qquad
-\operatorname{Var}(\hat\tau) = \frac{S_1^2}{n_1} + \frac{S_0^2}{n_0} - \frac{S_\tau^2}{N}.
-$$
-:::
-
-::: {.chico}
-$S_1^2$, $S_0^2$ y $S_\tau^2$ son las varianzas (divisor $N - 1$) de $Y_i(1)$, $Y_i(0)$ y
-$\tau_i$ en las $N$ unidades.
-:::
-
-- **Insesgamiento.** El promedio de $\hat\tau$ sobre todos los sorteos es el efecto promedio,
-  sean cuales sean los resultados potenciales.
-- **Varianza.** Crece con la dispersión de los resultados potenciales y baja con el tamaño de
-  los grupos. El último término resta, y vale cero cuando el efecto es el mismo en todas las
-  unidades.
-
-::: {.caso}
-Entre las ocho intersecciones, los accidentes sin cámara van de `{python} inter["y0"].min()` a
-`{python} inter["y0"].max()` por año. Esa dispersión, con grupos de cuatro, anuncia una varianza grande.
-:::
-
-## Demostración del insesgamiento
-
-::: {.enlace}
-El promedio de las 70 diferencias dio exactamente el ATE. La demostración muestra que ocurre con cualquier $N$.
-:::
-
-1. Por simetría, cada unidad tiene la misma probabilidad de salir sorteada, y se sortean
-   $n_1$ de $N$. Entonces $\operatorname{E}[W_i] = n_1/N$.
-
-2. La media observada de los tratados es $\frac{1}{n_1}\sum_i W_i\,Y_i(1)$. Como los $Y_i(1)$
-   son fijos,
-$$\operatorname{E}\Big[\frac{1}{n_1}\sum_{i=1}^N W_i\,Y_i(1)\Big] = \frac{1}{n_1}\sum_{i=1}^N \frac{n_1}{N}\,Y_i(1) = \bar Y(1).$$
-
-3. Con $\operatorname{E}[1 - W_i] = n_0/N$, la media observada del control tiene esperanza
-   $\bar Y(0)$. Entonces $\operatorname{E}[\hat\tau] = \bar Y(1) - \bar Y(0) = \tau$.
-   $\blacksquare$
-
-```{python}
-#| echo: false
-veces_a = sum(0 in grupo for grupo in itertools.combinations(range(8), 4))
-assert veces_a == 35
-```
-
-::: {.caso}
-La intersección A queda con cámara en `{python} veces_a` de los 70 sorteos, y H también.
-:::
-
-::: {.chico}
-La fórmula de la varianza se enuncia sin demostración y no se evalúa; la demostración está en
-la teoría formal.
-:::
-
-## Varianza de la diferencia de medias en los 70 sorteos
-
-::: {.enlace}
-La segunda parte del teorema se comprueba con las mismas 70 diferencias.
-:::
-
-```{python}
-S1, S0, St = inter["y1"].var(), inter["y0"].var(), inter["tau"].var()
-formula = S1 / 4 + S0 / 4 - St / 8
-print(f"S1² = {S1:.2f}   S0² = {S0:.2f}   Sτ² = {St:.2f}")
-print(f"Varianza de las 70 diferencias: {difs.var():.4f}")
-print(f"Fórmula de Neyman:              {formula:.4f}")
-```
-
-```{python}
-#| echo: false
-assert abs(difs.var() - formula) < 1e-12 and abs(np.sqrt(formula) - difs.std()) < 1e-12
-assert difs.std() > abs(ate)
-```
-
-- La varianza de las 70 diferencias coincide con la fórmula, sin simular nada.
-- Su raíz, `{python} es(np.sqrt(formula), 2)` accidentes, es la desviación estándar de un sorteo.
-
-::: {.caso}
-Aunque la secretaría sorteara las cuatro cámaras, no podría decidir con el resultado: la dispersión de un
-sorteo es mayor que el efecto promedio que se quiere medir, `{python} es(-ate, 0)` accidente por año. El
-sorteo quita el sesgo, y para reducir la dispersión hacen falta más intersecciones.
-:::
-
-## El estimador de la varianza de Neyman
-
-::: {.enlace}
-La fórmula usa la tabla completa. En un experimento real hay que estimar la varianza con lo observado.
-:::
-
-- $S_\tau^2$ no se puede estimar, porque exige conocer cada $\tau_i$. Se usa
-  $\hat V = s_1^2/n_1 + s_0^2/n_0$, con las varianzas muestrales de cada grupo.
-
-::: {.resultado}
-**Corolario.** $\operatorname{E}[\hat V] = \dfrac{S_1^2}{n_1} + \dfrac{S_0^2}{n_0} \geq \operatorname{Var}(\hat\tau)$,
-con igualdad si y solo si el efecto es el mismo en todas las unidades.
-:::
-
-```{python}
-#| code-fold: true
-#| code-summary: "Código: el estimador en cada uno de los 70 sorteos"
-v_hat = []
-for grupo in itertools.combinations(range(8), 4):
-    w = np.zeros(8, dtype=bool)
-    w[list(grupo)] = True
-    v_hat.append(inter["y1"][w].var() / 4 + inter["y0"][~w].var() / 4)
-v_hat = np.array(v_hat)
-```
-
-```{python}
-#| echo: false
-assert abs(v_hat.mean() - (S1 / 4 + S0 / 4)) < 1e-12 and v_hat.mean() > formula and St > 0
-```
-
-::: {.caso}
-En los 70 sorteos de cámaras, el promedio de $\hat V$ es `{python} es(v_hat.mean(), 2)` y la varianza de
-$\hat\tau$ es `{python} es(formula, 2)`. La diferencia es $S_\tau^2/N$ = `{python} es(St / 8, 2)`. En
-promedio, $\hat V$ no subestima la varianza.
-:::
-
-::: {.chico}
-El corolario usa un resultado de muestreo sin reemplazo que se enuncia sin demostración y no
-se evalúa; está en la teoría formal.
-:::
-
-## Resumen del martes
-
-**Queda decidido**
-
-- La diferencia de `{python} es(con - sin, 0, signo=True)` accidentes entre intersecciones con
-  cámara y sin ella no mide el efecto. Contiene `{python} es(sesgo, 1, signo=True)` de sesgo
-  de selección, porque las cámaras se pusieron donde había más accidentes.
-- Mantener las cámaras se decide con el ATT y extenderlas, con el ATU. En el ejemplo valen
-  `{python} es(att, 1)` y `{python} es(atu, 1, signo=True)`, pero ningún analista tiene la tabla de
-  la que salen.
-- Un sorteo elimina en promedio el sesgo de selección y la heterogeneidad, y el teorema de
-  Neyman da su dispersión.
-
-**Falta**
-
-- Reducir la dispersión del sorteo, que con ocho intersecciones es mayor que el efecto.
-- Revisar la otra comparación usual, antes y después de instalar las cámaras.
-- Saber qué problemas no resuelve un sorteo.
-
-## Jueves: la medición del efecto en toda la ciudad
-
-::: {.repaso}
-**Del martes.** La diferencia de medias es la suma de tres términos,
-$$
-\operatorname{E}[Y \mid D{=}1] - \operatorname{E}[Y \mid D{=}0] = \text{ATE} + \text{sesgo de selección} + \text{heterogeneidad}.
-$$
-En las ocho intersecciones, `{python} es(con - sin, 0, signo=True)` = `{python} es(ate, 0)` +
-`{python} es(sesgo, 1)` − `{python} es(-hetero, 1)`. Si el tratamiento se asigna por sorteo, los dos
-últimos valen cero en promedio.
-:::
-
-La secretaría tiene 300 intersecciones en la ciudad y quiere medir cuánto bajan los accidentes con una
-cámara, para decidir si las extiende.
-
-| Lo que se necesita | Resultado que lo da |
-|:--------|:-----------|
-| Un sorteo con dispersión menor que el efecto | Teorema de Neyman con muchas unidades |
-| Calcular el efecto y su error estándar | Regresión sobre una indicadora |
-| Saber si sirve comparar antes y después | Regresión a la media |
-| Escoger qué intersecciones sortear | Sorteo entre candidatas |
-| Saber cuándo un sorteo no basta | Supuesto de estabilidad |
-
-## Un algoritmo de recomendación: activación voluntaria o sorteo
-
-::: {.enlace}
-Antes de volver a las cámaras se estudia un caso en el que sortear entre miles de unidades es fácil.
-:::
-
-Una aplicación de música desarrolla un algoritmo de recomendación nuevo y quiere saber cuántos
-minutos de escucha por semana agrega. Puede probarlo de dos maneras.
-
-- **Como opción.** Se ofrece en la configuración y se compara a quienes lo activan con quienes
-  no.
-- **Por sorteo.** Se asigna al azar a la mitad de los usuarios. Es una **prueba A/B**.
-
-| | Cámaras | Algoritmo |
-|:--|:----|:----|
-| Unidad | Intersección | Usuario |
-| $Y_i(1)$ y $Y_i(0)$ | Accidentes por año con cámara y sin ella | Minutos por semana con el algoritmo y sin él |
-| Asignación que no es independiente | Donde hubo más accidentes | Quien decide activarlo |
-
-::: {.caso}
-La estructura es la misma del martes. Cambia el número de unidades: 2.000 usuarios en lugar de ocho
-intersecciones.
-:::
-
-## Mecanismo que genera los datos de los usuarios
-
-::: {.enlace}
-Se simulan los dos resultados potenciales de cada usuario, como en la tabla completa de las intersecciones.
-:::
-
-```{python}
-rng = np.random.default_rng(20260101)
-n = 2000
-# 1) Intensidad de uso previa, en horas por semana.
-uso = rng.gamma(shape=2.0, scale=1.0, size=n)
-# 2) Minutos de escucha por semana sin el algoritmo.
-y0 = 60 + 40 * uso + rng.normal(0, 25, n)
-# 3) Efecto individual: crece con la intensidad de uso.
-tau = 8 + 4 * (uso - uso.mean()) + rng.normal(0, 5, n)
-y1 = y0 + tau
-ate_app = tau.mean()
-print(f"Efecto promedio verdadero: {ate_app:.2f} minutos por semana")
-```
-
-- La intensidad de uso cumple el papel de la peligrosidad de la intersección: quien más usa la aplicación
-  más escucha sin el algoritmo.
-- El efecto también crece con el uso, de modo que el ATT y el ATU pueden ser distintos.
-- Cada comparación debería recuperar el efecto promedio, `{python} es(ate_app, 1)` minutos por semana.
-
-## Comparación con activación voluntaria
-
-::: {.enlace}
-En la primera manera cada usuario decide, y la probabilidad de activar el algoritmo crece con la intensidad de uso.
-:::
-
-```{python}
-# La probabilidad de activarlo crece con la intensidad de uso.
-prob_activar = 1 / (1 + np.exp(-(-2 + 1.0 * uso)))
-activa = rng.binomial(1, prob_activar)
-y_opcion = np.where(activa == 1, y1, y0)          # lo que se observa
-dif_opcion = (y_opcion[activa == 1].mean()
-              - y_opcion[activa == 0].mean())
-sesgo_app = y0[activa == 1].mean() - y0[activa == 0].mean()
-print(f"Activaron el algoritmo: {activa.mean():.1%} de los usuarios")
-print(f"Diferencia de medias:   {dif_opcion:.2f} minutos")
-print(f"Sesgo de selección:     {sesgo_app:.2f} minutos")
-```
-
-```{python}
-#| echo: false
-assert dif_opcion > 5 * ate_app and sesgo_app > 0.7 * dif_opcion
-```
-
-La comparación dice `{python} es(dif_opcion, 0)` minutos más por semana, casi
-`{python} es(dif_opcion / ate_app, 0)` veces el efecto verdadero. Quienes activan el algoritmo
-ya escuchaban `{python} es(sesgo_app, 0)` minutos más antes de tenerlo.
-
-## Descomposición de la diferencia con activación voluntaria
-
-::: {.enlace}
-La diferencia se separa con el teorema del martes.
-:::
-
-```{python}
-#| echo: false
-att_app, atu_app = tau[activa == 1].mean(), tau[activa == 0].mean()
-hetero_app = (1 - activa.mean()) * (att_app - atu_app)
-assert abs(dif_opcion - (ate_app + sesgo_app + hetero_app)) < 1e-9
-assert att_app > atu_app and hetero_app > 0
-```
-
-| Diferencia observada | | ATE | | Sesgo de selección | | Heterogeneidad |
-|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `{python} es(dif_opcion, 1, signo=True)` | = | `{python} es(ate_app, 1, signo=True)` | + | `{python} es(sesgo_app, 1, signo=True)` | + | `{python} es(hetero_app, 1, signo=True)` |
-
-::: {.chico}
-Minutos por semana. Con un decimal, los términos suman la diferencia salvo redondeo.
-:::
-
-- **Sesgo de selección.** Quienes lo activan ya escuchaban más sin el algoritmo, como A–D tenían más
-  accidentes sin cámara.
-- **Heterogeneidad.** El algoritmo tiene un efecto mayor en quienes lo activan (ATT de
-  `{python} es(att_app, 1)` minutos) que en quienes no (ATU de `{python} es(atu_app, 1)`),
-  porque su efecto crece con el uso.
-
-::: {.caso}
-Con `{python} f"{n:,}".replace(",", ".")` usuarios la cifra es precisa y sigue equivocada. Lo mismo
-pasaría en la ciudad: comparar 300 intersecciones en lugar de ocho no quita el sesgo de selección.
-:::
-
-## La prueba A/B: asignación por sorteo
-
-::: {.enlace}
-En la segunda manera el algoritmo se sortea entre la mitad de los usuarios. El sorteo no mira la intensidad de uso.
-:::
-
-```{python}
-grupo_ab = np.zeros(n, dtype=int)
-grupo_ab[rng.choice(n, size=n // 2, replace=False)] = 1
-y_ab = np.where(grupo_ab == 1, y1, y0)
-ab = pd.DataFrame({"minutos": y_ab, "algoritmo": grupo_ab, "uso": uso})
-print(ab.groupby("algoritmo")[["uso", "minutos"]].mean().round(2))
-dif_ab = y_ab[grupo_ab == 1].mean() - y_ab[grupo_ab == 0].mean()
-print(f"Diferencia de medias: {dif_ab:.2f} minutos (verdad: {ate_app:.2f})")
-```
-
-```{python}
-#| echo: false
-sesgo_ab = y0[grupo_ab == 1].mean() - y0[grupo_ab == 0].mean()
-hetero_ab = 0.5 * (tau[grupo_ab == 1].mean() - tau[grupo_ab == 0].mean())
-uso_ab = ab.groupby("algoritmo")["uso"].mean()
-assert abs(dif_ab - (ate_app + sesgo_ab + hetero_ab)) < 1e-9
-assert abs(dif_ab - ate_app) < 1 and abs(sesgo_ab) < 0.1 * sesgo_app
-assert abs(uso_ab[1] - uso_ab[0]) < 0.1 and abs(hetero_ab) < abs(hetero_app)
-```
-
-- Los dos grupos quedaron con casi la misma intensidad de uso promedio,
-  `{python} es(uso_ab[0], 2)` y `{python} es(uso_ab[1], 2)` horas por semana.
-- La diferencia de medias queda a menos de un minuto del efecto verdadero.
-
-## Descomposición de las dos comparaciones del algoritmo
-
-::: {.enlace}
-Los mismos usuarios, con dos mecanismos de asignación. El teorema de la asignación aleatoria dice qué columnas deben cambiar.
-:::
-
-| | Diferencia observada | | ATE | | Sesgo de selección | | Heterogeneidad |
-|:--|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Como opción | `{python} es(dif_opcion, 1, signo=True)` | = | `{python} es(ate_app, 1, signo=True)` | + | `{python} es(sesgo_app, 1, signo=True)` | + | `{python} es(hetero_app, 1, signo=True)` |
-| Por sorteo | `{python} es(dif_ab, 1, signo=True)` | = | `{python} es(ate_app, 1, signo=True)` | + | `{python} es(sesgo_ab, 1, signo=True)` | + | `{python} es(hetero_ab, 1, signo=True)` |
-
-- El ATE es el mismo en las dos filas, porque depende de los usuarios y no de la asignación.
-- El teorema dice que los dos últimos términos valen cero en promedio sobre los sorteos. En
-  un sorteo concreto quedan cerca de cero: es el ruido del sorteo, el mismo que se vio en las 70
-  asignaciones de las cámaras.
-
-## Intensidad de uso en los dos grupos
-
-::: {.enlace}
-La tabla mostró que el sesgo de selección casi desaparece. La figura muestra por qué.
-:::
-
-```{python}
-#| echo: false
-bordes = np.linspace(0, np.percentile(uso, 99.5), 35)
-fig, axes = plt.subplots(1, 2, figsize=(11, 3.2), sharey=True)
-for ax, grupo, titulo, sesgo_g in [(axes[0], activa, "Como opción", sesgo_app),
-                                   (axes[1], grupo_ab, "Por sorteo", sesgo_ab)]:
-    ax.hist(uso[grupo == 0], bins=bordes, density=True, color="0.6", alpha=0.6, label="sin algoritmo")
-    ax.hist(uso[grupo == 1], bins=bordes, density=True, color="#c0392b", alpha=0.55, label="con algoritmo")
-    ax.set_title(f"{titulo}: sesgo de selección {es(sesgo_g, 1, signo=True)} min", fontsize=12)
-    ax.set_xlabel("Intensidad de uso previa (horas por semana)")
-axes[0].set_ylabel("Densidad")
-axes[0].legend(frameon=False)
+ax.annotate("A–D", (difs[0], 1), textcoords="offset points", xytext=(0, 8), ha="center",
+            color="#c0392b")
+ax.set_xlabel("Diferencia de medias (accidentes por año)")
+ax.set_ylabel("Asignaciones")
 plt.tight_layout()
 plt.show()
 ```
 
-- Como opción, quienes lo activan se concentran en las intensidades altas: los grupos ya eran
-  distintos sin el algoritmo.
-- Con el sorteo las dos distribuciones se superponen, y los usuarios sin algoritmo sirven de
-  contrafactual de los que lo tienen.
-
-## El teorema de Neyman en la prueba A/B
-
-::: {.enlace}
-Con ocho intersecciones, un sorteo tenía más dispersión que el efecto. La fórmula de la varianza dice qué pasa con 2.000 usuarios.
-:::
-
-```{python}
-# 1) Con los dos resultados potenciales de cada usuario (solo en simulación).
-var_ab = (y1.var(ddof=1) / 1000 + y0.var(ddof=1) / 1000
-          - tau.var(ddof=1) / 2000)
-print(f"Desviación estándar de la diferencia de medias: {np.sqrt(var_ab):.2f}")
-# 2) Con los datos observados: la raíz del estimador de Neyman.
-s1 = y_ab[grupo_ab == 1].var(ddof=1)
-s0 = y_ab[grupo_ab == 0].var(ddof=1)
-ee_ney = np.sqrt(s1 / (n // 2) + s0 / (n // 2))
-print(f"Error estándar de Neyman:                       {ee_ney:.2f}")
-```
-
-```{python}
-#| echo: false
-assert np.sqrt(var_ab) < 0.5 * ate_app and abs(ee_ney / np.sqrt(var_ab) - 1) < 0.1
-```
-
-| | $N$ | Efecto promedio | Desviación estándar de un sorteo |
-|:--|:-:|:-:|:-:|
-| Cámaras en ocho intersecciones | 8 | `{python} es(ate, 1)` accidentes | `{python} es(np.sqrt(formula), 2)` |
-| Algoritmo de recomendación | 2.000 | `{python} es(ate_app, 1)` minutos | `{python} es(np.sqrt(var_ab), 2)` |
+- La regla «donde hubo más accidentes» escogió la asignación con la **mayor** diferencia de las 70.
+- Un sorteo concreto también se aparta del efecto: la desviación estándar es de
+  `{python} es(difs.std(), 2)` accidentes, mayor que el efecto.
 
 ::: {.caso}
-En la prueba A/B la dispersión del sorteo es menor que la mitad del efecto. Con suficientes unidades, un
-solo sorteo sirve para decidir.
+El sorteo quita el sesgo. Para que la dispersión baje hacen falta más unidades, y la secretaría tiene
+300.
 :::
 
-## La diferencia de medias como regresión sobre una indicadora
+## Comparación antes y después en las 30 intersecciones con cámara
 
 ::: {.enlace}
-La diferencia y su error estándar se calcularon por separado. Una regresión entrega los dos a la vez.
+Sin sorteo, la secretaría tiene otra comparación a la mano: las mismas 30 intersecciones, un año antes y un año después.
 :::
 
-::: {.repaso}
-**Regresión simple.** La recta de mínimos cuadrados de $Y$ sobre un regresor $D$ tiene pendiente
-$\hat\beta_1 = \dfrac{\sum_i (D_i - \bar D)(Y_i - \bar Y)}{\sum_i (D_i - \bar D)^2}$ e intercepto
-$\hat\beta_0 = \bar Y - \hat\beta_1\bar D$. Una **indicadora** es un regresor que solo vale 0 o 1.
-:::
+```{python}
+antes = anio1[con_c].mean()
+despues = anio2[con_c].mean()
+contrafactual = tasa[con_c].mean()        # lo esperado en el año 2 sin cámaras
+print(f"Año 1: {antes:.1f}   año 2: {despues:.1f}   cambio {despues / antes - 1:+.0%}")
+print(f"Esperado en el año 2 sin cámaras: {contrafactual:.1f}   "
+      f"cambio {contrafactual / antes - 1:+.0%}")
+```
 
-::: {.resultado}
-**Proposición.** Sea $\hat\beta_0 + \hat\beta_1 D_i$ el ajuste de mínimos cuadrados de $Y_i$
-sobre una constante y una indicadora $D_i$, con $n_1 > 0$ unidades en $D_i = 1$ y $n_0 > 0$ en
-$D_i = 0$. Entonces
-$$\hat\beta_1 = \bar Y_1 - \bar Y_0, \qquad \hat\beta_0 = \bar Y_0 .$$
-:::
+```{python}
+#| echo: false
+parte_rm = (antes - contrafactual) / (antes - despues)
+assert despues < contrafactual < antes and 0.5 < parte_rm < 0.75
+```
 
-- La pendiente es exactamente la diferencia de medias. El intercepto es la media del grupo de control.
-- Es la misma forma del resultado observado del martes, $Y_i = Y_i(0) + \tau_i D_i$, con un solo
-  intercepto y una sola pendiente para todas las unidades.
-
-## Demostración: la pendiente es la diferencia de medias
-
-::: {.enlace}
-Se reemplaza la indicadora en la fórmula de la pendiente, con $\bar D = n_1/N$.
-:::
-
-1. El denominador vale
-   $n_1 (1 - \bar D)^2 + n_0 \bar D^2 = n_1 \dfrac{n_0^2}{N^2} + n_0 \dfrac{n_1^2}{N^2} = \dfrac{n_1 n_0}{N}$.
-
-2. Como $\sum_i (D_i - \bar D) = 0$, el numerador es
-$$\sum_i (D_i - \bar D)\,Y_i = \frac{n_0}{N}\,n_1 \bar Y_1 - \frac{n_1}{N}\,n_0 \bar Y_0 = \frac{n_1 n_0}{N}\big(\bar Y_1 - \bar Y_0\big).$$
-
-3. El cociente es $\bar Y_1 - \bar Y_0$. Además,
-   $\hat\beta_0 = \bar Y - \hat\beta_1 \bar D = \dfrac{n_1 \bar Y_1 + n_0 \bar Y_0}{N} - \dfrac{n_1}{N}\big(\bar Y_1 - \bar Y_0\big) = \bar Y_0$.
-   $\blacksquare$
+- Los accidentes bajaron `{python} es(1 - despues / antes, 0, pct=True)`, casi el doble del 15 % que
+  quita la cámara en la simulación.
+- El antes y después reemplaza el contrafactual por el año 1 de las mismas intersecciones. Pero sin
+  cámaras esas 30 habrían tenido `{python} es(contrafactual, 1)` accidentes, no
+  `{python} es(antes, 1)`.
 
 ::: {.caso}
-En la prueba A/B, $n_1 = n_0 = 1.000$ y el denominador es 500. La demostración no usa el sorteo: la
-pendiente también es la diferencia de medias cuando cada usuario decide, y en ese caso hereda el sesgo
-de selección.
+De la caída observada, `{python} es(parte_rm, 0, pct=True)` habría ocurrido sin cámaras.
 :::
 
-## La prueba A/B como regresión
+## Regresión a la media en un año sin cámaras
 
 ::: {.enlace}
-La proposición se comprueba con los 2.000 usuarios sorteados.
+Para ver esa caída sin la cámara de por medio, se simula un año 2 en el que no se instala ninguna.
 :::
 
 ```{python}
-modelo = smf.ols("minutos ~ algoritmo", data=ab).fit()
-print(modelo.summary().tables[1])
+anio2_sin = np.random.default_rng(20260107).poisson(tasa)     # año 2 sin ninguna cámara
+caida_sin = anio2_sin[con_c].mean() - antes
+print(f"Las 30 con más accidentes en el año 1: {antes:.1f}")
+print(f"Las mismas 30 en un año 2 sin cámaras: {anio2_sin[con_c].mean():.1f}  ({caida_sin:+.1f})")
+print(f"Las otras 270: {anio1[~con_c].mean():.1f} y {anio2_sin[~con_c].mean():.1f}")
 ```
 
-```{python}
-#| echo: false
-b0, b1 = modelo.params["Intercept"], modelo.params["algoritmo"]
-ic_b1 = modelo.conf_int().loc["algoritmo"]
-ee_hc2 = smf.ols("minutos ~ algoritmo", data=ab).fit(cov_type="HC2").bse["algoritmo"]
-assert abs(b1 - dif_ab) < 1e-9 and abs(b0 - y_ab[grupo_ab == 0].mean()) < 1e-9
-assert abs(modelo.bse["algoritmo"] - ee_ney) < 1e-9 and abs(ee_hc2 - ee_ney) < 1e-9
-assert ic_b1[0] > 0 and ic_b1[0] < ate_app < ic_b1[1]
-```
-
-- **Intercepto.** Los usuarios sin el algoritmo escuchan en promedio
-  `{python} es(b0, 0)` minutos por semana.
-- **Pendiente.** Asignar el algoritmo aumenta la escucha en `{python} es(b1, 1)` minutos por
-  semana, la diferencia de medias.
-- **Error estándar.** `{python} es(modelo.bse["algoritmo"], 2)`, igual al de Neyman porque los
-  dos grupos tienen el mismo tamaño. Con grupos desiguales, el de Neyman coincide con un error
-  robusto que llega en la semana 3.
-- **Intervalo del 95 %.** De `{python} es(ic_b1[0], 1)` a `{python} es(ic_b1[1], 1)` minutos.
-  Excluye el cero, así que el efecto se distingue del ruido del sorteo, y contiene el efecto
-  verdadero, `{python} es(ate_app, 2)`.
-
-## La recta de regresión por las dos medias
-
-::: {.enlace}
-La figura muestra los dos coeficientes de la salida sobre los datos de la prueba A/B.
-:::
-
-```{python}
-#| echo: false
-desplaza = ((np.arange(n) % 41) - 20) / 160
-fig, ax = plt.subplots(figsize=(10, 3.2))
-for g, color in [(0, "0.55"), (1, "#c0392b")]:
-    filtro = ab["algoritmo"] == g
-    ax.scatter(g + desplaza[filtro], ab.loc[filtro, "minutos"], s=4, alpha=0.2, color=color)
-ax.plot([0, 1], [b0, b0 + b1], "k-D", lw=1.5, ms=7)
-ax.annotate(f"intercepto = media sin algoritmo = {es(b0, 1)}", (0, b0),
-            textcoords="offset points", xytext=(14, -30), fontsize=11)
-ax.annotate(f"pendiente = {es(b0 + b1, 1)} − {es(b0, 1)} = {es(b1, 1)}", (1, b0 + b1),
-            textcoords="offset points", xytext=(-14, 24), ha="right", fontsize=11)
-ax.set_xticks([0, 1], ["sin algoritmo (0)", "con algoritmo (1)"])
-ax.set_xlim(-0.3, 1.3)
-ax.set_ylim(0, np.percentile(ab["minutos"], 99.5))
-ax.set_ylabel("Minutos por semana")
-plt.show()
-```
-
-La regresión generaliza la diferencia de medias cuando hay más de dos grupos, cuando el tratamiento es
-continuo y cuando hay que comparar unidades parecidas en otras características. Por eso el resto del
-curso la estudia.
-
-## Las cámaras en 300 intersecciones
-
-::: {.enlace}
-Con el sorteo y la regresión disponibles, se vuelve a la secretaría, que en toda la ciudad repitió la regla de instalar donde hubo más accidentes.
-:::
-
-Cada intersección tiene una tasa propia de accidentes por año, que depende del
-tráfico y del diseño vial y no cambia de un año al otro. Los accidentes de cada año son esa
-tasa más el azar. La secretaría instala cámaras en las 30 intersecciones con más accidentes
-en el año 1.
-
-```{python}
-rng = np.random.default_rng(20260102)
-k = 300
-tasa = rng.gamma(shape=4, scale=2.5, size=k)   # tasa propia (media 10)
-anio1 = rng.poisson(tasa)                      # año 1: tasa más azar
-camara = np.zeros(k, dtype=int)
-camara[np.argsort(-anio1)[:30]] = 1            # las 30 peores del año 1
-factor = 0.85                                  # la cámara quita el 15 %
-anio2 = rng.poisson(tasa * np.where(camara == 1, factor, 1.0))
-```
+- Las 30 se escogieron por su peor año. Un año peor que la tasa propia es, en parte, mala suerte, y al
+  año siguiente la mala suerte no se repite.
+- El fenómeno se llama **regresión a la media** [@barnett2005]. Aparece siempre que se interviene sobre
+  unidades escogidas por un valor extremo.
 
 ::: {.caso}
-En esta simulación la cámara quita el `{python} es(1 - factor, 0, pct=True)` de los accidentes de cualquier
-intersección. Es la cifra que cada comparación debería recuperar.
+Es el azar del año, la incertidumbre del proceso del martes. Al escoger las intersecciones por su año 1,
+ese azar produce un error sistemático en el antes y después.
 :::
 
-## Dos comparaciones usuales en la ciudad
+## Accidentes del año 1 y de un año 2 sin cámaras
 
 ::: {.enlace}
-Sin sorteo, la secretaría tiene dos comparaciones a la mano.
-:::
-
-```{python}
-antes = anio1[camara == 1].mean()
-despues = anio2[camara == 1].mean()
-otras = anio2[camara == 0].mean()
-print(f"Con cámara, año 1: {antes:.2f}")
-print(f"Con cámara, año 2: {despues:.2f}  ({despues / antes - 1:+.1%})")
-print(f"Sin cámara, año 2: {otras:.2f}")
-```
-
-```{python}
-#| echo: false
-assert despues / antes - 1 < 1.5 * (factor - 1) and despues > otras
-```
-
-- **Antes y después.** Los accidentes de las 30 con cámara bajaron
-  `{python} es(1 - despues / antes, 0, pct=True)`, más que el
-  `{python} es(1 - factor, 0, pct=True)` que quita la cámara.
-- **Con y sin cámara.** En el año 2, las que tienen cámara tienen `{python} es(despues, 1)`
-  accidentes y las otras `{python} es(otras, 1)`. Es la comparación del martes, con el mismo error.
-
-::: {.caso}
-@gertler2016 llaman a estas dos comparaciones **contrafactuales falsificados**: cada una pone en el lugar
-del contrafactual algo que no lo es, el año anterior o las intersecciones menos peligrosas.
-:::
-
-## Descomposición de la comparación con y sin cámara en la ciudad
-
-::: {.enlace}
-La segunda comparación se separa con el teorema del martes. En la simulación se conoce la tasa de cada intersección, que es su número esperado de accidentes sin cámara.
-:::
-
-```{python}
-con_c = camara == 1
-y0_c, y1_c = tasa, factor * tasa              # accidentes esperados en el año 2
-ate_c = (y1_c - y0_c).mean()
-sesgo_c = y0_c[con_c].mean() - y0_c[~con_c].mean()
-hetero_c = (1 - con_c.mean()) * ((y1_c - y0_c)[con_c].mean()
-                                 - (y1_c - y0_c)[~con_c].mean())
-dif_c = y1_c[con_c].mean() - y0_c[~con_c].mean()
-```
-
-```{python}
-#| echo: false
-assert abs(dif_c - (ate_c + sesgo_c + hetero_c)) < 1e-9 and sesgo_c > 0 > hetero_c and dif_c > 0
-```
-
-| | Diferencia | | ATE | | Sesgo de selección | | Heterogeneidad |
-|:--|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| Ocho intersecciones | `{python} es(con - sin, 1, signo=True)` | = | `{python} es(ate, 1, signo=True)` | + | `{python} es(sesgo, 1, signo=True)` | + | `{python} es(hetero, 1, signo=True)` |
-| Ciudad, 300 | `{python} es(dif_c, 1, signo=True)` | = | `{python} es(ate_c, 1, signo=True)` | + | `{python} es(sesgo_c, 1, signo=True)` | + | `{python} es(hetero_c, 1, signo=True)` |
-
-- La diferencia esperada es `{python} es(dif_c, 1, signo=True)` y la observada,
-  `{python} es(despues - otras, 1, signo=True)`. La distancia entre las dos es el azar de un año.
-- La heterogeneidad no es cero aunque la cámara quite el mismo porcentaje en todas: el 15 % de una tasa
-  alta son más accidentes que el 15 % de una tasa baja.
-
-## Accidentes del año 1 y del año 2
-
-::: {.enlace}
-Queda explicar la primera comparación: por qué el antes y después muestra una caída mayor que el efecto de la cámara.
+La misma simulación sin cámaras, intersección por intersección.
 :::
 
 ```{python}
 #| echo: false
-fig, ax = plt.subplots(figsize=(10, 2.9))
-ax.scatter(anio1[camara == 0], anio2[camara == 0], s=10, alpha=.5, color="0.55", label="sin cámara")
-ax.scatter(anio1[camara == 1], anio2[camara == 1], s=16, color="#c0392b", label="con cámara (las 30 peores del año 1)")
-lim = max(anio1.max(), anio2.max()) + 1
+#| fig-align: center
+fig, ax = plt.subplots(figsize=(7.5, 3.4))
+ax.scatter(anio1[~con_c], anio2_sin[~con_c], s=12, alpha=0.5, color="0.5", label="las otras 270")
+ax.scatter(anio1[con_c], anio2_sin[con_c], s=18, color="#c0392b",
+           label="las 30 con más accidentes en el año 1")
+lim = max(anio1.max(), anio2_sin.max()) + 1
 ax.plot([0, lim], [0, lim], ls=":", color="k")
-ax.set_xlabel("Accidentes en el año 1"); ax.set_ylabel("Accidentes en el año 2"); ax.legend(frameon=False)
+ax.set_xlabel("Accidentes en el año 1")
+ax.set_ylabel("Accidentes en el año 2, sin cámaras")
+ax.legend(frameon=False, fontsize=10)
+plt.tight_layout()
 plt.show()
-debajo = int(np.sum(anio2[camara == 1] < anio1[camara == 1]))
-siguientes = np.argsort(-anio1)[30:60]
-sig1, sig2 = anio1[siguientes].mean(), anio2[siguientes].mean()
-assert debajo >= 24 and sig2 < sig1
+debajo = int(np.sum(anio2_sin[con_c] < anio1[con_c]))
+assert caida_sin < -2 and debajo >= 20 and anio2_sin[~con_c].mean() > anio1[~con_c].mean()
 ```
-
-- La línea punteada es la igualdad. De las 30 escogidas, `{python} debajo` quedan debajo:
-  tuvieron menos accidentes en el año 2 que en el año 1.
-- Las 30 siguientes en el orden del año 1 **no recibieron cámara y también bajaron**, de
-  `{python} es(sig1, 1)` a `{python} es(sig2, 1)` accidentes en promedio.
-
-## Regresión a la media
-
-::: {.enlace}
-Las intersecciones con peor año 1 bajan con cámara o sin ella. El fenómeno se debe a la manera de escogerlas.
-:::
-
-```{python}
-#| echo: false
-contraf = tasa[camara == 1].mean()          # lo esperado sin cámara en el año 2
-assert contraf < antes
-```
-
-```{python}
-#| echo: false
-assert despues < contraf < antes
-```
-
-- Las 30 se escogieron por su peor año. Un año peor que la tasa propia es, en parte, mala
-  suerte. Al año siguiente la mala suerte no se repite y los accidentes vuelven hacia la tasa propia.
-  Es la **regresión a la media** [@barnett2005].
-- Aparece al intervenir sobre unidades escogidas por un valor extremo: máquinas por un mes de
-  muchas fallas, vendedores por un trimestre malo, servidores por un pico de latencia.
-
-| Las 30 intersecciones con cámara | Accidentes por año | Cambio |
-|:--|:-:|:-:|
-| Año 1, observado | `{python} es(antes, 1)` | |
-| Año 2 **sin** cámara, esperado (la tasa propia) | `{python} es(contraf, 1)` | `{python} es(contraf / antes - 1, 0, pct=True)`, regresión a la media |
-| Año 2 con cámara, observado | `{python} es(despues, 1)` | `{python} es(despues / contraf - 1, 0, pct=True)`, cámara y azar del año |
 
 ::: {.caso}
-El contrafactual correcto es `{python} es(contraf, 1)` y no `{python} es(antes, 1)`. Una caída del
-`{python} es(1 - contraf / antes, 0, pct=True)` habría ocurrido sin hacer nada.
+Sin instalar nada, `{python} debajo` de las 30 intersecciones quedan por debajo de la línea de igualdad
+y el grupo baja `{python} es(-caida_sin, 1)` accidentes en promedio. Un antes y después le atribuiría
+esa caída a la cámara.
 :::
 
-## La regresión a la media en un modelo normal
-
-::: {.enlace}
-El tamaño de esa caída se estudia con un modelo de dos partes: lo propio de la unidad y el azar de cada periodo.
-:::
-
-::: {.teorema}
-**Proposición.** Sea $A_t = \mu + u + e_t$ la medición de una unidad en $t = 1, 2$, sin
-tratamiento, con $u \sim N(0, \sigma_u^2)$ y $e_1, e_2 \sim N(0, \sigma_e^2)$ independientes,
-y sea $\rho = \sigma_u^2/(\sigma_u^2 + \sigma_e^2)$. Entonces
-$$\operatorname{E}[A_2 - A_1 \mid A_1 = a] = -(1 - \rho)(a - \mu).$$
-:::
-
-- $\rho$ es la fracción de la varianza que es propia de la unidad.
-- Si la unidad se escoge por un valor alto ($a > \mu$) y hay azar ($\rho < 1$), la medición
-  siguiente cae en promedio aunque no se haga nada.
-  Cae más cuanto más extremo fue el valor y cuanto más pesa el azar.
-
-::: {.caso}
-En las cámaras, $\mu + u$ es la tasa de la intersección, $e_t$ el azar del año $t$ y $a$ los accidentes
-del año 1. La secretaría escogió intersecciones con $a$ muy por encima de $\mu$.
-:::
-
-## Demostración de la regresión a la media
-
-::: {.enlace}
-La demostración separa la segunda medición en una parte proporcional a la primera y otra que no depende de ella.
-:::
-
-::: {.repaso}
-**De la nivelación N4.** En un vector normal, dos componentes con covarianza cero son independientes, y
-una combinación lineal de componentes normales es normal.
-:::
-
-1. $(A_1, A_2)$ es normal, con medias $\mu$ y varianzas $\sigma_u^2 + \sigma_e^2$.
-   Lo único que comparten las dos mediciones es $u$, así que
-   $\operatorname{Cov}(A_1, A_2) = \operatorname{Var}(u) = \sigma_u^2 = \rho\operatorname{Var}(A_1)$.
-
-2. Sea $R = A_2 - \rho A_1$. Entonces
-   $\operatorname{Cov}(R, A_1) = \sigma_u^2 - \rho\operatorname{Var}(A_1) = 0$, y por el repaso $R$ y
-   $A_1$ son independientes: $\operatorname{E}[R \mid A_1 = a] = \operatorname{E}[R] = (1 - \rho)\mu$.
-
-3. Como $A_2 = R + \rho A_1$,
-$$
-\operatorname{E}[A_2 \mid A_1 = a] = (1 - \rho)\mu + \rho a = \mu + \rho\,(a - \mu).
-$$
-
-4. Al restar $a$ en los dos lados,
-   $\operatorname{E}[A_2 - A_1 \mid A_1 = a] = -(1 - \rho)(a - \mu)$. $\blacksquare$
-
-
-## La recta de regresión a la media en la ciudad
-
-::: {.enlace}
-La recta de la proposición se compara con las 300 intersecciones, en un año 2 sin ninguna cámara.
-:::
-
-:::: {.columns}
-::: {.column width="52%"}
-```{python}
-#| echo: false
-mu_t = 4 * 2.5; var_u = 4 * 2.5**2
-rho_t = var_u / (var_u + mu_t)
-assert abs(rho_t - 5 / 7) < 1e-12
-anio2_sin = np.random.default_rng(20260107).poisson(tasa)   # año 2 sin ninguna cámara
-cambio = anio2_sin - anio1
-caida_sin = cambio[camara == 1].mean()
-assert caida_sin < 0
-```
-
-- La ciudad tiene conteos: la tasa propia es gamma y el azar es de Poisson. La recta de la
-  proposición también es exacta en ese mecanismo; la deducción está en la teoría formal y no
-  se evalúa.
-- Aquí $\mu$ = `{python} es(mu_t, 0)`. La varianza de la tasa es `{python} es(var_u, 0)` y la
-  del azar `{python} es(mu_t, 0)`, de modo que $\rho$ = 5/7.
-
-::: {.caso}
-En rojo, las 30 escogidas. **Sin ninguna cámara** bajan `{python} es(-caida_sin, 1)` accidentes en
-promedio, y un antes y después se los atribuiría a la cámara.
-:::
-:::
-::: {.column width="48%"}
-```{python}
-#| echo: false
-fig, ax = plt.subplots(figsize=(5.2, 3.2))
-ax.scatter(anio1[camara == 0], cambio[camara == 0], s=10, color="0.55", alpha=0.6)
-ax.scatter(anio1[camara == 1], cambio[camara == 1], s=14, color="#c0392b")
-xs = np.array([0, anio1.max() + 1])
-ax.plot(xs, -(1 - rho_t) * (xs - mu_t), color="#1f4e79", lw=2, label=r"$-(1-\rho)(a-\mu)$, $\rho = 5/7$")
-ax.axhline(0, color="0.7", lw=0.8)
-ax.set_xlabel("Accidentes en el año 1"); ax.set_ylabel("Año 2 − año 1, sin cámaras")
-ax.legend(frameon=False, fontsize=11, loc="lower left")
-plt.show()
-```
-:::
-::::
-
-## Sorteo de las cámaras entre las intersecciones candidatas
+## Antes y después contra sorteo entre candidatas: tres diseños
 
 ::: {.enlace}
 Si las cámaras se sortean entre las intersecciones con más accidentes, los dos grupos tienen la misma regresión a la media.
 :::
 
-La secretaría toma las 60 intersecciones con más accidentes en el año 1 y sortea 30 cámaras
-entre ellas.
-
-```{python}
-rng_sorteo = np.random.default_rng(20260103)
-candidatas = np.argsort(-anio1)[:60]               # las 60 peores
-sorteadas = rng_sorteo.permutation(candidatas)
-trat, ctrl = sorteadas[:30], sorteadas[30:]
-camara_s = np.zeros(k, dtype=int)
-camara_s[trat] = 1
-anio2_s = rng.poisson(tasa * np.where(camara_s == 1, factor, 1.0))
-uno_s = anio2_s[trat].mean() / anio2_s[ctrl].mean() - 1
-print(f"Año 2, sorteadas con cámara: {anio2_s[trat].mean():.2f}")
-print(f"Año 2, sorteadas sin cámara: {anio2_s[ctrl].mean():.2f}")
-print(f"Cambio relativo estimado:    {uno_s:+.1%}")
-```
-
-::: {.caso}
-Este sorteo estima `{python} es(uno_s, 1, pct=True)` y el efecto verdadero es
-`{python} es(factor - 1, 0, pct=True)`. Hay que saber si la distancia es sesgo o azar.
-:::
-
-## El sorteo entre candidatas como regresión
-
-::: {.enlace}
-La proposición de la indicadora da la diferencia del sorteo y su error estándar, igual que en la prueba A/B.
-:::
-
-```{python}
-cand = pd.DataFrame({"accidentes": anio2_s[candidatas],
-                     "camara": camara_s[candidatas]})
-reg_c = smf.ols("accidentes ~ camara", data=cand).fit()
-print(reg_c.summary().tables[1])
-```
-
-```{python}
-#| echo: false
-bc0, bc1 = reg_c.params["Intercept"], reg_c.params["camara"]
-ic_c = reg_c.conf_int().loc["camara"]
-efecto_cand = (factor - 1) * tasa[candidatas].mean()
-assert abs(bc1 - (anio2_s[trat].mean() - anio2_s[ctrl].mean())) < 1e-9
-assert ic_c[0] < efecto_cand < ic_c[1] < 0
-```
-
-- Las candidatas sin cámara tuvieron `{python} es(bc0, 1)` accidentes en promedio, y las que tienen cámara
-  `{python} es(-bc1, 1)` menos.
-- **Intervalo del 95 %.** De `{python} es(ic_c[0], 1)` a `{python} es(ic_c[1], 1)` accidentes. Contiene
-  el efecto esperado en las candidatas, `{python} es(efecto_cand, 1)`.
-
-::: {.caso}
-El intervalo excluye el cero: en las candidatas, las cámaras reducen los accidentes, y las instaladas se
-mantienen. Pero es ancho, y con 30 intersecciones por grupo no se sabe si una cámara evita uno o seis
-accidentes por año. Para decidir extenderlas hace falta un piloto más grande.
-:::
-
-## Sesgo y dispersión de los dos métodos en 2.000 repeticiones
-
-::: {.enlace}
-Un solo sorteo no dice si el método está sesgado. Se repite todo el proceso con la misma ciudad.
-:::
-
 ```{python}
 #| echo: false
 rng_mc = np.random.default_rng(20260104)
-ad, so = np.empty(2000), np.empty(2000)
-for r in range(2000):
-    a1 = rng_mc.poisson(tasa); orden = np.argsort(-a1); peores = orden[:30]
-    cam = np.zeros(k); cam[peores] = 1
-    a2 = rng_mc.poisson(tasa * np.where(cam == 1, factor, 1.0))
-    ad[r] = a2[peores].mean() / a1[peores].mean() - 1
-    cand = rng_mc.permutation(orden[:60]); t, c = cand[:30], cand[30:]
-    cs = np.zeros(k); cs[t] = 1
-    b2 = rng_mc.poisson(tasa * np.where(cs == 1, factor, 1.0))
-    so[r] = b2[t].mean() / b2[c].mean() - 1
-fig, ax = plt.subplots(figsize=(10, 2.5))
-bordes_mc = np.linspace(min(ad.min(), so.min()), max(ad.max(), so.max()), 60)
-ax.hist(100 * ad, bins=100 * bordes_mc, color="#c0392b", alpha=0.6, label="antes y después")
-ax.hist(100 * so, bins=100 * bordes_mc, color="#1f4e79", alpha=0.6, label="sorteo entre candidatas, 30 contra 30")
-ax.axvline(100 * (factor - 1), color="k", lw=1.5, label="efecto verdadero")
-ax.axvline(100 * uno_s, color="#1f4e79", ls=":", lw=2, label="el sorteo de las 60 candidatas")
-ax.set_xlabel("Cambio relativo estimado (%)"); ax.set_ylabel("Repeticiones"); ax.legend(frameon=False, fontsize=10, loc="upper right")
-plt.show()
-assert abs(so.mean() - (factor - 1)) < 0.01 and ad.mean() < -0.25 and np.percentile(so, 5) < uno_s < np.percentile(so, 95)
-assert np.percentile(ad, 95) < factor - 1
+repeticiones = 2000
+antes_despues, sorteo_60, sorteo_150 = np.empty(repeticiones), np.empty(repeticiones), np.empty(repeticiones)
+for r in range(repeticiones):
+    a1 = rng_mc.poisson(tasa)
+    orden = np.argsort(-a1)
+    peores = orden[:30]
+    factor = np.ones(k)
+    factor[peores] = efecto_relativo
+    a2 = rng_mc.poisson(tasa * factor)
+    antes_despues[r] = a2[peores].mean() / a1[peores].mean() - 1
+    cand = rng_mc.permutation(orden[:60])
+    factor = np.ones(k)
+    factor[cand[:30]] = efecto_relativo
+    b2 = rng_mc.poisson(tasa * factor)
+    sorteo_60[r] = b2[cand[:30]].mean() / b2[cand[30:]].mean() - 1
+    cand = rng_mc.permutation(orden[:150])
+    factor = np.ones(k)
+    factor[cand[:75]] = efecto_relativo
+    c2 = rng_mc.poisson(tasa * factor)
+    sorteo_150[r] = c2[cand[:75]].mean() / c2[cand[75:]].mean() - 1
+resumen = pd.DataFrame({"antes y después": antes_despues, "sorteo 30 y 30": sorteo_60,
+                        "sorteo 75 y 75": sorteo_150})
+p60, p150 = np.percentile(sorteo_60, [5, 95]), np.percentile(sorteo_150, [5, 95])
+exagera = (antes_despues < efecto_relativo - 1).mean()
+sin_reduccion_60 = (sorteo_60 >= 0).mean()
+sin_reduccion_150 = (sorteo_150 >= 0).mean()
+assert round(100 * sorteo_60.mean()) == -15 and round(100 * sorteo_150.mean()) == -15
+assert exagera > 0.99 and antes_despues.mean() < -0.25 and p150[1] - p150[0] < p60[1] - p60[0]
+assert 0.03 < sin_reduccion_60 < 0.07 and sin_reduccion_150 < 0.5 * sin_reduccion_60
 ```
 
-- **Antes y después.** Se centra en `{python} es(ad.mean(), 0, pct=True)`. Está sesgado.
-- **Sorteo.** Se centra en `{python} es(so.mean(), 0, pct=True)`, el efecto: los dos grupos
-  tienen la misma regresión a la media y se cancela. El 90 % de los sorteos cae entre
-  `{python} es(np.percentile(so, 5), 0, pct=True)` y
-  `{python} es(np.percentile(so, 95), 0, pct=True)`.
-- Con más intersecciones o más años de conteo baja la dispersión y no el sesgo.
+Se repite 2.000 veces el año 1, la selección y el año 2 en la misma ciudad, con tres diseños.
 
-## Tamaño de la regresión a la media según la varianza propia
+| Diseño | Quién recibe cámara | Comparación |
+|:--|:--|:--|
+| Antes y después | Las 30 intersecciones con más accidentes en el año 1 | Su año 2 contra su año 1 |
+| Sorteo de 30 y 30 | 30 sorteadas entre las 60 con más accidentes | Año 2 de las sorteadas contra las otras 30 |
+| Sorteo de 75 y 75 | 75 sorteadas entre las 150 con más accidentes | Año 2 de las sorteadas contra las otras 75 |
+
+```{python}
+print((100 * resumen.describe(percentiles=[0.05, 0.95]).loc[["mean", "5%", "95%"]]).round(1))
+```
+
+::: {.chico}
+Cambio relativo estimado, en porcentaje. El efecto verdadero es −15 %. El código de la simulación está
+en la lectura.
+:::
+
+## Distribución del cambio estimado con cada diseño
 
 ::: {.enlace}
-El sesgo del antes y después depende de $\rho$ y de qué tan extremas son las escogidas, como dice la proposición.
+La tabla anterior, dibujada: dónde se centra cada diseño y cuánto se dispersa alrededor del efecto verdadero.
 :::
 
 ```{python}
 #| echo: false
-# La misma simulación de la figura interactiva de la lectura (semilla 20260105).
-rng_i = np.random.default_rng(20260105)
-filas_i = []
-for rho_i in [0.3, 0.5, 5 / 7, 0.85, 0.95]:
-    v_i = 10 * rho_i / (1 - rho_i)                  # varianza de la tasa con media 10
-    forma_i, escala_i = 100 / v_i, v_i / 10
-    t_n = rng_i.gamma(forma_i, escala_i, k)         # ciudad de la nube de la lectura
-    a1_n, a2_n = rng_i.poisson(t_n), rng_i.poisson(t_n)
-    for m_i in [10, 30, 60, 100]:
-        for ef_i in [0.0, -0.15, -0.30]:
-            ad_r, so_r = [], []
-            for r in range(300):
-                t_r = rng_i.gamma(forma_i, escala_i, k)
-                g1 = rng_i.poisson(t_r)
-                orden_i = np.argsort(-g1)
-                peores_i = orden_i[:m_i]
-                fac = np.ones(k)
-                fac[peores_i] = 1 + ef_i
-                g2 = rng_i.poisson(t_r * fac)
-                ad_r.append(g2[peores_i].mean() / g1[peores_i].mean() - 1)
-                cand_i = rng_i.permutation(orden_i[:2 * m_i])
-                tr_i, ct_i = cand_i[:m_i], cand_i[m_i:]
-                fac_s = np.ones(k)
-                fac_s[tr_i] = 1 + ef_i
-                h2 = rng_i.poisson(t_r * fac_s)
-                so_r.append(h2[tr_i].mean() / h2[ct_i].mean() - 1)
-            filas_i.append({"rho": rho_i, "m": m_i, "ef": ef_i,
-                            "ad": np.mean(ad_r), "so": np.mean(so_r)})
-barras = pd.DataFrame(filas_i)
-ef_tabla = -0.15
-def fila_i(rho_q, m_q):
-    filtro = np.isclose(barras.rho, rho_q) & (barras.m == m_q) & np.isclose(barras.ef, ef_tabla)
-    return barras[filtro].iloc[0]
-extremo_i, base_i, suave_i = fila_i(0.3, 10), fila_i(5 / 7, 30), fila_i(0.95, 100)
-dist_so = abs(barras["so"] - barras["ef"]).max()
-assert abs(base_i["ad"] - ad.mean()) < 0.03 and dist_so < 0.05
-assert extremo_i["ad"] < base_i["ad"] < suave_i["ad"] < -0.15
+#| fig-align: center
+cajas_mc = np.linspace(-50, 25, 76)
+fig, ax = plt.subplots(figsize=(8.5, 2.4))
+ax.hist(100 * antes_despues, bins=cajas_mc, alpha=0.6, color="#c0392b", label="antes y después")
+ax.hist(100 * sorteo_60, bins=cajas_mc, alpha=0.5, color="0.5", label="sorteo de 30 entre 60")
+ax.hist(100 * sorteo_150, bins=cajas_mc, alpha=0.6, color="#1f4e79", label="sorteo de 75 entre 150")
+ax.axvline(100 * (efecto_relativo - 1), color="k", ls="--")
+ax.set_xlabel("Cambio estimado en los accidentes (%)")
+ax.set_ylabel("Repeticiones")
+ax.legend(frameon=False, fontsize=10)
+plt.tight_layout()
+plt.show()
 ```
 
-Cambio estimado promedio en 300 repeticiones, con un efecto verdadero de
-`{python} es(ef_tabla, 0, pct=True)`. El sorteo se hace entre el doble de candidatas.
-
-| $\rho$ | Intersecciones escogidas | Antes y después | Sorteo entre candidatas |
-|:-:|:-:|:-:|:-:|
-| 0,30 | 10 | `{python} es(extremo_i["ad"], 1, pct=True)` | `{python} es(extremo_i["so"], 1, pct=True)` |
-| 5/7 | 30 | `{python} es(base_i["ad"], 1, pct=True)` | `{python} es(base_i["so"], 1, pct=True)` |
-| 0,95 | 100 | `{python} es(suave_i["ad"], 1, pct=True)` | `{python} es(suave_i["so"], 1, pct=True)` |
-
-- Cuanto menor es $\rho$, más azar tiene un año y mayor es la regresión a la media. Cuantas
-  menos se escogen, más extremas son.
-- El sorteo queda, como mucho, a `{python} es(100 * dist_so, 1)` puntos porcentuales del
-  efecto en todas las combinaciones de la figura interactiva de la lectura.
+- El antes y después se centra en `{python} es(antes_despues.mean(), 0, pct=True)` y exagera el efecto
+  en más de 99 de cada 100 repeticiones. Su error es sistemático.
+- Los dos sorteos se centran en `{python} es(sorteo_60.mean(), 0, pct=True)`. Con 30 por grupo, el
+  `{python} es(sin_reduccion_60, 0, pct=True)` no muestra reducción; con 75, el
+  `{python} es(sin_reduccion_150, 0, pct=True)`.
 
 ::: {.caso}
-El antes y después de la secretaría solo se acercaría al efecto si casi toda la variación de los accidentes
-fuera propia de cada intersección. Con un año de conteo no es así.
+El sorteo quita el sesgo de selección y la regresión a la media. No quita la incertidumbre del proceso.
 :::
 
-## El supuesto de estabilidad (SUTVA)
+## Lecturas incorrectas de las cifras de las cámaras
 
 ::: {.enlace}
-El sorteo mide el efecto si cada unidad tiene exactamente dos resultados potenciales, como dice su definición.
+Con las dos comparaciones revisadas, las cifras que circulan sobre las cámaras se pueden leer una por una.
+:::
+
+| Lectura | Por qué es incorrecta |
+|:--|:--|
+| «Las intersecciones con cámara tienen `{python} es(dif_camara, 1)` accidentes más: las cámaras no sirven» | La diferencia es ATT más sesgo de selección, y casi toda es sesgo: las cámaras se pusieron donde ya había más accidentes |
+| «Con cámara los accidentes bajaron `{python} es(1 - despues / antes, 0, pct=True)`» | Más de la mitad de la caída habría ocurrido sin cámaras, por regresión a la media |
+| «Con un sorteo, la diferencia entre los grupos es el efecto» | Es el efecto en promedio sobre sorteos. Un sorteo concreto se aparta de él |
+| «El efecto promedio es lo que evita cada cámara» | En las ocho intersecciones la cámara evita 4 accidentes en una y ninguno en otras |
+
+::: {.caso}
+Lo que los datos de la secretaría permiten decir: nada en ellos indica que las cámaras aumenten los
+accidentes, y ninguna de sus dos comparaciones mide cuántos evitan.
+:::
+
+## Supuesto de estabilidad (SUTVA)
+
+::: {.enlace}
+El teorema de la asignación aleatoria usa dos resultados potenciales por unidad. Eso es un supuesto, y el sorteo no lo garantiza.
 :::
 
 ::: {.definicion}
-**Supuesto de estabilidad del valor de la unidad tratada** (SUTVA, por *stable unit treatment
-value assumption*).
-
-1. **Sin interferencia.** Los resultados potenciales de $i$ no dependen del tratamiento que
-   reciban las demás unidades.
-2. **Sin versiones ocultas.** Cada nivel del tratamiento lleva a un único resultado potencial.
+**Supuesto de estabilidad del valor de la unidad tratada** (SUTVA, *stable unit treatment value
+assumption*): el resultado de cada unidad depende solo de su propio tratamiento, y cada nivel del
+tratamiento lleva a un único resultado.
 :::
 
-| Supuesto | Qué significa en las cámaras |
-|:---|:-----------|
-| Sin interferencia | Los accidentes de una no cambian porque la vecina tenga cámara |
-| Sin versiones ocultas | Todas las cámaras hacen lo mismo |
-| Asignación independiente | La cámara se sorteó entre las candidatas |
-
-- Sin la primera parte, cada unidad tendría $2^N$ resultados potenciales.
-- El sorteo garantiza la tercera fila y **no garantiza las dos primeras**.
-
-## Interferencia y versiones ocultas en las cámaras
-
-::: {.enlace}
-Las dos partes del supuesto pueden fallar aunque la secretaría sortee bien.
-:::
-
-::: {.alerta}
-- **Interferencia.** Los conductores se desvían por las intersecciones vecinas sin cámara, y
-  el grupo de control deja de mostrar lo que pasaría sin cámaras en ninguna parte. En una red
-  social, lo que ve un usuario depende de sus contactos; en domicilios, dos algoritmos
-  comparten repartidores.
-- **Versiones ocultas.** Si unas cámaras multan y otras solo muestran la velocidad, «tener
-  cámara» son dos tratamientos y el efecto promedio los mezcla.
-:::
-
-El sorteo tampoco dice nada de las unidades que no entraron en él. El efecto entre las 60
-intersecciones más peligrosas no es el efecto en una calle residencial.
+| Parte | Qué significa en las cámaras | Cómo falla |
+|:--|:--|:--|
+| Sin interferencia | Los accidentes de una intersección no dependen de que su vecina tenga cámara | Los conductores se desvían por las intersecciones vecinas |
+| Sin versiones ocultas | «Tener cámara» es una sola cosa | Unas cámaras multan y otras solo muestran la velocidad |
 
 ::: {.caso}
-Antes de sortear, la secretaría tiene que instalar un solo tipo de cámara y escoger candidatas lejanas
-entre sí. Después, el resultado le sirve para extender las cámaras a intersecciones peligrosas como las
-del sorteo.
+Es un supuesto de los del martes: lo pone quien modela, los datos del sorteo no lo comprueban y se
+defiende con el conocimiento del problema. En el piloto se cuida escogiendo intersecciones lejanas entre
+sí y un solo tipo de cámara.
 :::
 
-## El piloto de las cámaras: datos y comparación
+## Diseño del piloto de cámaras
 
 ::: {.enlace}
-Con lo visto en las dos clases, la secretaría ya puede diseñar el piloto que le hace falta.
+Con la definición del efecto, el teorema del sorteo y el supuesto de estabilidad, la secretaría puede diseñar la comparación que le falta.
 :::
 
 | Elemento | En las cámaras |
-|:------|:-----------|
-| Datos | Los accidentes de cada intersección en un año |
-| Grupo con cámara | Intersecciones sorteadas entre las candidatas |
-| Grupo de comparación | Las candidatas que no salieron en el sorteo, en el mismo año |
-| Estimación | La reducción promedio de accidentes por intersección, con su intervalo |
-| Decisión | Se extienden las cámaras si la reducción supera la mínima que justifica su costo |
+|:--|:--|
+| Candidatas | Las 150 intersecciones con más accidentes en el último año, lejanas entre sí |
+| Asignación | Sorteo de 75 cámaras, todas del mismo tipo |
+| Datos | Los accidentes de cada candidata en el año siguiente |
+| Estimación | El cambio relativo entre las sorteadas con cámara y sin ella, con su margen de error |
+| Decisión | Las cámaras se extienden si la reducción supera la mínima que justifica el gasto, fijada antes de ver los datos |
 
 ::: {.caso}
-Las dos comparaciones que la secretaría tenía a la mano no usan ese grupo de comparación. La reducción
-mínima se fija antes de ver los datos.
+El piloto no dará el efecto exacto: nueve de cada diez sorteos de ese tamaño dan entre
+`{python} es(p150[0], 0, pct=True)` y `{python} es(p150[1], 0, pct=True)`. Dará una estimación sin sesgo
+de selección y sin regresión a la media. Las cámaras ya instaladas se mantienen mientras tanto.
 :::
-
-## Otro problema: el despacho por destino en ascensores
-
-::: {.enlace}
-El mismo diseño sirve en un problema con otras unidades.
-:::
-
-Una administradora de doce edificios de oficinas evalúa el **despacho por destino**: cada
-persona marca su piso en el vestíbulo y el sistema agrupa en un mismo ascensor a quienes van a
-pisos cercanos. La licencia se justifica si la espera promedio en la hora pico de la mañana
-baja al menos 20 segundos.
-
-- **Datos.** La espera promedio de las llamadas de 7 a 9 a. m., en cada edificio y cada día hábil.
-- **Tratamiento.** El sistema está instalado en unos edificios y en otros no.
-- **Efecto.** La espera con el sistema menos la que habría sin él, en el mismo edificio.
-
-::: {.caso}
-Con los mismos doce edificios se pueden hacer dos análisis que llegan a conclusiones distintas, según los
-edificios que se comparen.
-:::
-
-## Dos comparaciones para el despacho por destino
-
-::: {.enlace}
-El sorteo y el antes y después de las cámaras, ahora con los doce edificios.
-:::
-
-| | Con sorteo | Antes y después |
-|---|---|---|
-| Quién recibe el sistema | Seis edificios escogidos por sorteo | Los cuatro edificios que más se quejaron |
-| Comparación | Con los otros seis, en las mismas semanas | Con su propia espera anterior |
-| Resultado | La diferencia de espera promedio, en segundos, con su intervalo | El cambio de la espera promedio |
-
-- **El antes y después falla.** Los edificios que más se quejaron se escogieron por un mes malo, y su
-  espera habría bajado algo sin el sistema, por regresión a la media.
-- **El sorteo da la comparación correcta.** Los otros seis edificios muestran la espera sin el sistema,
-  y la diferencia se compara con los 20 segundos que justifican la licencia.
 
 ## Límites del modelo de la semana
 
 ::: {.enlace}
-La secretaría pudo sortear. En la mayoría de los problemas eso no es posible, y el resto del curso estudia qué hacer.
+La secretaría puede sortear. En la mayoría de los problemas eso no es posible, y el resto del curso estudia qué hacer.
 :::
 
-- **Sin sorteo hay sesgo de selección.** El modelo lineal permite comparar unidades parecidas en otras
-  características. Las semanas 2 a 5 estudian la regresión múltiple, su inferencia y su diagnóstico.
-- **Agregar variables no siempre ayuda.** La semana 6 muestra cuándo elimina el sesgo de selección y
-  cuándo lo aumenta.
+- **Los supuestos no se comprueban con los mismos datos.** Dos procesos distintos produjeron la misma
+  tabla. Lo que los distingue es cómo se generaron los datos.
+- **Sin sorteo hay sesgo de selección.** Las semanas 2 a 5 construyen el modelo lineal para comparar
+  unidades parecidas en lo que se midió, y la semana 6 muestra cuándo agregar variables ayuda y cuándo
+  no.
 - **El antes y después necesita un grupo de comparación.** Las semanas 13 y 14 siguen a las mismas
-  unidades en el tiempo y comparan el cambio de los tratados con el de las demás.
-- **La estabilidad no se comprueba con el sorteo.** Hay que defenderla con el conocimiento del problema.
-- **El efecto promedio no es el de cada unidad.** En las ocho intersecciones la cámara servía en unas y
-  no en otras, y un promedio no lo muestra.
+  unidades en el tiempo.
+- **La incertidumbre del proceso no desaparece.** Con más datos los parámetros se estiman con menos incertidumbre; no permiten
+  anticipar los accidentes de una intersección en un año.
+- **El efecto promedio no es el de cada unidad,** y las conclusiones valen para unidades como las de
+  los datos.
 
 ## Conclusión para la gerencia de la secretaría de movilidad
 
-La comparación entre intersecciones con cámara y sin ella no sirve para decidir, porque las
-cámaras se pusieron donde ya había más accidentes. La caída en las intersecciones con cámara
-tampoco sirve, porque parte de ella habría ocurrido sin cámaras. Para medir el efecto hay que
-comparar intersecciones parecidas, con y sin cámara, escogidas por sorteo. En la simulación,
-ese sorteo se centra en una reducción del `{python} es(-so.mean(), 0, pct=True)`, contra el
-`{python} es(1 - despues / antes, 0, pct=True)` del antes y después. Antes de instalar cámaras en toda
-la ciudad, hay que hacer un piloto sorteado entre las candidatas, más grande que 30 contra 30
-o con más años de conteo, porque con ese tamaño nueve de cada diez sorteos dan entre
-`{python} es(np.percentile(so, 5), 0, pct=True)` y `{python} es(np.percentile(so, 95), 0, pct=True)`.
+Una intersección con 30 mil vehículos diarios tiene en promedio unos `{python} es(en_30, 0)` accidentes
+al año, pero es normal que una en particular tenga `{python} es(f3["p10"], 0)` o
+`{python} es(f3["p90"], 0)`, y esa variación no baja con más datos. Que las intersecciones con más
+flujo tengan más accidentes sirve para anticipar dónde habrá más, y no permite afirmar que desviar el
+tráfico los reduce en esa proporción. La comparación entre intersecciones con cámara y sin ella no sirve
+para juzgar las cámaras, porque se instalaron donde ya había más accidentes. La caída del
+`{python} es(1 - despues / antes, 0, pct=True)` en las intersecciones con cámara tampoco sirve, porque
+más de la mitad habría ocurrido sin cámaras. Antes de extenderlas hay que sortear 75 cámaras entre las
+150 intersecciones con más accidentes y fijar de antemano la reducción mínima que justifica el gasto.
 
 ## Referencias
 

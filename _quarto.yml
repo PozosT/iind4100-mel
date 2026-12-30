@@ -56,7 +56,7 @@ website:
       style: docked
       contents:
         - semanas/index.qmd
-        - section: "S01 · Contrafactuales y el modelo causal de Rubin"
+        - section: "S01 · El modelo estadístico y las tres preguntas"
           contents:
             - semanas/s01/index.qmd
             - semanas/s01/lectura.qmd

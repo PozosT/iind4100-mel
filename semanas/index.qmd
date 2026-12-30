@@ -7,7 +7,7 @@ aplicada, la teoría formal, las diapositivas de clase, los ejercicios con respu
 
 | Semana | Pregunta | Tema |
 |---|---|---|
-| [S01](s01/index.qmd) | decidir | Introducción, contrafactuales y modelo causal de Rubin |
+| [S01](s01/index.qmd) | las tres | El modelo estadístico y las tres preguntas; exploración de datos, resultados potenciales y sorteo |
 | [S02](s02/index.qmd) | explicar | Modelo lineal múltiple en forma matricial y geometría de la proyección |
 | [S03](s03/index.qmd) | explicar | Inferencia, heterocedasticidad, errores robustos y prueba $F$ conjunta |
 | [S04](s04/index.qmd) | explicar | Forma funcional: indicadoras, interacciones, logaritmos y polinomios |

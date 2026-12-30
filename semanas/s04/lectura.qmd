@@ -88,9 +88,10 @@ cada término del modelo. La respuesta llega en la @sec-dos-rectas.
 
 Una variable categórica, como el tipo de dispositivo o el modo de transporte de un envío, entra a la
 regresión por medio de **indicadoras** (*dummy variables*): columnas que valen 1 si la
-observación pertenece a una categoría y 0 si no. La semana 1 mostró que con una sola indicadora
-la pendiente es la diferencia de medias de los dos grupos. Con más de dos categorías aparece una
-decisión: cuántas indicadoras poner.
+observación pertenece a una categoría y 0 si no. Con una sola indicadora, la pendiente es la
+diferencia de medias de los dos grupos, como muestra una
+[sección de consulta de la semana 1](../s01/lectura.qmd#sec-consulta-regresion). Con más de dos
+categorías aparece una decisión: cuántas indicadoras poner.
 
 **Ejemplo 1 (a mano).** Una empresa importa repuestos de un mismo proveedor y registra los
 días que tardaron en llegar seis envíos, dos por cada modo de transporte: aéreo, terrestre y

@@ -1,61 +1,77 @@
 ---
-title: "S01 · Contrafactuales y el modelo causal de Rubin"
-subtitle: "Pregunta de la semana: decidir"
+title: "S01 · El modelo estadístico y las tres preguntas"
+subtitle: "Pregunta de la semana: las tres"
 toc: false
+bibliography: [../../referencias.bib, refs.bib]
 ---
 
-Una ciudad instala cámaras de velocidad en las intersecciones más peligrosas y un año
-después las intersecciones con cámara tienen más accidentes que las que no la tienen. Una
-aplicación lanza un algoritmo de recomendación y quienes lo activaron escuchan una hora más
-de música a la semana. Ninguna de las dos cifras mide lo que hizo la intervención. Esta
-semana introduce el lenguaje para decir qué se quiere medir cuando se pregunta por un
-efecto, el **modelo de resultados potenciales** de Neyman y Rubin, y muestra por qué la
-asignación aleatoria resuelve el problema que las comparaciones directas no resuelven.
+Una secretaría de movilidad tiene los datos de sus 300 intersecciones, y un analista saca
+de ellos tres frases: cuántos accidentes tiene una intersección con cierto flujo de
+vehículos, cuántos se evitan si se desvía el tráfico, y si las cámaras de velocidad sirven.
+Las tres cifras están bien calculadas y las tres frases afirman más de lo que los datos
+permiten. Esta semana estudia qué significa usar un **modelo estadístico**: los datos como
+resultado de un proceso con azar, la relación entre unas variables $X$ y una respuesta $y$
+como una distribución, qué parte de esa relación explican las $X$ y qué parte queda en el
+error, qué se supone y qué se aprende de los datos. Con eso se separan las tres preguntas
+del curso, predecir, explicar y decidir. El jueves se explora una base de datos paso a paso
+y se plantea con precisión la pregunta de decidir, con el modelo de resultados potenciales
+y la asignación aleatoria.
 
 <!-- plan:inicio -->
 ## Plan de la semana
 
 | Cuándo | Qué hacer |
 |:--|:-----------|
-| Antes del martes | Lectura: [Tres preguntas, tres criterios](lectura.qmd#tres-preguntas-tres-criterios) y [Dos cifras sobre las cámaras de velocidad](lectura.qmd#dos-cifras-sobre-las-cámaras-de-velocidad). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
-| Después del martes | Lectura: [Resultados potenciales](lectura.qmd#resultados-potenciales), [El problema fundamental](lectura.qmd#el-problema-fundamental) y [Por qué falla la comparación directa](lectura.qmd#por-qué-falla-la-comparación-directa). Ejercicios 1 y 2 de la [página de ejercicios](ejercicios.qmd). |
-| Después del jueves | Lectura: [Ejemplo: un algoritmo de recomendación](lectura.qmd#ejemplo-un-algoritmo-de-recomendación), [La diferencia de medias es una regresión](lectura.qmd#la-diferencia-de-medias-es-una-regresión), [Ejemplo: las cámaras y la regresión a la media](lectura.qmd#ejemplo-las-cámaras-y-la-regresión-a-la-media), [Lo que la aleatorización no arregla](lectura.qmd#lo-que-la-aleatorización-no-arregla), [Lo que sigue en el curso](lectura.qmd#lo-que-sigue-en-el-curso), [Otro ejemplo: el despacho por destino en ascensores](lectura.qmd#otro-ejemplo-el-despacho-por-destino-en-ascensores) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3 a 7. |
+| Antes del martes | Lectura: [La pregunta de la semana](lectura.qmd#sec-pregunta) y [Un informe sobre 300 intersecciones](lectura.qmd#sec-problema). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
+| Después del martes | Lectura: [Relación determinista y relación estadística](lectura.qmd#sec-determinista), [Los datos como una realización de un proceso](lectura.qmd#sec-proceso), [La relación entre las $X$ y la $y$ es una distribución condicional](lectura.qmd#sec-condicional), [Variación que explican las $X$ y variación que queda](lectura.qmd#sec-varianza), [El modelo lineal como aproximación de la media condicional](lectura.qmd#sec-lineal), [Lo que se supone y lo que se aprende de los datos](lectura.qmd#sec-supuestos) y [Tres preguntas sobre una misma relación](lectura.qmd#sec-tres-preguntas). Ejercicios 1 a 4 de la [página de ejercicios](ejercicios.qmd). Para preparar el jueves, [Exploración de datos en seis pasos](lectura.qmd#sec-exploracion). |
+| Después del jueves | Lectura: [La pregunta de decidir: resultados potenciales](lectura.qmd#sec-potenciales), [Asignación aleatoria](lectura.qmd#sec-sorteo), [Dos comparaciones que fallan en las 300 intersecciones](lectura.qmd#sec-comparaciones), [El supuesto de estabilidad](lectura.qmd#sec-estabilidad), [El piloto y la decisión de la secretaría](lectura.qmd#sec-piloto), [Lo que la herramienta no resuelve](lectura.qmd#sec-limites) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 5 a 8. |
 | Taller | Todavía no hay taller: el primero empieza la semana 2. |
-| Nivelación | Repasen los temas de la [nivelación](../../nivelacion/index.qmd) que no tengan frescos. La semana 2 usa [vectores y matrices](../../nivelacion/n3-vectores-matrices.qmd) y [vectores aleatorios](../../nivelacion/n4-vectores-aleatorios.qmd); la 3, [estadística inferencial](../../nivelacion/n2-estadistica.qmd). |
+| Nivelación | El martes usa, de la nivelación N1, la [esperanza condicional](../../nivelacion/n1-probabilidad.qmd#esperanza-condicional), el [error de la esperanza condicional](../../nivelacion/n1-probabilidad.qmd#cor-error-cef) y la [ley de la varianza total](../../nivelacion/n1-probabilidad.qmd#thm-varianza-total); y de la N2, [muestra, estimador y estimación](../../nivelacion/n2-estadistica.qmd#muestra-aleatoria-y-estimadores). La semana 2 usa [vectores y matrices](../../nivelacion/n3-vectores-matrices.qmd) y [vectores aleatorios](../../nivelacion/n4-vectores-aleatorios.qmd). |
 | Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
 
-Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. De la [teoría formal](teoria.qmd) se pide enunciar y usar las definiciones y los resultados con sus condiciones; las demostraciones están para quien quiera ver de dónde sale cada uno. Son de consulta y no se evalúan las secciones de la lectura que van después de las preguntas para llevar a clase, sobre el [efecto en los no tratados](lectura.qmd#sec-consulta-atu), el [algoritmo de recomendación](lectura.qmd#sec-consulta-algoritmo), la [diferencia de medias como regresión](lectura.qmd#sec-consulta-regresion), el [teorema de Neyman](lectura.qmd#sec-consulta-neyman), el [tamaño de la regresión a la media](lectura.qmd#sec-consulta-rm) y el [despacho por destino en ascensores](lectura.qmd#sec-consulta-ascensores); las secciones de la teoría marcadas igual en el título, y los [ejercicios de consulta](ejercicios.qmd#sec-consulta).
 <!-- plan:fin -->
 
 ## Al terminar la semana
 
-- Distinguir las tres preguntas del curso (predecir, explicar, decidir) y el criterio con
-  que se juzga un modelo en cada una.
-- Escribir un efecto causal como la diferencia entre dos resultados potenciales y definir
-  los efectos promedio ATE, ATT y ATU.
-- Descomponer la diferencia simple de medias en el efecto promedio, el sesgo de selección y
-  el término de heterogeneidad, y calcular cada parte en un ejemplo.
-- Demostrar que con asignación aleatoria la diferencia de medias estima sin sesgo el efecto
-  promedio, y calcular su error estándar.
-- Reconocer las dos comparaciones falsas más frecuentes, antes y después y participantes
-  contra no participantes, y la regresión a la media.
-- Enunciar el supuesto de estabilidad (SUTVA) y dar ejemplos en que falla.
+- Distinguir una relación determinista de una estadística y señalar de dónde sale la
+  variación de la respuesta: lo que no se midió, el error de medición y el azar propio del
+  fenómeno.
+- Explicar en qué sentido unos datos son una realización de un proceso, y distinguir
+  parámetro, estimador y estimación.
+- Calcular la media y la varianza condicionales por franjas, escribir la respuesta como
+  media condicional más error, distinguir el error del residual y repartir la varianza entre
+  lo que explican las $X$ y lo que queda.
+- Distinguir la incertidumbre del proceso de la incertidumbre sobre los parámetros, y decir
+  cuál baja con más datos.
+- Leer una recta como aproximación de la media condicional, decir qué supone un modelo y qué
+  estima, y clasificar una pregunta como de predecir, explicar o decidir, con el criterio
+  con que se juzga el modelo en cada una.
+- Explorar una base de datos en seis pasos y reportar la decisión de análisis que produce
+  cada uno.
+- Escribir un efecto como la diferencia de dos resultados potenciales, descomponer la
+  diferencia de medias en ATT y sesgo de selección, explicar por qué con asignación aleatoria
+  esa diferencia es el efecto promedio, y reconocer la regresión a la media en una
+  comparación de antes y después.
 
 ## Material
 
 | Pieza | Contenido |
 |---|---|
-| [Lectura](lectura.qmd) | Las cámaras de velocidad y el algoritmo de recomendación, con código, y el despacho por destino en ascensores |
-| [Teoría formal](teoria.qmd) | Definiciones, la descomposición de la diferencia de medias, el teorema de Neyman y la regresión a la media, con demostraciones |
+| [Lectura](lectura.qmd) | Las 300 intersecciones de la secretaría de movilidad, con código: el modelo estadístico, las tres preguntas, la exploración de datos y la pregunta de decidir; al final, seis secciones de consulta que no se evalúan |
+| [Teoría formal](teoria.qmd) | Proceso generador, modelo, parámetro y estimador, media condicional y error; resultados potenciales, descomposición de la diferencia de medias y asignación aleatoria; de consulta, la regresión sobre una indicadora, el efecto en los no tratados, el teorema de Neyman y la regresión a la media |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
-| [Ejercicios](ejercicios.qmd) | Clasificación de las tres preguntas, cálculo de efectos, lectura de salidas y supuestos, con respuesta |
+| [Ejercicios](ejercicios.qmd) | Ocho ejercicios con respuesta, cuatro del martes y cuatro del jueves; al final, los de los temas de consulta que no se evalúan |
 | [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia
 
-- @imbens2015, capítulos 1 y 2.
-- @cunningham2021, capítulos 1 y 4.1.
-- @gertler2016, capítulo 3.
+- @shmueli2010 y @breiman2001, sobre los usos de un modelo estadístico.
+- @freedman2009 y @box1976, sobre qué es un modelo y qué supone.
+- @angrist2009, capítulo 3, sobre la media condicional y la regresión como su aproximación.
+- @hernan2019, sobre la diferencia entre describir, predecir y preguntar por un efecto.
+- @imbens2015, capítulos 1 y 2; @cunningham2021, capítulos 1 y 4.1; @gertler2016, capítulo 3,
+  sobre resultados potenciales y asignación aleatoria.
 
 ::: {#refs}
 :::
