@@ -239,27 +239,30 @@ incertidumbre? ¿Se extiende el sistema a las 16 grúas que no lo tienen? ¿Qué
 falta para trasladar el efecto medido a esas grúas, que el diagnóstico ubicó como las más
 rápidas?
 
-## Parte 3. Adopción escalonada y el segundo año de uso
+## Parte 3. Comprobaciones de la comparación y el segundo año de uso
 
-Con dos olas, las grúas que sirven de comparación cambian de un periodo a otro. Esta parte
-separa las comparaciones que caben en el panel y toma la decisión 2 con el efecto del segundo año de uso.
+Esta parte revisa la comparación de la Parte 2 con una fecha de instalación falsa y con otro
+grupo de comparación, y toma la decisión 2 con el efecto del segundo año de uso.
 
 ### P7
 
-**Objetivo.** Explicar la relación entre el coeficiente de dos vías del panel completo (P3) y las
-comparaciones de P6.
+**Objetivo.** Revisar la estimación del primer periodo de uso con dos comprobaciones: una fecha
+de instalación falsa y un grupo de comparación distinto.
 
 **Procedimiento.**
 
-1. Calculen la diferencia en diferencias de la primera ola contra la segunda en los meses 1 a 21,
-   con antes en los meses 1 a 12 y después en los meses 13 a 21.
-2. Calculen la diferencia en diferencias de la segunda ola contra la primera en los meses 13 a
-   36, con antes en los meses 13 a 21 y después en los meses 22 a 36.
-3. Pongan las dos cifras al lado del coeficiente de P3 y de los de P6.
+1. Con la primera ola y las que nunca lo reciben, en los meses 1 a 12, cuando ninguna grúa tiene
+   el sistema, construyan una indicadora falsa que valga 1 en la primera ola desde el mes 7.
+   Ajusten el modelo de dos vías con esa indicadora y errores agrupados.
+2. Con la primera ola y la segunda, en los meses 1 a 21, cuando la segunda todavía no tiene el
+   sistema, ajusten el modelo de dos vías con la indicadora del sistema y errores agrupados.
+3. Repitan el paso 2 con las que nunca lo reciben en lugar de la segunda ola, en los mismos
+   meses, y reporten los tres coeficientes con su intervalo del 95 %.
 
-**Pregunta.** ¿Qué grupo de comparación usa cada diferencia en diferencias, y qué tenía ese grupo
-en cada periodo? ¿Qué mide la segunda, dado lo que mostró el estudio de eventos de P5 sobre la
-primera ola? ¿Qué ayudan a explicar del coeficiente de P3?
+**Pregunta.** ¿Qué valor tendría el coeficiente de la fecha falsa con tendencias paralelas, y qué
+muestran los datos? ¿Qué supuesto necesita cada uno de los dos grupos de comparación de los pasos
+2 y 3, y qué tan parecidas son las dos estimaciones? ¿Qué respaldan estas comprobaciones de la
+decisión 1, y qué no pueden comprobar?
 
 ### P8
 

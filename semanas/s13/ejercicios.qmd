@@ -6,8 +6,9 @@ bibliography: [../../referencias.bib, refs.bib]
 ---
 
 Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
-abrirlo. Los datos de los ejercicios 2, 3 y 5 se generan con el código plegado que acompaña a
-cada salida; se puede abrir para reproducirla.
+abrirlo. Los datos de los ejercicios 2 a 6 y del 9 se generan con el código plegado que acompaña a
+cada salida; se puede abrir para reproducirla. Los ejercicios 1 a 7 son del núcleo de la semana.
+Los tres del final tratan los temas de consulta y no se evalúan.
 
 ```{python}
 #| echo: false
@@ -45,8 +46,7 @@ cond
 a. Calcule las medias de cada conductor, $W_{xx}$, $W_{xy}$, $B_{xx}$ y $B_{xy}$.
 b. Calcule la pendiente dentro, la pendiente entre y la pendiente de la regresión agrupada, y
    verifique que la agrupada es el promedio ponderado de las otras dos.
-c. Calcule la pendiente de primeras diferencias. ¿Por qué coincide con la de dentro?
-d. ¿Qué concluiría quien mira solo la regresión agrupada? ¿Qué se debe concluir sobre el
+c. ¿Qué concluiría quien mira solo la regresión agrupada? ¿Qué se debe concluir sobre el
    programa de bonos?
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
@@ -81,17 +81,13 @@ b. Dentro: $12/6 =$ `{python} es(bw1, 0)` horas por cada diez mil pesos de bono.
    `{python} es(w1, 3)` × `{python} es(bw1, 0)` + `{python} es(1 - w1, 3)` × (`{python} es(bb1, 3)`)
    = `{python} es(ba1, 3)`.
 
-c. Las diferencias son $\Delta x = 2$ y $\Delta y = 4$ para los tres conductores, así que la
-   pendiente de primeras diferencias es `{python} es(bpd1, 0)`. Coincide con la de dentro porque
-   hay solo dos semanas: con dos periodos los dos estimadores son el mismo.
-
-d. La regresión agrupada dice que cada diez mil pesos de bono se asocian con
+c. La regresión agrupada dice que cada diez mil pesos de bono se asocian con
    `{python} es(-ba1, 2)` horas **menos** de conexión, y llevaría a eliminar los bonos. Esa cifra
    mezcla en un `{python} es(1 - w1, 0, pct=True)` la comparación entre conductores, que refleja la
    regla de asignación: los bonos altos van a quien se conecta poco. Al comparar a cada conductor
    consigo mismo, un bono diez mil pesos mayor acompaña `{python} es(bw1, 0)` horas más de
    conexión. Con tres conductores no hay base para decidir, pero la dirección correcta es la de
-   dentro, siempre que la regla de asignación no responda a las horas de la semana anterior.
+   dentro.
 :::
 
 ## Ejercicio 2. La tarifa de las estaciones de carga
@@ -173,7 +169,200 @@ e. El extremo menos favorable del intervalo es una caída de `{python} es(-li2, 
    mirando la demanda del mes anterior en esa estación.
 :::
 
-## Ejercicio 3. Carga y latencia en un centro de datos
+## Ejercicio 3. Calibración de medidores de caudal en un acueducto
+
+Una empresa de acueducto mide el caudal de su red en seis estaciones, cada una con un medidor
+ultrasónico. Durante 12 semanas, una cuadrilla visita cada estación una vez por semana con un
+medidor patrón y registra el error del medidor de la estación frente al patrón (`error`, en
+litros por segundo) y los días transcurridos desde su última calibración (`dias`). Las
+estaciones que reciben agua con más sedimento se desajustan más, y el personal técnico las
+calibra más seguido. El regulador exige que el error de una estación no pase de 6 L/s. Con seis
+estaciones el error estándar agrupado no es confiable, y las salidas usan el clásico.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261324)
+n_est, n_sem = 6, 12
+sedimento = np.array([-1.2, -0.6, -0.1, 1.4, 0.3, 0.8])       # sedimento del agua, no se registra
+filas = []
+for i in range(n_est):
+    dias = np.clip(np.round(28 - 7 * sedimento[i] + rng.normal(0, 6, n_sem)), 3, None)
+    error = 2.0 + 1.2 * sedimento[i] + 0.06 * dias + rng.normal(0, 0.35, n_sem)
+    for t in range(n_sem):
+        filas.append([i + 1, t + 1, dias[t], error[t]])
+red = pd.DataFrame(filas, columns=["estacion", "semana", "dias", "error"])
+umbral4 = 6            # L/s que exige el regulador
+```
+
+```{python}
+m4 = smf.ols("error ~ dias + C(estacion)", data=red).fit()
+print(m4.summary().tables[1])
+print(f"n = {int(m4.nobs)}   gl residuales = {int(m4.df_resid)}   R² = {m4.rsquared:.3f}")
+m4_agr = smf.ols("error ~ dias", data=red).fit()
+print(f"Sin indicadoras: coeficiente de dias = {m4_agr.params['dias']:.4f}"
+      f"   (ee {m4_agr.bse['dias']:.4f})")
+```
+
+a. ¿Qué estación quedó como referencia y qué mide la fila `Intercept`? Calcule el intercepto de
+   la estación 4.
+b. Interprete el coeficiente de `dias` en las unidades del problema, con su intervalo del 95 %.
+c. La regresión sin indicadoras da un coeficiente de `dias` negativo. ¿Qué compara esa
+   regresión y por qué sale con ese signo?
+d. ¿De dónde salen los grados de libertad residuales que reporta la salida?
+e. ¿Se puede decir, con el $R^2$ de la salida, que los días desde la calibración explican esa
+   fracción de la variación del error?
+f. Con el intercepto de la estación 4 y el límite superior del intervalo del coeficiente de
+   `dias`, ¿cada cuántos días, como máximo, hay que calibrar esa estación para que su error
+   esperado no pase del umbral?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b4 = m4.params["dias"]
+li4, ls4 = m4.conf_int().loc["dias"]
+a4_ref = m4.params["Intercept"]
+a4_4 = a4_ref + m4.params["C(estacion)[T.4]"]
+# R² de la regresión centrada por estación: lo que explican los días dentro de cada estación.
+red_c = red[["dias", "error"]] - red.groupby("estacion")[["dias", "error"]].transform("mean")
+r2_dentro = smf.ols("error ~ dias - 1", data=red_c).fit().rsquared
+dias_max = (umbral4 - a4_4) / ls4
+dias_punto = (umbral4 - a4_4) / b4
+assert m4_agr.params["dias"] < 0 < li4
+assert int(m4.df_resid) == len(red) - n_est - 1
+assert r2_dentro < m4.rsquared - 0.1
+assert m4.params["C(estacion)[T.4]"] == m4.params.filter(like="C(estacion)").max()
+assert 14 < dias_max < dias_punto
+```
+
+a. La estación 1, que es la que no tiene fila propia. `Intercept` es el intercepto de esa
+   estación: su error esperado con cero días desde la calibración, `{python} es(a4_ref, 2)`
+   L/s. Cada fila `C(estacion)[T.k]` es la diferencia entre el intercepto de la estación $k$
+   y el de la estación 1. El de la estación 4 es `{python} es(a4_ref, 2)` +
+   `{python} es(m4.params['C(estacion)[T.4]'], 2)` = `{python} es(a4_4, 2)` L/s, el mayor de
+   los seis.
+
+b. En una misma estación, cada día adicional sin calibrar aumenta el error en
+   `{python} es(b4, 3)` L/s, con un intervalo del 95 % de `{python} es(li4, 3)` a
+   `{python} es(ls4, 3)`. En una semana son `{python} es(7 * b4, 2)` L/s.
+
+c. Apila las 72 filas y compara, sobre todo, estaciones distintas. Las estaciones con más
+   sedimento tienen más error por el sitio y, como se calibran más seguido, menos días desde
+   la calibración. Entre estaciones, pocos días acompañan mucho error, y esa comparación pesa
+   más que la de cada estación consigo misma. El coeficiente de
+   `{python} es(m4_agr.params['dias'], 3)` no dice que dejar de calibrar reduzca el error.
+
+d. De $n - N - K$: `{python} len(red)` filas, menos `{python} n_est` interceptos de estación,
+   menos un coeficiente de `dias`, igual a `{python} int(m4.df_resid)`.
+
+e. No. El $R^2$ de `{python} es(m4.rsquared, 2)` incluye lo que explican las indicadoras, que
+   recogen las diferencias de nivel entre estaciones. Dentro de las estaciones, los días explican
+   el `{python} es(r2_dentro, 0, pct=True)` de la variación del error, que es el $R^2$ de la
+   regresión con los datos centrados por estación.
+
+f. El error esperado de la estación 4 a los $d$ días es, con el límite superior,
+   `{python} es(a4_4, 2)` + `{python} es(ls4, 3)` $d$. No pasa de `{python} umbral4` L/s si
+   $d \leq$ `{python} es(dias_max, 1)`: hay que calibrarla cada `{python} int(dias_max)` días o
+   menos. Con la estimación puntual el plazo sería de `{python} int(dias_punto)` días; el límite
+   superior da un plazo más corto porque cubre la incertidumbre del coeficiente. La cuenta deja
+   sin cubrir la incertidumbre del intercepto.
+:::
+
+## Ejercicio 4. Horas de video y nota en un curso en línea
+
+Una plataforma de cursos en línea sigue a 150 estudiantes de un curso de programación durante
+10 semanas. Registra las horas de video que cada estudiante vio en la semana (`horas`) y su
+nota en el quiz semanal (`nota`, de 0 a 100). La coordinación quiere saber si recomendar una
+hora más de video por semana sube la nota, y adopta la recomendación si el aumento es de al
+menos 2 puntos. La preparación previa de cada estudiante no está en la base.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261325)
+n_al, n_sq = 150, 10
+preparacion = rng.normal(0, 1, n_al)                      # no está en la base
+filas = []
+for i in range(n_al):
+    horas = np.clip(4 - 1.2 * preparacion[i] + rng.normal(0, 0.8, n_sq), 0.2, None)
+    nota = 52 + 11 * preparacion[i] + 3.0 * horas + rng.normal(0, 5, n_sq)
+    for t in range(n_sq):
+        filas.append([i + 1, t + 1, horas[t], nota[t]])
+curso = pd.DataFrame(filas, columns=["estudiante", "semana", "horas", "nota"])
+umbral5 = 2            # puntos de nota por hora de video que justifican la recomendación
+assert curso["nota"].between(0, 100).all()
+```
+
+```{python}
+# 1) Desviaciones dentro (respecto a la media del estudiante) y entre (media del estudiante
+#    respecto a la media global).
+media_al = curso.groupby("estudiante")[["horas", "nota"]].transform("mean")
+dentro5 = curso[["horas", "nota"]] - media_al
+entre5 = media_al - curso[["horas", "nota"]].mean()
+# 2) Sumas de cuadrados de las horas y de productos cruzados de horas y nota.
+sumas5 = pd.DataFrame(
+    {"horas × horas": [(dentro5["horas"] ** 2).sum(), (entre5["horas"] ** 2).sum()],
+     "horas × nota": [(dentro5["horas"] * dentro5["nota"]).sum(),
+                      (entre5["horas"] * entre5["nota"]).sum()]},
+    index=["dentro", "entre"])
+sumas5.loc["total"] = sumas5.sum()
+print(sumas5.round(1))
+por_al = {"cov_type": "cluster", "cov_kwds": {"groups": curso["estudiante"]}}
+m5_agr = smf.ols("nota ~ horas", data=curso).fit(**por_al)
+m5_ef = smf.ols("nota ~ horas + C(estudiante)", data=curso).fit(**por_al)
+print(m5_agr.summary2().tables[1].loc[["horas"]].round(4))
+print(m5_ef.summary2().tables[1].loc[["horas"]].round(4))
+```
+
+La segunda salida es la regresión agrupada y la tercera la de efectos fijos de estudiante, las
+dos con error estándar agrupado por estudiante.
+
+a. Con la tabla de sumas, calcule la pendiente dentro, la pendiente entre y el peso $w$.
+   Compruebe que la pendiente de la regresión agrupada es su promedio ponderado.
+b. ¿Qué compara cada una de las dos pendientes? Proponga una explicación de que tengan signos
+   opuestos.
+c. ¿Qué fracción de la variación de las horas ocurre dentro de los estudiantes? ¿Qué le pasaría
+   al estimador dentro si cada estudiante viera las mismas horas todas las semanas?
+d. Con la tercera salida, ¿la coordinación adopta la recomendación?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+W5xx, W5xy = sumas5.loc["dentro", "horas × horas"], sumas5.loc["dentro", "horas × nota"]
+B5xx, B5xy = sumas5.loc["entre", "horas × horas"], sumas5.loc["entre", "horas × nota"]
+bw5, bb5, w5 = W5xy / W5xx, B5xy / B5xx, W5xx / (W5xx + B5xx)
+ba5 = m5_agr.params["horas"]
+li5, ls5 = m5_ef.conf_int().loc["horas"]
+assert np.isclose(w5 * bw5 + (1 - w5) * bb5, ba5) and np.isclose(bw5, m5_ef.params["horas"])
+assert bb5 < ba5 < 0 < bw5 and li5 > umbral5 and w5 < 0.5
+```
+
+a. Dentro: `{python} es(W5xy, 1)` / `{python} es(W5xx, 1)` = `{python} es(bw5, 2)` puntos por
+   hora. Entre: `{python} es(B5xy, 1)` / `{python} es(B5xx, 1)` = `{python} es(bb5, 2)`. El
+   peso es $w$ = `{python} es(W5xx, 1)` / `{python} es(W5xx + B5xx, 1)` =
+   `{python} es(w5, 3)`, y `{python} es(w5, 3)` × `{python} es(bw5, 2)` +
+   `{python} es(1 - w5, 3)` × (`{python} es(bb5, 2)`) = `{python} es(ba5, 2)`, la pendiente de
+   la segunda salida.
+
+b. La pendiente dentro compara las semanas de un mismo estudiante: en las semanas en que vio
+   una hora más que su propio promedio, su nota fue `{python} es(bw5, 2)` puntos mayor que su
+   promedio. La pendiente entre compara estudiantes distintos: quien ve en promedio una hora
+   más tiene una nota promedio `{python} es(-bb5, 2)` puntos menor. Una explicación es la
+   preparación previa, que no está en la base y no cambia en diez semanas: quien llega con
+   menos preparación necesita más horas de video y, aun así, saca notas más bajas.
+
+c. El `{python} es(w5, 0, pct=True)`. Es la única parte que usa el estimador dentro, y su
+   varianza es $\sigma^2/W_{xx}$. Si cada estudiante viera las mismas horas todas las semanas,
+   $W_{xx}$ sería cero, las horas serían una combinación de las indicadoras de estudiante y su
+   coeficiente no se podría estimar.
+
+d. Sí. Dentro de un mismo estudiante, una hora más de video acompaña `{python} es(bw5, 2)`
+   puntos más de nota, con un intervalo del 95 % de `{python} es(li5, 2)` a
+   `{python} es(ls5, 2)`. El límite inferior supera los `{python} umbral5` puntos. La regresión
+   agrupada habría llevado a desaconsejar los videos.
+:::
+
+## Ejercicio 5. Carga y latencia en un centro de datos
 
 Un comercio electrónico registra durante 26 semanas, para cada uno de sus 50 servidores, la carga
 promedio de CPU (en porcentaje) y la latencia del percentil 95 (en milisegundos). En algunas
@@ -252,7 +441,160 @@ d. El intervalo del coeficiente va de `{python} es(li3, 2)` a `{python} es(ls3, 
    `{python} es(10 * ls3, 1)` ms por servidor.
 :::
 
-## Ejercicio 4. El factor de Moulton
+## Ejercicio 6. Inyección de agua en un campo petrolero
+
+Un campo petrolero inyecta agua para sostener la presión del yacimiento. Para 40 pozos
+productores y 24 meses registra el agua inyectada en el patrón de cada pozo (`inyeccion`, en
+cientos de barriles por día) y la producción de crudo (`produccion`, en barriles por día).
+Durante el registro, algunos pozos recibieron un reacondicionamiento, con limpieza y cambio
+del equipo de levantamiento; `reacond` vale 1 desde ese mes. Después de reacondicionar un pozo,
+el operador le sube la inyección. Ampliar la inyección es rentable si cada 100 barriles diarios
+de agua agregan más de 9 barriles diarios de crudo.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261326)
+n_p, n_mp = 40, 24
+calidad = rng.normal(0, 1, n_p)                           # calidad de la roca, no se registra
+reac = np.zeros((n_p, n_mp))
+con_reac = rng.uniform(size=n_p) < 0.4
+inicio = rng.integers(6, 18, n_p)
+for i in range(n_p):
+    if con_reac[i]:
+        reac[i, inicio[i]:] = 1                           # reacondicionado desde ese mes
+iny = 10 + 1.5 * calidad[:, None] + 1.2 * reac + rng.normal(0, 1.0, (n_p, n_mp))
+prod = 150 + 30 * calidad[:, None] + 20 * reac + 8 * iny + rng.normal(0, 10, (n_p, n_mp))
+pozos = pd.DataFrame({"pozo": np.repeat(np.arange(1, n_p + 1), n_mp),
+                      "mes": np.tile(np.arange(1, n_mp + 1), n_p),
+                      "inyeccion": iny.ravel(), "reacond": reac.ravel(),
+                      "produccion": prod.ravel()})
+umbral6 = 9            # barriles diarios de crudo por cada 100 de agua que hacen rentable ampliar
+```
+
+```{python}
+por_pozo = {"cov_type": "cluster", "cov_kwds": {"groups": pozos["pozo"]}}
+m6_sin = smf.ols("produccion ~ inyeccion + C(pozo)", data=pozos).fit(**por_pozo)
+m6_con = smf.ols("produccion ~ inyeccion + reacond + C(pozo)", data=pozos).fit(**por_pozo)
+m6_aux = smf.ols("reacond ~ inyeccion + C(pozo)", data=pozos).fit()
+m6_mes = smf.ols("produccion ~ inyeccion + C(pozo) + C(mes)", data=pozos).fit(**por_pozo)
+print(m6_sin.summary2().tables[1].loc[["inyeccion"]].round(4))
+print(m6_con.summary2().tables[1].loc[["inyeccion", "reacond"]].round(4))
+print(f"Auxiliar, reacond sobre inyeccion y C(pozo): {m6_aux.params['inyeccion']:.4f}")
+print(m6_mes.summary2().tables[1].loc[["inyeccion"]].round(4))
+```
+
+La primera salida es el modelo con efectos fijos de pozo; la segunda agrega `reacond`; la
+tercera es el coeficiente de `inyeccion` en la regresión auxiliar de `reacond` sobre
+`inyeccion` con indicadoras de pozo; la cuarta es el modelo con efectos de pozo y de mes, sin
+`reacond`.
+
+a. Con el primer modelo y su intervalo del 95 %, ¿se amplía la inyección?
+b. Interprete los dos coeficientes del segundo modelo y explique por qué cambia el de
+   `inyeccion`.
+c. Compruebe con las tres primeras salidas la fórmula del sesgo por variable omitida de la
+   semana 6.
+d. ¿Qué decide el campo con el segundo modelo?
+e. Un ingeniero propone no usar `reacond` y agregar indicadoras de mes, como en la cuarta
+   salida. ¿Por qué no corrige el problema?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b6s, b6c = m6_sin.params["inyeccion"], m6_con.params["inyeccion"]
+li6s, ls6s = m6_sin.conf_int().loc["inyeccion"]
+li6c, ls6c = m6_con.conf_int().loc["inyeccion"]
+d6, pi6 = m6_con.params["reacond"], m6_aux.params["inyeccion"]
+b6m = m6_mes.params["inyeccion"]
+li6m, ls6m = m6_mes.conf_int().loc["inyeccion"]
+assert li6s > umbral6 > ls6c and li6c < 8 < ls6c
+assert np.isclose(b6s, b6c + d6 * pi6)
+assert b6m > ls6c and not (li6m < 8 < ls6m)
+```
+
+a. Dentro de un mismo pozo, 100 barriles diarios más de agua acompañan
+   `{python} es(b6s, 2)` barriles diarios más de crudo, con un intervalo de
+   `{python} es(li6s, 2)` a `{python} es(ls6s, 2)`. El límite inferior supera los
+   `{python} umbral6` barriles, y con este modelo se ampliaría la inyección.
+
+b. Con el reacondicionamiento en el modelo, 100 barriles más de agua acompañan
+   `{python} es(b6c, 2)` barriles más de crudo en un mismo pozo y con el mismo estado de
+   reacondicionamiento. El reacondicionamiento agrega `{python} es(d6, 1)` barriles diarios. El
+   coeficiente de la inyección baja porque el reacondicionamiento cambia en el tiempo dentro del
+   pozo y mueve las dos variables: desde ese mes el pozo produce más y recibe más agua. Los
+   efectos fijos de pozo no lo quitan, porque no es constante, y el primer modelo le atribuye
+   al agua una parte de lo que hizo el reacondicionamiento.
+
+c. El coeficiente sin `reacond` es el coeficiente con `reacond` más el coeficiente de
+   `reacond` por la pendiente auxiliar: `{python} es(b6c, 3)` + `{python} es(d6, 3)` ×
+   `{python} es(pi6, 4)` = `{python} es(b6c + d6 * pi6, 3)`, que es el `{python} es(b6s, 3)`
+   de la primera salida. Es la fórmula de la semana 6 aplicada dentro de los pozos, porque las
+   tres regresiones llevan las indicadoras de pozo.
+
+d. El intervalo va de `{python} es(li6c, 2)` a `{python} es(ls6c, 2)` barriles de crudo por
+   cada 100 de agua, y su límite superior queda por debajo de `{python} umbral6`. La
+   inyección no se amplía. El valor del mecanismo es 8.
+
+e. Las indicadoras de mes absorben lo que cambia igual para todos los pozos en un mismo mes.
+   El reacondicionamiento llegó solo a algunos pozos y en meses distintos, así que no es común
+   al mes. El modelo de dos vías da `{python} es(b6m, 2)` (de `{python} es(li6m, 2)` a
+   `{python} es(ls6m, 2)`), todavía por encima del modelo que incluye `reacond`. Una variable
+   que cambia en el tiempo de manera distinta en cada unidad hay que medirla e incluirla.
+:::
+
+## Ejercicio 7. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Con efectos fijos de unidad se puede estimar el efecto de una característica que no cambia en
+   el tiempo si se incluye en la regresión.
+2. Si el efecto propio de cada unidad no está relacionado con el regresor, la regresión agrupada
+   no tiene sesgo, pero su error estándar clásico puede ser demasiado pequeño.
+3. Los efectos fijos eliminan el sesgo de cualquier variable omitida.
+4. La regresión con una indicadora por unidad y la regresión de los datos centrados por unidad
+   dan el mismo coeficiente del regresor.
+5. El $R^2$ de la regresión con indicadoras de unidad mide qué tan bien el regresor de interés
+   explica la respuesta.
+6. Con efectos fijos de unidad y de periodo se puede estimar el coeficiente de una variable que
+   cambia igual para todas las unidades en cada periodo, como el precio del diésel.
+7. Si la pendiente dentro y la pendiente entre tienen signos opuestos, la pendiente de la
+   regresión agrupada queda entre las dos.
+8. Con efectos fijos de unidad ya no hace falta el error estándar agrupado, porque el efecto
+   propio salió del error.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** Una columna constante en el tiempo es una combinación de las indicadoras de unidad
+   y su coeficiente no se identifica. `statsmodels` devuelve un número calculado con la
+   seudoinversa, que cambia con la codificación de la columna.
+2. **Verdadera.** El sesgo de la regresión agrupada viene de la relación entre el efecto propio
+   y las medias del regresor. Pero el efecto propio queda en el error y lo correlaciona dentro de
+   cada unidad, y el error clásico, que supone filas independientes, sale demasiado pequeño.
+3. **Falsa.** Eliminan las variables omitidas constantes en el tiempo dentro de cada unidad. Una
+   variable omitida que cambia en el tiempo y se mueve con el regresor deja sesgo.
+4. **Verdadera.** Por el teorema de Frisch–Waugh–Lovell de la semana 6, el coeficiente del
+   regresor es el que queda después de quitarle lo que explican las indicadoras, que es la media
+   de cada unidad. El error estándar clásico del centrado a mano sí difiere, porque el programa
+   no descuenta los grados de libertad de las medias.
+5. **Falsa.** Las indicadoras explican las diferencias de nivel entre unidades, que suelen ser la
+   mayor parte de la variación de la respuesta. El $R^2$ alto dice poco del regresor de interés.
+6. **Falsa.** Esa variable es una combinación de las indicadoras de periodo, y al centrar dos
+   veces queda en cero. Su coeficiente no se identifica en el modelo de dos vías.
+7. **Verdadera.** La pendiente agrupada es $w\,\hat\beta_W + (1 - w)\,\hat\beta_B$, con $w$
+   entre 0 y 1, así que cae en el segmento que une las otras dos. Su signo depende de $w$, la
+   fracción de la variación del regresor que ocurre dentro de las unidades.
+8. **Falsa.** Sale del error lo que es constante en la unidad. Si el error que queda persiste de
+   un periodo al siguiente, los periodos de una unidad siguen correlacionados y el error
+   clásico sale demasiado pequeño. Se reporta el agrupado por unidad.
+:::
+
+## Ejercicios de consulta, que no se evalúan
+
+Estos tres ejercicios acompañan las secciones de consulta de la [lectura](lectura.qmd): el
+[factor de Moulton](lectura.qmd#sec-moulton), la
+[retroalimentación con la prueba del regresor adelantado](lectura.qmd#sec-retroalimentacion) y
+las [primeras diferencias](lectura.qmd#sec-primeras-diferencias). No se evalúan.
+
+### Ejercicio 8. El factor de Moulton
 
 Una cadena de bodegas regresa los errores de alistamiento semanales de cada operario sobre la
 antigüedad del operario en la bodega, con 52 semanas por operario y sin efectos fijos. La
@@ -286,7 +628,7 @@ c. Un incentivo sorteado cada semana no tiene correlación dentro del operario: 
    operario sigan correlacionados.
 :::
 
-## Ejercicio 5. Cuadrillas de búsqueda de fugas
+### Ejercicio 9. Cuadrillas de búsqueda de fugas
 
 Una empresa de acueducto divide la ciudad en 45 sectores hidráulicos y registra durante 24 meses
 las horas-cuadrilla de búsqueda activa de fugas en cada sector y el agua no contabilizada, en
@@ -363,36 +705,29 @@ d. Fijar el calendario de las cuadrillas con anticipación, con una regla que no
    la búsqueda deja de responder al error pasado.
 :::
 
-## Ejercicio 6. Verdadero o falso
+### Ejercicio 10. Primeras diferencias y prueba con el regresor adelantado
 
-Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
-
-1. Con efectos fijos de unidad se puede estimar el efecto de una característica que no cambia en
-   el tiempo si se incluye en la regresión.
-2. Si el efecto propio de cada unidad no está relacionado con el regresor, la regresión agrupada
-   no tiene sesgo, pero su error estándar clásico puede ser demasiado pequeño.
-3. Los efectos fijos eliminan el sesgo de cualquier variable omitida.
-4. Con dos periodos por unidad, primeras diferencias y efectos fijos dan el mismo coeficiente.
-5. El $R^2$ de la regresión con indicadoras de unidad mide qué tan bien el regresor de interés
-   explica la respuesta.
-6. Si el regresor del periodo siguiente no es significativo en la regresión de efectos fijos, la
-   exogeneidad estricta se cumple.
+a. Con los datos de los tres conductores del ejercicio 1, calcule la pendiente de primeras
+   diferencias. ¿Por qué coincide con la de dentro?
+b. Verdadero o falso: con dos periodos por unidad, primeras diferencias y efectos fijos dan el
+   mismo coeficiente.
+c. Verdadero o falso: si el regresor del periodo siguiente no es significativo en la regresión
+   de efectos fijos, la exogeneidad estricta se cumple.
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
-1. **Falsa.** Una columna constante en el tiempo es una combinación de las indicadoras de unidad
-   y su coeficiente no se identifica. `statsmodels` devuelve un número calculado con la
-   seudoinversa, que cambia con la codificación de la columna.
-2. **Verdadera.** El sesgo de la regresión agrupada viene de la relación entre el efecto propio
-   y las medias del regresor. Pero el efecto propio queda en el error y lo correlaciona dentro de
-   cada unidad, y el error clásico, que supone filas independientes, sale demasiado pequeño
-   (factor de Moulton).
-3. **Falsa.** Eliminan las variables omitidas constantes en el tiempo dentro de cada unidad. Una
-   variable omitida que cambia en el tiempo y se mueve con el regresor deja sesgo.
-4. **Verdadera.** Con dos periodos, las desviaciones respecto a la media de la unidad son la mitad
-   de la diferencia, con signo opuesto en cada periodo, y el factor un medio se cancela.
-5. **Falsa.** Las indicadoras explican las diferencias de nivel entre unidades, que suelen ser la
-   mayor parte de la variación de la respuesta. El $R^2$ alto dice poco del regresor de interés.
-6. **Falsa.** La prueba revisa solo la relación entre el error y el regresor del periodo
+a. Las diferencias son $\Delta x = 2$ y $\Delta y = 4$ para los tres conductores, así que la
+   pendiente de primeras diferencias es `{python} es(bpd1, 0)`. Coincide con la de dentro porque
+   hay solo dos semanas: con dos periodos los dos estimadores son el mismo.
+
+b. **Verdadera.** Con dos periodos, las desviaciones respecto a la media de la unidad son la
+   mitad de la diferencia, con signo opuesto en cada periodo, y el factor un medio se cancela.
+
+c. **Falsa.** La prueba revisa solo la relación entre el error y el regresor del periodo
    siguiente. Un coeficiente que no se distingue de cero es compatible con otras formas de
    retroalimentación y con una prueba de poca potencia.
+:::
+
+## Referencias
+
+::: {#refs}
 :::

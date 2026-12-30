@@ -6,8 +6,10 @@ bibliography: [../../referencias.bib, refs.bib]
 ---
 
 Cada ejercicio trae su respuesta en un recuadro desplegable. Intente resolverlo antes de
-abrirlo. Los datos de los ejercicios 2 a 4 y 6 se generan con el código plegado que acompaña a
-cada salida; se puede abrir para reproducirla.
+abrirlo. Los datos de los ejercicios 2 a 5, 8 y 10 se generan con el código plegado que
+acompaña a cada salida; se puede abrir para reproducirla. Los ejercicios 1 a 7 son los que se
+evalúan. Los ejercicios 8 a 11, al final, acompañan las secciones de consulta de la lectura y
+no se evalúan.
 
 ```{python}
 #| echo: false
@@ -315,7 +317,367 @@ d. No reportaría el estudio de eventos como el efecto. Reportaría que la entre
    problema.
 :::
 
-## Ejercicio 4. Peaje electrónico en pocos corredores
+## Ejercicio 4. Control automático de espesor en las extrusoras
+
+Una empresa de empaques flexibles tiene 30 extrusoras de película plástica. Desde el mes 7 de
+un registro de 12 meses, las 10 extrusoras con más desperdicio trabajan con un control
+automático de espesor, que mide la película en línea y ajusta la boquilla. La variable de
+respuesta es el desperdicio de material, en kilogramos por tonelada producida, en cada
+extrusora y mes. La empresa instala el control en las otras 20 extrusoras solo si el intervalo
+del 95 % descarta una reducción menor que 3 kg por tonelada.
+
+La primera salida trae las dos comparaciones directas. La segunda es la fila del tratamiento
+en el modelo con efectos de extrusora y de mes y errores agrupados por extrusora, con el error
+estándar clásico debajo. La tercera repite el modelo con solo los meses 1 a 6 y una fecha
+falsa: se finge que el control empezó en el mes 4.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261442)
+n_ext, n_mes_e, ini_e = 30, 12, 7
+extrusora = np.repeat(np.arange(n_ext), n_mes_e)
+mes_e = np.tile(np.arange(1, n_mes_e + 1), n_ext)
+propio = rng.normal(42, 6, n_ext)                       # desperdicio propio de la extrusora
+control = np.zeros(n_ext, dtype=int)
+control[np.argsort(-propio)[:10]] = 1                   # las 10 con más desperdicio
+comun = np.array([0, 0.8, 1.5, 1.0, 2.2, 2.8, 3.5, 3.0, 4.1, 4.6, 4.0, 5.2])   # común a todas
+choque_e = np.zeros((n_ext, n_mes_e))
+for i in range(n_ext):
+    e = 0.0
+    for t in range(n_mes_e):
+        e = 0.5 * e + rng.normal(0, 1.6)                # la mitad pasa al mes siguiente
+        choque_e[i, t] = e
+D_e = control[extrusora] * (mes_e >= ini_e)
+desperdicio = propio[extrusora] + comun[mes_e - 1] + choque_e.ravel() - 4.0 * D_e   # efecto: -4
+pelicula = pd.DataFrame({"extrusora": extrusora, "mes": mes_e, "control": control[extrusora],
+                         "despues": (mes_e >= ini_e).astype(int), "D": D_e,
+                         "desperdicio": desperdicio})
+```
+
+```{python}
+#| echo: false
+con_c = pelicula[pelicula["control"] == 1]
+ad4 = (con_c.loc[con_c["despues"] == 1, "desperdicio"].mean()
+       - con_c.loc[con_c["despues"] == 0, "desperdicio"].mean())
+post4 = pelicula[pelicula["despues"] == 1]
+cs4 = (post4.loc[post4["control"] == 1, "desperdicio"].mean()
+       - post4.loc[post4["control"] == 0, "desperdicio"].mean())
+print(f"Extrusoras con control, después menos antes:       {ad4:+.2f} kg/t")
+print(f"Después, extrusoras con control menos las demás:   {cs4:+.2f} kg/t\n")
+
+m_ext = smf.ols("desperdicio ~ D + C(extrusora) + C(mes)", data=pelicula).fit(
+    cov_type="cluster", cov_kwds={"groups": pelicula["extrusora"]})
+m_ext_cl = smf.ols("desperdicio ~ D + C(extrusora) + C(mes)", data=pelicula).fit()
+print(m_ext.summary2().tables[1].loc[["D"]].round(4))
+print(f"Error estándar clásico: {m_ext_cl.bse['D']:.4f}\n")
+
+previos4 = pelicula[pelicula["mes"] < ini_e].copy()
+previos4["D_falso"] = previos4["control"] * (previos4["mes"] >= 4)
+m_falso4 = smf.ols("desperdicio ~ D_falso + C(extrusora) + C(mes)", data=previos4).fit(
+    cov_type="cluster", cov_kwds={"groups": previos4["extrusora"]})
+print("Meses 1 a 6, con la fecha falsa en el mes 4")
+print(m_falso4.summary2().tables[1].loc[["D_falso"]].round(4))
+```
+
+a. Interprete el coeficiente de `D` en unidades del problema. ¿Qué absorben los efectos de
+   extrusora y qué absorben los de mes?
+b. Cada una de las dos comparaciones directas se aleja del coeficiente de `D` en una dirección
+   distinta. Explique cada diferencia con lo que el enunciado dice de las extrusoras escogidas
+   y con lo que las cifras dejan ver del desperdicio de toda la planta durante el año.
+c. ¿Por qué los errores se agrupan por extrusora? ¿Qué supone el error estándar clásico y por
+   qué sale menor?
+d. Con el intervalo del 95 %, ¿se cumple la regla de la empresa? ¿Qué le recomienda?
+e. Lea la tercera salida. ¿Qué respalda esa comprobación y qué no puede comprobar?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+b4 = m_ext.params["D"]
+li4, ls4 = m_ext.conf_int().loc["D"]
+lif4, lsf4 = m_falso4.conf_int().loc["D_falso"]
+tendencia4 = ad4 - b4                      # lo que el antes y después suma al efecto
+partida4 = cs4 - b4                        # lo que la comparación después suma al efecto
+assert b4 < -3 < ls4 < 0                   # la estimación cumple la regla; el intervalo no
+assert b4 < ad4 < 0 < cs4
+assert lif4 < 0 < lsf4 and m_ext_cl.bse["D"] < m_ext.bse["D"]
+assert (lsf4 - lif4) / 2 > 1
+```
+
+a. Con efectos de extrusora y de mes, el control automático reduce el desperdicio en
+   `{python} es(-b4, 2)` kg por tonelada en las extrusoras donde se instaló. Los efectos de
+   extrusora absorben lo propio de cada máquina que no cambia en el año, incluido el hecho de
+   que se escogieron las de más desperdicio. Los efectos de mes absorben lo que cambia igual
+   en todas las extrusoras de un mes a otro, como la calidad de la resina.
+
+b. El antes y después, `{python} es(ad4, 2)` kg por tonelada, se queda corto: en la segunda
+   mitad del año el desperdicio subió en toda la planta, unos
+   `{python} es(tendencia4, 1)` kg por tonelada, y esa subida común tapa parte de la reducción.
+   La comparación después, `{python} es(cs4, 2, signo=True)`, tiene el signo contrario al
+   efecto, porque las extrusoras con control eran las de más desperdicio desde antes: la
+   diferencia de partida, de unos `{python} es(partida4, 0)` kg por tonelada, es mayor que el
+   efecto.
+
+c. El control se asignó por extrusora y cada extrusora aparece doce veces. Sus doce meses
+   comparten lo propio de la máquina y choques que se arrastran de un mes al siguiente, así
+   que la información independiente la dan las `{python} n_ext` extrusoras y no las
+   `{python} len(pelicula)` filas. El error clásico supone que las `{python} len(pelicula)`
+   filas son independientes, y por eso sale menor (`{python} es(m_ext_cl.bse['D'], 2)` contra
+   `{python} es(m_ext.bse['D'], 2)`).
+
+d. El intervalo va de `{python} es(li4, 2)` a `{python} es(ls4, 2)` kg por tonelada. La
+   estimación, `{python} es(b4, 2)`, supera la reducción de 3 que pide la empresa, pero el
+   intervalo incluye reducciones menores, hasta `{python} es(-ls4, 2)`. La regla no se cumple.
+   La recomendación es no comprar todavía los otros 20 controles y seguir midiendo unos meses
+   más: con más meses después de la instalación el intervalo se estrecha, y la decisión se
+   toma cuando el intervalo quede de un solo lado del 3.
+
+e. Con solo los meses 1 a 6 y la fecha falsa en el mes 4, la estimación es de
+   `{python} es(m_falso4.params['D_falso'], 2)` kg por tonelada, con un intervalo de
+   `{python} es(lif4, 2)` a `{python} es(lsf4, 2)` que contiene el cero. En esos meses ninguna
+   extrusora tenía el control, así que con tendencias paralelas la estimación vale cero en
+   esperanza, y el resultado es compatible con eso. Respalda que las extrusoras escogidas no
+   venían cambiando distinto de las demás antes del control. No puede comprobar que habrían
+   seguido cambiando igual después del mes 7, que es lo que pide el supuesto, y con seis meses
+   y un intervalo de más de un kilogramo hacia cada lado no vería una tendencia propia pequeña.
+:::
+
+## Ejercicio 5. Telegestión del alumbrado público
+
+Una ciudad divide su alumbrado público en 36 sectores. Desde el mes 7 de un registro de 12
+meses, 12 sectores tienen telegestión: cada luminaria avisa sola cuando se apaga. La variable
+de respuesta es el tiempo promedio entre el apagón de una luminaria y su reparación, en horas,
+por sector y mes. La figura es el estudio de eventos con efectos de sector y de mes, intervalos
+del 95 % agrupados por sector y el mes 6 ($k = -1$) como referencia. Debajo está la prueba
+conjunta de los cinco coeficientes previos.
+
+```{python}
+#| code-fold: true
+#| code-summary: "Código que genera los datos"
+rng = np.random.default_rng(20261443)
+n_sec, n_mes_a, ini_a = 36, 12, 7
+sector = np.repeat(np.arange(n_sec), n_mes_a)
+mes_a = np.tile(np.arange(1, n_mes_a + 1), n_sec)
+propio_a = rng.normal(60, 9, n_sec)                      # horas propias del sector
+tele = np.zeros(n_sec, dtype=int)
+tele[rng.choice(n_sec, 12, replace=False)] = 1           # los 12 sectores con telegestión
+comun_a = 3 * np.sin(2 * np.pi * np.arange(1, n_mes_a + 1) / 12)   # lluvias, común a todos
+ruido_a = rng.normal(0, 2.2, n_sec * n_mes_a)
+inventario = -4.0 * tele[sector] * (mes_a >= 5)          # desde el anuncio, en el mes 5
+telegestion = -6.0 * tele[sector] * (mes_a >= ini_a)     # desde el mes 7
+horas = propio_a[sector] + comun_a[mes_a - 1] + inventario + telegestion + ruido_a
+alumbrado = pd.DataFrame({"sector": sector, "mes": mes_a, "horas": horas})
+ks5 = [-6, -5, -4, -3, -2, 0, 1, 2, 3, 4, 5]
+nombres5 = []
+for k in ks5:
+    nombre = f"k_m{-k}" if k < 0 else f"k_{k}"
+    alumbrado[nombre] = ((tele[sector] == 1) & (mes_a - ini_a == k)).astype(int)
+    nombres5.append(nombre)
+```
+
+```{python}
+#| echo: false
+#| fig-cap: "Estudio de eventos de la telegestión, con intervalos del 95 % agrupados por sector. El mes 6 ($k = -1$) es la referencia."
+import matplotlib.pyplot as plt
+plt.rcParams.update({"figure.dpi": 110, "axes.spines.top": False, "axes.spines.right": False})
+m5 = smf.ols("horas ~ " + " + ".join(nombres5) + " + C(sector) + C(mes)", data=alumbrado).fit(
+    cov_type="cluster", cov_kwds={"groups": alumbrado["sector"]})
+c5 = m5.params[nombres5].to_numpy()
+ic5 = m5.conf_int().loc[nombres5].to_numpy()
+fig, ax = plt.subplots(figsize=(7.0, 3.6))
+ax.errorbar(ks5, c5, yerr=[c5 - ic5[:, 0], ic5[:, 1] - c5], fmt="o", color="#1f4e79", capsize=3)
+ax.plot([-1], [0], "o", color="0.5")
+ax.axhline(0, color="k", lw=0.8)
+ax.axvline(-0.5, color="k", ls=":")
+ax.set_xticks(range(-6, 6))
+ax.set_yticks(range(-12, 9, 2))
+ax.grid(axis="y", color="0.9")
+ax.set_xlabel("Meses desde el comienzo de la telegestión")
+ax.set_ylabel("Diferencia con la referencia (horas)")
+plt.show()
+prueba5 = m5.f_test("k_m6 = 0, k_m5 = 0, k_m4 = 0, k_m3 = 0, k_m2 = 0")
+print(prueba5)
+```
+
+a. ¿Qué mide cada punto de la figura, y por qué el punto de $k = -1$ no tiene intervalo?
+b. Leída al pie de la letra, ¿cuántas horas redujo la telegestión el tiempo de reparación?
+c. Describa los coeficientes previos y diga qué concluye de la prueba conjunta. ¿El patrón se
+   parece a una tendencia propia que crece mes a mes o a un cambio en una fecha?
+d. La ciudad anunció el programa en el mes 5, y ese mes las cuadrillas de los 12 sectores
+   escogidos recibieron el inventario actualizado de sus luminarias. ¿Qué supuesto falla, y en
+   qué dirección sesga la lectura de (b)?
+e. ¿Qué mes usaría como referencia? Con la figura, dé una cifra aproximada de la reducción
+   medida contra ese mes. ¿Es toda efecto de la telegestión?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+previos5 = c5[:4]                          # k = -6 a -3
+post5 = c5[5:]                             # k = 0 a 5
+p5 = float(prueba5.pvalue)
+# El mismo estudio con el mes 4 (k = -3) como referencia.
+ks5b = [-6, -5, -4, -2, -1, 0, 1, 2, 3, 4, 5]
+nombres5b = []
+for k in ks5b:
+    nombre = f"r_m{-k}" if k < 0 else f"r_{k}"
+    alumbrado[nombre] = ((tele[sector] == 1) & (mes_a - ini_a == k)).astype(int)
+    nombres5b.append(nombre)
+m5b = smf.ols("horas ~ " + " + ".join(nombres5b) + " + C(sector) + C(mes)", data=alumbrado).fit(
+    cov_type="cluster", cov_kwds={"groups": alumbrado["sector"]})
+c5b = m5b.params[nombres5b]
+post5b = c5b[["r_0", "r_1", "r_2", "r_3", "r_4", "r_5"]].mean()
+antic5b = c5b[["r_m2", "r_m1"]].mean()
+assert p5 < 0.001 and previos5.min() > 2 and abs(c5[4]) < 2 and post5.max() < -3
+assert abs(post5b - (-10)) < 1.5 and abs(antic5b - (-4)) < 1.5
+assert abs(post5.mean()) < abs(post5b)
+```
+
+a. Cada punto es una diferencia en diferencias entre ese mes y el mes 6: cuánto cambió, de un
+   mes al otro, la distancia entre los sectores con telegestión y los demás. El mes 6 es la
+   referencia, su coeficiente vale cero por construcción y por eso no tiene intervalo.
+
+b. Los seis coeficientes posteriores están entre `{python} es(post5.min(), 1)` y
+   `{python} es(post5.max(), 1)` horas, con un promedio de `{python} es(post5.mean(), 1)`. Al
+   pie de la letra, la telegestión redujo el tiempo de reparación unas
+   `{python} es(-post5.mean(), 0)` horas.
+
+c. Los coeficientes de $k = -6$ a $k = -3$ están todos por encima de cero, entre
+   `{python} es(previos5.min(), 1)` y `{python} es(previos5.max(), 1)` horas, y el de
+   $k = -2$ está cerca de cero (`{python} es(c5[4], 1)`). La prueba conjunta rechaza que los
+   cinco valgan cero, con un valor $p$ menor que 0,001. No es una tendencia gradual, porque los
+   cuatro primeros están a la misma altura y no en escalera. Es un salto entre $k = -3$ y
+   $k = -2$: desde dos meses antes de la telegestión, los sectores escogidos ya reparaban
+   más rápido que antes, frente a los demás.
+
+d. Falla la no anticipación: el programa cambió el resultado antes de la fecha que el estudio
+   toma como inicio. El mes de referencia ya incluye la mejora del inventario, y todos los
+   coeficientes se miden contra él. Por eso los previos lejanos salen positivos y los
+   posteriores salen menos negativos de lo que corresponde: la lectura de (b) subestima la
+   reducción.
+
+e. El mes 4 ($k = -3$), el último antes del anuncio. En la figura, los posteriores están unas
+   `{python} es(-post5.mean(), 0)` horas por debajo de la referencia y los previos lejanos
+   unas `{python} es(previos5.mean(), 0)` por encima, así que la reducción contra el mes 4 es
+   de unas `{python} es(-post5.mean() + previos5.mean(), 0)` horas. Al estimar de nuevo con el
+   mes 4 de referencia, los posteriores promedian `{python} es(post5b, 1)` horas, y los dos
+   meses entre el anuncio y la telegestión, `{python} es(antic5b, 1)`. Esa cifra es el efecto
+   del programa completo, inventario y telegestión. De ella, unas
+   `{python} es(-antic5b, 0)` horas llegaron con el inventario, antes de encender la
+   telegestión, y el resto se puede atribuir a la telegestión solo si el efecto del inventario
+   se mantuvo igual después del mes 7, algo que los datos no dejan comprobar.
+:::
+
+## Ejercicio 6. Cambio de troquel en dos prensas de estampado (a mano)
+
+```{python}
+#| echo: false
+# Tiempo promedio de un cambio de troquel (minutos) en dos prensas, fijado a mano.
+prensa_a_antes, prensa_a_desp = 40, 30        # prensa A: recibe el carro de herramientas
+prensa_b_antes, prensa_b_desp = 20, 18        # prensa B: sigue igual
+mecanico = -3                               # minutos que quita el segundo mecánico, solo en A
+```
+
+Una planta de autopartes tiene dos prensas de estampado. En la prensa A, que usa troqueles
+grandes, cada cambio de troquel tomaba `{python} prensa_a_antes` minutos en promedio; en la
+prensa B, de troqueles pequeños, `{python} prensa_b_antes`. La planta le dio a la prensa A un
+carro con las herramientas y las piezas de sujeción de cada troquel ya ajustadas. En el trimestre
+siguiente, el cambio de troquel tomó `{python} prensa_a_desp` minutos en la prensa A y
+`{python} prensa_b_desp` en la prensa B. En ese mismo trimestre, los operarios de las dos prensas
+recibieron una capacitación en cambios de troquel.
+
+a. Calcule la diferencia en diferencias en minutos y escriba, para este caso, el supuesto con
+   el que esa cifra es el efecto del carro en la prensa A.
+b. Calcule cuánto habría tardado la prensa A sin el carro si su tiempo hubiera cambiado en la
+   misma proporción que el de la prensa B, y el efecto del carro con ese supuesto.
+c. Los dos supuestos dan cifras distintas. ¿Cuál le parece más creíble aquí, si la
+   capacitación enseña a hacer más rápido cada paso del cambio y el cambio de la prensa A tiene
+   el doble de pasos?
+d. Después se supo que, en el trimestre posterior, la prensa A tuvo además un segundo mecánico
+   en cada cambio de troquel, y la prensa B no. ¿Qué mide ahora la diferencia en diferencias?
+   Si ese mecánico quita por sí solo `{python} -mecanico` minutos a cada cambio, ¿cuál es el
+   efecto del carro en la escala de minutos?
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+```{python}
+#| echo: false
+cambio_a = prensa_a_desp - prensa_a_antes
+cambio_b = prensa_b_desp - prensa_b_antes
+dd6 = cambio_a - cambio_b
+prop_b = prensa_b_desp / prensa_b_antes - 1
+contraf6 = prensa_a_antes * prensa_b_desp / prensa_b_antes
+ef_prop6 = prensa_a_desp - contraf6
+ef_carro6 = dd6 - mecanico
+assert (dd6, contraf6, ef_prop6, ef_carro6) == (-8, 36, -6, -5)
+```
+
+a. $(30 - 40) - (18 - 20)$ = `{python} es(cambio_a, 0)` − (`{python} es(cambio_b, 0)`) =
+   `{python} es(dd6, 0)` minutos. El supuesto es que, sin el carro, el cambio de troquel de la
+   línea A habría bajado los mismos `{python} es(-cambio_b, 0)` minutos que el de la prensa B,
+   y que la prensa A no cambió nada antes de recibir el carro por saber que lo iba a recibir.
+
+b. La prensa B bajó un `{python} es(-prop_b, 0, pct=True)`. Con la misma proporción, la prensa A
+   habría quedado en $40 \times 18/20$ = `{python} es(contraf6, 0)` minutos. El efecto del
+   carro sería `{python} es(prensa_a_desp, 0)` − `{python} es(contraf6, 0)` =
+   `{python} es(ef_prop6, 0)` minutos.
+
+c. El de la misma proporción. Si la capacitación acorta cada paso y la prensa A tiene el doble
+   de pasos, lo esperable es que la prensa A gane el doble de minutos que la B, y no los
+   mismos. Con ese argumento, el efecto del carro es de `{python} es(ef_prop6, 0)` minutos y
+   no de `{python} es(dd6, 0)`. La escala se decide con un argumento como este, antes de mirar
+   cuál cifra favorece más la compra.
+
+d. Mide el carro y el segundo mecánico juntos, porque los dos llegaron a la prensa A en el
+   mismo trimestre y ninguno llegó a la B. Los datos no los separan; hace falta una cifra de
+   fuera. Si el mecánico quita `{python} -mecanico` minutos, el carro explica
+   `{python} es(dd6, 0)` − (`{python} es(mecanico, 0)`) = `{python} es(ef_carro6, 0)` minutos
+   en la escala de minutos. La capacitación no es un problema de este tipo, porque llegó a
+   las dos prensas y se resta con el cambio de la prensa B.
+:::
+
+## Ejercicio 7. Verdadero o falso
+
+Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
+
+1. Si la prueba de tendencias previas no rechaza, el supuesto de tendencias paralelas se
+   cumple.
+2. La diferencia en diferencias exige que los dos grupos tengan el mismo nivel del resultado
+   antes del tratamiento.
+3. Con adopción simultánea y un panel balanceado, el coeficiente del modelo de dos vías es la
+   diferencia en diferencias de los promedios antes y después de cada grupo.
+4. En la regresión con una indicadora de grupo, una de periodo y su producto, el coeficiente
+   de la indicadora de periodo es el efecto del tratamiento.
+5. Una empresa asigna un tratamiento por planta y observa 50 máquinas en cada planta durante
+   12 meses. Los errores estándar se agrupan por máquina.
+6. Un cambio que llega en el mismo periodo y por igual a los tratados y a los no tratados
+   sesga la diferencia en diferencias.
+
+::: {.callout-tip collapse="true" title="Respuesta"}
+1. **Falsa.** La prueba solo mira los periodos previos y tiene poca potencia: tendencias que
+   sesgan mucho la estimación pasan inadvertidas con frecuencia. Además, el supuesto se
+   refiere a los periodos posteriores, que ninguna prueba puede ver.
+2. **Falsa.** El supuesto es sobre cambios, no sobre niveles. La diferencia de niveles es el
+   coeficiente del grupo en la regresión y se resta.
+3. **Verdadera.** Es la proposición de la teoría formal para la adopción simultánea: el
+   modelo de dos vías hace la tabla de cuatro medias con los promedios de cada unidad antes y
+   después.
+4. **Falsa.** Es el cambio del grupo no tratado entre los dos periodos, la tendencia común. El
+   efecto, bajo tendencias paralelas, es el coeficiente del producto.
+5. **Falsa.** Se agrupan al nivel en que se asignó el tratamiento, que es la planta. Las
+   máquinas de una planta comparten el tratamiento y los choques de la planta, y no son
+   unidades independientes.
+6. **Falsa.** Ese cambio mueve igual los dos grupos y se cancela al restar el cambio del grupo
+   de comparación; en el modelo de dos vías lo absorbe el efecto del periodo. Sesga un cambio
+   que llega solo a uno de los dos grupos.
+:::
+
+## Ejercicios de consulta, que no se evalúan {#sec-consulta}
+
+Estos cuatro ejercicios acompañan las secciones de consulta de la [lectura](lectura.qmd): la
+inferencia con [pocos grupos](lectura.qmd#sec-pocos-grupos), la
+[adopción escalonada](lectura.qmd#sec-escalonada) y las
+[variables instrumentales](lectura.qmd#sec-vi). No se evalúan.
+
+### Ejercicio 8. Peaje electrónico en pocos corredores
 
 Una concesión vial instala peaje electrónico (sin detenerse) en 2 de sus 9 corredores, escogidos
 por sorteo, desde la semana 11 de un registro de 20 semanas. La variable de respuesta es el
@@ -399,44 +761,30 @@ d. El de permutación. Como los corredores se sortearon, su tamaño es exacto si
    las `{python} comb(n_cor, 2)` asignaciones.
 :::
 
-## Ejercicio 5. Verdadero o falso
+### Ejercicio 9. Verdadero o falso sobre pocos grupos y adopción escalonada
 
 Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
 
-1. Si la prueba de tendencias previas no rechaza, el supuesto de tendencias paralelas se
-   cumple.
-2. La diferencia en diferencias exige que los dos grupos tengan el mismo nivel del resultado
-   antes del tratamiento.
-3. Con adopción simultánea y un panel balanceado, el coeficiente del modelo de dos vías es la
-   diferencia en diferencias de los promedios antes y después de cada grupo.
-4. Con 2 unidades tratadas por sorteo entre 10, la permutación puede dar un valor $p$ menor
+1. Con 2 unidades tratadas por sorteo entre 10, la permutación puede dar un valor $p$ menor
    que 0,01.
-5. Con adopción escalonada y efectos que crecen en el tiempo, el coeficiente del modelo de dos
+2. Con adopción escalonada y efectos que crecen en el tiempo, el coeficiente del modelo de dos
    vías puede tener el signo contrario al de todos los efectos individuales.
+3. La igualdad entre el coeficiente de dos vías y la diferencia en diferencias de los
+   promedios, con adopción simultánea, se demuestra con el teorema de Frisch-Waugh-Lovell.
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
-1. **Falsa.** La prueba solo mira los periodos previos y tiene poca potencia: tendencias que
-   sesgan mucho la estimación pasan inadvertidas con frecuencia. Además, el supuesto se
-   refiere a los periodos posteriores, que ninguna prueba puede ver.
-2. **Falsa.** El supuesto es sobre cambios, no sobre niveles. La diferencia de niveles es el
-   coeficiente del grupo en la regresión y se resta.
-3. **Verdadera.** Es la proposición de la teoría formal: con adopción simultánea, el doble
-   centrado del tratamiento es $(G_i - \pi)(P_t - p)$ y el cociente de Frisch-Waugh-Lovell da
-   la diferencia de los cambios promedio.
-4. **Falsa.** Hay $\binom{10}{2}$ = `{python} comb(10, 2)` asignaciones posibles y el menor
+1. **Falsa.** Hay $\binom{10}{2}$ = `{python} comb(10, 2)` asignaciones posibles y el menor
    valor $p$ es 1/`{python} comb(10, 2)` = `{python} es(1 / comb(10, 2), 3)`.
-5. **Verdadera.** El estimador promedia comparaciones de dos por dos, y las que usan como
+2. **Verdadera.** El estimador promedia comparaciones de dos por dos, y las que usan como
    control a unidades ya tratadas restan el crecimiento del efecto de esas unidades. En la
    lectura, el coeficiente sale positivo cuando la tarifa reduce el consumo en todos los
    municipios y meses.
+3. **Verdadera.** Con adopción simultánea, el doble centrado del tratamiento es
+   $(G_i - \pi)(P_t - p)$ y el cociente de Frisch-Waugh-Lovell da la diferencia de los cambios
+   promedio. La demostración está en la teoría formal y es de consulta.
 :::
 
-## Variables instrumentales: ejercicios que no se evalúan
-
-Estos dos ejercicios acompañan la sección final de la [lectura](lectura.qmd#sec-vi), que
-presenta las variables instrumentales como lectura de cierre. No se evalúan.
-
-### Ejercicio 6. Una aplicación de rutas para repartidores
+### Ejercicio 10. Una aplicación de rutas para repartidores
 
 Una empresa de mensajería quiere saber cuántas entregas más por jornada logra un repartidor
 que usa su aplicación de rutas. Usarla es voluntario y los repartidores más hábiles la usan
@@ -518,7 +866,7 @@ e. Al de los cumplidores: los repartidores que usan la aplicación si les dan la
    aplicación.
 :::
 
-### Ejercicio 7. Verdadero o falso sobre variables instrumentales
+### Ejercicio 11. Verdadero o falso sobre variables instrumentales
 
 Diga si cada afirmación es verdadera o falsa y justifique en una o dos frases.
 

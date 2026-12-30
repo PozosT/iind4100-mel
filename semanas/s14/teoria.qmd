@@ -15,6 +15,17 @@ los efectos fijos y los errores agrupados de la semana 13. Las referencias gener
 @cunningham2021, capítulos 7 y 9; @huntingtonklein2022, capítulos 18 y 19; y
 @angrist2015, capítulos 3 y 5.
 
+**Qué se evalúa.** De las secciones sin marca en el título se evalúa enunciar y usar cada
+definición y cada resultado con sus condiciones: los resultados potenciales en dos periodos, la
+no anticipación y las tendencias paralelas, las dos comparaciones ingenuas, la regresión con
+dos indicadoras y su producto, el modelo de efectos fijos de dos vías con adopción simultánea,
+el estudio de eventos con la prueba de tendencias previas y el error estándar agrupado al
+nivel en que se asignó el tratamiento. La única demostración que se pide saber es la del
+@thm-did-att. Las demostraciones de la @prp-dos-vias y de la @prp-eventos, que usan el teorema
+de Frisch-Waugh-Lovell y el doble centrado, son de consulta. Las secciones marcadas en el
+título con «(de consulta, no se evalúa)» son la inferencia con pocos grupos por permutación,
+la adopción escalonada y las variables instrumentales.
+
 ```{python}
 #| echo: false
 import itertools
@@ -254,6 +265,9 @@ $$
 $$
 :::
 
+La demostración que sigue usa el teorema de Frisch-Waugh-Lovell y el doble centrado. Es de
+consulta y no se evalúa; el enunciado sí se usa.
+
 ::: {.proof}
 Por el teorema de Frisch-Waugh-Lovell (semana 6), $\hat\delta = \tilde D'y / \tilde D'\tilde D$,
 donde $\tilde D$ es el residual de regresar $D$ sobre las indicadoras de unidad y de periodo. En
@@ -330,6 +344,9 @@ $$
 $$
 :::
 
+La demostración que sigue usa el doble centrado de la semana 13. Es de consulta y no se
+evalúa; el enunciado sí se usa.
+
 ::: {.proof}
 **El espacio columna.** Sea $U_i$ la indicadora de la unidad $i$ y $C_{gs}$ la indicadora de las
 observaciones del grupo $g$ en el periodo $s$. Las columnas del modelo están en el espacio
@@ -375,9 +392,36 @@ prueba de Wald o $F$ conjunta, usando la matriz de covarianzas agrupada por unid
 
 **Lectura.** La prueba revisa una consecuencia del supuesto en los periodos donde se puede
 observar. No rechazar es compatible con tendencias paralelas y también con una violación que
-la prueba no tiene potencia para detectar; la lectura lo mide por simulación. @roth2022 muestra
-además que reportar el estudio solo cuando pasa la prueba puede aumentar el sesgo de lo que se
-reporta. Ese resultado se enuncia sin demostración y no se evalúa.
+la prueba no tiene potencia para detectar; la [lectura](lectura.qmd#sec-potencia) lo mide por
+simulación en una sección de consulta. @roth2022 muestra además que reportar el estudio solo
+cuando pasa la prueba puede aumentar el sesgo de lo que se reporta. Ese resultado se enuncia
+sin demostración y no se evalúa.
+
+Hay dos comprobaciones más que usan la misma idea, y la lectura las aplica.
+
+::: {#def-comprobaciones}
+## Fecha falsa y otro grupo de comparación
+1. **Fecha falsa.** Con solo los periodos anteriores a $t^\ast$, se escoge un periodo
+   $t^{f} < t^\ast$, se define el tratamiento fingido $D^{f}_{it} = G_i\,\mathbf{1}\{t \geq t^{f}\}$ y
+   se estima el modelo de dos vías con $D^{f}_{it}$ en lugar de $D_{it}$.
+2. **Otro grupo de comparación.** Se parte el grupo no tratado en dos subgrupos y se estima el
+   modelo de dos vías dos veces, cada vez con las unidades tratadas y uno de los subgrupos.
+:::
+
+Por la @prp-dos-vias, el coeficiente de la fecha falsa es la diferencia en diferencias de los
+promedios de cada grupo antes y después de $t^{f}$, calculada con periodos en que ninguna
+unidad tiene el tratamiento. Si no hay anticipación y las tendencias son paralelas entre cada
+par de periodos, su esperanza es cero, por el mismo argumento del @cor-previos. Con el otro
+grupo de comparación, si las tendencias sin tratamiento de los tres grupos son paralelas, las
+dos estimaciones tienen la misma esperanza, que es el promedio de los $\text{ATT}_t$ del
+@cor-dos-vias-att.
+
+**Lectura.** La fecha falsa revisa el supuesto en los periodos previos, como la prueba de
+tendencias previas, y no dice nada de los periodos posteriores. Dos estimaciones que coinciden
+con grupos de comparación distintos respaldan que el resultado no depende de un grupo en
+particular. Ninguna de las dos detecta una tendencia propia de las unidades tratadas que
+empiece con el tratamiento, y la segunda tampoco detecta una que venga de antes, porque el
+grupo tratado es el mismo en las dos estimaciones.
 
 ## Inferencia cuando el tratamiento se asigna por grupos
 
@@ -387,7 +431,13 @@ Los errores estándar se agrupan al nivel en que se asignó el tratamiento: la z
 municipio. El estimador agrupado de la semana 13 es consistente cuando el número de grupos
 crece. Con pocos grupos, o con pocos grupos tratados, sus errores estándar tienden a ser
 demasiado pequeños y las pruebas rechazan más de lo nominal [@bertrand2004; @cameron2015]; este
-resultado se enuncia sin demostración y no se evalúa. La alternativa exacta es la permutación.
+resultado se enuncia sin demostración y no se evalúa.
+
+## Inferencia con pocos grupos por permutación (de consulta, no se evalúa) {#sec-permutacion}
+
+Esta sección es de consulta y no se evalúa. Acompaña la sección de la
+[lectura](lectura.qmd#sec-pocos-grupos) sobre la tarifa horaria en 16 municipios. Cuando los
+grupos tratados son pocos, la alternativa exacta al error agrupado es la permutación.
 
 ::: {#def-permutacion}
 ## Prueba por permutación de la asignación
@@ -472,7 +522,10 @@ plt.show()
 assert len(T) == 560 and 0 < extremo.mean() < 0.05
 ```
 
-## Adopción escalonada
+## Adopción escalonada (de consulta, no se evalúa) {#sec-adopcion-escalonada}
+
+Esta sección es de consulta y no se evalúa. Acompaña la sección de la
+[lectura](lectura.qmd#sec-escalonada) sobre la tarifa adoptada en dos olas.
 
 Ahora las unidades adoptan el tratamiento en periodos distintos. Se llama **cohorte** al
 conjunto de unidades que adoptan en el mismo periodo, y

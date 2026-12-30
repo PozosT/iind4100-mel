@@ -12,9 +12,9 @@ extender el sistema y la segunda pide retirarlo; ninguna mide lo que hizo. Esta 
 modelo de resultados potenciales de la semana 1 con los datos de panel de la semana 13 para
 construir la **diferencia en diferencias**, que compara el cambio de los tratados con el cambio
 de un grupo de comparación, y estudia el supuesto que la sostiene, el de **tendencias
-paralelas**. La lectura cierra, sin evaluarlas, con las **variables instrumentales**, la
-estrategia para cuando cada unidad escoge su tratamiento por razones que no se miden y no hay
-un grupo de comparación creíble.
+paralelas**. La semana se concentra en ese núcleo: dos grupos y dos periodos el martes, y
+muchos periodos con adopción simultánea el jueves. La lectura cierra con cuatro secciones de
+consulta, que no se evalúan.
 
 <!-- plan:inicio -->
 ## Plan de la semana
@@ -22,38 +22,41 @@ un grupo de comparación creíble.
 | Cuándo | Qué hacer |
 |:--|:-----------|
 | Antes del martes | Lectura: [La pregunta de la semana](lectura.qmd#la-pregunta-de-la-semana) y [Dos cifras sobre el despacho de ambulancias](lectura.qmd#dos-cifras-sobre-el-despacho-de-ambulancias). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
-| Después del martes | Lectura: [Resultados potenciales en dos periodos](lectura.qmd#resultados-potenciales-en-dos-periodos), [Muchos periodos: efectos fijos de dos vías](lectura.qmd#sec-dos-vias) y [El estudio de eventos y la prueba de tendencias previas](lectura.qmd#el-estudio-de-eventos-y-la-prueba-de-tendencias-previas). Ejercicios 1, 2 y 3 de la [página de ejercicios](ejercicios.qmd). |
-| Después del jueves | Lectura: [Pocos grupos: la tarifa horaria en 16 municipios](lectura.qmd#sec-pocos-grupos), [Adopción escalonada: una advertencia](lectura.qmd#adopción-escalonada-una-advertencia), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 4 y 5. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 8 y 9. |
+| Después del martes | Lectura: [Resultados potenciales en dos periodos](lectura.qmd#resultados-potenciales-en-dos-periodos) y, para preparar el jueves, [Muchos periodos: efectos fijos de dos vías](lectura.qmd#sec-dos-vias). Ejercicios 1 y 2 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [El estudio de eventos y la prueba de tendencias previas](lectura.qmd#el-estudio-de-eventos-y-la-prueba-de-tendencias-previas), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3 a 7. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 8 y 9. |
 | Taller | [Taller 4](../../talleres/t4.qmd): P4 a P6 después del martes; P7 y P8 después del jueves. El taller se sustenta la semana 15. |
 | Proyecto | Entrega 1: la exploración de los datos, los dos primeros análisis del [encargo](../../proyecto/index.qmd) y las dudas que quieran discutir. Máximo tres páginas. |
 | Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
 
-Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno. La sección de variables instrumentales de la lectura y sus dos ejercicios son una lectura de cierre que no se evalúa.
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. De la [teoría formal](teoria.qmd) se pide enunciar y usar los resultados con sus condiciones; la única demostración que se evalúa es la del teorema que identifica el efecto promedio en los tratados, y las demás están para quien quiera ver de dónde sale cada resultado. Son de consulta y no se evalúan las secciones de la lectura sobre la [potencia de la prueba de tendencias previas](lectura.qmd#sec-potencia), los [pocos grupos](lectura.qmd#sec-pocos-grupos), la [adopción escalonada](lectura.qmd#sec-escalonada) y las [variables instrumentales](lectura.qmd#sec-vi), las secciones de la teoría marcadas igual en el título y los ejercicios 8 a 11.
 <!-- plan:fin -->
 
 ## Al terminar la semana
 
-- Calcular la diferencia en diferencias con la tabla de cuatro medias, demostrar que es el
-  coeficiente de la interacción en la regresión con dos indicadoras, y descomponer las dos
-  comparaciones ingenuas en el efecto más un sesgo.
-- Escribir el supuesto de tendencias paralelas en resultados potenciales y demostrar que con
-  él la diferencia en diferencias identifica el efecto promedio en los tratados (ATT).
-- Estimar la diferencia en diferencias con efectos fijos de dos vías, leer un estudio de
-  eventos y explicar por qué la prueba de tendencias previas tiene poca potencia.
-- Agrupar los errores estándar al nivel de la asignación y, con pocos grupos tratados,
-  calcular un valor $p$ por permutación de la asignación.
-- Reconocer el problema del estimador de dos vías con adopción escalonada y efectos que
-  cambian en el tiempo.
-- Las variables instrumentales se presentan como lectura de cierre y no se evalúan.
+- Calcular la diferencia en diferencias con la tabla de cuatro medias y escribir las dos
+  comparaciones ingenuas, la de antes y después y la de con y sin, como el efecto más un sesgo.
+- Escribir la no anticipación y las tendencias paralelas con resultados potenciales y
+  demostrar que con ellas la diferencia en diferencias identifica el efecto promedio en los
+  tratados (ATT).
+- Estimar la diferencia en diferencias como una regresión con dos indicadoras y su producto,
+  y leer sus cuatro coeficientes en unidades del problema.
+- Estimar el efecto con muchos periodos y adopción simultánea con el modelo de efectos fijos
+  de dos vías, con el error estándar agrupado al nivel en que se asignó el tratamiento.
+- Construir un estudio de eventos, leer su gráfico, aplicar la prueba de tendencias previas y
+  explicar por qué no rechazar no demuestra las tendencias paralelas.
+- Examinar el supuesto con una fecha falsa y con otro grupo de comparación, y decir qué
+  respalda cada comprobación y qué no puede comprobar.
+- Reconocer las amenazas a la estimación: una tendencia propia de los tratados, la
+  anticipación, otro cambio que ocurre al mismo tiempo y la escala en que se mide el cambio.
 
 ## Material
 
 | Pieza | Contenido |
 |---|---|
-| [Lectura](lectura.qmd) | Las ambulancias y la tarifa horaria de energía, con código; cierra con el curso de conducción eficiente como sección de variables instrumentales, que no se evalúa |
-| [Teoría formal](teoria.qmd) | Tendencias paralelas y ATT, la regresión saturada, dos vías, estudio de eventos, permutación y adopción escalonada, con demostraciones; variables instrumentales de consulta, no se evalúa |
-| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas, solo de diferencias en diferencias |
-| [Ejercicios](ejercicios.qmd) | Tabla de cuatro medias y lectura de salidas de diferencias en diferencias, con respuesta; al final, dos de variables instrumentales que no se evalúan |
+| [Lectura](lectura.qmd) | El despacho de ambulancias con dos periodos y con ocho trimestres, con código; al final, cuatro secciones de consulta que no se evalúan (potencia de la prueba previa, pocos grupos, adopción escalonada y variables instrumentales) |
+| [Teoría formal](teoria.qmd) | Tendencias paralelas y ATT, la regresión con dos indicadoras, dos vías y estudio de eventos; de consulta, la permutación, la adopción escalonada y las variables instrumentales |
+| [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas: dos grupos y dos periodos el martes, muchos periodos el jueves |
+| [Ejercicios](ejercicios.qmd) | Siete ejercicios con respuesta, casi todos de lectura de una salida; al final, cuatro de los temas de consulta que no se evalúan |
 | [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia

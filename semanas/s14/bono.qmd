@@ -80,43 +80,46 @@ d. El puerto evalúa exigir cita también en la terminal sur, que atiende
 ```{python}
 #| echo: false
 # Datos del ejercicio 2: porcentaje del PET que termina en el rechazo en seis plantas de
-# reciclaje, promedio de seis meses antes y de seis meses después del piloto, fijados a mano.
-plantas = pd.DataFrame({
-    "planta": ["P1", "P2", "P3", "P4", "P5", "P6"],
-    "separador": [1, 1, 0, 0, 0, 0],
-    "antes": [15, 14, 12, 13, 11, 14],
-    "despues": [9, 10, 11, 13, 12, 12]})
-plantas["cambio"] = plantas["despues"] - plantas["antes"]
+# reciclaje, promedio por trimestre de las dos plantas con separador y de las cuatro sin él,
+# fijados a mano. El separador se instaló al comienzo del trimestre 4.
+rechazo = pd.DataFrame({
+    "trimestre": [1, 2, 3, 4, 5],
+    "con": [15.0, 14.4, 13.8, 10.2, 9.8],
+    "sin": [13.0, 12.5, 12.0, 12.1, 11.7]})
+t_instala = 4          # trimestre en que empieza el separador
+t_falso = 3            # trimestre de la fecha falsa
 t_planta = 300         # toneladas de PET procesadas por planta al mes
 precio_t = 1.2         # millones de pesos por tonelada de PET recuperado
-alfa = 0.05            # nivel de la regla de la gerencia
+n_sin = 4              # plantas sin separador
 ```
 
-Una empresa de reciclaje tiene seis plantas de PET. Para el piloto de un separador óptico, que
-reconoce las botellas en la banda y las desvía con un soplo de aire, sorteó dos de las seis
-plantas. La tabla trae el porcentaje del PET procesado que termina en el rechazo, en promedio
-de los seis meses anteriores y de los seis posteriores a la instalación.
+Una empresa de reciclaje tiene seis plantas de PET. Al comienzo del trimestre
+`{python} t_instala` de un registro de cinco, instaló un separador óptico, que reconoce las
+botellas en la banda y las desvía con un soplo de aire, en las dos plantas con más rechazo. La
+tabla trae el porcentaje del PET procesado que termina en el rechazo en cada trimestre, en
+promedio de las dos plantas con separador y de las `{python} n_sin` plantas sin él.
 
 ```{python}
 #| echo: false
 #| output: asis
 filas2 = []
-for i in range(len(plantas)):
-    filas2.append([plantas["planta"][i], "sí" if plantas["separador"][i] == 1 else "no",
-                   str(plantas["antes"][i]), str(plantas["despues"][i])])
-print(tabla_md(["Planta", "Separador", "Rechazo antes (%)", "Rechazo después (%)"], filas2))
+for i in range(len(rechazo)):
+    filas2.append([str(rechazo["trimestre"][i]),
+                   "sí" if rechazo["trimestre"][i] >= t_instala else "no",
+                   es(rechazo["con"][i], 1), es(rechazo["sin"][i], 1)])
+print(tabla_md(["Trimestre", "Separador instalado", "Rechazo con separador (%)",
+                "Rechazo sin separador (%)"], filas2))
 ```
 
-El estadístico es la diferencia en diferencias de los cambios por planta: el cambio promedio de
-las dos plantas con separador menos el de las cuatro sin él.
-
-a. Calcule la diferencia en diferencias observada y léala en puntos porcentuales de rechazo.
-b. Calcule el estadístico para cada una de las maneras de escoger dos plantas de seis, y el
-   valor $p$ por permutación de la asignación, con el valor absoluto del estadístico.
-c. La gerencia acordó instalar el separador en las otras cuatro plantas solo si el valor $p$ es
-   menor que `{python} es(alfa, 2)`. ¿Cuál es el menor valor $p$ que este piloto puede dar, sea cual sea el
-   resultado? Cada planta procesa `{python} t_planta` t de PET al mes y la tonelada recuperada se
-   vende a `{python} es(precio_t, 1)` millones de pesos: ¿cuánto valdría al mes, en las cuatro
-   plantas, un efecto del tamaño del estimado? Con las dos respuestas, ¿qué le recomienda a la
-   gerencia sobre su regla y sobre el piloto?
-
+a. Con el trimestre 3 como referencia, calcule los cuatro coeficientes del estudio de eventos,
+   los de los trimestres 1, 2, 4 y 5. Cada uno es la diferencia en diferencias entre ese
+   trimestre y el 3. Diga qué revisan los dos primeros y qué miden los dos últimos.
+b. Con solo los trimestres 1 a 3, finja que el separador se instaló al comienzo del trimestre
+   `{python} t_falso` y calcule la diferencia en diferencias de los promedios antes y después
+   de esa fecha falsa. ¿Qué respalda el resultado y qué no puede comprobar?
+c. Calcule la diferencia en diferencias de los promedios de los trimestres anteriores y
+   posteriores a la instalación, que es el coeficiente del modelo de efectos fijos de dos
+   vías. Cada planta procesa `{python} t_planta` t de PET al mes y la tonelada recuperada se
+   vende a `{python} es(precio_t, 1)` millones de pesos. ¿Cuánto valdría al mes, en las
+   `{python} n_sin` plantas sin separador, un efecto de ese tamaño, y qué hay que suponer para
+   usar esa cifra?

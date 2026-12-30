@@ -12,8 +12,8 @@ base. Cuando los datos siguen a las mismas unidades durante varios periodos, cad
 puede comparar consigo misma, y todo lo que la distingue de las demás y no cambia en el tiempo
 sale de la comparación aunque nadie lo haya medido. Esta semana construye esa comparación, el
 estimador de **efectos fijos**, muestra por qué la regresión que apila todas las filas mezcla
-dos comparaciones distintas, y marca con simulaciones de verdad conocida lo que los efectos fijos
-no corrigen.
+dos comparaciones distintas, y muestra con una simulación de verdad conocida lo que los efectos
+fijos no corrigen: un confusor que cambia en el tiempo.
 
 <!-- plan:inicio -->
 ## Plan de la semana
@@ -21,38 +21,40 @@ no corrigen.
 | Cuándo | Qué hacer |
 |:--|:-----------|
 | Antes del martes | Lectura: [Una cifra para decidir](lectura.qmd#una-cifra-para-decidir). Lleven pensadas las [preguntas para llevar a clase](lectura.qmd#preguntas-para-llevar-a-clase). |
-| Después del martes | Lectura: [Datos de panel: unidad, periodo y dónde vive la variación](lectura.qmd#datos-de-panel-unidad-periodo-y-dónde-vive-la-variación), [El modelo con efecto inobservado](lectura.qmd#el-modelo-con-efecto-inobservado), [Ejemplo 1. Tres buses y tres meses, a mano](lectura.qmd#ejemplo-1.-tres-buses-y-tres-meses-a-mano), [El estimador de efectos fijos](lectura.qmd#el-estimador-de-efectos-fijos) y [Ejemplo 2. La flota completa](lectura.qmd#ejemplo-2.-la-flota-completa). Ejercicios 1 y 2 de la [página de ejercicios](ejercicios.qmd). |
-| Después del jueves | Lectura: [Lo que no cambia en el tiempo no se estima](lectura.qmd#lo-que-no-cambia-en-el-tiempo-no-se-estima), [Errores estándar agrupados por unidad](lectura.qmd#errores-estándar-agrupados-por-unidad), [Efectos fijos de dos vías](lectura.qmd#efectos-fijos-de-dos-vías), [Ejemplo 3. Tres años con temporada de lluvias](lectura.qmd#ejemplo-3.-tres-años-con-temporada-de-lluvias), [La exogeneidad estricta: lo que los efectos fijos no corrigen](lectura.qmd#la-exogeneidad-estricta-lo-que-los-efectos-fijos-no-corrigen), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 3 a 6. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 6 y 7. |
+| Después del martes | Lectura: [Datos de panel: unidad, periodo y dónde vive la variación](lectura.qmd#datos-de-panel-unidad-periodo-y-dónde-vive-la-variación), [El modelo con efecto inobservado](lectura.qmd#el-modelo-con-efecto-inobservado), [Ejemplo 1. Tres buses y tres meses, a mano](lectura.qmd#ejemplo-1.-tres-buses-y-tres-meses-a-mano), [El estimador de efectos fijos](lectura.qmd#el-estimador-de-efectos-fijos) y [Ejemplo 2. La flota completa](lectura.qmd#ejemplo-2.-la-flota-completa). Ejercicios 1 a 4 de la [página de ejercicios](ejercicios.qmd). |
+| Después del jueves | Lectura: [Lo que no cambia en el tiempo no se estima](lectura.qmd#lo-que-no-cambia-en-el-tiempo-no-se-estima), [Errores estándar agrupados por unidad](lectura.qmd#errores-estándar-agrupados-por-unidad), [Efectos fijos de dos vías](lectura.qmd#efectos-fijos-de-dos-vías), [Ejemplo 3. Tres años con temporada de lluvias](lectura.qmd#ejemplo-3.-tres-años-con-temporada-de-lluvias), [La exogeneidad estricta: lo que los efectos fijos no corrigen](lectura.qmd#la-exogeneidad-estricta-lo-que-los-efectos-fijos-no-corrigen), [Lo que la herramienta no resuelve](lectura.qmd#lo-que-la-herramienta-no-resuelve) y [Para quien decide](lectura.qmd#para-quien-decide). Ejercicios 5 a 7. Leer resultados, [Modelos lineales generalizados, panel y DiD](../../resultados/glm-panel-did.qmd): ejercicios 6 y 7. |
 | Taller | Esta semana se sustenta el [taller 3](../../talleres/t3.qmd). [Taller 4](../../talleres/t4.qmd): lean el problema y los datos; P1 y P2 después del martes, P3 después del jueves. |
 | Proyecto | Escojan la [base y su encargo](../../proyecto/index.qmd#las-bases-y-sus-encargos), y exploren los datos: es el comienzo de la entrega 1. |
 | Para la clase siguiente | Los dos ejercicios del [bono](bono.qmd), resueltos a mano, para presentar en el tablero. |
 
-Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. La [teoría formal](teoria.qmd) es de consulta: el parcial y los talleres piden enunciar y usar sus resultados con sus condiciones, y las demostraciones están para quien quiera ver de dónde sale cada uno.
+Las [diapositivas](diapositivas.qmd) siguen el orden de las dos sesiones. De la [teoría formal](teoria.qmd) se pide enunciar y usar los resultados con sus condiciones; las demostraciones están para quien quiera ver de dónde sale cada uno. Son de consulta y no se evalúan las secciones de la lectura sobre las [primeras diferencias](lectura.qmd#sec-primeras-diferencias), el [factor de Moulton](lectura.qmd#sec-moulton), la [retroalimentación y la prueba con el regresor adelantado](lectura.qmd#sec-retroalimentacion) y los [efectos aleatorios](lectura.qmd#sec-efectos-aleatorios), las secciones de la teoría marcadas igual en el título y los ejercicios 8 a 10.
 <!-- plan:fin -->
 
 ## Al terminar la semana
 
 - Describir la estructura de un panel (unidad, periodo, balanceado o no) y descomponer la
   variación de una variable en la parte dentro de las unidades y la parte entre unidades.
-- Escribir el modelo con efecto inobservado y explicar por qué la regresión agrupada está
-  sesgada cuando el efecto propio se relaciona con el regresor.
-- Calcular a mano el estimador dentro, el entre y el agrupado en un panel pequeño, y verificar
-  que el agrupado es su promedio ponderado.
-- Estimar efectos fijos de una y dos vías con `statsmodels`, por indicadoras y por centrado, y
-  demostrar con FWL que las dos maneras dan el mismo coeficiente.
-- Reconocer lo que el modelo no identifica (lo constante en el tiempo) y los supuestos cuya falla
-  deja sesgo: la retroalimentación y los confusores que cambian en el tiempo.
-- Calcular errores estándar agrupados por unidad, explicar con el factor de Moulton por qué el
-  clásico se queda corto, y leer una simulación de cobertura.
+- Escribir el modelo con efecto inobservado y explicar, con el sesgo por variable omitida de la
+  semana 6, por qué la regresión agrupada está sesgada cuando el efecto propio se relaciona con
+  el regresor.
+- Calcular a mano la pendiente dentro, la pendiente entre y la agrupada en un panel pequeño, y
+  verificar que la agrupada es su promedio ponderado.
+- Estimar efectos fijos con `statsmodels`, por centrado y con una indicadora por unidad, leer la
+  salida (referencia, interceptos, grados de libertad y $R^2$) e interpretar el coeficiente en
+  las unidades del problema.
+- Explicar por qué no se identifica el coeficiente de una variable constante en el tiempo.
+- Aplicar el error estándar agrupado por unidad de la semana 3 y compararlo con el clásico.
+- Estimar efectos fijos de dos vías, decir qué absorben las indicadoras de periodo y reconocer
+  el límite del método: un confusor que cambia en el tiempo dentro de las unidades.
 
 ## Material
 
 | Pieza | Contenido |
 |---|---|
-| [Lectura](lectura.qmd) | El modelo con efecto inobservado, el sesgo de la regresión agrupada, los estimadores dentro, entre y de primeras diferencias, efectos fijos de una y dos vías, errores agrupados y la exogeneidad estricta, con tres ejemplos: tres buses a mano, la flota completa y la temporada de lluvias |
-| [Teoría formal](teoria.qmd) | La descomposición dentro y entre, la regresión agrupada como promedio, efectos fijos, primeras diferencias, dos vías, identificación, exogeneidad estricta y errores agrupados, con demostraciones |
+| [Lectura](lectura.qmd) | El modelo con efecto inobservado, el sesgo de la regresión agrupada, las pendientes dentro y entre, efectos fijos de una y dos vías, errores agrupados y el confusor que cambia en el tiempo, con tres ejemplos: tres buses a mano, la flota completa y la temporada de lluvias; al final, cuatro secciones de consulta que no se evalúan (primeras diferencias, factor de Moulton, retroalimentación y efectos aleatorios) |
+| [Teoría formal](teoria.qmd) | La descomposición dentro y entre, la regresión agrupada como promedio, efectos fijos, dos vías, identificación, el confusor que cambia en el tiempo y errores agrupados, con demostraciones; de consulta, primeras diferencias, retroalimentación, factor de Moulton y efectos aleatorios |
 | [Diapositivas](diapositivas.qmd) | Las de la clase, con código y salidas |
-| [Ejercicios](ejercicios.qmd) | Cálculo a mano, lectura de salidas de panel y supuestos, con respuesta |
+| [Ejercicios](ejercicios.qmd) | Siete ejercicios con respuesta, casi todos de lectura de una salida; al final, tres de los temas de consulta que no se evalúan |
 | [Bono](bono.qmd) | Dos ejercicios para resolver a mano y presentar en clase |
 
 ## Lecturas de referencia

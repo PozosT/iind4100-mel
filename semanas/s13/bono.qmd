@@ -102,11 +102,6 @@ for nombre in formulas2:
     ajustes2[nombre] = {"clasico": modelo.fit(),
                         "HC1": modelo.fit(cov_type="HC1"),
                         "agrupado": modelo.fit(cov_type="cluster", cov_kwds={"groups": mina["frente"]})}
-# Correlaciones del teorema de Moulton para la regresión agrupada, con la fórmula de la teoría.
-x_c = (mina["explosivo"] - mina["explosivo"].mean()).to_numpy().reshape(N2, T2)
-v_c = ajustes2["Agrupada"]["clasico"].resid.to_numpy().reshape(N2, T2)
-rho_x = ((x_c.sum(axis=1)**2).sum() - (x_c**2).sum()) / ((T2 - 1) * (x_c**2).sum())
-rho_v = ((v_c.sum(axis=1)**2).sum() - (v_c**2).sum()) / ((T2 - 1) * (v_c**2).sum())
 t_crit = stats.t.ppf(0.975, N2 - 1)                 # para el error agrupado: G - 1
 gl_clas = int(ajustes2["Frente y mes"]["clasico"].df_resid)
 t_clas = stats.t.ppf(0.975, gl_clas)               # para el clásico: n - p
@@ -117,7 +112,7 @@ Una mina subterránea de carbón registra durante `{python} T2` meses el avance 
 `{python} N2` frentes (metros en el mes) y la carga de explosivo por voladura (`explosivo`, en
 cientos de kg). La dureza de la roca cambia de un frente a otro y no está en la base. La salida
 resume tres regresiones, cada una con el error estándar clásico, el robusto HC1 y el agrupado
-por frente, y las dos correlaciones del factor de Moulton de la regresión agrupada.
+por frente.
 
 ```{python}
 #| echo: false
@@ -127,7 +122,6 @@ for nombre in ajustes2:
     print(f"{nombre:20s} {a['clasico'].params['explosivo']:12.3f}     {a['clasico'].bse['explosivo']:8.3f}"
           f"   {a['HC1'].bse['explosivo']:6.3f}   {a['agrupado'].bse['explosivo']:9.3f}")
 print()
-print(f"Regresión agrupada: rho_x = {rho_x:.3f}   rho_v = {rho_v:.3f}   T = {T2}")
 print(f"Cuantil 0,975 de la t con {gl_clas} grados de libertad: {t_clas:.3f}")
 print(f"Cuantil 0,975 de la t con {N2 - 1} grados de libertad: {t_crit:.3f}")
 ```
@@ -135,8 +129,9 @@ print(f"Cuantil 0,975 de la t con {N2 - 1} grados de libertad: {t_crit:.3f}")
 a. Lea el coeficiente de `explosivo` en la regresión agrupada y en la de efectos de frente.
    ¿Por qué cambia de signo, y cuál responde a la pregunta de qué pasa en un frente si se le
    aumenta la carga?
-b. Calcule el factor de Moulton $1 + (T - 1)\rho_x\rho_v$ de la regresión agrupada y su raíz, y
-   compárela con el cociente entre el error estándar agrupado y el clásico de esa regresión.
+b. Calcule el cociente entre el error estándar agrupado y el clásico en la regresión agrupada
+   y en la de efectos de frente. ¿Por qué el cociente baja al agregar los efectos de frente, y
+   qué dice de los errores de un mismo frente que no baje hasta 1?
 c. Aumentar la carga en 100 kg por voladura es rentable si sube el avance en más de
    `{python} umbral_m` m al mes. Con el modelo de frente y mes, calcule el límite inferior del
    intervalo del 95 % con el error estándar clásico (con $n - p$ grados de libertad) y con el
