@@ -1,83 +1,210 @@
 ---
 title: "Proyecto"
-subtitle: "Una pregunta propia, respondida con los métodos del curso"
+subtitle: "Un problema de una empresa, analizado con los modelos del curso"
 ---
 
-El proyecto vale el 30 % de la nota y se trabaja en el último mes del curso, cuando ya se han
-visto los modelos para conteos y desenlaces binarios, los datos de panel y las diferencias en
-diferencias, que son las herramientas que piden las bases. Se trabaja en grupos de tres
-personas, de composición distinta a la de los grupos de taller, que se conforman en la semana
-12. Cada grupo escoge una base del catálogo del curso, formula una pregunta que pueda
-responderse con los métodos vistos y la responde con un argumento defendible. La calificación se concentra en la pregunta, en las
-decisiones de modelado y en el argumento. Describir los datos no da puntos.
+El proyecto vale el 30 % de la nota y se trabaja en el último mes del curso, en grupos de tres
+personas distintos de los de taller, que se conforman en la semana 12. Hay ocho bases de datos.
+Cada una viene con un encargo, que es el problema que la empresa necesita resolver y los
+análisis que pide. El grupo escoge una base, hace los análisis con los modelos del curso y le
+entrega a la empresa un informe con su recomendación.
 
-## La prueba de cinco puntos
+## Las bases y sus encargos
 
-Una pregunta sirve para el proyecto si el grupo puede responder estas cinco cosas en una
-página.
+| Base y encargo | Cada fila es | Modelos principales |
+|:-----|:---|:-----|
+| [Resistencia de tableros de madera](#tableros) | un lote de producción | Regresión múltiple, ridge, LASSO y Elastic Net |
+| [Seguros de automóviles](#seguros) | una póliza en un año | Conteos con exposición, panel |
+| [Corresponsales bancarios](#corresponsales) | un municipio en un trimestre | Panel y diferencias en diferencias |
+| [Microcrédito y ventas](#microcredito) | un cliente en un trimestre | Regresión múltiple, panel, regresión logística |
+| [Pérdidas de energía](#perdidas) | un circuito en un mes | Panel, diferencias en diferencias, conteos |
+| [Promociones en supermercados](#promociones) | una referencia en una tienda y una semana | Forma funcional, conteos, validación |
+| [Cancelación en telecomunicaciones](#cancelacion) | un cliente en un mes | Regresión logística, diferencias en diferencias |
+| [Reingresos hospitalarios](#reingresos) | un paciente en un trimestre | Conteos con exposición, panel |
 
-1. ¿Cuál de las tres preguntas del curso es? ¿Predecir, explicar o decidir?
-2. ¿Cuál es la unidad de observación?
-3. ¿Qué varía y a lo largo de qué? ¿Entre unidades, en el tiempo o en ambas dimensiones?
-4. ¿Contra qué se compara? ¿Cuál es el contraste que le da sentido al número?
-5. ¿Qué número zanjaría el asunto y qué valor de ese número cambiaría la decisión?
+Las bases son simuladas y sus magnitudes se parecen a las de cada sector. Los datos y el
+diccionario de variables se entregan en Bloque Neón. Dos grupos pueden escoger la misma base, y
+cada uno hace su propio análisis.
 
-La [lectura de la semana 1](../semanas/s01/lectura.qmd) resuelve la prueba dos veces sobre un
-mismo ejemplo, una bien y otra mal. El punto 4 es el que más falla. Una pregunta de decidir sin un contraste explícito se convierte
-en una correlación con una recomendación pegada al final, que es justamente el error que la
-semana 1 enseña a ver.
+### Resistencia de tableros de madera {#tableros}
 
-## El catálogo de bases
+Una planta fabrica tableros de partículas. La resistencia interna de cada lote se mide en el
+laboratorio con un ensayo que destruye la probeta y cuyo resultado llega al día siguiente, cuando
+el lote ya está en la bodega. Mientras produce, la planta registra unas setenta variables de la
+madera, el secador, la resina y la prensa, y muchas miden casi lo mismo. La norma del cliente
+exige una resistencia mínima de 0,40 MPa. La empresa quiere pronosticar la resistencia con los
+registros de la línea para saber qué lotes debe retener, y quiere saber cuánta resistencia se
+gana al aumentar la resina, que es el insumo más costoso.
 
-Las bases del proyecto se construyeron para el curso. Son sintéticas, generadas con semilla
-fija y calibradas contra lo que reporta cada sector, de modo que los órdenes de magnitud son
-los que un ingeniero encontraría en la práctica. Todas permiten recorrer el semestre: tienen
-dimensión temporal, regresores continuos correlacionados, un desenlace binario, uno de conteo
-con su exposición, y un cambio de régimen que deja unidades tratadas y sin tratar. Traen además
-las dificultades de una base real, como faltantes con mecanismo, panel desbalanceado o un
-cambio de definición a mitad de serie.
+La empresa pide:
 
-| Base | Unidad de observación | Sector |
-|---|---|---|
-| Siniestralidad en seguros de automóviles | póliza-año | seguros |
-| Corresponsales bancarios e inclusión financiera | municipio-trimestre | banca |
-| Microcrédito y ventas del negocio | cliente-trimestre | microfinanzas |
-| Medición inteligente y pérdidas no técnicas | circuito-mes | energía |
-| Promociones en el comercio minorista | referencia-tienda-semana | mercadeo |
-| Fuga de clientes en telecomunicaciones | cliente-mes | telecomunicaciones |
-| Programa de crónicos y reingresos | paciente-trimestre | salud |
+1. Un modelo de regresión con pocas variables, escogidas con argumentos del proceso, con sus
+   coeficientes interpretados y sus residuales revisados.
+2. El modelo de mínimos cuadrados con todas las variables, y cómo afecta la multicolinealidad a
+   sus coeficientes y a sus errores estándar.
+3. Ridge, LASSO y Elastic Net, con la penalización escogida por validación cruzada, y el error de
+   pronóstico de cada uno comparado con el de los dos modelos anteriores.
+4. Las variables que el LASSO conserva, y cuáles sigue conservando cuando se repite el ajuste
+   sobre remuestras de los lotes.
+5. El efecto de un punto adicional de resina, con su intervalo de confianza y el modelo
+   apropiado para estimarlo.
+6. Una recomendación sobre qué lotes retener, qué sensores mantener y si se debe cambiar la
+   dosis de resina.
 
-Los datos y el diccionario de cada base se entregan en Bloque Neón. Dos grupos pueden compartir
-base si responden preguntas distintas.
+### Seguros de automóviles {#seguros}
 
-## Entregas y reparto de la nota
+Una aseguradora lanzó un programa que instala en el vehículo un dispositivo que registra la
+conducción. El programa se habilitó en unos municipios antes que en otros, algunos nunca lo
+tuvieron, y donde está disponible cada cliente decide si se inscribe. La gerencia quiere saber si
+el programa reduce los siniestros. Extenderlo se justifica si la frecuencia baja al menos 15 %.
+
+La empresa pide:
+
+1. La frecuencia de siniestros por año de vigencia, según las características del conductor, del
+   vehículo y del uso.
+2. Un modelo de conteo con la exposición de cada póliza, con la sobredispersión revisada y
+   el modelo Poisson comparado con el binomial negativo.
+3. El efecto del programa sobre la frecuencia, estimado con al menos dos comparaciones distintas
+   y con una explicación de por qué difieren.
+4. Los perfiles de conductor con mayor frecuencia esperada, con sus razones de tasas.
+5. Una recomendación sobre extender el programa a los demás municipios.
+
+### Corresponsales bancarios {#corresponsales}
+
+Un banco habilita tiendas y droguerías como puntos de atención en municipios con pocas oficinas.
+La red llegó a cada municipio en un trimestre distinto, y noventa municipios no la
+tienen. El banco quiere saber si la llegada del corresponsal aumenta la apertura de cuentas. La
+expansión a los municipios que faltan se justifica si las cuentas nuevas por adulto aumentan al
+menos 20 %.
+
+La empresa pide:
+
+1. Una comparación de los municipios que recibieron el corresponsal temprano, tarde y nunca, antes
+   de que llegara.
+2. Un modelo de las cuentas nuevas por adulto con las características del municipio, y la lectura
+   de sus coeficientes.
+3. El efecto de la llegada del corresponsal con efectos fijos y diferencias en diferencias,
+   con errores estándar agrupados y las tendencias previas revisadas.
+4. Una comparación de ese efecto con el que da la diferencia simple entre municipios con y sin
+   corresponsal.
+5. Una recomendación sobre la expansión de la red.
+
+### Microcrédito y ventas {#microcredito}
+
+Una entidad presta a negocios pequeños y a algunos clientes les amplió el cupo. Quiere saber si
+la ampliación hizo crecer las ventas de esos negocios y qué clientes tienen mayor riesgo de
+atrasarse. Continuar con las ampliaciones se justifica si las ventas aumentan al menos 5 %.
+
+La empresa pide:
+
+1. Un modelo de las ventas según el tamaño, la antigüedad y el sector del negocio, con la forma
+   funcional justificada y los residuales revisados.
+2. El efecto de la ampliación sobre las ventas, primero comparando clientes y después siguiendo al
+   mismo cliente en el tiempo, con una explicación de la diferencia.
+3. Un modelo logístico de la mora de 30 días, evaluado con clientes que no se usaron en el ajuste.
+4. La calibración de ese modelo y las razones de momios de sus variables principales.
+5. Una recomendación sobre a quiénes ampliarles el cupo.
+
+### Pérdidas de energía {#perdidas}
+
+Una distribuidora de energía instaló medidores inteligentes en parte de sus circuitos, unos antes
+que otros. Quiere saber cuánto bajaron las pérdidas no técnicas, que son la energía entregada y no
+facturada, y qué circuitos sufren más interrupciones. Instalar los medidores en los
+circuitos que faltan se justifica si las pérdidas bajan al menos 15 %.
+
+La empresa pide:
+
+1. La evolución de las pérdidas en los circuitos con medidor y sin él, con los meses atípicos
+   identificados.
+2. El efecto de los medidores sobre las pérdidas con efectos fijos y diferencias en
+   diferencias, con errores estándar agrupados y las tendencias previas revisadas.
+3. Una comparación de ese efecto con el de la regresión que no sigue a cada circuito en el tiempo.
+4. Un modelo de conteo de las interrupciones, con la exposición justificada y la
+   sobredispersión revisada.
+5. Una recomendación sobre dónde instalar los medidores y qué circuitos mantener primero.
+
+### Promociones en supermercados {#promociones}
+
+Una cadena pone cada semana algunas referencias en promoción. El área comercial quiere saber
+cuántas unidades adicionales vende una promoción y cómo responde la venta al precio. El área de
+compras necesita pronosticar las unidades de la semana siguiente para hacer el pedido. Una
+promoción es rentable si las unidades vendidas aumentan al menos 30 %.
+
+La empresa pide:
+
+1. Un modelo de las unidades vendidas según el precio, con la forma funcional justificada y la
+   elasticidad interpretada.
+2. El aumento de unidades por promoción, comparando referencias distintas y comparando la misma
+   referencia con y sin promoción.
+3. Un modelo de conteo con el tráfico de la tienda como exposición y la sobredispersión revisada.
+4. Un pronóstico de la semana siguiente, validado con semanas posteriores a las del ajuste, y su
+   error comparado con el de repetir la venta de la última semana.
+5. Una recomendación sobre qué promociones mantener y cuántas unidades pedir.
+
+### Cancelación en telecomunicaciones {#cancelacion}
+
+Un operador pierde cada mes cerca del 3 % de sus clientes. Quiere saber a cuáles debe llamar antes
+de que cancelen. Llamar a un cliente que no pensaba irse cuesta 20 mil pesos, y no llamar a uno
+que cancela cuesta 500 mil. El operador también modernizó la red en once ciudades y quiere saber si
+eso redujo la cancelación. Modernizar las otras siete se justifica si la probabilidad mensual de
+cancelar baja al menos medio punto porcentual.
+
+La empresa pide:
+
+1. La tasa de cancelación según el plan, la antigüedad, el consumo y la calidad del servicio.
+2. Un modelo logístico de la cancelación, con sus razones de momios y sus efectos en
+   probabilidad.
+3. La calibración del modelo y el punto de corte que da el menor costo, evaluados con datos
+   que no se usaron en el ajuste.
+4. El efecto de la modernización de la red, comparando el cambio de las ciudades modernizadas con
+   el de las demás.
+5. Una recomendación sobre a quiénes llamar y si se deben modernizar las otras ciudades.
+
+### Reingresos hospitalarios {#reingresos}
+
+Una red de hospitales inscribe a parte de sus pacientes crónicos en un programa de seguimiento.
+Quiere saber si el programa reduce los reingresos y qué hospitales tienen tasas más altas cuando
+se tienen en cuenta los pacientes que atienden. Ampliar el programa se justifica si la tasa de
+reingresos baja al menos 20 %.
+
+La empresa pide:
+
+1. Una comparación de los pacientes inscritos y no inscritos antes de entrar al programa.
+2. Un modelo de conteo de los reingresos con los días de seguimiento como exposición y la
+   sobredispersión revisada.
+3. El efecto del programa, comparando pacientes distintos y siguiendo al mismo paciente antes y
+   después, con una explicación de la diferencia.
+4. La tasa de reingresos de cada hospital, sin ajustar y ajustada por las características de sus
+   pacientes, con su incertidumbre.
+5. Una recomendación sobre ampliar el programa y sobre los hospitales que hay que revisar.
+
+## Entregas
 
 | Entrega | Semana | Peso | Contenido |
 |---|---|---|---|
-| Entrega 1 | 14 | 10 % | La pregunta con la prueba de cinco puntos resuelta, el modelo base estimado, las amenazas a la lectura de sus coeficientes y el hallazgo exploratorio que cambió una decisión de modelado. Máximo tres páginas. |
-| Entrega 2 | 16 | 20 % | El informe final (12 %) y su presentación (8 %). |
+| Entrega 1 | 14 | 10 % | La exploración de los datos, los dos primeros análisis del encargo y las dudas que el grupo quiere discutir. Máximo tres páginas. |
+| Entrega 2 | 16 | 20 % | El informe final con el encargo completo (12 %) y su presentación (8 %). |
 
-La semana 15 es una clínica de proyectos: cada grupo trae sus dudas y su análisis en curso y lo
-discute con la docente y con otro grupo. No tiene nota. Después de la entrega 1 el grupo puede
-ajustar la pregunta si la retroalimentación lo pide.
+La semana 15 es una clínica de proyectos. Cada grupo trae su análisis en curso y lo discute con la
+docente y con otro grupo. No tiene nota.
 
 Desde la semana 9, los bonos semanales se suman a la nota del proyecto, con tope de una unidad,
 según la regla del [programa](../programa.qmd).
 
 ## El informe final
 
-El informe tiene entre seis y ocho páginas de cuerpo, más los anexos que hagan falta. El
-análisis exploratorio completo va al anexo. Al cuerpo entra solo el hallazgo que cambió una
-decisión de modelado, con la figura o la tabla del anexo que lo sostiene.
+El informe tiene entre seis y ocho páginas y responde los puntos del encargo en orden. Las tablas y
+figuras que no quepan en el cuerpo van en los anexos. Con el informe se entrega el cuaderno que
+produce todos los resultados.
 
 | Criterio | Puntos |
 |---|---|
-| La pregunta y su contraste: qué se compara contra qué, y qué número la zanjaría | 2 |
-| Selección y justificación del modelo, con al menos dos candidatos plausibles y un criterio riguroso para escoger entre ellos | 2 |
-| Comparación explícita entre un modelo interpretable y uno predictivo sobre la misma pregunta, con un argumento de cuál responde mejor y por qué | 2 |
-| Ajuste e interpretación, con los coeficientes leídos en unidades del problema y su significado práctico | 2 |
-| Diagnóstico y crítica, con los supuestos que podrían estar fallando y qué evidencia lo mostraría | 2 |
-| Conclusión que responde la pregunta original, declara la incertidumbre que queda y dice qué decisión cambiaría | 2 |
+| Exploración de los datos y uso de lo encontrado para construir los modelos | 2 |
+| Modelos planteados y ajustados correctamente, con las variables justificadas | 2 |
+| Supuestos revisados y problemas corregidos | 2 |
+| Comparación entre los modelos o estimaciones que pide el encargo | 2 |
+| Resultados interpretados en las unidades del problema, con su incertidumbre | 2 |
+| Recomendación a la empresa sustentada en los resultados | 2 |
 | **Total** | **12** |
 
 ## Métodos que el curso no vio
@@ -86,10 +213,10 @@ Un grupo puede usar un método que no se vio en clase. Si lo hace, el informe lo
 palabras, dice qué supuestos necesita y por qué se escogió sobre las alternativas del curso, y
 en la presentación final el grupo responde preguntas sobre él.
 
-## Dónde mirar mientras se trabaja
+## Material de apoyo
 
-- La [semana 1](../semanas/s01/index.qmd) para el contraste y el contrafactual.
-- Las [evaluaciones resueltas](../evaluaciones/index.qmd) para ver respuestas completas leídas
-  en unidades del problema.
+- Las [lecturas de cada semana](../semanas/index.qmd) para el desarrollo de cada modelo.
+- Las [evaluaciones resueltas](../evaluaciones/index.qmd) para ver respuestas completas
+  interpretadas en las unidades del problema.
 - El [banco de lectura de resultados](../resultados/index.qmd) para practicar la interpretación
   de salidas.

@@ -26,7 +26,7 @@ import statsmodels.formula.api as smf
 ## Ejercicio 1. Tres preguntas en ocho enunciados
 
 Clasifique cada enunciado como una pregunta de predecir, de explicar o de decidir. Para cada
-uno, diga con qué criterio se juzgaría el modelo y qué número zanjaría el asunto.
+uno, diga con qué criterio se juzgaría el modelo y qué resultado respondería la pregunta.
 
 1. Un centro de datos quiere saber cuántos kWh consumirá cada rack la próxima semana, para
    contratar la energía con anticipación.
@@ -46,7 +46,7 @@ uno, diga con qué criterio se juzgaría el modelo y qué número zanjaría el a
    quiere saber si contratar dos operarios más por turno bajaría los defectos.
 
 ::: {.callout-tip collapse="true" title="Respuesta"}
-| Enunciado | Pregunta | Criterio | Número que zanja el asunto |
+| Enunciado | Pregunta | Criterio | Resultado que responde la pregunta |
 |---|---|---|---|
 | 1. Consumo de cada rack | Predecir | El error en semanas que el modelo no vio | El error típico del pronóstico, en kWh, frente al margen que admite el contrato |
 | 2. Cemento y resistencia | Explicar | El coeficiente en MPa por kilo, con su error estándar | La ganancia de resistencia por kilo de cemento, con su intervalo |

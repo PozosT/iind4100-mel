@@ -40,7 +40,7 @@ Las fechas de cada sesión y de cada entrega están en Bloque Neón.
 |---|---|---|
 | Parcial | 30 % | Semana 8, individual y sin computador. Cubre de la semana 1 a la 6. |
 | Talleres | 40 % | Cuatro casos de práctica de 10 % cada uno, en grupos de hasta tres personas. No tienen entregables: la nota sale de una sustentación oral. |
-| Proyecto | 30 % | Dos entregas en el último mes del curso, en grupos de tres, sobre una de las bases del catálogo. |
+| Proyecto | 30 % | Dos entregas en el último mes del curso, en grupos de tres, sobre una de las ocho bases del curso y su encargo. |
 
 ### Parcial {#revision-del-parcial}
 
@@ -67,7 +67,8 @@ están presentes y la nota de quien sustenta es la del grupo.
 
 ### Proyecto
 
-El [proyecto](proyecto/index.qmd) se trabaja en el último mes. La primera entrega, en la semana
+El [proyecto](proyecto/index.qmd) se trabaja en el último mes. Cada grupo escoge una de ocho bases
+y resuelve el encargo de la empresa que viene con ella. La primera entrega, en la semana
 14, vale 10 %; la segunda, el informe final con su presentación en la semana 16, vale 20 %.
 
 ### Bono semanal

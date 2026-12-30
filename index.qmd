@@ -33,7 +33,7 @@ sabido.
 | [S10](semanas/s10/index.qmd) | Regresión logística | explicar | Sustentación del taller 2 · [Taller 3](talleres/t3.qmd): P1 a P3 |
 | [S11](semanas/s11/index.qmd) | Conteos: Poisson, exposición y sobredispersión | explicar | Taller 3: P4 a P7 |
 | [S12](semanas/s12/index.qmd) | Familia exponencial, verosimilitud y devianza | las tres | Taller 3: P8 y P9 · Grupos del proyecto |
-| [S13](semanas/s13/index.qmd) | Datos de panel y efectos fijos | decidir | Sustentación del taller 3 · [Taller 4](talleres/t4.qmd): P1 a P3 · Proyecto: base y pregunta |
+| [S13](semanas/s13/index.qmd) | Datos de panel y efectos fijos | decidir | Sustentación del taller 3 · [Taller 4](talleres/t4.qmd): P1 a P3 · Proyecto: base y encargo |
 | [S14](semanas/s14/index.qmd) | Diferencias en diferencias y tendencias paralelas | decidir | Taller 4: P4 a P8 · [Proyecto](proyecto/index.qmd): entrega 1 |
 | S15 | Clínica de proyectos | — | Sustentación del taller 4 |
 | S16 | Presentaciones finales | — | Proyecto: entrega 2 |

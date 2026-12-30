@@ -60,7 +60,7 @@ de velocidad y extenderlas a más intersecciones**.
 3. Antes y después en 300 intersecciones
 4. Regresión a la media
 5. Sorteo entre candidatas y supuesto de estabilidad
-6. La prueba de cinco puntos
+6. El diseño del piloto
 :::
 ::::
 
@@ -1687,29 +1687,29 @@ entre sí. Después, el resultado le sirve para extender las cámaras a intersec
 del sorteo.
 :::
 
-## La prueba de cinco puntos aplicada a las cámaras
+## El piloto de las cámaras: datos y comparación
 
 ::: {.enlace}
-El recorrido de las dos clases se resume en cinco preguntas que hay que responder antes de ajustar un modelo. Es la prueba que pide el proyecto.
+Con lo visto en las dos clases, la secretaría ya puede diseñar el piloto que le hace falta.
 :::
 
-| Punto | Respuesta para las cámaras |
+| Elemento | En las cámaras |
 |:------|:-----------|
-| 1. ¿Cuál de las tres preguntas del curso es? ¿Predecir, explicar o decidir? | Decidir: cuántos accidentes habría con cámara frente a los que habría sin ella |
-| 2. ¿Cuál es la unidad de observación? | Una intersección en un año |
-| 3. ¿Qué varía y a lo largo de qué? ¿Entre unidades, en el tiempo o en ambas dimensiones? | La cámara varía entre intersecciones; los accidentes, entre intersecciones y de un año a otro |
-| 4. ¿Contra qué se compara? | Contra candidatas sorteadas sin cámara, en el mismo año |
-| 5. ¿Qué número zanjaría el asunto y qué valor de ese número cambiaría la decisión? | La reducción de accidentes por intersección, con su intervalo, contra la reducción mínima que justifica una cámara |
+| Datos | Los accidentes de cada intersección en un año |
+| Grupo con cámara | Intersecciones sorteadas entre las candidatas |
+| Grupo de comparación | Las candidatas que no salieron en el sorteo, en el mismo año |
+| Estimación | La reducción promedio de accidentes por intersección, con su intervalo |
+| Decisión | Se extienden las cámaras si la reducción supera la mínima que justifica su costo |
 
 ::: {.caso}
-Las dos comparaciones que la secretaría tenía a la mano fallan en el punto 4. La reducción mínima del
-punto 5 se fija antes de ver los datos.
+Las dos comparaciones que la secretaría tenía a la mano no usan ese grupo de comparación. La reducción
+mínima se fija antes de ver los datos.
 :::
 
-## La prueba en otro problema: el despacho por destino en ascensores
+## Otro problema: el despacho por destino en ascensores
 
 ::: {.enlace}
-La misma prueba se aplica a una decisión con otra unidad, para ver que el punto que falla suele ser el mismo.
+El mismo diseño sirve en un problema con otras unidades.
 :::
 
 Una administradora de doce edificios de oficinas evalúa el **despacho por destino**: cada
@@ -1717,35 +1717,31 @@ persona marca su piso en el vestíbulo y el sistema agrupa en un mismo ascensor 
 pisos cercanos. La licencia se justifica si la espera promedio en la hora pico de la mañana
 baja al menos 20 segundos.
 
-1. **Pregunta.** Decidir: qué espera habría con el sistema frente a la que habría sin él.
-2. **Unidad.** El edificio en un día hábil, con la espera promedio de las llamadas de 7 a
-   9 a. m.
-3. **Qué varía.** El sistema varía entre edificios; la espera, entre edificios y de un día a
-   otro.
+- **Datos.** La espera promedio de las llamadas de 7 a 9 a. m., en cada edificio y cada día hábil.
+- **Tratamiento.** El sistema está instalado en unos edificios y en otros no.
+- **Efecto.** La espera con el sistema menos la que habría sin él, en el mismo edificio.
 
 ::: {.caso}
-Como en las cámaras, los puntos 1 a 3 describen los datos. Falta el contraste, y ahí es donde dos análisis
-de los mismos edificios pueden llegar a conclusiones distintas.
+Con los mismos doce edificios se pueden hacer dos análisis que llegan a conclusiones distintas, según los
+edificios que se comparen.
 :::
 
-## Dos contrastes para el despacho por destino
+## Dos comparaciones para el despacho por destino
 
 ::: {.enlace}
-Los puntos 4 y 5, resueltos de dos maneras con los mismos doce edificios.
+El sorteo y el antes y después de las cámaras, ahora con los doce edificios.
 :::
 
-| Punto | Con sorteo | Con antes y después |
+| | Con sorteo | Antes y después |
 |---|---|---|
-| 4. Contra qué se compara | Seis edificios escogidos por sorteo reciben el sistema y se comparan con los otros seis en las mismas semanas | Los cuatro edificios que más se quejaron reciben el sistema y se compara su espera de antes con la de después |
-| 5. Qué número | La diferencia de espera promedio entre los dos grupos, en segundos, con su intervalo. Si la reducción es menor que 20 segundos, no se compra | Que la espera baje |
+| Quién recibe el sistema | Seis edificios escogidos por sorteo | Los cuatro edificios que más se quejaron |
+| Comparación | Con los otros seis, en las mismas semanas | Con su propia espera anterior |
+| Resultado | La diferencia de espera promedio, en segundos, con su intervalo | El cambio de la espera promedio |
 
-- **El punto 4 falla en la segunda columna.** Los edificios que más se quejaron se escogieron por un mes
-  malo, y su espera habría bajado algo sin el sistema, por regresión a la media.
-- **El punto 5 falla como consecuencia.** Sin un contraste definido no hay un número que
-  comparar con los 20 segundos.
-
-Como los puntos 1 a 3 son iguales en las dos columnas, una pregunta mal planteada parece bien planteada
-hasta que se escribe el contraste.
+- **El antes y después falla.** Los edificios que más se quejaron se escogieron por un mes malo, y su
+  espera habría bajado algo sin el sistema, por regresión a la media.
+- **El sorteo da la comparación correcta.** Los otros seis edificios muestran la espera sin el sistema,
+  y la diferencia se compara con los 20 segundos que justifican la licencia.
 
 ## Límites del modelo de la semana
 
