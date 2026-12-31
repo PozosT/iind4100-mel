@@ -1802,9 +1802,6 @@ valores de $\rho$, cuatro números de intersecciones escogidas y tres efectos de
 con 300 repeticiones por combinación (semilla 20260105). El sorteo se hace entre el doble de
 candidatas.
 
-intersecciones escogidas y tres efectos de la cámara, con 300 repeticiones por combinación
-(semilla 20260105). El sorteo se hace entre el doble de candidatas.
-
 ```{python}
 #| echo: false
 rng_i = np.random.default_rng(20260105)
@@ -1883,7 +1880,7 @@ rm_datos_b = [
 ]
 rm_g2 = Plot.plot({
   width: 360, height: 320, marginLeft: 150, marginBottom: 40,
-  x: {domain: [-0.7, 0.05], label: "Cambio estimado promedio", labelAnchor: "center", labelArrow: "none", percent: true},
+  x: {domain: [-0.6, 0.05], label: "Cambio estimado promedio", labelAnchor: "center", labelArrow: "none", ticks: [-0.6, -0.45, -0.3, -0.15, 0], tickFormat: v => (100 * v).toFixed(0).replace("-", "−") + " %"},
   y: {label: null},
   marks: [
     Plot.barX(rm_datos_b, {y: "metodo", x: "valor", fill: d => d.metodo === "antes y después" ? "#c0392b" : "#1f4e79"}),

@@ -930,7 +930,7 @@ it_eventos = Plot.plot({
 })
 it_curva = Plot.plot({
   width: 380, height: 300, marginLeft: 45, marginBottom: 40,
-  x: {domain: [0, 1], label: "La prueba previa rechaza", labelAnchor: "center", labelArrow: "none", percent: true},
+  x: {domain: [0, 1], label: "La prueba previa rechaza", labelAnchor: "center", labelArrow: "none", tickFormat: v => (100 * v).toFixed(0) + " %"},
   y: {domain: [-1.4, 1.4], label: "Sesgo de la estimación (min)", labelArrow: "none"},
   marks: [
     Plot.ruleY([0], {stroke: "#bbb"}),

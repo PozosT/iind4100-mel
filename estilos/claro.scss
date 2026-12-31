@@ -52,6 +52,8 @@ table { font-size: .95rem; }
 .explora table { color: #1f2933; width: auto; }
 .explora table td, .explora table th { color: #1f2933; }
 .explora .code-copy-button { display: none; }
+// El código oculto de una interactiva no deja a la vista su botón de copiar.
+.code-copy-outer-scaffold:has(> .cell-code.hidden) .code-copy-button { display: none; }
 .explora svg[class*="plot"], .explora svg[class*="plot"] g { font-size: 12px !important; }
 
 // En el celular, una ecuación más ancha que la pantalla se desplaza con el dedo en lugar de quedar cortada.
