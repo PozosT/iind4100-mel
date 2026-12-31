@@ -418,7 +418,9 @@ todos los grados.
 El grado que equilibra los dos términos depende de cuántos datos hay. En el interactivo se
 escoge el número de días de cada muestra y el grado del polinomio. Arriba se ven doce de los
 ajustes; abajo, los tres términos de todos los grados con ese número de días, y la barra del
-grado escogido en color pleno.
+grado escogido en color pleno. Cuando el error de un grado pasa del tope del eje, su barra se
+corta en el tope y lleva el total escrito con una flecha; en esas barras, lo que queda por
+encima del ruido se reparte entre el sesgo² y la varianza en la proporción de los dos.
 
 ```{python}
 #| echo: false
@@ -460,7 +462,7 @@ viewof sv_g = Inputs.range([1, 9], {label: "Grado del polinomio", step: 1, value
 Plot.plot({
   width: 760, height: 260, marginLeft: 55, marginBottom: 40, clip: true,
   x: {label: "Temperatura exterior (°C)", labelAnchor: "center", labelArrow: "none"},
-  y: {label: "Consumo (kWh/día)", domain: [700, 1700]},
+  y: {label: "Consumo (kWh/día)", domain: [700, 1700], tickFormat: v => Math.round(v).toLocaleString("es-CO")},
   marks: [
     Plot.line(sv_curvas.filter(d => d.n === sv_n && d.g === sv_g), {x: "T", y: "y", z: "k", stroke: "#1f4e79", strokeOpacity: 0.4}),
     Plot.line(sv_verdad, {x: "T", y: "y", stroke: "black", strokeWidth: 2})
@@ -472,22 +474,31 @@ Plot.plot({
 //| echo: false
 sv_fmt = v => Math.round(v).toLocaleString("es-CO")
 sv_fila = sv_terminos.filter(d => d.n === sv_n)
-sv_barras = sv_fila.flatMap(d => [
-  {g: d.g, parte: "ruido", valor: 3600},
-  {g: d.g, parte: "sesgo²", valor: d.sesgo2},
-  {g: d.g, parte: "varianza", valor: d.varianza}])
+sv_tope = 20000
+sv_barras = sv_fila.flatMap(d => {
+  // Una barra que pasa del tope se corta ahí y conserva la proporción entre sesgo² y varianza.
+  const k = Math.min(1, (sv_tope - 3600) / (d.sesgo2 + d.varianza));
+  return [
+    {g: d.g, parte: "ruido", valor: 3600},
+    {g: d.g, parte: "sesgo²", valor: k * d.sesgo2},
+    {g: d.g, parte: "varianza", valor: k * d.varianza}];
+})
+sv_corto = v => v >= 1e6 ? (v / 1e6).toLocaleString("es-CO", {maximumFractionDigits: v >= 1e8 ? 0 : 1}) + " mill." : sv_fmt(v)
+sv_cortadas = sv_fila.filter(d => 3600 + d.sesgo2 + d.varianza > sv_tope)
 sv_mejor = sv_fila.reduce((m, d) => d.sesgo2 + d.varianza < m.sesgo2 + m.varianza ? d : m)
 sv_actual = sv_fila.find(d => d.g === sv_g)
 Plot.plot({
   width: 760, height: 230, marginLeft: 55, marginBottom: 40, clip: true,
   x: {label: "Grado del polinomio", labelAnchor: "center", labelArrow: "none"},
-  y: {label: "Error (kWh²)", domain: [0, 20000]},
+  y: {label: "Error (kWh²)", domain: [0, sv_tope], tickFormat: sv_fmt},
   color: {domain: ["ruido", "sesgo²", "varianza"], range: ["#bfbfbf", "#c0392b", "#1f4e79"], legend: true},
   marks: [
     Plot.barY(sv_barras, {x: "g", y: "valor", fill: "parte", order: ["ruido", "sesgo²", "varianza"],
                           fillOpacity: d => d.g === sv_g ? 1 : 0.35}),
-    Plot.text(sv_fila.filter(d => 3600 + d.sesgo2 + d.varianza > 20000),
-              {x: "g", y: d => 19000, text: d => sv_fmt(3600 + d.sesgo2 + d.varianza) + " ↑", fontSize: 10})
+    Plot.text(sv_cortadas.filter(d => d.g !== sv_g),
+              {x: "g", y: d => 0.95 * sv_tope, text: d => sv_corto(3600 + d.sesgo2 + d.varianza) + " ↑", fontSize: 10, fill: "black"}),
+    Plot.text(sv_cortadas.filter(d => d.g === sv_g),
+              {x: "g", y: d => 0.95 * sv_tope, text: d => sv_corto(3600 + d.sesgo2 + d.varianza) + " ↑", fontSize: 10, fill: "white"})
   ]
 })
 ```

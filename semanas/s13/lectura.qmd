@@ -616,18 +616,21 @@ viewof rp_s = Inputs.range([0.5, 3], {label: "Desviación del preventivo dentro 
 //| echo: false
 rp_f = transpose(recta_int).find(d => Math.abs(d.a - rp_a) < 1e-6 && Math.abs(d.s - rp_s) < 1e-6)
 rp_fmt = v => v.toLocaleString("es-CO", {minimumFractionDigits: 2, maximumFractionDigits: 2}).replace("-", "−")
+rp_tope = 3
+rp_sale = rp_f.entre > rp_tope
 Plot.plot({
   width: 680, height: 170, marginLeft: 20, marginRight: 20,
-  x: {domain: [-1.5, 3], label: "Pendiente de la varada sobre el preventivo", labelArrow: "none", labelAnchor: "center"},
+  x: {domain: [-1.5, rp_tope], label: "Pendiente de la varada sobre el preventivo", labelArrow: "none", labelAnchor: "center", tickFormat: v => v.toFixed(1).replace(".", ",").replace("-", "−")},
   y: {axis: null, domain: [-1, 1]},
   marks: [
     Plot.ruleX([-0.8], {stroke: "#999", strokeDasharray: "3,3"}),
-    Plot.link([rp_f], {x1: "dentro", x2: "entre", y1: 0, y2: 0, stroke: "#ccc", strokeWidth: 8}),
+    Plot.link([rp_f], {x1: "dentro", x2: d => Math.min(d.entre, rp_tope), y1: 0, y2: 0, stroke: "#ccc", strokeWidth: 8}),
     Plot.dot([rp_f], {x: "dentro", y: 0, r: 7, fill: "#1f4e79"}),
-    Plot.dot([rp_f], {x: "entre", y: 0, r: 7, fill: "#c0392b"}),
+    Plot.dot([rp_f], {x: d => Math.min(d.entre, rp_tope), y: 0, r: 7, fill: "#c0392b", symbol: rp_sale ? "triangle" : "circle", rotate: 90}),
     Plot.dot([rp_f], {x: "agrupada", y: 0, r: 6, fill: "black", symbol: "diamond"}),
     Plot.text([rp_f], {x: "dentro", y: 0.55, text: d => "dentro " + rp_fmt(d.dentro), fill: "#1f4e79"}),
-    Plot.text([rp_f], {x: "entre", y: 0.55, text: d => "entre " + rp_fmt(d.entre), fill: "#c0392b"}),
+    Plot.text([rp_f], {x: d => Math.min(d.entre, rp_tope), y: 0.55, text: d => "entre " + rp_fmt(d.entre) + (rp_sale ? ", fuera del eje" : ""),
+                       fill: "#c0392b", textAnchor: rp_sale ? "end" : "middle", dx: rp_sale ? 8 : 0}),
     Plot.text([rp_f], {x: "agrupada", y: -0.6, text: d => "agrupada " + rp_fmt(d.agrupada)})
   ]
 })
@@ -635,7 +638,7 @@ Plot.plot({
 
 ```{ojs}
 //| echo: false
-md`Con estas reglas, el ${(100 * rp_f.w).toFixed(0)} % de la variación del preventivo ocurre dentro de los buses, y ese es el peso de la pendiente dentro en la agrupada. La agrupada vale ${rp_fmt(rp_f.agrupada)}, contra ${rp_fmt(rp_f.dentro)} de la comparación dentro y −0,80 de la verdad.`
+md`Con estas reglas, el ${(100 * rp_f.w).toFixed(0)} % de la variación del preventivo ocurre dentro de los buses, y ese es el peso de la pendiente dentro en la agrupada. La agrupada vale ${rp_fmt(rp_f.agrupada)}, contra ${rp_fmt(rp_f.dentro)} de la comparación dentro, ${rp_fmt(rp_f.entre)} de la comparación entre y −0,80 de la verdad.${rp_sale ? " La pendiente entre queda fuera del eje y se marca con un triángulo en el borde." : ""}`
 ```
 
 ```{python}
