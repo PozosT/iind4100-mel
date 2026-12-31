@@ -630,8 +630,9 @@ Plot.plot({
     Plot.dot([rp_f], {x: "agrupada", y: 0, r: 6, fill: "black", symbol: "diamond"}),
     Plot.text([rp_f], {x: "dentro", y: 0.55, text: d => "dentro " + rp_fmt(d.dentro), fill: "#1f4e79"}),
     Plot.text([rp_f], {x: d => Math.min(d.entre, rp_tope), y: 0.55, text: d => "entre " + rp_fmt(d.entre) + (rp_sale ? ", fuera del eje" : ""),
-                       fill: "#c0392b", textAnchor: rp_sale ? "end" : "middle", dx: rp_sale ? 8 : 0}),
-    Plot.text([rp_f], {x: "agrupada", y: -0.6, text: d => "agrupada " + rp_fmt(d.agrupada)})
+                       fill: "#c0392b", textAnchor: rp_f.entre > 2.5 ? "end" : "middle", dx: rp_f.entre > 2.5 ? 8 : 0}),
+    Plot.text([rp_f], {x: "agrupada", y: -0.6, text: d => "agrupada " + rp_fmt(d.agrupada),
+                       textAnchor: rp_f.agrupada > 2.5 ? "end" : "middle", dx: rp_f.agrupada > 2.5 ? 8 : 0})
   ]
 })
 ```
