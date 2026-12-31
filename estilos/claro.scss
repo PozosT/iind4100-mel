@@ -59,4 +59,9 @@ table { font-size: .95rem; }
 // En el celular, una ecuación más ancha que la pantalla se desplaza con el dedo en lugar de quedar cortada.
 @media (max-width: 767px) {
   mjx-container[display="true"] { display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+  // Una dirección web larga se parte en varias líneas y una tabla ancha se desplaza dentro de su marco,
+  // para que la página no quede más ancha que la pantalla.
+  main a, #quarto-content a { overflow-wrap: anywhere; }
+  main table.table { display: block; max-width: 100%; overflow-x: auto; }
+  .quarto-secondary-nav .breadcrumb-item { overflow-wrap: anywhere; min-width: 0; }
 }
